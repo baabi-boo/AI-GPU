@@ -38,6 +38,8 @@ module VX_tcu_v2_scale_broadcast #(
     // Scale Format Resolution & Block Size Boundary Alignment (k=16 vs k=32)
     // -------------------------------------------------------------------------
     tcu_v2_scale_fmt_e eff_scale_fmt_comb;
+    tcu_v2_scale_fmt_e eff_scale_fmt_a;
+    tcu_v2_scale_fmt_e eff_scale_fmt_b;
     int unsigned       block_size_a;
     int unsigned       block_size_b;
     logic [15:0]       elems_per_k_step;
@@ -62,6 +64,9 @@ module VX_tcu_v2_scale_broadcast #(
         end else begin
             eff_scale_fmt_comb = TCU_V2_SCALE_NONE;
         end
+
+        eff_scale_fmt_a = tcu_v2_fmt_is_mx(fmt_a) ? eff_scale_fmt_comb : TCU_V2_SCALE_NONE;
+        eff_scale_fmt_b = tcu_v2_fmt_is_mx(fmt_b) ? eff_scale_fmt_comb : TCU_V2_SCALE_NONE;
 
         is_nvfp4_mode      = (fmt_a == TCU_V2_FMT_NVFP4_E2M1) || (fmt_b == TCU_V2_FMT_NVFP4_E2M1);
         is_mxfp_mode       = tcu_v2_fmt_is_mx(fmt_a) || tcu_v2_fmt_is_mx(fmt_b);
@@ -119,7 +124,7 @@ module VX_tcu_v2_scale_broadcast #(
 
     always_comb begin
         for (int r = 0; r < ARRAY_M; ++r) begin
-            if (eff_scale_fmt_comb == TCU_V2_SCALE_NONE) begin
+            if (eff_scale_fmt_a == TCU_V2_SCALE_NONE) begin
                 active_scale_a_comb[r] = 8'h7F;
             end else if (scale_latch_en) begin
                 active_scale_a_comb[r] = scale_a_in[r];
@@ -129,7 +134,7 @@ module VX_tcu_v2_scale_broadcast #(
         end
 
         for (int c = 0; c < ARRAY_N; ++c) begin
-            if (eff_scale_fmt_comb == TCU_V2_SCALE_NONE) begin
+            if (eff_scale_fmt_b == TCU_V2_SCALE_NONE) begin
                 active_scale_b_comb[c] = 8'h7F;
             end else if (scale_latch_en) begin
                 active_scale_b_comb[c] = scale_b_in[c];
@@ -147,11 +152,11 @@ module VX_tcu_v2_scale_broadcast #(
 
         for (int r = 0; r < ARRAY_M; ++r) begin
             tcu_v2_scale_decoded_t dec_a;
-            dec_a                 = tcu_v2_decode_scale(eff_scale_fmt_comb, active_scale_a_comb[r]);
+            dec_a                 = tcu_v2_decode_scale(eff_scale_fmt_a, active_scale_a_comb[r]);
             row_nan_comb[r]       = dec_a.is_nan;
             row_zero_comb[r]      = dec_a.is_zero;
-            row_neg_e4m3_comb[r]  = (eff_scale_fmt_comb == TCU_V2_SCALE_E4M3) && active_scale_a_comb[r][7];
-            row_subnorm_comb[r]   = (eff_scale_fmt_comb == TCU_V2_SCALE_E4M3) &&
+            row_neg_e4m3_comb[r]  = (eff_scale_fmt_a == TCU_V2_SCALE_E4M3) && active_scale_a_comb[r][7];
+            row_subnorm_comb[r]   = (eff_scale_fmt_a == TCU_V2_SCALE_E4M3) &&
                                     !dec_a.is_zero && !dec_a.is_nan && !dec_a.mant_u1p3[3];
             row_exp_delta_comb[r] = dec_a.exp_delta ^ {6'd0, dec_a.mant_u1p3} ^ {8'd0, dec_a.scale_fmt};
             if (!dec_a.is_nan && !dec_a.is_zero) begin
@@ -169,11 +174,11 @@ module VX_tcu_v2_scale_broadcast #(
 
         for (int c = 0; c < ARRAY_N; ++c) begin
             tcu_v2_scale_decoded_t dec_b;
-            dec_b                 = tcu_v2_decode_scale(eff_scale_fmt_comb, active_scale_b_comb[c]);
+            dec_b                 = tcu_v2_decode_scale(eff_scale_fmt_b, active_scale_b_comb[c]);
             col_nan_comb[c]       = dec_b.is_nan;
             col_zero_comb[c]      = dec_b.is_zero;
-            col_neg_e4m3_comb[c]  = (eff_scale_fmt_comb == TCU_V2_SCALE_E4M3) && active_scale_b_comb[c][7];
-            col_subnorm_comb[c]   = (eff_scale_fmt_comb == TCU_V2_SCALE_E4M3) &&
+            col_neg_e4m3_comb[c]  = (eff_scale_fmt_b == TCU_V2_SCALE_E4M3) && active_scale_b_comb[c][7];
+            col_subnorm_comb[c]   = (eff_scale_fmt_b == TCU_V2_SCALE_E4M3) &&
                                     !dec_b.is_zero && !dec_b.is_nan && !dec_b.mant_u1p3[3];
             col_exp_delta_comb[c] = dec_b.exp_delta ^ {6'd0, dec_b.mant_u1p3} ^ {8'd0, dec_b.scale_fmt};
             if (!dec_b.is_nan && !dec_b.is_zero) begin

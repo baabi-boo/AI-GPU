@@ -449,6 +449,74 @@ int main(int argc, char** argv) {
         drv.run_k_chain(chain, false, 960);
     }
 
+    // 5. Mixed MX/non-MX per-operand scale gating and pure-MX quiet-NaN scale flags
+    {
+        auto run_scale_case = [&](uint8_t desc_id, Fmt fa, Fmt fb, ScaleFmt sf,
+                                  uint32_t a_val, uint32_t b_val,
+                                  uint8_t sa_val, uint8_t sb_val,
+                                  uint32_t exp_val, uint8_t exp_flags_byte,
+                                  const char* tag) {
+            UopItem u;
+            u.desc_id = desc_id;
+            u.step_k = 0;
+            u.is_first_k = true;
+            u.is_last_k = true;
+            u.fmt_a = fa;
+            u.fmt_b = fb;
+            u.fmt_d = FMT_FP32;
+            u.scale_fmt = sf;
+            u.rm = RM_RNE;
+            u.act = ACT_NONE;
+            u.accum_en = false;
+            u.bias_en = false;
+            u.int_saturate = false;
+            u.a_tile.assign(ARR_M * ARR_K, a_val);
+            u.b_tile.assign(ARR_N * ARR_K, b_val);
+            u.scale_a.assign(ARR_M, sa_val);
+            u.scale_b.assign(ARR_N, sb_val);
+            u.c_tile.assign(ARR_M * ARR_N, 0u);
+            u.bias.assign(ARR_N, 0u);
+            u.tag = tag;
+
+            drv.run_k_chain({u}, false, static_cast<uint32_t>(970u + desc_id));
+            for (int r = 0; r < ARR_M; ++r) {
+                for (int c = 0; c < ARR_N; ++c) {
+                    uint32_t got = dut->d_tile_out[r * ARR_N + c];
+                    if (got != exp_val) {
+                        std::fprintf(stderr,
+                                     "[tb_systolic_array] FAIL %s (%d,%d) got=%s exp=%s\n",
+                                     tag, r, c, hex32(got).c_str(), hex32(exp_val).c_str());
+                        std::exit(1);
+                    }
+                }
+            }
+            uint8_t got_f = static_cast<uint8_t>(dut->flags_out & 0x1Fu);
+            if (got_f != exp_flags_byte) {
+                std::fprintf(stderr,
+                             "[tb_systolic_array] FAIL %s flags got=0x%02x exp=0x%02x\n",
+                             tag, got_f, exp_flags_byte);
+                std::exit(1);
+            }
+        };
+
+        // BF16 (+1.0 = 0x3F80) x MXFP8_E4M3 (+1.0 = 0x38) with unused scale_a = 0xFF
+        run_scale_case(0x50u, FMT_BF16, FMT_MXFP8_E4M3, SCALE_UE8M0,
+                       0x3F80u, 0x38u, 0xFFu, 0x7Fu, 0x41000000u, 0x00u,
+                       "mixed_bf16_mxfp8e4m3_unused_sa_ff");
+        // MXFP8_E4M3 (+1.0 = 0x38) x BF16 (+1.0 = 0x3F80) with unused scale_b = 0xFF
+        run_scale_case(0x51u, FMT_MXFP8_E4M3, FMT_BF16, SCALE_UE8M0,
+                       0x38u, 0x3F80u, 0x7Fu, 0xFFu, 0x41000000u, 0x00u,
+                       "mixed_mxfp8e4m3_bf16_unused_sb_ff");
+        // TF32 (+1.0 = 0x3F800000) x MXFP8_E5M2 (+1.0 = 0x3C) with unused scale_a = 0x80
+        run_scale_case(0x52u, FMT_TF32, FMT_MXFP8_E5M2, SCALE_E4M3,
+                       0x3F800000u, 0x3Cu, 0x80u, 0x38u, 0x41000000u, 0x00u,
+                       "mixed_tf32_mxfp8e5m2_unused_sa_80");
+        // Pure MXFP8_E4M3 x MXFP8_E4M3 with quiet-NaN scale_a = 0xFF
+        run_scale_case(0x53u, FMT_MXFP8_E4M3, FMT_MXFP8_E4M3, SCALE_UE8M0,
+                       0x38u, 0x38u, 0xFFu, 0x7Fu, 0x7FC00000u, 0x00u,
+                       "pure_mxfp8_ue8m0_qnan_sa_ff");
+    }
+
     std::printf("[tb_systolic_array] PASS: checked=%llu tiles in %llu cycles\n",
                 static_cast<unsigned long long>(drv.tiles_checked()),
                 static_cast<unsigned long long>(drv.cycles()));

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "wave_id": "W14",
-  "timestamp_utc": "2026-11-29T20:47:26.028099+00:00",
+  "timestamp_utc": "2026-11-29T21:54:51.054160+00:00",
   "yosys_version": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
   "solver": "z3",
   "solver_version": "Z3 version 4.8.12 - 64 bit",
@@ -29,15 +29,15 @@
         "VX_tcu_v2_fp6_e3m2_unpack.sv: wrapped 2D packed signed exponent comparisons in $signed(...)"
       ],
       "yosys_returncode": 0,
-      "yosys_elapsed_sec": 25.467,
+      "yosys_elapsed_sec": 25.375,
       "maxsteps": 2,
       "assertion_solver": "yosys sat -set-assumes -prove-asserts -verify -seq 2",
       "assertion_verdict": "PASS",
-      "assertion_elapsed_sec": 25.467,
+      "assertion_elapsed_sec": 25.375,
       "bmc": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G LANES=8 --top VX_tcu_v2_formal_fp4_fp6_equiv hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_scale_decode.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_block_align.sv hw/dv/tcu_v2/formal/formal_fp4_fp6_equiv.sv; prep -top VX_tcu_v2_formal_fp4_fp6_equiv; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; sat -set-assumes -prove-asserts -verify -seq 2'",
         "returncode": 0,
-        "elapsed_sec": 25.467,
+        "elapsed_sec": 25.375,
         "timed_out": false,
         "status": "PASS",
         "log_tail": [
@@ -48,18 +48,18 @@
           "                 \\____ $$$|__/|________/|__/|_______/|__/",
           "                       \\__/                              ",
           "",
-          "End of script. Logfile hash: 5a9800c679, time: 25.42s, user: 23.66s, system: 0.27s, MEM: 242.26 MB peak",
+          "End of script. Logfile hash: 5a9800c679, time: 25.32s, user: 24.82s, system: 0.29s, MEM: 241.87 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
-          "Time spent: 87% 1x sat (20 sec), 3% 6x opt_clean (0 sec), ..."
+          "Time spent: 85% 1x sat (21 sec), 3% 6x opt_clean (0 sec), ..."
         ]
       },
       "cover_solver": "yosys sat -set-assumes -set-at 2 EN=1,A=1 -seq 2 (8 covers)",
       "cover_verdict": "PASS",
-      "cover_elapsed_sec": 22.053,
+      "cover_elapsed_sec": 22.299,
       "cover": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G LANES=8 --top VX_tcu_v2_formal_fp4_fp6_equiv hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_scale_decode.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_block_align.sv hw/dv/tcu_v2/formal/formal_fp4_fp6_equiv.sv; prep -top VX_tcu_v2_formal_fp4_fp6_equiv; flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; chformal -cover -remove; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28068 1 -set-at 2 $auto$async2sync.cc:116:execute$28072 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28074 1 -set-at 2 $auto$async2sync.cc:116:execute$28078 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28080 1 -set-at 2 $auto$async2sync.cc:116:execute$28084 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28086 1 -set-at 2 $auto$async2sync.cc:116:execute$28090 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28092 1 -set-at 2 $auto$async2sync.cc:116:execute$28096 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28098 1 -set-at 2 $auto$async2sync.cc:116:execute$28102 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28104 1 -set-at 2 $auto$async2sync.cc:116:execute$28108 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$28110 1 -set-at 2 $auto$async2sync.cc:116:execute$28114 1 -seq 2'",
         "returncode": 0,
-        "elapsed_sec": 22.053,
+        "elapsed_sec": 22.299,
         "timed_out": false,
         "covers_total": 8,
         "covers_reached": 8,
@@ -72,7 +72,7 @@
           "     2 \\sym_scale_fmt_a                                     0         0            00",
           "     2 \\sym_scale_fmt_b                                     2         2            10",
           "",
-          "End of script. Logfile hash: c1765e40b1, time: 18.66s, user: 18.34s, system: 0.28s, MEM: 243.03 MB peak",
+          "End of script. Logfile hash: c1765e40b1, time: 18.99s, user: 18.69s, system: 0.25s, MEM: 242.80 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 83% 8x sat (15 sec), 4% 8x opt_expr (0 sec), ..."
         ]
@@ -96,15 +96,15 @@
         "VX_tcu_v2_fp_exception_unit.sv: sets canonical qNaN + NV on 0*Inf (EXC_ZERO_X_INF=4'd3) and (+Inf)+(-Inf) (EXC_INF_CANCEL=4'd8) ahead of qNaN causes, and preserves +0.0 sign on positive tiny underflow in RM_RDN"
       ],
       "yosys_returncode": 0,
-      "yosys_elapsed_sec": 15.901,
+      "yosys_elapsed_sec": 16.12,
       "maxsteps": 2,
       "assertion_solver": "yosys sat -set-assumes -prove-asserts -verify -seq 2",
       "assertion_verdict": "PASS",
-      "assertion_elapsed_sec": 15.901,
+      "assertion_elapsed_sec": 16.12,
       "bmc": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G LANES=1 --top VX_tcu_v2_formal_fp8_bf16_props hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp8_e4m3_unpack.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp8_e5m2_unpack.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_bf16_fp16_unpack.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_int8_dot_acc.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp_exception_unit.sv hw/dv/tcu_v2/formal/formal_fp8_bf16_props.sv; prep -top VX_tcu_v2_formal_fp8_bf16_props; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; sat -set-assumes -prove-asserts -verify -seq 2'",
         "returncode": 0,
-        "elapsed_sec": 15.901,
+        "elapsed_sec": 16.12,
         "timed_out": false,
         "status": "PASS",
         "log_tail": [
@@ -115,18 +115,18 @@
           "                 \\____ $$$|__/|________/|__/|_______/|__/",
           "                       \\__/                              ",
           "",
-          "End of script. Logfile hash: d702edc6bd, time: 15.88s, user: 15.75s, system: 0.06s, MEM: 67.20 MB peak",
+          "End of script. Logfile hash: d702edc6bd, time: 16.10s, user: 15.98s, system: 0.06s, MEM: 66.92 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 98% 1x sat (15 sec), 0% 6x opt_clean (0 sec), ..."
         ]
       },
       "cover_solver": "yosys sat -set-assumes -set-at 2 EN=1,A=1 -seq 2 (15 covers)",
       "cover_verdict": "PASS",
-      "cover_elapsed_sec": 4.238,
+      "cover_elapsed_sec": 4.321,
       "cover": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G LANES=1 --top VX_tcu_v2_formal_fp8_bf16_props hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp8_e4m3_unpack.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp8_e5m2_unpack.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_bf16_fp16_unpack.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_int8_dot_acc.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp_exception_unit.sv hw/dv/tcu_v2/formal/formal_fp8_bf16_props.sv; prep -top VX_tcu_v2_formal_fp8_bf16_props; flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; chformal -cover -remove; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1863 1 -set-at 2 $auto$async2sync.cc:116:execute$1867 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1869 1 -set-at 2 $auto$async2sync.cc:116:execute$1873 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1875 1 -set-at 2 $auto$async2sync.cc:116:execute$1879 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1881 1 -set-at 2 $auto$async2sync.cc:116:execute$1885 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1887 1 -set-at 2 $auto$async2sync.cc:116:execute$1891 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1893 1 -set-at 2 $auto$async2sync.cc:116:execute$1897 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1899 1 -set-at 2 $auto$async2sync.cc:116:execute$1903 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1905 1 -set-at 2 $auto$async2sync.cc:116:execute$1909 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1911 1 -set-at 2 $auto$async2sync.cc:116:execute$1915 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1917 1 -set-at 2 $auto$async2sync.cc:116:execute$1921 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1923 1 -set-at 2 $auto$async2sync.cc:116:execute$1927 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1929 1 -set-at 2 $auto$async2sync.cc:116:execute$1933 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1935 1 -set-at 2 $auto$async2sync.cc:116:execute$1939 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1941 1 -set-at 2 $auto$async2sync.cc:116:execute$1945 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$1947 1 -set-at 2 $auto$async2sync.cc:116:execute$1951 1 -seq 2'",
         "returncode": 0,
-        "elapsed_sec": 4.238,
+        "elapsed_sec": 4.321,
         "timed_out": false,
         "covers_total": 15,
         "covers_reached": 15,
@@ -139,7 +139,7 @@
           "     2 \\sym_scale_any_nan                                  0         0             0",
           "     2 \\sym_scale_zero_inf_nv                              0         0             0",
           "",
-          "End of script. Logfile hash: abc82c0c66, time: 3.94s, user: 3.86s, system: 0.06s, MEM: 63.78 MB peak",
+          "End of script. Logfile hash: abc82c0c66, time: 4.02s, user: 3.97s, system: 0.05s, MEM: 64.33 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 93% 15x sat (3 sec), 1% 6x opt_clean (0 sec), ..."
         ]
@@ -160,15 +160,15 @@
       ],
       "rtl_fixes_applied": [],
       "yosys_returncode": 0,
-      "yosys_elapsed_sec": 7.093,
+      "yosys_elapsed_sec": 7.291,
       "maxsteps": 2,
       "assertion_solver": "yosys sat -set-assumes -prove-asserts -verify -seq 2",
       "assertion_verdict": "PASS",
-      "assertion_elapsed_sec": 7.093,
+      "assertion_elapsed_sec": 7.291,
       "bmc": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem  --top VX_tmem_formal_swizzle_ecc hw/rtl/tmem/VX_tmem_pkg.sv hw/rtl/tmem/banks/VX_tmem_swizzle_addr.sv hw/rtl/tmem/banks/VX_tmem_ecc_enc.sv hw/rtl/tmem/banks/VX_tmem_ecc_dec.sv hw/dv/tcu_v2/formal/formal_tmem_swizzle_ecc.sv; prep -top VX_tmem_formal_swizzle_ecc; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; sat -set-assumes -prove-asserts -verify -seq 2'",
         "returncode": 0,
-        "elapsed_sec": 7.093,
+        "elapsed_sec": 7.291,
         "timed_out": false,
         "status": "PASS",
         "log_tail": [
@@ -179,18 +179,18 @@
           "                 \\____ $$$|__/|________/|__/|_______/|__/",
           "                       \\__/                              ",
           "",
-          "End of script. Logfile hash: 0eb7a13abf, time: 7.07s, user: 7.00s, system: 0.09s, MEM: 82.80 MB peak",
+          "End of script. Logfile hash: 0eb7a13abf, time: 7.27s, user: 7.20s, system: 0.08s, MEM: 82.83 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 78% 1x sat (5 sec), 5% 8x opt_expr (0 sec), ..."
         ]
       },
       "cover_solver": "yosys sat -set-assumes -set-at 2 EN=1,A=1 -seq 2 (8 covers)",
       "cover_verdict": "PASS",
-      "cover_elapsed_sec": 5.64,
+      "cover_elapsed_sec": 5.987,
       "cover": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem  --top VX_tmem_formal_swizzle_ecc hw/rtl/tmem/VX_tmem_pkg.sv hw/rtl/tmem/banks/VX_tmem_swizzle_addr.sv hw/rtl/tmem/banks/VX_tmem_ecc_enc.sv hw/rtl/tmem/banks/VX_tmem_ecc_dec.sv hw/dv/tcu_v2/formal/formal_tmem_swizzle_ecc.sv; prep -top VX_tmem_formal_swizzle_ecc; flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; chformal -cover -remove; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8194 1 -set-at 2 $auto$async2sync.cc:116:execute$8198 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8200 1 -set-at 2 $auto$async2sync.cc:116:execute$8204 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8206 1 -set-at 2 $auto$async2sync.cc:116:execute$8210 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8212 1 -set-at 2 $auto$async2sync.cc:116:execute$8216 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8218 1 -set-at 2 $auto$async2sync.cc:116:execute$8222 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8224 1 -set-at 2 $auto$async2sync.cc:116:execute$8228 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8230 1 -set-at 2 $auto$async2sync.cc:116:execute$8234 1 -seq 2; sat -set-assumes -set-at 2 $auto$async2sync.cc:107:execute$8236 1 -set-at 2 $auto$async2sync.cc:116:execute$8240 1 -seq 2'",
         "returncode": 0,
-        "elapsed_sec": 5.64,
+        "elapsed_sec": 5.987,
         "timed_out": false,
         "covers_total": 8,
         "covers_reached": 8,
@@ -203,9 +203,9 @@
           "     2 \\sym_err_bit_2                                     79        4f       1001111",
           "     2 \\sym_err_mode                                       0         0            00",
           "",
-          "End of script. Logfile hash: 946a1398b9, time: 4.12s, user: 4.04s, system: 0.10s, MEM: 69.69 MB peak",
+          "End of script. Logfile hash: 946a1398b9, time: 4.41s, user: 4.33s, system: 0.05s, MEM: 70.00 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
-          "Time spent: 62% 8x sat (2 sec), 9% 8x opt_expr (0 sec), ..."
+          "Time spent: 63% 8x sat (2 sec), 9% 8x opt_expr (0 sec), ..."
         ]
       },
       "verdict": "PASS"
@@ -225,15 +225,15 @@
       ],
       "rtl_fixes_applied": [],
       "yosys_returncode": 0,
-      "yosys_elapsed_sec": 20.039,
+      "yosys_elapsed_sec": 20.957,
       "maxsteps": 8,
       "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 8 -set-assumes -prove-asserts -verify",
       "assertion_verdict": "PASS",
-      "assertion_elapsed_sec": 20.039,
+      "assertion_elapsed_sec": 20.957,
       "bmc": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G ARRAY_M=1 -G ARRAY_K=2 --top VX_tcu_v2_formal_sparse_legality hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_validator.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_selector.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_compressor.sv hw/dv/tcu_v2/formal/formal_sparse_legality.sv; prep -top VX_tcu_v2_formal_sparse_legality; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; sat -tempinduct-baseonly -maxsteps 8 -set-assumes -prove-asserts -verify'",
         "returncode": 0,
-        "elapsed_sec": 20.039,
+        "elapsed_sec": 20.957,
         "timed_out": false,
         "status": "PASS",
         "log_tail": [
@@ -244,18 +244,18 @@
           "",
           "Reached maximum number of time steps -> proved base case for 8 steps: SUCCESS!",
           "",
-          "End of script. Logfile hash: 09b1d9bce2, time: 19.96s, user: 19.32s, system: 0.67s, MEM: 885.98 MB peak",
+          "End of script. Logfile hash: 09b1d9bce2, time: 20.87s, user: 20.09s, system: 0.74s, MEM: 885.90 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
-          "Time spent: 87% 1x sat (17 sec), 3% 7x opt_expr (0 sec), ..."
+          "Time spent: 86% 1x sat (18 sec), 3% 5x opt_clean (0 sec), ..."
         ]
       },
       "cover_solver": "yosys sat -set-assumes -set-at 6 EN=1,A=1 -seq 6 (8 covers)",
       "cover_verdict": "PASS",
-      "cover_elapsed_sec": 76.459,
+      "cover_elapsed_sec": 76.844,
       "cover": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G ARRAY_M=1 -G ARRAY_K=2 --top VX_tcu_v2_formal_sparse_legality hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_validator.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_selector.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_compressor.sv hw/dv/tcu_v2/formal/formal_sparse_legality.sv; prep -top VX_tcu_v2_formal_sparse_legality; flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; chformal -cover -remove; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16158 1 -set-at 6 $auto$async2sync.cc:116:execute$16162 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16164 1 -set-at 6 $auto$async2sync.cc:116:execute$16168 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16170 1 -set-at 6 $auto$async2sync.cc:116:execute$16174 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16176 1 -set-at 6 $auto$async2sync.cc:116:execute$16180 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16182 1 -set-at 6 $auto$async2sync.cc:116:execute$16186 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16188 1 -set-at 6 $auto$async2sync.cc:116:execute$16192 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16146 1 -set-at 6 $auto$async2sync.cc:116:execute$16150 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$16152 1 -set-at 6 $auto$async2sync.cc:116:execute$16156 1 -seq 6'",
         "returncode": 0,
-        "elapsed_sec": 76.459,
+        "elapsed_sec": 76.844,
         "timed_out": false,
         "covers_total": 8,
         "covers_reached": 8,
@@ -268,7 +268,7 @@
           "     6 \\sym_val_sparse_en                                    0         0                                                                   0",
           "     6 \\sym_val_valid                                        0         0                                                                   0",
           "",
-          "End of script. Logfile hash: d52cbfb9e0, time: 73.97s, user: 71.91s, system: 1.66s, MEM: 889.82 MB peak",
+          "End of script. Logfile hash: d52cbfb9e0, time: 74.15s, user: 72.37s, system: 1.39s, MEM: 940.45 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 96% 8x sat (71 sec), 0% 7x opt_expr (0 sec), ..."
         ]
@@ -291,15 +291,15 @@
       ],
       "rtl_fixes_applied": [],
       "yosys_returncode": 0,
-      "yosys_elapsed_sec": 13.804,
+      "yosys_elapsed_sec": 13.862,
       "maxsteps": 6,
       "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify",
       "assertion_verdict": "PASS",
-      "assertion_elapsed_sec": 13.804,
+      "assertion_elapsed_sec": 13.862,
       "bmc": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G DESC_DEPTH=2 -G NUM_BARRIERS=2 --top VX_tcu_v2_formal_wgmma_handshake hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_wgmma_desc_q.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_barrier_unit.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_cta_pair_sync.sv hw/dv/tcu_v2/formal/formal_wgmma_handshake.sv; prep -top VX_tcu_v2_formal_wgmma_handshake; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify'",
         "returncode": 0,
-        "elapsed_sec": 13.804,
+        "elapsed_sec": 13.862,
         "timed_out": false,
         "status": "PASS",
         "log_tail": [
@@ -310,18 +310,18 @@
           "",
           "Reached maximum number of time steps -> proved base case for 6 steps: SUCCESS!",
           "",
-          "End of script. Logfile hash: caf76e78ef, time: 13.75s, user: 13.18s, system: 0.52s, MEM: 658.05 MB peak",
+          "End of script. Logfile hash: caf76e78ef, time: 13.80s, user: 13.28s, system: 0.51s, MEM: 659.32 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 91% 1x sat (12 sec), 2% 6x opt_clean (0 sec), ..."
         ]
       },
       "cover_solver": "yosys sat -set-assumes -set-at 6 EN=1,A=1 -seq 6 (7 covers)",
       "cover_verdict": "PASS",
-      "cover_elapsed_sec": 47.909,
+      "cover_elapsed_sec": 48.944,
       "cover": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G DESC_DEPTH=2 -G NUM_BARRIERS=2 --top VX_tcu_v2_formal_wgmma_handshake hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_wgmma_desc_q.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_barrier_unit.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_cta_pair_sync.sv hw/dv/tcu_v2/formal/formal_wgmma_handshake.sv; prep -top VX_tcu_v2_formal_wgmma_handshake; flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; chformal -cover -remove; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5858 1 -set-at 6 $auto$async2sync.cc:116:execute$5862 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5864 1 -set-at 6 $auto$async2sync.cc:116:execute$5868 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5870 1 -set-at 6 $auto$async2sync.cc:116:execute$5874 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5834 1 -set-at 6 $auto$async2sync.cc:116:execute$5838 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5840 1 -set-at 6 $auto$async2sync.cc:116:execute$5844 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5846 1 -set-at 6 $auto$async2sync.cc:116:execute$5850 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$5852 1 -set-at 6 $auto$async2sync.cc:116:execute$5856 1 -seq 6'",
         "returncode": 0,
-        "elapsed_sec": 47.909,
+        "elapsed_sec": 48.944,
         "timed_out": false,
         "covers_total": 7,
         "covers_reached": 7,
@@ -334,9 +334,9 @@
           "     6 \\sym_bar_cmd_phase                                  0         0                                                                   0",
           "     6 \\sym_bar_cmd_valid                                  1         1                                                                   1",
           "",
-          "End of script. Logfile hash: 21c6899874, time: 46.62s, user: 45.51s, system: 0.92s, MEM: 875.45 MB peak",
+          "End of script. Logfile hash: 21c6899874, time: 47.60s, user: 46.08s, system: 1.27s, MEM: 819.27 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
-          "Time spent: 97% 7x sat (45 sec), 0% 6x opt_clean (0 sec), ..."
+          "Time spent: 97% 7x sat (46 sec), 0% 6x opt_clean (0 sec), ..."
         ]
       },
       "verdict": "PASS"
@@ -361,15 +361,15 @@
         "VX_tmem_allocator.sv: added req_id_in_range and target_id_in_range (< MAX_REGIONS) bounds checks so out-of-range region IDs never mutate granule_bitmap without updating region_table"
       ],
       "yosys_returncode": 0,
-      "yosys_elapsed_sec": 13.742,
+      "yosys_elapsed_sec": 13.865,
       "maxsteps": 6,
       "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify",
       "assertion_verdict": "PASS",
-      "assertion_elapsed_sec": 13.742,
+      "assertion_elapsed_sec": 13.865,
       "bmc": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G LANES=2 -G MAX_REGIONS=4 -G TRACK_DEPTH=4 --top VX_tmem_formal_arb_alloc hw/rtl/tmem/VX_tmem_pkg.sv hw/rtl/tmem/ctrl/VX_tmem_allocator.sv hw/rtl/tmem/ctrl/VX_tmem_arbiter.sv hw/rtl/tmem/ctrl/VX_tmem_hazard_unit.sv hw/dv/tcu_v2/formal/formal_tmem_arb_alloc.sv; prep -top VX_tmem_formal_arb_alloc; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify'",
         "returncode": 0,
-        "elapsed_sec": 13.742,
+        "elapsed_sec": 13.865,
         "timed_out": false,
         "status": "PASS",
         "log_tail": [
@@ -380,18 +380,18 @@
           "",
           "Reached maximum number of time steps -> proved base case for 6 steps: SUCCESS!",
           "",
-          "End of script. Logfile hash: b7d34d2d17, time: 13.69s, user: 13.37s, system: 0.35s, MEM: 460.68 MB peak",
+          "End of script. Logfile hash: b7d34d2d17, time: 13.81s, user: 13.44s, system: 0.36s, MEM: 460.59 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
-          "Time spent: 89% 1x sat (12 sec), 3% 6x opt_clean (0 sec), ..."
+          "Time spent: 89% 1x sat (12 sec), 2% 6x opt_clean (0 sec), ..."
         ]
       },
       "cover_solver": "yosys sat -set-assumes -set-at 6 EN=1,A=1 -seq 6 (10 covers)",
       "cover_verdict": "PASS",
-      "cover_elapsed_sec": 57.123,
+      "cover_elapsed_sec": 57.241,
       "cover": {
         "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I hw/rtl -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G LANES=2 -G MAX_REGIONS=4 -G TRACK_DEPTH=4 --top VX_tmem_formal_arb_alloc hw/rtl/tmem/VX_tmem_pkg.sv hw/rtl/tmem/ctrl/VX_tmem_allocator.sv hw/rtl/tmem/ctrl/VX_tmem_arbiter.sv hw/rtl/tmem/ctrl/VX_tmem_hazard_unit.sv hw/dv/tcu_v2/formal/formal_tmem_arb_alloc.sv; prep -top VX_tmem_formal_arb_alloc; flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; chformal -cover -remove; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9121 1 -set-at 6 $auto$async2sync.cc:116:execute$9125 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9067 1 -set-at 6 $auto$async2sync.cc:116:execute$9071 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9073 1 -set-at 6 $auto$async2sync.cc:116:execute$9077 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9079 1 -set-at 6 $auto$async2sync.cc:116:execute$9083 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9085 1 -set-at 6 $auto$async2sync.cc:116:execute$9089 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9091 1 -set-at 6 $auto$async2sync.cc:116:execute$9095 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9097 1 -set-at 6 $auto$async2sync.cc:116:execute$9101 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9103 1 -set-at 6 $auto$async2sync.cc:116:execute$9107 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9109 1 -set-at 6 $auto$async2sync.cc:116:execute$9113 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$9115 1 -set-at 6 $auto$async2sync.cc:116:execute$9119 1 -seq 6'",
         "returncode": 0,
-        "elapsed_sec": 57.123,
+        "elapsed_sec": 57.241,
         "timed_out": false,
         "covers_total": 10,
         "covers_reached": 10,
@@ -404,7 +404,7 @@
           "     6 \\sym_haz_st_tag                                      0         0                                00000000",
           "     6 \\sym_haz_st_valid                                    0         0                                       0",
           "",
-          "End of script. Logfile hash: a8ec6f40c6, time: 55.61s, user: 54.80s, system: 0.62s, MEM: 581.95 MB peak",
+          "End of script. Logfile hash: a8ec6f40c6, time: 55.66s, user: 54.92s, system: 0.49s, MEM: 581.32 MB peak",
           "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
           "Time spent: 97% 10x sat (53 sec), 0% 6x opt_clean (0 sec), ..."
         ]
@@ -419,7 +419,7 @@
       "command": "read_slang -D SYNTHESIS -I hw/rtl -I hw/rtl/libs -I hw/rtl/tcu/v2 -I hw/rtl/tmem  --top VX_tcu_v2_fp4_unpack hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv; synth -top VX_tcu_v2_fp4_unpack; check -assert; stat",
       "verdict": "PASS",
       "returncode": 0,
-      "elapsed_sec": 1.61,
+      "elapsed_sec": 1.688,
       "stats": {
         "wires": 883,
         "wire_bits": 2698,
@@ -432,7 +432,7 @@
       "command": "read_slang -D SYNTHESIS -I hw/rtl -I hw/rtl/libs -I hw/rtl/tcu/v2 -I hw/rtl/tmem  --top VX_tcu_v2_fp8_e4m3_unpack hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_fp8_e4m3_unpack.sv; synth -top VX_tcu_v2_fp8_e4m3_unpack; check -assert; stat",
       "verdict": "PASS",
       "returncode": 0,
-      "elapsed_sec": 1.112,
+      "elapsed_sec": 1.168,
       "stats": {
         "wires": 1165,
         "wire_bits": 4339,
@@ -445,7 +445,7 @@
       "command": "read_slang -D SYNTHESIS -I hw/rtl -I hw/rtl/libs -I hw/rtl/tcu/v2 -I hw/rtl/tmem  --top VX_tcu_v2_int8_dot_acc hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/fp8_bf16/VX_tcu_v2_int8_dot_acc.sv; synth -top VX_tcu_v2_int8_dot_acc; check -assert; stat",
       "verdict": "PASS",
       "returncode": 0,
-      "elapsed_sec": 2.939,
+      "elapsed_sec": 3.025,
       "stats": {
         "wires": 4211,
         "wire_bits": 5882,
@@ -461,7 +461,7 @@
       "command": "read_slang -D SYNTHESIS -I hw/rtl -I hw/rtl/libs -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G ARRAY_M=2 -G ARRAY_K=4 --top VX_tcu_v2_sparse_validator hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_sparse_validator.sv; synth -top VX_tcu_v2_sparse_validator; check -assert; stat",
       "verdict": "PASS",
       "returncode": 0,
-      "elapsed_sec": 3.861,
+      "elapsed_sec": 3.853,
       "stats": {
         "wires": 2969,
         "wire_bits": 4148,
@@ -476,7 +476,7 @@
       "command": "read_slang -D SYNTHESIS -I hw/rtl -I hw/rtl/libs -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G DEPTH=4 --top VX_tcu_v2_wgmma_desc_q hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv hw/rtl/tcu/v2/ctrl/VX_tcu_v2_wgmma_desc_q.sv; synth -top VX_tcu_v2_wgmma_desc_q; check -assert; stat",
       "verdict": "PASS",
       "returncode": 0,
-      "elapsed_sec": 1.149,
+      "elapsed_sec": 1.18,
       "stats": {
         "wires": 702,
         "wire_bits": 2659,
@@ -491,7 +491,7 @@
       "command": "read_slang -D SYNTHESIS -I hw/rtl -I hw/rtl/libs -I hw/rtl/tcu/v2 -I hw/rtl/tmem -G MAX_REGIONS=4 --top VX_tmem_allocator hw/rtl/tmem/VX_tmem_pkg.sv hw/rtl/tmem/ctrl/VX_tmem_allocator.sv; synth -top VX_tmem_allocator; check -assert; stat",
       "verdict": "PASS",
       "returncode": 0,
-      "elapsed_sec": 4.883,
+      "elapsed_sec": 5.154,
       "stats": {
         "wires": 3336,
         "wire_bits": 4748,

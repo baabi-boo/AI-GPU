@@ -476,12 +476,7 @@ module VX_tcu_v2_systolic_top #(
     // 5. Double-Buffered Accumulator Tile Bank (with RMW Forwarding)
     // -------------------------------------------------------------------------
     tcu_v2_fp_flags_t wb_flags_with_scale;
-    always_comb begin
-        wb_flags_with_scale = deskew_flags_out;
-        if (!wb_q_empty && wb_scale_inv_q_r[wb_rd_ptr_r]) begin
-            wb_flags_with_scale.nv = 1'b1;
-        end
-    end
+    assign wb_flags_with_scale = deskew_flags_out;
 
     VX_tcu_v2_acc_tile_bank #(
         .ARRAY_M (ARRAY_M),
@@ -708,6 +703,7 @@ module VX_tcu_v2_systolic_top #(
     `UNUSED_VAR (ctrl_stall_cycles)
     `UNUSED_VAR (ctrl_k_steps_done)
     `UNUSED_VAR (pe_scale_invalid_mask)
+    `UNUSED_VAR (wb_scale_inv_q_r)
     `UNUSED_VAR (row_scale_zero_mask)
     `UNUSED_VAR (col_scale_zero_mask)
     `UNUSED_VAR (scale_fault_count)

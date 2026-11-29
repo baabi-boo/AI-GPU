@@ -10,7 +10,7 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 0.034,
+      "elapsed_sec": 0.037,
       "stdout_lines": [
         "[tb_tcu_v2_golden_selftest] PASS: all reference invariants verified"
       ]
@@ -22,7 +22,7 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 0.064,
+      "elapsed_sec": 0.069,
       "stdout_lines": [
         "[tb_fp4_fp6_fedp] PASS: checked=2137 vectors in 3056 cycles"
       ]
@@ -34,7 +34,7 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 0.196,
+      "elapsed_sec": 0.204,
       "stdout_lines": [
         "[tb_fp8_bf16_fedp] PASS: checked=3345 vectors in 4652 cycles"
       ]
@@ -46,9 +46,9 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 0.532,
+      "elapsed_sec": 0.617,
       "stdout_lines": [
-        "[tb_systolic_array] PASS: checked=21 tiles in 636 cycles"
+        "[tb_systolic_array] PASS: checked=25 tiles in 740 cycles"
       ]
     },
     {
@@ -58,7 +58,7 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 1.619,
+      "elapsed_sec": 1.644,
       "stdout_lines": [
         "[tb_sparse_wgmma] PASS: tests=20 cycles=1746"
       ]
@@ -70,7 +70,7 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 0.32,
+      "elapsed_sec": 0.346,
       "stdout_lines": [
         "[tb_tmem_subsystem] PASS: checks=63 cycles=658 ce=6 ue=1"
       ]
@@ -82,7 +82,7 @@
       "assertions_enabled": false,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 1.847,
+      "elapsed_sec": 1.972,
       "stdout_lines": [
         "[tb_cluster_slice] PASS: tests=2 cycles=661"
       ]
@@ -94,7 +94,7 @@
       "assertions_enabled": true,
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 3.187,
+      "elapsed_sec": 3.31,
       "stdout_lines": [
         "[tb_epilogue_and_sva] PASS: checks=14 cycles=1295 (0 SVA assertion failures)"
       ]

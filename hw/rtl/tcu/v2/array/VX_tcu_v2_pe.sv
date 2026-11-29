@@ -117,8 +117,8 @@ module VX_tcu_v2_pe #(
             fmt_pair_invalid = !(a_supported_fp816 && b_supported_fp816) || (a_is_int != b_is_int);
         end
 
-        dec_sa = tcu_v2_decode_scale(scale_fmt, scale_a_in);
-        dec_sb = tcu_v2_decode_scale(scale_fmt, scale_b_in);
+        dec_sa = tcu_v2_decode_scale(tcu_v2_fmt_is_mx(fmt_a) ? scale_fmt : TCU_V2_SCALE_NONE, scale_a_in);
+        dec_sb = tcu_v2_decode_scale(tcu_v2_fmt_is_mx(fmt_b) ? scale_fmt : TCU_V2_SCALE_NONE, scale_b_in);
 
         scale_a_is_nan     = dec_sa.is_nan;
         scale_b_is_nan     = dec_sb.is_nan;
@@ -487,10 +487,6 @@ module VX_tcu_v2_pe #(
             end
         end
 
-        if (head_scale_invalid) begin
-            selected_flags.nv = 1'b1;
-        end
-
         d_is_nan    = !tag_head.is_int_op && tcu_v2_fp32_is_nan(selected_d);
         sanitized_d = d_is_nan ? TCU_V2_CANONICAL_QNAN : selected_d;
     end
@@ -552,6 +548,7 @@ module VX_tcu_v2_pe #(
     `UNUSED_VAR (dec_sa)
     `UNUSED_VAR (dec_sb)
     `UNUSED_VAR (tag_head)
+    `UNUSED_VAR (head_scale_invalid)
     `UNUSED_VAR (fmt_a_pass_r)
     `UNUSED_VAR (fmt_b_pass_r)
     `UNUSED_VAR (fp46_ops_r)

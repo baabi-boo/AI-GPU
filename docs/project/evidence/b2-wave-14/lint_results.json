@@ -25,7 +25,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 1.091
+      "elapsed_sec": 1.013
     },
     {
       "target": "systolic_array",
@@ -33,7 +33,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 33.013
+      "elapsed_sec": 36.569
     },
     {
       "target": "sparse_wgmma",
@@ -41,7 +41,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 35.787
+      "elapsed_sec": 38.668
     },
     {
       "target": "tmem_subsystem",
@@ -49,7 +49,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 10.916
+      "elapsed_sec": 11.13
     },
     {
       "target": "cluster_slice",
@@ -57,7 +57,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 96.624
+      "elapsed_sec": 94.203
     },
     {
       "target": "epilogue_and_sva",
@@ -65,7 +65,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 94.238
+      "elapsed_sec": 93.702
     }
   ]
 }
