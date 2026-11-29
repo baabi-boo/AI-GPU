@@ -159,10 +159,8 @@ package VX_noc_pkg;
         input int         mesh_x
     );
         logic [31:0] linear_idx;
-        logic        unused_zero;
-        linear_idx  = ({28'd0, coord.y} * 32'(mesh_x)) + {28'd0, coord.x};
-        unused_zero = &{1'b0, linear_idx[31:NOC_NODE_ID_W]};
-        return unused_zero ? '0 : linear_idx[NOC_NODE_ID_W-1:0];
+        linear_idx = ({28'd0, coord.y} * 32'(mesh_x)) + {28'd0, coord.x};
+        return (&{1'b0, linear_idx[31:NOC_NODE_ID_W]}) ? '0 : linear_idx[NOC_NODE_ID_W-1:0];
     endfunction
 
     function automatic noc_coord_t noc_node_id_to_coord(
@@ -311,11 +309,9 @@ package VX_noc_pkg;
     );
         logic [63:0] folded;
         logic [68:0] raw_bits;
-        logic        unused_zero;
-        raw_bits    = hdr;
-        unused_zero = &{1'b0, raw_bits[NOC_HDR_ECC_W-1:0]};
-        folded      = {raw_bits[68:8], 3'b000};
-        return unused_zero ? '0 : noc_secded8_parity(folded);
+        raw_bits = hdr;
+        folded   = {raw_bits[68:8], 3'b000};
+        return (&{1'b0, raw_bits[NOC_HDR_ECC_W-1:0]}) ? '0 : noc_secded8_parity(folded);
     endfunction
 
     function automatic logic noc_flit_is_head(

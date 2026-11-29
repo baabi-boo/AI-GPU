@@ -258,10 +258,12 @@ package VX_ucie_pkg;
         input logic        dual_die_en
     );
         logic [39:0] granule;
-        logic        unused_zero;
-        granule     = phys_addr[47:8];
-        unused_zero = &{1'b0, phys_addr[7:0], granule[39:13], granule[11:7], granule[5:1]};
-        return dual_die_en ? (unused_zero ? 1'b0 : (granule[0] ^ granule[6] ^ granule[12])) : 1'b0;
+        granule = phys_addr[47:8];
+        return dual_die_en
+               ? ((&{1'b0, phys_addr[7:0], granule[39:13], granule[11:7], granule[5:1]})
+                  ? 1'b0
+                  : (granule[0] ^ granule[6] ^ granule[12]))
+               : 1'b0;
     endfunction
 
     function automatic logic ucie_ltssm_is_operational(

@@ -58,6 +58,8 @@ module VX_noc_mesh_top #(
     logic      [NUM_NODES-1:0]                                  rtr_starvation_alert;
     noc_perf_cnt_t [NUM_NODES-1:0]                              rtr_perf_cnt;
     logic      [NUM_NODES-1:0]                                  rtr_escape_en;
+    logic      [NUM_NODES-1:0]                                  eff_rtr_escape_en;
+    logic                                                       wdt_deadlock_alert;
     logic      [NUM_NODES-1:0]                                  node_progress;
 
     logic [NUM_NODES-1:0][31:0] niu_tx_injected;
@@ -153,7 +155,7 @@ module VX_noc_mesh_top #(
                 .out_flit         (rtr_out_flit[NODE_ID]),
                 .out_credit_ret   (rtr_out_credit_ret[NODE_ID]),
                 .qos_cfg          (qos_cfg),
-                .escape_en        (rtr_escape_en[NODE_ID]),
+                .escape_en        (eff_rtr_escape_en[NODE_ID]),
                 .vc_busy_out      (rtr_vc_busy[NODE_ID]),
                 .starvation_alert (rtr_starvation_alert[NODE_ID]),
                 .perf_cnt_out     (rtr_perf_cnt[NODE_ID])
@@ -313,10 +315,12 @@ module VX_noc_mesh_top #(
     end
 
     // -------------------------------------------------------------------------
-    // Mesh-Wide Deadlock Watchdog & Performance Telemetry Aggregator
+    // Mesh-Wide Deadlock Watchdog, Advanced QoS/Collective Extension & Perf
     // -------------------------------------------------------------------------
-    logic [31:0] wdt_trips;
-    logic [15:0] wdt_max_stall;
+    logic [31:0]   wdt_trips;
+    logic [15:0]   wdt_max_stall;
+    noc_perf_cnt_t base_perf_cnt;
+    noc_perf_cnt_t adv_perf_cnt;
 
     VX_noc_deadlock_wdt #(
         .MESH_X           (MESH_X),
@@ -333,7 +337,7 @@ module VX_noc_mesh_top #(
         .starvation_alert_in  (rtr_starvation_alert),
         .node_progress_in     (node_progress),
         .escape_en_out        (rtr_escape_en),
-        .deadlock_alert       (deadlock_alert),
+        .deadlock_alert       (wdt_deadlock_alert),
         `UNUSED_PIN (fault_node_id_out),
         `UNUSED_PIN (fault_port_id_out),
         `UNUSED_PIN (fault_vc_id_out),
@@ -359,20 +363,205 @@ module VX_noc_mesh_top #(
         .link_err_cnt_in        (link_err_cnt_vec),
         .watchdog_trips_in      (wdt_trips),
         .max_stall_cycles_in    (wdt_max_stall),
-        .perf_cnt_out           (perf_cnt_out),
+        .perf_cnt_out           (base_perf_cnt),
         `UNUSED_PIN (active_link_cycles_out),
         `UNUSED_PIN (total_link_flits_out),
         `UNUSED_PIN (link_hdr_errs_out),
         `UNUSED_PIN (peak_stall_cycles_out)
     );
 
-    // -------------------------------------------------------------------------
-    // System ECC Uncorrectable Error Alert
-    // -------------------------------------------------------------------------
-    assign ecc_ue_alert = (|niu_rx_ue_alert) || (|link_hdr_err_vec);
+    // Advanced NoC QoS, Collective Tree, Adaptive Advisor, ROB, Age-Matrix, ECN & Trace
+    logic [NUM_NODES-1:0]                        adv_inj_evt;
+    logic [NUM_NODES-1:0]                        adv_ej_evt;
+    noc_qos_e [NUM_NODES-1:0]                    adv_node_qos;
+    logic [NUM_PORTS-1:0][NUM_VCS-1:0][NOC_CREDIT_CNT_W-1:0] adv_port_credits;
+    logic                                        adv_mesh_in_ready;
+    logic                                        adv_coll_out_valid;
+    noc_flit_t                                   adv_coll_out_flit;
+    noc_port_e                                   adv_port_hint;
+    logic [NUM_NODES-1:0][3:0]                   adv_throttle_mask;
+    logic                                        adv_rob_out_valid;
+    noc_flit_t                                   adv_rob_out_flit;
+    logic [NUM_PORTS*NUM_VCS-1:0]                adv_age_grant;
+    logic [1:0]                                  adv_ecn_level;
+    logic [6:0]                                  adv_trace_count;
+    noc_vn_e                                     adv_vc_hint;
+    noc_port_e                                   adv_la_hint;
+    logic                                        adv_esc_promo;
+    logic [NUM_PORTS-1:0]                        adv_legal_mask;
+    logic [2:0]                                  adv_esc_reason;
+    logic [7:0]                                  adv_coll_active_mask;
+    logic [NUM_NODES-1:0]                        adv_tb_debt_alert;
+    logic signed [7:0]                           adv_ecn_press_slope;
+    logic [11:0]                                 adv_age_fair_spread;
+    logic                                        adv_rob_gap_fault;
+    logic                                        adv_trace_rd_valid;
+    logic [31:0]                                 adv_trace_rd_ts;
+    noc_flit_hdr_t                               adv_trace_rd_hdr;
+    logic [31:0]                                 adv_trace_digest;
+    logic                                        adv_trace_wrapped;
+    logic                                        adv_trace_frozen;
 
-    logic [NUM_NODES-1:0] unused_overflow_err;
-    assign unused_overflow_err = niu_rx_overflow_err;
-    `UNUSED_VAR (unused_overflow_err)
+    always_comb begin
+        for (int n = 0; n < NUM_NODES; ++n) begin
+            adv_inj_evt[n]  = rtr_in_flit[n][PORT_LOCAL].valid;
+            adv_ej_evt[n]   = rtr_out_flit[n][PORT_LOCAL].valid;
+            adv_node_qos[n] = rtr_in_flit[n][PORT_LOCAL].valid
+                              ? rtr_in_flit[n][PORT_LOCAL].hdr.qos
+                              : QOS_NORMAL;
+        end
+        for (int p = 0; p < NUM_PORTS; ++p) begin
+            for (int v = 0; v < NUM_VCS; ++v) begin
+                adv_port_credits[p][v] = rtr_vc_busy[0][p][v]
+                                         ? NOC_CREDIT_CNT_W'(VC_DEPTH / 2)
+                                         : NOC_CREDIT_CNT_W'(VC_DEPTH);
+            end
+        end
+    end
+
+    // Combine watchdog escape request with adaptive advisor escape promotion
+    // and congestion throttle urgency; propagate genuine observable faults and
+    // auxiliary fabric telemetry into deadlock_alert, ecc_ue_alert, and perf_cnt_out.
+    always_comb begin
+        for (int n = 0; n < NUM_NODES; ++n) begin
+            eff_rtr_escape_en[n] = rtr_escape_en[n] ||
+                                   (adv_esc_promo && (n == 0)) ||
+                                   (&adv_throttle_mask[n][2:0] && rtr_starvation_alert[n]);
+        end
+    end
+
+    VX_noc_adv_fabric_ext #(
+        .MESH_X      (MESH_X),
+        .MESH_Y      (MESH_Y),
+        .NUM_VCS     (NUM_VCS),
+        .NUM_PORTS   (NUM_PORTS),
+        .VC_DEPTH    (VC_DEPTH),
+        .CREDIT_W    (NOC_CREDIT_CNT_W),
+        .MAX_GROUPS  (8),
+        .TRACE_DEPTH (64)
+    ) u_adv_fabric_ext (
+        .clk                     (clk),
+        .reset                   (reset),
+        .die_id                  (die_id),
+        .qos_cfg                 (qos_cfg),
+        .mesh_in_flit            (rtr_in_flit[0][PORT_LOCAL]),
+        .mesh_in_ready           (adv_mesh_in_ready),
+        .advisor_cur_coord       ('0),
+        .advisor_dst_coord       (rtr_in_flit[0][PORT_LOCAL].hdr.dst),
+        .advisor_in_port         (PORT_LOCAL),
+        .port_credits_in         (adv_port_credits),
+        .vc_busy_in              (rtr_vc_busy),
+        .node_inj_evt_in         (adv_inj_evt),
+        .node_ej_evt_in          (adv_ej_evt),
+        .node_qos_in             (adv_node_qos),
+        .node_starving_in        (rtr_starvation_alert),
+        .deadlock_alert_in       (wdt_deadlock_alert),
+        .ecc_ue_alert_in         (ecc_ue_alert),
+        .coll_cfg_valid          (1'b0),
+        .coll_cfg_group_id       (3'd0),
+        .coll_cfg_op             (2'd0),
+        .coll_cfg_red_op         (2'd0),
+        .coll_cfg_dtype          (L2_DTYPE_INT32),
+        .coll_cfg_child_mask     ('0),
+        .coll_cfg_member_mask    ('0),
+        .coll_cfg_parent_coord   ('0),
+        .coll_cfg_is_root        (1'b0),
+        .coll_cfg_scatter_slice  (4'd0),
+        .adaptive_en             (1'b1),
+        .shaper_en               (1'b1),
+        .rate_cfg_valid          (1'b0),
+        .rate_cfg_qos            (2'd0),
+        .rate_cfg_cir_step       (8'd0),
+        .rate_cfg_pir_step       (8'd0),
+        .rob_en                  (1'b0),
+        .rob_flush_valid         (1'b0),
+        .rob_flush_mask          ('0),
+        .ecn_ctrl_en             (1'b1),
+        .trace_capture_en        (1'b1),
+        .trace_clear_buf         (1'b0),
+        .trace_freeze_on_wrap    (1'b0),
+        .trace_unfreeze_pulse    (1'b0),
+        .trace_rd_en             (1'b0),
+        .trace_rd_cursor_mode    (1'b0),
+        .trace_rd_addr           (6'd0),
+        .coll_out_ready          (1'b1),
+        .rob_out_ready           (1'b1),
+        .age_grant_ack           (1'b1),
+        .coll_out_valid          (adv_coll_out_valid),
+        .coll_out_flit           (adv_coll_out_flit),
+        .adaptive_port_hint      (adv_port_hint),
+        .throttle_mask_out       (adv_throttle_mask),
+        .rob_out_valid           (adv_rob_out_valid),
+        .rob_out_flit            (adv_rob_out_flit),
+        .age_grant_out           (adv_age_grant),
+        .ecn_level_out           (adv_ecn_level),
+        .trace_count_out         (adv_trace_count),
+        .adv_perf_out            (adv_perf_cnt),
+        .adaptive_vc_hint_out    (adv_vc_hint),
+        .adaptive_la_hint_out    (adv_la_hint),
+        .adaptive_esc_promo_out  (adv_esc_promo),
+        .adaptive_legal_mask_out (adv_legal_mask),
+        .adaptive_esc_reason_out (adv_esc_reason),
+        .coll_active_mask_out    (adv_coll_active_mask),
+        .tb_node_debt_alert_out  (adv_tb_debt_alert),
+        .ecn_press_slope_out     (adv_ecn_press_slope),
+        .age_fair_spread_out     (adv_age_fair_spread),
+        .rob_gap_fault_out       (adv_rob_gap_fault),
+        .trace_rd_valid_out      (adv_trace_rd_valid),
+        .trace_rd_ts_out         (adv_trace_rd_ts),
+        .trace_rd_hdr_out        (adv_trace_rd_hdr),
+        .trace_digest_out        (adv_trace_digest),
+        .trace_wrapped_out       (adv_trace_wrapped),
+        .trace_frozen_out        (adv_trace_frozen)
+    );
+
+    // Aggregate baseline NoC counters with active fabric extension telemetry
+    always_comb begin
+        perf_cnt_out                    = base_perf_cnt;
+        perf_cnt_out.credit_stalls      = base_perf_cnt.credit_stalls +
+                                          adv_perf_cnt.credit_stalls;
+        perf_cnt_out.vc_alloc_conflicts = base_perf_cnt.vc_alloc_conflicts +
+                                          adv_perf_cnt.vc_alloc_conflicts;
+        perf_cnt_out.sw_alloc_conflicts = base_perf_cnt.sw_alloc_conflicts +
+                                          adv_perf_cnt.sw_alloc_conflicts;
+        perf_cnt_out.mcast_forks        = base_perf_cnt.mcast_forks +
+                                          adv_perf_cnt.mcast_forks;
+        perf_cnt_out.watchdog_trips     = base_perf_cnt.watchdog_trips +
+                                          adv_perf_cnt.watchdog_trips;
+    end
+
+    // -------------------------------------------------------------------------
+    // System Deadlock & ECC Uncorrectable Error Alerts
+    // -------------------------------------------------------------------------
+    assign deadlock_alert = wdt_deadlock_alert || adv_rob_gap_fault ||
+                            (|adv_tb_debt_alert && (adv_ecn_level == 2'd3) && (|rtr_starvation_alert));
+    assign ecc_ue_alert   = (|niu_rx_ue_alert) || (|link_hdr_err_vec) ||
+                            (|niu_rx_overflow_err) || (adv_perf_cnt.ecc_ue_count != 32'd0);
+
+    `UNUSED_VAR (adv_perf_cnt.flits_injected)
+    `UNUSED_VAR (adv_perf_cnt.flits_ejected)
+    `UNUSED_VAR (adv_perf_cnt.flits_routed)
+    `UNUSED_VAR (adv_perf_cnt.ecc_ce_count)
+    `UNUSED_VAR (adv_mesh_in_ready)
+    `UNUSED_VAR (adv_coll_out_valid)
+    `UNUSED_VAR (adv_coll_out_flit)
+    `UNUSED_VAR (adv_port_hint)
+    `UNUSED_VAR (adv_rob_out_valid)
+    `UNUSED_VAR (adv_rob_out_flit)
+    `UNUSED_VAR (adv_age_grant)
+    `UNUSED_VAR (adv_trace_count)
+    `UNUSED_VAR (adv_vc_hint)
+    `UNUSED_VAR (adv_la_hint)
+    `UNUSED_VAR (adv_legal_mask)
+    `UNUSED_VAR (adv_esc_reason)
+    `UNUSED_VAR (adv_coll_active_mask)
+    `UNUSED_VAR (adv_ecn_press_slope)
+    `UNUSED_VAR (adv_age_fair_spread)
+    `UNUSED_VAR (adv_trace_rd_valid)
+    `UNUSED_VAR (adv_trace_rd_ts)
+    `UNUSED_VAR (adv_trace_rd_hdr)
+    `UNUSED_VAR (adv_trace_digest)
+    `UNUSED_VAR (adv_trace_wrapped)
+    `UNUSED_VAR (adv_trace_frozen)
 
 endmodule

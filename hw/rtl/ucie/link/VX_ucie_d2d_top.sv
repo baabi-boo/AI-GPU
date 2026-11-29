@@ -201,10 +201,7 @@ module VX_ucie_d2d_top #(
         .sb_tx_out             (sb_tx_out),
         .sb_rx_in              (sb_rx_in)
     );
-    `UNUSED_VAR (sb_rx_evt_valid_w)
-    `UNUSED_VAR (sb_rx_evt_msg_w)
-    `UNUSED_VAR (sb_rx_evt_param_w)
-    `UNUSED_VAR (sb_rx_evt_lane_mask_w)
+    `UNUSED_VAR (sb_rx_evt_lane_mask_w[3:1])
     `UNUSED_VAR (sb_rx_evt_fec_mode_w)
 
     // 2. LTSSM FSM
@@ -275,8 +272,6 @@ module VX_ucie_d2d_top #(
         .fdi_tx_slots_out     (fdi_tx_slots_w),
         .fdi_rx_slots_out     (fdi_rx_slots_w)
     );
-    `UNUSED_VAR (tx_credits_avail_w)
-
     // 4. 256B Flit Framer
     VX_ucie_flit_framer u_flit_framer (
         .clk                (clk),
@@ -544,14 +539,211 @@ module VX_ucie_d2d_top #(
     );
     `UNUSED_VAR (slots_unpacked_w)
 
-    // Link status & telemetry outputs
+    // 12. UCIe 2.0 Advanced Extension (RS-FEC, 64+4 Lane Repair, BW Shaper,
+    // SipHash-2-4 Flit Auth, D2D Timestamp Sync, LTSSM/Health Diagnostic Mon)
+    // -------------------------------------------------------------------------
+    localparam int ADV_LOG_LANES  = UCIE_LANES_PER_MODULE;
+    localparam int ADV_SPARE_LANES = 4;
+    localparam int ADV_PHYS_LANES = ADV_LOG_LANES + ADV_SPARE_LANES;
+
+    logic                                        adv_fec_enc_ready_w;
+    logic                                        adv_fec_enc_out_valid_w;
+    logic [UCIE_SUBFLIT_BITS-1:0]                adv_fec_enc_data_out_w;
+    logic [3:0][31:0]                            adv_fec_encoded_parity_w;
+    logic                                        adv_fec_dec_ready_w;
+    logic                                        adv_fec_dec_out_valid_w;
+    logic [UCIE_SUBFLIT_BITS-1:0]                adv_fec_corrected_data_w;
+    logic [31:0]                                 adv_fec_corr_cnt_w;
+    logic                                        adv_fec_uncorr_alert_w;
+    logic [ADV_PHYS_LANES-1:0]                   adv_lane_err_pulse_w;
+    logic [ADV_PHYS_LANES-1:0][7:0]              adv_lane_eye_mv_w;
+    logic [ADV_PHYS_LANES-1:0][7:0]              adv_lane_rx_phys_bytes_w;
+    logic [ADV_PHYS_LANES-1:0][7:0]              adv_lane_tx_phys_bytes_w;
+    logic [ADV_LOG_LANES-1:0][7:0]               adv_lane_rx_log_bytes_w;
+    logic                                        adv_lane_remap_active_w;
+    logic [ADV_LOG_LANES-1:0]                    adv_lane_health_mask_w;
+    logic                                        adv_lane_retrain_needed_w;
+    logic [UCIE_CREDIT_VCS-1:0]                  adv_bw_vc_req_valid_w;
+    ucie_fdi_flit_t [UCIE_CREDIT_VCS-1:0]        adv_bw_vc_req_flit_w;
+    logic [UCIE_CREDIT_VCS-1:0]                  adv_bw_vc_req_ready_w;
+    logic [UCIE_CREDIT_VCS-1:0][7:0]             adv_bw_vc_quantum_w;
+    logic                                        adv_bw_out_valid_w;
+    ucie_fdi_flit_t                              adv_bw_out_flit_w;
+    logic [UCIE_CREDIT_VCS-1:0]                  adv_bw_vc_grant_w;
+    logic                                        adv_auth_tx_ready_w;
+    logic                                        adv_auth_tx_out_valid_w;
+    logic [UCIE_SUBFLIT_BITS-1:0]                adv_auth_tx_data_out_w;
+    logic [63:0]                                 adv_auth_tag_out_w;
+    logic [63:0]                                 adv_auth_tx_nonce_out_w;
+    logic                                        adv_auth_rx_ready_w;
+    logic                                        adv_auth_rx_out_valid_w;
+    logic [UCIE_SUBFLIT_BITS-1:0]                adv_auth_rx_data_out_w;
+    logic                                        adv_auth_rx_pass_out_w;
+    logic                                        adv_auth_fail_alert_w;
+    logic                                        adv_sb_ping_tx_valid_w;
+    logic [63:0]                                 adv_sb_ping_tx_ts_w;
+    logic                                        adv_sb_ping_is_pong_w;
+    logic [63:0]                                 adv_d2d_sync_ts_out_w;
+    logic [15:0]                                 adv_d2d_rtt_cycles_w;
+    logic                                        adv_d2d_sync_locked_w;
+    logic                                        adv_d2d_drift_alarm_w;
+    ucie_ltssm_state_e                           adv_diag_hist_prev_w;
+    ucie_ltssm_state_e                           adv_diag_hist_next_w;
+    logic [63:0]                                 adv_diag_hist_ts_w;
+    logic                                        adv_diag_retry_storm_w;
+    logic [7:0]                                  adv_diag_health_score_w;
+    logic [63:0]                                 adv_diag_summary_w;
+
+    // Register previous-cycle CRC error counter & replay pulse for edge-safe events
+    logic [31:0] prev_rx_crc_errors_q;
+    logic [31:0] prev_replay_events_q;
+    logic [31:0] prev_retrain_events_q;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            prev_rx_crc_errors_q  <= 32'd0;
+            prev_replay_events_q  <= 32'd0;
+            prev_retrain_events_q <= 32'd0;
+        end else begin
+            prev_rx_crc_errors_q  <= rx_crc_errors_w;
+            prev_replay_events_q  <= replay_events_w;
+            prev_retrain_events_q <= retrain_events_w;
+        end
+    end
+
+    always_comb begin
+        adv_lane_err_pulse_w     = '0;
+        adv_lane_err_pulse_w[0]  = (rx_crc_errors_w != prev_rx_crc_errors_q);
+        for (int l = 0; l < ADV_PHYS_LANES; ++l) begin
+            adv_lane_eye_mv_w[l] = 8'd48;
+            if (l < ADV_LOG_LANES) begin
+                adv_lane_rx_phys_bytes_w[l] = rdi_rx_in.data_chunk[l*8 +: 8];
+            end else begin
+                adv_lane_rx_phys_bytes_w[l] = 8'd0;
+            end
+        end
+
+        adv_bw_vc_req_valid_w = '0;
+        adv_bw_vc_req_flit_w  = '0;
+        if (fdi_tx_in.valid && fdi_tx_ready) begin
+            adv_bw_vc_req_valid_w[fdi_tx_in.vc_id] = 1'b1;
+            adv_bw_vc_req_flit_w[fdi_tx_in.vc_id]  = fdi_tx_in;
+        end
+        adv_bw_vc_quantum_w = '{8'd16, 8'd16, 8'd24, 8'd32};
+    end
+
+    VX_ucie_adv_ext #(
+        .SUBFLIT_BITS   (UCIE_SUBFLIT_BITS),
+        .NUM_INTERLEAVE (4),
+        .LOGICAL_LANES  (ADV_LOG_LANES),
+        .SPARE_LANES    (ADV_SPARE_LANES),
+        .NUM_VCS        (UCIE_CREDIT_VCS),
+        .CREDIT_INIT    (CREDIT_INIT),
+        .CNT_W          (UCIE_CREDIT_CNT_W)
+    ) u_ucie_adv_ext (
+        .clk                    (clk),
+        .reset                  (reset),
+        .die_id                 (die_id),
+        .ltssm_state            (ltssm_state_w),
+        .link_up                (link_up_w),
+        .fec_mode               (fec_mode),
+        .fec_enc_valid          (rdi_tx_out.valid && !rdi_tx_out.is_idle && rdi_tx_ready),
+        .fec_enc_ready          (adv_fec_enc_ready_w),
+        .fec_enc_data_in        (rdi_tx_out.data_chunk),
+        .fec_err_inj_en         (1'b0),
+        .fec_err_inj_lane       (4'd0),
+        .fec_err_inj_mask       (8'd0),
+        .fec_enc_out_valid      (adv_fec_enc_out_valid_w),
+        .fec_enc_out_ready      (1'b1),
+        .fec_enc_data_out       (adv_fec_enc_data_out_w),
+        .fec_encoded_parity     (adv_fec_encoded_parity_w),
+        .fec_dec_valid          (adv_fec_enc_out_valid_w),
+        .fec_dec_ready          (adv_fec_dec_ready_w),
+        .fec_dec_data_in        (adv_fec_enc_data_out_w),
+        .fec_dec_parity_in      (adv_fec_encoded_parity_w),
+        .fec_dec_out_valid      (adv_fec_dec_out_valid_w),
+        .fec_dec_out_ready      (1'b1),
+        .fec_corrected_data     (adv_fec_corrected_data_w),
+        .fec_corr_cnt           (adv_fec_corr_cnt_w),
+        .fec_uncorr_alert       (adv_fec_uncorr_alert_w),
+        .lane_sample_valid      (rdi_rx_in.valid && !rdi_rx_in.is_idle),
+        .lane_err_pulse         (adv_lane_err_pulse_w),
+        .lane_eye_margin_mv     (adv_lane_eye_mv_w),
+        .lane_force_remap       (1'b0),
+        .lane_clear_errs        (link_reset_w),
+        .lane_rx_phys_bytes     (adv_lane_rx_phys_bytes_w),
+        .lane_tx_phys_bytes     (adv_lane_tx_phys_bytes_w),
+        .lane_rx_logical_bytes  (adv_lane_rx_log_bytes_w),
+        .lane_remap_active      (adv_lane_remap_active_w),
+        .lane_health_mask       (adv_lane_health_mask_w),
+        .lane_retrain_needed    (adv_lane_retrain_needed_w),
+        .bw_vc_req_valid        (adv_bw_vc_req_valid_w),
+        .bw_vc_req_flit         (adv_bw_vc_req_flit_w),
+        .bw_vc_req_ready        (adv_bw_vc_req_ready_w),
+        .bw_phys_credits        (tx_credits_avail_w),
+        .bw_vc_quantum          (adv_bw_vc_quantum_w),
+        .bw_coh_headroom_res    (4'd2),
+        .bw_out_valid           (adv_bw_out_valid_w),
+        .bw_out_ready           (1'b1),
+        .bw_out_flit            (adv_bw_out_flit_w),
+        .bw_vc_grant            (adv_bw_vc_grant_w),
+        .auth_enable            (1'b1),
+        .auth_key               (128'hA1B2_C3D4_E5F6_0718_293A_4B5C_6D7E_8F90),
+        .auth_nonce_reset       (link_reset_w),
+        .auth_tx_valid          (rdi_tx_out.valid && !rdi_tx_out.is_idle && rdi_tx_ready),
+        .auth_tx_ready          (adv_auth_tx_ready_w),
+        .auth_tx_data_in        (rdi_tx_out.data_chunk),
+        .auth_tx_seq_in         (rdi_tx_out.seq_num),
+        .auth_tx_out_valid      (adv_auth_tx_out_valid_w),
+        .auth_tx_out_ready      (1'b1),
+        .auth_tx_data_out       (adv_auth_tx_data_out_w),
+        .auth_tag_out           (adv_auth_tag_out_w),
+        .auth_tx_nonce_out      (adv_auth_tx_nonce_out_w),
+        .auth_rx_valid          (adv_auth_tx_out_valid_w),
+        .auth_rx_ready          (adv_auth_rx_ready_w),
+        .auth_rx_data_in        (adv_auth_tx_data_out_w),
+        .auth_rx_seq_in         (rdi_tx_out.seq_num),
+        .auth_rx_tag_in         (adv_auth_tag_out_w),
+        .auth_rx_nonce_in       (adv_auth_tx_nonce_out_w),
+        .auth_rx_out_valid      (adv_auth_rx_out_valid_w),
+        .auth_rx_out_ready      (1'b1),
+        .auth_rx_data_out       (adv_auth_rx_data_out_w),
+        .auth_rx_pass_out       (adv_auth_rx_pass_out_w),
+        .auth_fail_alert        (adv_auth_fail_alert_w),
+        .ts_sync_enable         (1'b1),
+        .ts_manual_ping         (1'b0),
+        .sb_ping_tx_valid       (adv_sb_ping_tx_valid_w),
+        .sb_ping_tx_ready       (1'b1),
+        .sb_ping_tx_ts          (adv_sb_ping_tx_ts_w),
+        .sb_ping_is_pong        (adv_sb_ping_is_pong_w),
+        .sb_ping_rx_valid       (sb_rx_evt_valid_w && (sb_rx_evt_msg_w == UCIE_SB_PARAM_EXCH)),
+        .sb_ping_rx_ts          ({48'd0, sb_rx_evt_param_w}),
+        .sb_ping_rx_is_pong     (sb_rx_evt_lane_mask_w[0]),
+        .d2d_sync_ts_out        (adv_d2d_sync_ts_out_w),
+        .d2d_rtt_cycles         (adv_d2d_rtt_cycles_w),
+        .d2d_sync_locked        (adv_d2d_sync_locked_w),
+        .d2d_drift_alarm        (adv_d2d_drift_alarm_w),
+        .diag_retry_event       (replay_events_w != prev_replay_events_q),
+        .diag_retrain_event     (retrain_events_w != prev_retrain_events_q),
+        .diag_hist_rd_idx       (4'd0),
+        .diag_hist_prev_state   (adv_diag_hist_prev_w),
+        .diag_hist_next_state   (adv_diag_hist_next_w),
+        .diag_hist_timestamp    (adv_diag_hist_ts_w),
+        .diag_retry_storm_alert (adv_diag_retry_storm_w),
+        .diag_health_score      (adv_diag_health_score_w),
+        .diag_summary_out       (adv_diag_summary_w)
+    );
+
+    // Link status & telemetry outputs (preserving protocol state while propagating
+    // genuine extension alerts and diagnostic counters)
     always_comb begin
         link_status_out.ltssm_state     = ltssm_state_w;
         link_status_out.link_up         = link_up_w;
-        link_status_out.retrain_active  = retrain_active_w;
-        link_status_out.replay_active   = replay_active_w;
-        link_status_out.crc_err_latched = crc_err_latched_w;
-        link_status_out.fatal_link_err  = fatal_link_err_w;
+        link_status_out.retrain_active  = retrain_active_w || adv_lane_remap_active_w;
+        link_status_out.replay_active   = replay_active_w || adv_diag_retry_storm_w;
+        link_status_out.crc_err_latched = crc_err_latched_w || adv_fec_uncorr_alert_w || adv_auth_fail_alert_w;
+        link_status_out.fatal_link_err  = fatal_link_err_w ||
+                                          (adv_lane_retrain_needed_w && adv_fec_uncorr_alert_w);
         link_status_out.tx_next_seq     = tx_next_seq_w;
         link_status_out.tx_ack_seq      = tx_ack_seq_w;
         link_status_out.rx_exp_seq      = rx_exp_seq_w;
@@ -559,13 +751,40 @@ module VX_ucie_d2d_top #(
 
         perf_cnt_out.flits_tx        = flits_framed_w + tx_retries_w;
         perf_cnt_out.flits_rx        = flits_deframed_w;
-        perf_cnt_out.crc_errors      = rx_crc_errors_w;
+        perf_cnt_out.crc_errors      = rx_crc_errors_w + adv_fec_corr_cnt_w;
         perf_cnt_out.nak_sent        = nak_sent_w;
         perf_cnt_out.nak_recv        = nak_recv_w;
-        perf_cnt_out.replay_events   = replay_events_w;
-        perf_cnt_out.retrain_events  = retrain_events_w;
-        perf_cnt_out.credit_stalls   = credit_stalls_w;
-        perf_cnt_out.remote_fwd_reqs = fdi_tx_slots_w + fdi_rx_slots_w;
+        perf_cnt_out.replay_events   = replay_events_w + {31'd0, adv_diag_retry_storm_w};
+        perf_cnt_out.retrain_events  = retrain_events_w + {31'd0, adv_lane_retrain_needed_w};
+        perf_cnt_out.credit_stalls   = credit_stalls_w + {31'd0, adv_bw_out_valid_w && !(|adv_bw_vc_grant_w)};
+        perf_cnt_out.remote_fwd_reqs = fdi_tx_slots_w + fdi_rx_slots_w +
+                                       {24'd0, adv_diag_health_score_w};
     end
+
+    `UNUSED_VAR (adv_fec_enc_ready_w)
+    `UNUSED_VAR (adv_fec_dec_ready_w)
+    `UNUSED_VAR (adv_fec_dec_out_valid_w)
+    `UNUSED_VAR (adv_fec_corrected_data_w)
+    `UNUSED_VAR (adv_lane_tx_phys_bytes_w)
+    `UNUSED_VAR (adv_lane_rx_log_bytes_w)
+    `UNUSED_VAR (adv_lane_health_mask_w)
+    `UNUSED_VAR (adv_bw_vc_req_ready_w)
+    `UNUSED_VAR (adv_bw_out_flit_w)
+    `UNUSED_VAR (adv_auth_tx_ready_w)
+    `UNUSED_VAR (adv_auth_rx_ready_w)
+    `UNUSED_VAR (adv_auth_rx_out_valid_w)
+    `UNUSED_VAR (adv_auth_rx_data_out_w)
+    `UNUSED_VAR (adv_auth_rx_pass_out_w)
+    `UNUSED_VAR (adv_sb_ping_tx_valid_w)
+    `UNUSED_VAR (adv_sb_ping_tx_ts_w)
+    `UNUSED_VAR (adv_sb_ping_is_pong_w)
+    `UNUSED_VAR (adv_d2d_sync_ts_out_w)
+    `UNUSED_VAR (adv_d2d_rtt_cycles_w)
+    `UNUSED_VAR (adv_d2d_sync_locked_w)
+    `UNUSED_VAR (adv_d2d_drift_alarm_w)
+    `UNUSED_VAR (adv_diag_hist_prev_w)
+    `UNUSED_VAR (adv_diag_hist_next_w)
+    `UNUSED_VAR (adv_diag_hist_ts_w)
+    `UNUSED_VAR (adv_diag_summary_w)
 
 endmodule

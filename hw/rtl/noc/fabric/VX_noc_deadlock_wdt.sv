@@ -52,9 +52,9 @@ module VX_noc_deadlock_wdt #(
         end
     end
 
-    logic [24:0] unused_qos_fields;
-    assign unused_qos_fields = {qos_cfg.weight, qos_cfg.age_boost_thresh, qos_cfg.strict_critical_en};
-    `UNUSED_VAR (unused_qos_fields)
+    `UNUSED_VAR (qos_cfg.weight)
+    `UNUSED_VAR (qos_cfg.age_boost_thresh)
+    `UNUSED_VAR (qos_cfg.strict_critical_en)
 
     // -------------------------------------------------------------------------
     // Per-Node / Per-Port / Per-VC Stall Counters & Progress Watchers

@@ -199,9 +199,7 @@ module VX_noc_flit_ecc_enc #(
         end
     end
 
-    logic [7:0] unused_hdr_lo;
-    assign unused_hdr_lo = hdr_raw_bits[NOC_HDR_ECC_W-1:0];
-    `UNUSED_VAR (unused_hdr_lo)
+    `UNUSED_VAR (hdr_raw_bits[NOC_HDR_ECC_W-1:0])
 
     // -------------------------------------------------------------------------
     // Encoder Telemetry Counters & Optional Output Pipeline Register

@@ -270,11 +270,11 @@ package VX_l2_moesi_pkg;
     );
         logic [L2_PA_W-9:0] granule;
         logic               folded;
-        logic               unused_zero;
-        granule     = phys_addr[L2_PA_W-1:8];
-        unused_zero = &{1'b0, phys_addr[7:0], granule[39:13], granule[11:7], granule[5:1]};
-        folded      = granule[0] ^ granule[6] ^ granule[12];
-        return dual_die_en ? (unused_zero ? 1'b0 : folded) : 1'b0;
+        granule = phys_addr[L2_PA_W-1:8];
+        folded  = granule[0] ^ granule[6] ^ granule[12];
+        return dual_die_en
+               ? ((&{1'b0, phys_addr[7:0], granule[39:13], granule[11:7], granule[5:1]}) ? 1'b0 : folded)
+               : 1'b0;
     endfunction
 
     function automatic logic [L2_SLICE_ID_W-1:0] l2_hash_slice_id(
@@ -284,12 +284,10 @@ package VX_l2_moesi_pkg;
         logic [L2_PA_W-9:0] granule;
         logic [L2_PA_W-9:0] g_shifted;
         logic [2:0]         s_raw;
-        logic               unused_zero;
-        granule     = phys_addr[L2_PA_W-1:8];
-        g_shifted   = dual_die_en ? (granule >> 1) : granule;
-        unused_zero = &{1'b0, phys_addr[7:0], g_shifted[39:12], g_shifted[8:7], g_shifted[3]};
-        s_raw       = g_shifted[2:0] ^ g_shifted[6:4] ^ g_shifted[11:9];
-        return unused_zero ? 3'd0 : s_raw;
+        granule   = phys_addr[L2_PA_W-1:8];
+        g_shifted = dual_die_en ? (granule >> 1) : granule;
+        s_raw     = g_shifted[2:0] ^ g_shifted[6:4] ^ g_shifted[11:9];
+        return (&{1'b0, phys_addr[7:0], g_shifted[39:12], g_shifted[8:7], g_shifted[3]}) ? 3'd0 : s_raw;
     endfunction
 
     function automatic logic [5:0] l2_hash_hbm_pc(

@@ -277,9 +277,9 @@ module VX_noc_niu_tx #(
         end
     end
 
-    logic [19:0] unused_qos_tail;
-    assign unused_qos_tail = {qos_cfg.starvation_limit, qos_cfg.weight[1], qos_cfg.weight[0]};
-    `UNUSED_VAR (unused_qos_tail)
+    `UNUSED_VAR (qos_cfg.starvation_limit)
+    `UNUSED_VAR (qos_cfg.weight[1])
+    `UNUSED_VAR (qos_cfg.weight[0])
 
     always_ff @(posedge clk) begin
         if (reset) begin

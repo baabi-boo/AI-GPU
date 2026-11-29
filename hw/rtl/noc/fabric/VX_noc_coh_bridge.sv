@@ -129,15 +129,14 @@ module VX_noc_coh_bridge #(
     logic [L2_SLICE_ID_W-1:0] tx_req_hold_slice;
     noc_coord_t               tx_req_hold_src;
     noc_coord_t               tx_req_hold_dst;
-    logic [63:0]              unused_tx_req_hold_cmp;
-    logic [13:0]              unused_tx_req_hold_meta;
 
-    assign unused_tx_req_hold_cmp  = tx_req_hold_q.cmp_data;
-    assign unused_tx_req_hold_meta = {tx_req_hold_q.valid, tx_req_hold_q.src_die,
-                                      tx_req_hold_q.amo_op, tx_req_hold_q.dtype,
-                                      tx_req_hold_q.sector_mask, tx_req_hold_q.mig_part_id};
-    `UNUSED_VAR (unused_tx_req_hold_cmp)
-    `UNUSED_VAR (unused_tx_req_hold_meta)
+    `UNUSED_VAR (tx_req_hold_q.cmp_data)
+    `UNUSED_VAR (tx_req_hold_q.valid)
+    `UNUSED_VAR (tx_req_hold_q.src_die)
+    `UNUSED_VAR (tx_req_hold_q.amo_op)
+    `UNUSED_VAR (tx_req_hold_q.dtype)
+    `UNUSED_VAR (tx_req_hold_q.sector_mask)
+    `UNUSED_VAR (tx_req_hold_q.mig_part_id)
 
     always_comb begin
         tx_req_needs_2flits = req_has_wdata(tx_req_in.op);
@@ -300,13 +299,14 @@ module VX_noc_coh_bridge #(
     noc_flit_t   tx_dat_tail_flit;
     noc_coord_t  tx_dat_hold_src;
     noc_coord_t  tx_dat_hold_dst;
-    logic [56:0] unused_tx_dat_hold_meta;
 
-    assign unused_tx_dat_hold_meta = {tx_dat_hold_q.valid, tx_dat_hold_q.grant_state,
-                                      tx_dat_hold_q.addr, tx_dat_hold_q.sector_mask,
-                                      tx_dat_hold_q.dirty, tx_dat_hold_q.ecc_ce,
-                                      tx_dat_hold_q.ecc_ue};
-    `UNUSED_VAR (unused_tx_dat_hold_meta)
+    `UNUSED_VAR (tx_dat_hold_q.valid)
+    `UNUSED_VAR (tx_dat_hold_q.grant_state)
+    `UNUSED_VAR (tx_dat_hold_q.addr)
+    `UNUSED_VAR (tx_dat_hold_q.sector_mask)
+    `UNUSED_VAR (tx_dat_hold_q.dirty)
+    `UNUSED_VAR (tx_dat_hold_q.ecc_ce)
+    `UNUSED_VAR (tx_dat_hold_q.ecc_ue)
 
     always_comb begin
         tx_rsp_is_dat    = rsp_has_data(tx_rsp_in.rsp_op);
@@ -672,20 +672,10 @@ module VX_noc_coh_bridge #(
     assign rx_pkt_cnt_out = rx_pkt_cnt_q;
     assign proto_err_out  = proto_err_q;
 
-    logic [7:0]  unused_rx_req_decc;
-    logic [7:0]  unused_rx_snp_decc;
-    logic [7:0]  unused_rx_rsp_decc;
-    logic [7:0]  unused_rx_dat_decc;
-    logic [68:0] unused_rx_snp_hdr;
-    assign unused_rx_req_decc = rx_req_flit_in.data_ecc;
-    assign unused_rx_snp_decc = rx_snp_flit_in.data_ecc;
-    assign unused_rx_rsp_decc = rx_rsp_flit_in.data_ecc;
-    assign unused_rx_dat_decc = rx_dat_flit_in.data_ecc;
-    assign unused_rx_snp_hdr  = rx_snp_flit_in.hdr;
-    `UNUSED_VAR (unused_rx_req_decc)
-    `UNUSED_VAR (unused_rx_snp_decc)
-    `UNUSED_VAR (unused_rx_rsp_decc)
-    `UNUSED_VAR (unused_rx_dat_decc)
-    `UNUSED_VAR (unused_rx_snp_hdr)
+    `UNUSED_VAR (rx_req_flit_in.data_ecc)
+    `UNUSED_VAR (rx_snp_flit_in.data_ecc)
+    `UNUSED_VAR (rx_rsp_flit_in.data_ecc)
+    `UNUSED_VAR (rx_dat_flit_in.data_ecc)
+    `UNUSED_VAR (rx_snp_flit_in.hdr)
 
 endmodule
