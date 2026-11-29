@@ -12,8 +12,8 @@
     "P01-A03": "blocked",
     "P07-P11": "not_started"
   },
-  "generated_utc": "2026-11-27T16:36:54Z",
-  "source_commit": "0a0077f0c1cbbd2e5de77b9743aeca89dba1ea77",
+  "generated_utc": "2026-11-29T18:56:00Z",
+  "source_commit": "96d8f176256da09abed074f2678ed5b91ac5d11b",
   "reviewer": "pending_stage3_pro_review",
   "gates": {
     "verilator_lint_clean": {
@@ -26,7 +26,7 @@
       "outcome": "pass",
       "evidence_level": "rtl_verified",
       "artifact": "docs/project/evidence/b2-wave-14/sim_results.json",
-      "detail": "All 8/8 Verilator C++20 simulations passed on fresh post-fix binaries: golden_selftest ([tb_tcu_v2_golden_selftest] PASS: all reference invariants verified); fp4_fp6_fedp ([tb_fp4_fp6_fedp] PASS: checked=2137 vectors in 3056 cycles); fp8_bf16_fedp ([tb_fp8_bf16_fedp] PASS: checked=2041 vectors in 3348 cycles); systolic_array ([tb_systolic_array] PASS: checked=21 tiles in 636 cycles); sparse_wgmma ([tb_sparse_wgmma] PASS: tests=17 cycles=1641); tmem_subsystem ([tb_tmem_subsystem] PASS: checks=26 cycles=241 ce=1 ue=1); cluster_slice ([tb_cluster_slice] PASS: tests=2 cycles=661); epilogue_and_sva ([tb_epilogue_and_sva] PASS: checks=14 cycles=1295 (0 SVA assertion failures))."
+      "detail": "All 8/8 Verilator C++20 simulations passed on fresh Cycle 3 binaries: golden_selftest ([tb_tcu_v2_golden_selftest] PASS: all reference invariants verified); fp4_fp6_fedp ([tb_fp4_fp6_fedp] PASS: checked=2137 vectors in 3056 cycles); fp8_bf16_fedp ([tb_fp8_bf16_fedp] PASS: checked=2081 vectors in 3388 cycles); systolic_array ([tb_systolic_array] PASS: checked=21 tiles in 636 cycles); sparse_wgmma ([tb_sparse_wgmma] PASS: tests=18 cycles=1676); tmem_subsystem ([tb_tmem_subsystem] PASS: checks=47 cycles=430 ce=2 ue=1); cluster_slice ([tb_cluster_slice] PASS: tests=2 cycles=661); epilogue_and_sva ([tb_epilogue_and_sva] PASS: checks=14 cycles=1295 (0 SVA assertion failures))."
     },
     "sva_zero_failures": {
       "outcome": "pass",
@@ -38,32 +38,32 @@
       "outcome": "pass",
       "evidence_level": "rtl_verified",
       "artifact": "docs/project/evidence/b2-wave-14/formal_results.json",
-      "detail": "All 6 formal harnesses and 6 leaf Yosys synthesis smokes passed non-vacuously under Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0) + Z3 version 4.8.12 - 64 bit: formal_fp4_fp6_equiv (assert=PASS 20.461s, cover=PASS 8/8 18.098s); formal_fp8_bf16_props (assert=PASS 15.964s, cover=PASS 15/15 3.681s); formal_tmem_swizzle_ecc (assert=PASS 6.106s, cover=PASS 8/8 4.643s); formal_sparse_legality (assert=PASS 17.364s, cover=PASS 8/8 67.624s); formal_wgmma_handshake (assert=PASS 12.349s, cover=PASS 7/7 44.317s); formal_tmem_arb_alloc (assert=PASS 12.051s, cover=PASS 10/10 50.147s); 6/6 leaf synth smokes (synth -top ...; check -assert; stat) PASS."
+      "detail": "All 6 formal harnesses (56/56 cover points) and 6 leaf Yosys synthesis smokes passed non-vacuously under Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0) + Z3 version 4.8.12 - 64 bit: formal_fp4_fp6_equiv (assert=PASS 25.586s, cover=PASS 8/8 21.967s); formal_fp8_bf16_props (assert=PASS 16.043s, cover=PASS 15/15 4.376s); formal_tmem_swizzle_ecc (assert=PASS 7.27s, cover=PASS 8/8 5.778s); formal_sparse_legality (assert=PASS 20.785s, cover=PASS 8/8 76.202s); formal_wgmma_handshake (assert=PASS 13.072s, cover=PASS 7/7 49.652s); formal_tmem_arb_alloc (assert=PASS 14.025s, cover=PASS 10/10 58.113s); 6/6 leaf synth smokes (synth -top ...; check -assert; stat) PASS."
     },
     "pro_rtl_review": {
       "outcome": "not_run",
       "evidence_level": "source_present",
-      "detail": "Pending Stage 3 independent Pro RTL review, challenger, and auditor signoff."
+      "detail": "Pending Stage 3 Cycle 3 independent Pro RTL review, challenger, and auditor signoff."
     }
   },
   "loc_metrics": {
     "base_commit": "96424fa",
-    "committed_production_loc": 8812,
-    "committed_verification_test_loc": 3164,
-    "working_tree_production_delta": 31058,
-    "working_tree_verification_delta": 11752,
-    "net_production_loc": 39870,
-    "net_verification_test_loc": 14916,
-    "wave_net_production_loc": 31058,
-    "wave_net_test_loc": 11752,
+    "committed_production_loc": 39923,
+    "committed_verification_test_loc": 15024,
+    "working_tree_production_delta": 0,
+    "working_tree_verification_delta": 22,
+    "net_production_loc": 39923,
+    "net_verification_test_loc": 15046,
+    "wave_net_production_loc": 31111,
+    "wave_net_test_loc": 11882,
     "production_loc_by_bucket": {
-      "rtl_silicon": 31058,
-      "simx": 0,
+      "bootstrap": 8812,
       "compiler": 0,
-      "kernels": 0,
       "driver_runtime": 0,
       "frameworks_tools": 0,
-      "bootstrap": 8812
+      "kernels": 0,
+      "rtl_silicon": 31111,
+      "simx": 0
     },
     "anti_bloat_warnings": [],
     "frozen_path_violations": [],
@@ -72,5 +72,5 @@
     "clean_ip_scanned_files": 101,
     "clean_ip_violations": 0
   },
-  "notes": "Wave 14 Cycle 2B complete (pending Stage 3 independent Pro RTL review): 80 production RTL files under hw/rtl/tcu/v2 and hw/rtl/tmem (31,058 prod LOC) and 21 verification/formal files under hw/dv/tcu_v2 (11,752 test LOC); 7/7 RTL Verilator lint targets PASS (0 warnings), 8/8 fresh Verilator simulations + active SVA PASS (0 mismatches, 0 SVA failures), 6/6 formal assertion+cover proofs (56/56 cover points) PASS, and 6/6 leaf Yosys synth smokes PASS. Clean-IP 101/101 files, 0 violations; 30/30 pinned SHA-256 verified; 0 ownership warnings."
+  "notes": "Wave 14 Cycle 3 fresh rebuild and verification complete (pending Stage 3 Cycle 3 independent Pro review): 80 production RTL files under hw/rtl/tcu/v2 and hw/rtl/tmem (31,111 prod LOC) and 21 verification/formal files under hw/dv/tcu_v2 (11,882 test LOC); 7/7 RTL Verilator lint targets PASS (0 warnings), 8/8 fresh Verilator simulations + active SVA PASS (0 mismatches, 0 SVA failures), 6/6 formal assertion+cover proofs (56/56 cover points) PASS, and 6/6 leaf Yosys synth smokes PASS. Clean-IP 101/101 files, 0 violations; 30/30 pinned SHA-256 verified; 0 ownership warnings."
 }

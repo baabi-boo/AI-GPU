@@ -272,6 +272,53 @@ public:
         ++tests_passed_;
     }
 
+    void test_illegal_desc_rejection(const WgmmaDesc& bad, const char* label) {
+        uint32_t descs_before = csr_read(0x24u);
+        pack_desc_wide<8>(dut_->desc_in.data(), bad);
+        dut_->desc_valid = 1;
+        bool accepted_handshake = false;
+        for (int cyc = 0; cyc < 8; ++cyc) {
+            dut_->clk = 0;
+            dut_->eval();
+            if (dut_->desc_valid && dut_->desc_ready) {
+                accepted_handshake = true;
+            }
+            dut_->clk = 1;
+            dut_->eval();
+            ++cycles_;
+            if (accepted_handshake) {
+                dut_->desc_valid = 0;
+                break;
+            }
+        }
+        dut_->desc_valid = 0;
+        if (!accepted_handshake) {
+            std::fprintf(stderr, "[tb_sparse_wgmma] FAIL: %s desc_ready never asserted\n", label);
+            std::exit(1);
+        }
+        dut_->tile_in_valid = 1;
+        for (int i = 0; i < 32; ++i) {
+            dut_->clk = 0;
+            dut_->eval();
+            if (dut_->tmem_req_valid || dut_->tile_out_valid || dut_->desc_done_valid) {
+                std::fprintf(stderr, "[tb_sparse_wgmma] FAIL: rejected %s descriptor dispatched/retired (req=%d out=%d done=%d)\n",
+                             label, dut_->tmem_req_valid, dut_->tile_out_valid, dut_->desc_done_valid);
+                std::exit(1);
+            }
+            dut_->clk = 1;
+            dut_->eval();
+            ++cycles_;
+        }
+        dut_->tile_in_valid = 0;
+        uint32_t descs_after = csr_read(0x24u);
+        if (descs_after != descs_before) {
+            std::fprintf(stderr, "[tb_sparse_wgmma] FAIL: rejected %s incremented descs_completed (%u -> %u)\n",
+                         label, descs_before, descs_after);
+            std::exit(1);
+        }
+        ++tests_passed_;
+    }
+
     void csr_write(uint8_t addr, uint32_t data) {
         dut_->cfg_wr_valid = 1;
         dut_->cfg_wr_addr = addr;
@@ -769,32 +816,7 @@ int main(int argc, char** argv) {
         bad_mix.tile_m = 16;
         bad_mix.tile_n = 8;
         bad_mix.tile_k = 8;
-
-        pack_desc_wide<8>(dut_->desc_in.data(), bad_mix);
-        dut_->desc_valid = 1;
-        bool saw_reject = false;
-        for (int cyc = 0; cyc < 8; ++cyc) {
-            dut_->clk = 0;
-            dut_->eval();
-            if (dut_->desc_valid && dut_->desc_ready) {
-                dut_->clk = 1;
-                dut_->eval();
-                dut_->desc_valid = 0;
-            } else {
-                dut_->clk = 1;
-                dut_->eval();
-            }
-            if (dut_->desc_reject) {
-                saw_reject = true;
-                break;
-            }
-        }
-        dut_->desc_valid = 0;
-        if (!saw_reject) {
-            std::fprintf(stderr, "[tb_sparse_wgmma] FAIL: mixed INT8 x FP8_E4M3 descriptor was not rejected\n");
-            return 1;
-        }
-        for (int i = 0; i < 4; ++i) drv.tick();
+        drv.test_illegal_desc_rejection(bad_mix, "mixed_int8_fp8");
     }
 
     std::printf("[tb_sparse_wgmma] PASS: tests=%llu cycles=%llu\n",
