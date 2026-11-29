@@ -107,7 +107,7 @@
       "id": "W15",
       "title": "Pillar 2 RTL: Coherent 2D Mesh NoC, L2/SLC Directory & UCIe 2.0 D2D",
       "pillar": "rtl_silicon",
-      "status": "not_started",
+      "status": "in_progress",
       "target_prod_loc": 30000,
       "target_test_loc": 10000,
       "owned_paths": [
