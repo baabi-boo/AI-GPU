@@ -73,9 +73,22 @@
       "id": "W14",
       "title": "Pillar 1 RTL: 5th-Gen TFRv2/tcgen05 Tensor Core & Dedicated TMEM",
       "pillar": "rtl_silicon",
-      "status": "in_progress",
+      "status": "complete",
       "target_prod_loc": 28000,
       "target_test_loc": 10000,
+      "actual_prod_loc": 30278,
+      "actual_test_loc": 12157,
+      "cumulative_prod_loc": 39090,
+      "cumulative_test_loc": 15321,
+      "verified_commit": "93bf6fcf9c4d36b92825c5996a859fb36caa189e",
+      "evidence_record": "docs/project/evidence/b2-wave-14/summary.json",
+      "evidence_artifacts": [
+        "docs/project/evidence/b2-wave-14/summary.json",
+        "docs/project/evidence/b2-wave-14/lint_results.json",
+        "docs/project/evidence/b2-wave-14/sim_results.json",
+        "docs/project/evidence/b2-wave-14/formal_results.json"
+      ],
+      "reviewer": "w14_rev1_c5, w14_rev2_c5, w14_challenger_c5, w14_auditor_c5",
       "owned_paths": [
         "hw/rtl/tcu/v2",
         "hw/rtl/tmem",

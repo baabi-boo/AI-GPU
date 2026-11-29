@@ -2,7 +2,7 @@
   "schema_version": 1,
   "adr": "ADR-007",
   "wave_id": "W14",
-  "status": "in_progress",
+  "status": "complete",
   "evidence_level": "rtl_verified",
   "foundry_signoff": false,
   "fpga_measured": false,
@@ -12,9 +12,10 @@
     "P01-A03": "blocked",
     "P07-P11": "not_started"
   },
-  "generated_utc": "2026-11-29T21:55:39Z",
-  "source_commit": "c4dae4718919693592566b7e2d7fb6b612251f82",
-  "reviewer": "pending_cycle5_pro_review",
+  "generated_utc": "2026-11-29T22:12:00Z",
+  "source_commit": "93bf6fcf9c4d36b92825c5996a859fb36caa189e",
+  "verified_commit": "93bf6fcf9c4d36b92825c5996a859fb36caa189e",
+  "reviewer": "w14_rev1_c5 (APPROVE, F0-F3=0), w14_rev2_c5 (APPROVE, F0-F3=0), w14_challenger_c5 (CONFIRM, 9,840/9,840), w14_auditor_c5 (CLEAN)",
   "gates": {
     "verilator_lint_clean": {
       "outcome": "pass",
@@ -41,17 +42,17 @@
       "detail": "All 6 formal harnesses (56/56 cover points) and 6 leaf Yosys synthesis smokes passed non-vacuously under Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0) + Z3 version 4.8.12 - 64 bit: formal_fp4_fp6_equiv (assert=PASS 25.375s, cover=PASS 8/8 22.299s); formal_fp8_bf16_props (assert=PASS 16.12s, cover=PASS 15/15 4.321s); formal_tmem_swizzle_ecc (assert=PASS 7.291s, cover=PASS 8/8 5.987s); formal_sparse_legality (assert=PASS 20.957s, cover=PASS 8/8 76.844s); formal_wgmma_handshake (assert=PASS 13.862s, cover=PASS 7/7 48.944s); formal_tmem_arb_alloc (assert=PASS 13.865s, cover=PASS 10/10 57.241s); 6/6 leaf synth smokes (synth -top ...; check -assert; stat) PASS."
     },
     "pro_rtl_review": {
-      "outcome": "not_run",
-      "evidence_level": "source_present",
-      "detail": "Pending Stage 3 Cycle 5 independent Pro RTL review, challenger, and auditor signoff."
+      "outcome": "pass",
+      "evidence_level": "rtl_verified",
+      "detail": "Cycle 5 unanimous 4/4 Pro verification sign-off on commit 93bf6fcf9c4d36b92825c5996a859fb36caa189e: w14_rev1_c5 (APPROVE, F3=0, F2=0, F1=0, F0=0), w14_rev2_c5 (APPROVE, F3=0, F2=0, F1=0, F0=0), w14_challenger_c5 (CONFIRM, 9,840/9,840 empirical probes, 0 failures; Bugs #1-#18 fixed), w14_auditor_c5 (CLEAN, BINARY VETO cleared: 78/78 modules instantiated, 0 stale .d deps, 8/8 live RC=0 match, live mutation MUTATION_YOSYS_RC=1, 30/30 SHA-256, 101/101 Clean-IP)."
     }
   },
   "loc_metrics": {
     "base_commit": "96424fa",
-    "committed_production_loc": 39092,
-    "committed_verification_test_loc": 15261,
-    "working_tree_production_delta": -2,
-    "working_tree_verification_delta": 60,
+    "committed_production_loc": 39090,
+    "committed_verification_test_loc": 15321,
+    "working_tree_production_delta": 0,
+    "working_tree_verification_delta": 0,
     "net_production_loc": 39090,
     "net_verification_test_loc": 15321,
     "wave_net_production_loc": 30278,
@@ -72,5 +73,5 @@
     "clean_ip_scanned_files": 101,
     "clean_ip_violations": 0
   },
-  "notes": "Wave 14 Cycle 5 remediation verification complete (pending Cycle 5 independent Pro review): 80 production RTL files under hw/rtl/tcu/v2 and hw/rtl/tmem (30,278 prod LOC) and 21 verification/formal files under hw/dv/tcu_v2 (12,157 test LOC); 7/7 RTL Verilator lint targets PASS (0 warnings), 8/8 fresh Verilator simulations + active SVA PASS (0 mismatches, 0 SVA failures), 6/6 formal assertion+cover proofs (56/56 cover points) PASS, and 6/6 leaf Yosys synth smokes PASS. Clean-IP 101/101 files, 0 violations; 30/30 pinned SHA-256 verified; 0 ownership warnings."
+  "notes": "Wave 14 Stage 4 Cycle 5 verified complete on commit 93bf6fcf9c4d36b92825c5996a859fb36caa189e: 80 production RTL files under hw/rtl/tcu/v2 and hw/rtl/tmem (30,278 prod LOC; cumulative 39,090 prod LOC) and 21 verification/formal files under hw/dv/tcu_v2 (12,157 test LOC; cumulative 15,321 test LOC); 7/7 RTL Verilator lint targets PASS (0 warnings), 8/8 fresh Verilator simulations + active SVA PASS (0 mismatches, 0 SVA failures, 0 stale .d deps), 6/6 formal assertion+cover proofs (56/56 cover points, live mutation non-vacuity verified) PASS, 6/6 leaf Yosys synth smokes PASS, and unanimous 4/4 Cycle 5 independent Pro verification sign-off (w14_rev1_c5, w14_rev2_c5, w14_challenger_c5, w14_auditor_c5). Clean-IP 101/101 files, 0 violations; 30/30 pinned SHA-256 verified; 0 ownership warnings; foundry_signoff=false, fpga_measured=false, silicon_measured=false."
 }
