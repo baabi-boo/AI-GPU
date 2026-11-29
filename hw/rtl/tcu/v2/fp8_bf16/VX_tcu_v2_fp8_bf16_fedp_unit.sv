@@ -26,8 +26,10 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
 );
     import VX_tcu_v2_pkg::*;
 
-    localparam int ACC_MAG_W  = 64;
-    localparam int ACC_SIGN_W = 72;
+    localparam int ACC_MAG_W       = 64;
+    localparam int ACC_SIGN_W      = 72;
+    localparam int KULISCH_MIN_EXP = -320;
+    localparam int KULISCH_W       = 640;
 
     // -------------------------------------------------------------------------
     // Pipeline Backpressure Control (3 registered stages: Mul/Int, CSA, Output)
@@ -744,14 +746,9 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
     );
 
     logic                            aln_vld_unused;
-    logic signed [10:0]              aln_max_exp_s11;
-    logic                            aln_has_active_unused;
-    logic [LANES:0][ACC_SIGN_W-1:0]  aln_tc;
-    logic [LANES:0]                  aln_sticky;
-    logic [LANES:0]                  aln_sticky_pos;
-    logic [LANES:0]                  aln_sticky_neg;
-    logic [LANES:0]                  aln_active_unused;
-    logic [LANES:0]                  aln_overshift_unused;
+    logic [KULISCH_W-1:0]            aln_lane_csa_sum;
+    logic [KULISCH_W-1:0]            aln_lane_csa_carry;
+    logic                            aln_lanes_active;
     logic                            aln_c_zero;
     logic                            aln_c_nzero;
     logic                            aln_c_inf;
@@ -761,68 +758,42 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
     logic signed [10:0]              aln_c_exp_s11;
     logic [23:0]                     aln_c_norm_sig24;
     logic                            aln_c_active;
-    logic signed [10:0]              aln_lane_max_exp_s11;
-    logic                            aln_lanes_active;
-    logic [LANES-1:0][ACC_SIGN_W-1:0] aln_lane_tc;
-    logic [LANES-1:0]                aln_lane_sticky_pos;
-    logic [LANES-1:0]                aln_lane_sticky_neg;
-
-    logic signed [10:0]               aln_tail_max_exp_s11;
-    logic                             aln_tail_active;
-    logic [LANES-1:0][ACC_SIGN_W-1:0] aln_tail_tc;
-    logic [LANES-1:0]                 aln_tail_stk_pos;
-    logic [LANES-1:0]                 aln_tail_stk_neg;
 
     VX_tcu_v2_fp8_fedp_align #(
-        .LANES      (LANES),
-        .ACC_MAG_W  (ACC_MAG_W),
-        .ACC_SIGN_W (ACC_SIGN_W),
-        .OUT_REG    (1'b0)
+        .LANES           (LANES),
+        .KULISCH_MIN_EXP (KULISCH_MIN_EXP),
+        .KULISCH_W       (KULISCH_W),
+        .OUT_REG         (1'b0)
     ) u_fedp_align (
-        .clk                  (clk),
-        .reset                (reset),
-        .enable               (pipe_en),
-        .valid_in             (s1_fp_valid),
-        .prod_sig22_in        (mx_scaled_sig22),
-        .prod_exp_s11_in      (mx_scaled_exp_s11),
-        .prod_sign_in         (mx_scaled_sign),
-        .prod_zero_in         (mx_scaled_zero),
-        .prod_inf_in          (mx_scaled_inf),
-        .prod_nan_in          (mx_scaled_nan),
-        .c_fp32_in            (s1_c_in),
-        .accum_en             (s1_accum_en),
-        .valid_out            (aln_vld_unused),
-        .max_exp_s11_out      (aln_max_exp_s11),
-        .has_active_term_out  (aln_has_active_unused),
-        .aligned_tc_out       (aln_tc),
-        .sticky_bits_out      (aln_sticky),
-        .sticky_pos_out       (aln_sticky_pos),
-        .sticky_neg_out       (aln_sticky_neg),
-        .term_active_out      (aln_active_unused),
-        .term_overshift_out   (aln_overshift_unused),
-        .c_is_zero_out        (aln_c_zero),
-        .c_is_neg_zero_out    (aln_c_nzero),
-        .c_is_inf_out         (aln_c_inf),
-        .c_is_nan_out         (aln_c_nan),
-        .c_is_snan_out        (aln_c_snan),
-        .c_sign_out           (aln_c_sign),
-        .c_exp_s11_out        (aln_c_exp_s11),
-        .c_norm_sig24_out     (aln_c_norm_sig24),
-        .c_active_out         (aln_c_active),
-        .lane_max_exp_s11_out (aln_lane_max_exp_s11),
-        .lanes_active_out     (aln_lanes_active),
-        .lane_aligned_tc_out  (aln_lane_tc),
-        .lane_sticky_pos_out  (aln_lane_sticky_pos),
-        .lane_sticky_neg_out  (aln_lane_sticky_neg),
-        .tail_max_exp_s11_out (aln_tail_max_exp_s11),
-        .tail_active_out      (aln_tail_active),
-        .tail_aligned_tc_out  (aln_tail_tc),
-        .tail_sub_stk_pos_out (aln_tail_stk_pos),
-        .tail_sub_stk_neg_out (aln_tail_stk_neg)
+        .clk                (clk),
+        .reset              (reset),
+        .enable             (pipe_en),
+        .valid_in           (s1_fp_valid),
+        .prod_sig22_in      (mx_scaled_sig22),
+        .prod_exp_s11_in    (mx_scaled_exp_s11),
+        .prod_sign_in       (mx_scaled_sign),
+        .prod_zero_in       (mx_scaled_zero),
+        .prod_inf_in        (mx_scaled_inf),
+        .prod_nan_in        (mx_scaled_nan),
+        .c_fp32_in          (s1_c_in),
+        .accum_en           (s1_accum_en),
+        .valid_out          (aln_vld_unused),
+        .lane_csa_sum_out   (aln_lane_csa_sum),
+        .lane_csa_carry_out (aln_lane_csa_carry),
+        .lanes_active_out   (aln_lanes_active),
+        .c_is_zero_out      (aln_c_zero),
+        .c_is_neg_zero_out  (aln_c_nzero),
+        .c_is_inf_out       (aln_c_inf),
+        .c_is_nan_out       (aln_c_nan),
+        .c_is_snan_out      (aln_c_snan),
+        .c_sign_out         (aln_c_sign),
+        .c_exp_s11_out      (aln_c_exp_s11),
+        .c_norm_sig24_out   (aln_c_norm_sig24),
+        .c_active_out       (aln_c_active)
     );
 
     // -------------------------------------------------------------------------
-    // Stage 2: CSA Reduction Tree + CPA + Sign-Magnitude Extraction (Registered)
+    // Stage 2: Kulisch Sum + Normalization Window Extraction (Registered)
     // -------------------------------------------------------------------------
     logic                  s2_fp_valid;
     logic [ACC_SIGN_W-1:0] s2_sum_tc_unused;
@@ -837,29 +808,19 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
     logic [ACC_SIGN_W-1:0] s2_csa_carry_dbg_unused;
 
     VX_tcu_v2_fp8_csa_reduce #(
-        .NUM_TERMS  (LANES + 1),
-        .ACC_MAG_W  (ACC_MAG_W),
-        .ACC_SIGN_W (ACC_SIGN_W),
-        .OUT_REG    (1'b1)
+        .ACC_MAG_W       (ACC_MAG_W),
+        .ACC_SIGN_W      (ACC_SIGN_W),
+        .KULISCH_MIN_EXP (KULISCH_MIN_EXP),
+        .KULISCH_W       (KULISCH_W),
+        .OUT_REG         (1'b1)
     ) u_csa_reduce (
         .clk                 (clk),
         .reset               (reset),
         .enable              (pipe_en),
         .valid_in            (s1_fp_valid),
-        .aligned_tc_in       (aln_tc),
-        .sticky_bits_in      (aln_sticky),
-        .sticky_pos_in       (aln_sticky_pos),
-        .sticky_neg_in       (aln_sticky_neg),
-        .lane_max_exp_s11_in (aln_lane_max_exp_s11),
         .lanes_active_in     (aln_lanes_active),
-        .lane_aligned_tc_in  (aln_lane_tc),
-        .lane_sticky_pos_in  (aln_lane_sticky_pos),
-        .lane_sticky_neg_in  (aln_lane_sticky_neg),
-        .tail_max_exp_s11_in (aln_tail_max_exp_s11),
-        .tail_active_in      (aln_tail_active),
-        .tail_aligned_tc_in  (aln_tail_tc),
-        .tail_sub_stk_pos_in (aln_tail_stk_pos),
-        .tail_sub_stk_neg_in (aln_tail_stk_neg),
+        .lane_csa_sum_in     (aln_lane_csa_sum),
+        .lane_csa_carry_in   (aln_lane_csa_carry),
         .c_exp_s11_in        (aln_c_exp_s11),
         .c_norm_sig24_in     (aln_c_norm_sig24),
         .c_active_in         (aln_c_active),
@@ -879,7 +840,6 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
 
     // Sideband pipeline registers for Stage 1 -> Stage 2
     tcu_v2_rm_e         s2_rm;
-    logic signed [10:0] s2_max_exp_s11;
     logic [LANES-1:0]   s2_prod_zero;
     logic [LANES-1:0]   s2_prod_inf;
     logic [LANES-1:0]   s2_prod_nan;
@@ -902,7 +862,6 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
     always_ff @(posedge clk) begin
         if (reset) begin
             s2_rm                <= TCU_V2_RM_RNE;
-            s2_max_exp_s11       <= 11'sd0;
             s2_prod_zero         <= '0;
             s2_prod_inf          <= '0;
             s2_prod_nan          <= '0;
@@ -923,7 +882,6 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
             s2_mode_int8         <= 1'b0;
         end else if (pipe_en) begin
             s2_rm                <= s1_rm;
-            s2_max_exp_s11       <= aln_max_exp_s11;
             s2_prod_zero         <= mx_scaled_zero;
             s2_prod_inf          <= mx_scaled_inf;
             s2_prod_nan          <= mx_scaled_nan;
@@ -1081,7 +1039,6 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
     end
 `endif
 
-    `UNUSED_VAR (s2_max_exp_s11)
     `UNUSED_VAR (pipe_occupancy)
     `UNUSED_VAR (fmt_a_supported)
     `UNUSED_VAR (fmt_b_supported)
@@ -1249,9 +1206,6 @@ module VX_tcu_v2_fp8_bf16_fedp_unit #(
     `UNUSED_VAR (mx_exp_clamp_of_unused)
     `UNUSED_VAR (mx_exp_clamp_uf_unused)
     `UNUSED_VAR (aln_vld_unused)
-    `UNUSED_VAR (aln_has_active_unused)
-    `UNUSED_VAR (aln_active_unused)
-    `UNUSED_VAR (aln_overshift_unused)
     `UNUSED_VAR (s2_sum_tc_unused)
     `UNUSED_VAR (s2_csa_sum_dbg_unused)
     `UNUSED_VAR (s2_csa_carry_dbg_unused)

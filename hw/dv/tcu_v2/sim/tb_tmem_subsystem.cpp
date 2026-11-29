@@ -657,6 +657,48 @@ int main(int argc, char** argv) {
         }
     }
 
+    // 5.7c Consecutive patrol-scrub CEs with write preemption (full and partial write)
+    {
+        for (int partial_mode = 0; partial_mode < 2; ++partial_mode) {
+            std::array<uint64_t, 8> pat_a{}, pat_b{}, pat_c{};
+            for (int l = 0; l < LANES; ++l) {
+                pat_a[l] = 0x3333000011110000ULL + static_cast<uint64_t>(l + partial_mode * 16);
+                pat_b[l] = 0x4444000022220000ULL + static_cast<uint64_t>(l + partial_mode * 16);
+                pat_c[l] = 0x5555000033330000ULL + static_cast<uint64_t>(l + partial_mode * 16);
+            }
+            uint8_t b0 = tmem_swizzled_bank(16, 128, SWIZZLE_128B);
+            uint8_t b1 = tmem_swizzled_bank(17, 128, SWIZZLE_128B);
+            drv.set_ecc_inj(true, b0, (1ULL << 4), 0u);
+            drv.do_store(0x42u, 1, 2, 16, 128, 1, 8, false, false, pat_a, all_be, TMEM_STATUS_OK);
+            drv.set_ecc_inj(true, b1, (1ULL << 12), 0u);
+            drv.do_store(0x43u, 1, 2, 17, 128, 1, 8, false, false, pat_b, all_be, TMEM_STATUS_OK);
+            drv.set_ecc_inj(false, 0, 0ULL, 0u);
+            drv.do_fence(0x44u, 1, 2, true);
+
+            dut->scrub_en = 1;
+            std::array<uint8_t, 8> part_be{};
+            part_be.fill(0x01u);
+            const auto& wr_be = partial_mode ? part_be : all_be;
+            for (int i = 0; i < 64; ++i) {
+                drv.tick();
+                if (i == 8 || i == 24) {
+                    drv.do_store(0x45u, 1, 2, 18, 128, 1, 8, false, false, pat_c, wr_be, TMEM_STATUS_OK);
+                }
+            }
+            dut->scrub_en = 0;
+            drv.do_fence(0x46u, 1, 2, true);
+
+            auto ld_a = drv.do_load(0x47u, 1, 2, 16, 128, 1, 8, 3, false, false, 0, 0);
+            auto ld_b = drv.do_load(0x48u, 1, 2, 17, 128, 1, 8, 3, false, false, 0, 0);
+            if (ld_a.status != TMEM_STATUS_OK || ld_a.data[0] != pat_a[0] ||
+                ld_b.status != TMEM_STATUS_OK || ld_b.data[0] != pat_b[0]) {
+                std::fprintf(stderr, "[tb_tmem_subsystem] FAIL: consecutive scrub CE mode=%d data mismatch\n",
+                             partial_mode);
+                return 1;
+            }
+        }
+    }
+
     // 5.8 Conflict cycles non-inflation check while arbiter is idle
     {
         uint32_t c0 = dut->perf_cnt_out[3]; // conflict_cycles field

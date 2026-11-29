@@ -584,12 +584,15 @@ package VX_tcu_v2_pkg;
                  (tcu_v2_fmt_bitwidth(desc.fmt_d) != 0) &&
                  (desc.fmt_a != TCU_V2_FMT_FP32) && (desc.fmt_a != TCU_V2_FMT_I32) &&
                  (desc.fmt_b != TCU_V2_FMT_FP32) && (desc.fmt_b != TCU_V2_FMT_I32) &&
-                 (tcu_v2_fmt_is_int(desc.fmt_a) == tcu_v2_fmt_is_int(desc.fmt_b));
+                 (tcu_v2_fmt_is_int(desc.fmt_a) == tcu_v2_fmt_is_int(desc.fmt_b)) &&
+                 ((tcu_v2_fmt_is_fp4(desc.fmt_a) || tcu_v2_fmt_is_fp6(desc.fmt_a)) ==
+                  (tcu_v2_fmt_is_fp4(desc.fmt_b) || tcu_v2_fmt_is_fp6(desc.fmt_b)));
         dim_ok = (desc.tile_m != 16'd0) && ((desc.tile_m % 16'd16) == 16'd0) &&
                  (desc.tile_n != 16'd0) && ((desc.tile_n % 16'd8) == 16'd0) &&
                  (desc.tile_k != 16'd0) && ((desc.tile_k % 16'd8) == 16'd0);
         if (tcu_v2_fmt_is_mx(desc.fmt_a) || tcu_v2_fmt_is_mx(desc.fmt_b)) begin
-            scale_ok = (desc.scale_fmt != TCU_V2_SCALE_NONE);
+            scale_ok = (desc.scale_fmt == TCU_V2_SCALE_UE8M0) ||
+                       (desc.scale_fmt == TCU_V2_SCALE_E4M3);
         end else begin
             scale_ok = (desc.scale_fmt == TCU_V2_SCALE_NONE);
         end

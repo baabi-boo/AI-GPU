@@ -575,6 +575,177 @@ std::vector<Fp816Vector> build_exception_priority_vectors() {
         out.push_back(v);
     }
 
+    // Partial primary cancellation with straddling lower-mantissa lanes (BF16 and TF32)
+    {
+        Fp816Vector v_bf;
+        v_bf.fmt_a = FMT_BF16;
+        v_bf.fmt_b = FMT_BF16;
+        v_bf.rm = RM_RNE;
+        v_bf.a = {0x3b1du, 0xbb1du, 0, 0, 0, 0, 0xab80u, 0xabc6u};
+        v_bf.b = {0x3b44u, 0x3b44u, 0, 0, 0, 0, 0x2b7fu, 0x2b00u};
+        v_bf.c_in = 0u;
+        v_bf.accum_en = false;
+        v_bf.tag = "bf16_partial_cancel_straddle_rne";
+        out.push_back(v_bf);
+
+        Fp816Vector v_tf;
+        v_tf.fmt_a = FMT_TF32;
+        v_tf.fmt_b = FMT_TF32;
+        v_tf.rm = RM_RNE;
+        v_tf.a = {0xc7812000u, 0x47812000u, 0xb7ec2000u, 0xb851e000u,
+                  0x37d58000u, 0xb8000000u, 0xb7ac4000u, 0xb87b4000u};
+        v_tf.b = {0xc7d72000u, 0xc7d72000u, 0xb7a88000u, 0xb7d70000u,
+                  0x37000000u, 0x38000000u, 0x374d4000u, 0xb7f28000u};
+        v_tf.c_in = 0u;
+        v_tf.accum_en = false;
+        v_tf.tag = "tf32_partial_cancel_straddle_rne";
+        out.push_back(v_tf);
+    }
+
+    // RNE midpoint tie-break and RUP low-bit sticky precision cases
+    for (RoundMode rmode : {RM_RNE, RM_RTZ, RM_RDN, RM_RUP, RM_RMM}) {
+        Fp816Vector v_tie;
+        v_tie.fmt_a = FMT_TF32;
+        v_tie.fmt_b = FMT_TF32;
+        v_tie.rm = rmode;
+        v_tie.a = {0x3e802000u, 0x3fe00000u, 0x30000000u, 0x30000000u,
+                   0xaf800000u, 0xaf800000u, 0xaf800000u, 0xaf800000u};
+        v_tie.b = {0x3f802000u, 0x3f800000u, 0x30000000u, 0x2f800000u,
+                   0x2f800000u, 0x2f800000u, 0x2f800000u, 0x2f800000u};
+        v_tie.c_in = 0x40800000u; // +4.0 -> 6.0 + 2^-11 + 2^-22 + 2^-63
+        v_tie.accum_en = true;
+        v_tie.tag = "tf32_low_bit_tie_break_rm" + std::to_string(rmode);
+        out.push_back(v_tie);
+
+        Fp816Vector v_rup;
+        v_rup.fmt_a = FMT_TF32;
+        v_rup.fmt_b = FMT_TF32;
+        v_rup.rm = rmode;
+        v_rup.a = {0x3f800000u, 0x3f800000u, 0x30000000u, 0x30000000u,
+                   0xaf800000u, 0xaf800000u, 0xaf800000u, 0xaf800000u};
+        v_rup.b = {0x3f800000u, 0x3f800000u, 0x30000000u, 0x2f800000u,
+                   0x2f800000u, 0x2f800000u, 0x2f800000u, 0x2f800000u};
+        v_rup.c_in = 0x40800000u; // +4.0 -> 6.0 + 2^-63
+        v_rup.accum_en = true;
+        v_rup.tag = "tf32_low_bit_sticky_rm" + std::to_string(rmode);
+        out.push_back(v_rup);
+    }
+
+    // Exact cancellation of promoted tail and C (+2^100 - 2^100 + 2.0 + 2^-63 - 2^-63 = +2.0, flags=0)
+    for (RoundMode rmode : {RM_RNE, RM_RTZ, RM_RDN, RM_RUP, RM_RMM}) {
+        Fp816Vector v_pos;
+        v_pos.fmt_a = FMT_TF32;
+        v_pos.fmt_b = FMT_TF32;
+        v_pos.rm = rmode;
+        v_pos.a = {0x58800000u, 0xd8800000u, 0x3f800000u, 0x3f800000u, 0x30000000u, 0, 0, 0};
+        v_pos.b = {0x58800000u, 0x58800000u, 0x3f800000u, 0x3f800000u, 0x2f800000u, 0, 0, 0};
+        v_pos.c_in = 0xa0000000u; // -2^-63
+        v_pos.accum_en = true;
+        v_pos.tag = "promoted_tail_exact_cancel_pos_rm" + std::to_string(rmode);
+        out.push_back(v_pos);
+
+        Fp816Vector v_neg = v_pos;
+        v_neg.b = {0x58800000u, 0x58800000u, 0xbf800000u, 0xbf800000u, 0xaf800000u, 0, 0, 0};
+        v_neg.c_in = 0x20000000u; // +2^-63
+        v_neg.tag = "promoted_tail_exact_cancel_neg_rm" + std::to_string(rmode);
+        out.push_back(v_neg);
+    }
+
+    // Multi-tier cancellation preserving deep finite tail (+2^100 - 2^100 + 1.0 + 2^-80 - 1.0 = +2^-80)
+    for (RoundMode rmode : {RM_RNE, RM_RTZ, RM_RDN, RM_RUP, RM_RMM}) {
+        Fp816Vector v_deep;
+        v_deep.fmt_a = FMT_TF32;
+        v_deep.fmt_b = FMT_TF32;
+        v_deep.rm = rmode;
+        v_deep.a = {0x58800000u, 0xd8800000u, 0x3f800000u, 0x2b800000u, 0, 0, 0, 0};
+        v_deep.b = {0x58800000u, 0x58800000u, 0x3f800000u, 0x2b800000u, 0, 0, 0, 0};
+        v_deep.c_in = 0xbf800000u; // -1.0
+        v_deep.accum_en = true;
+        v_deep.tag = "multi_tier_cancel_preserve_2e_m80_rm" + std::to_string(rmode);
+        out.push_back(v_deep);
+    }
+
+    // Opposite-sign deep sub-tail resolution (1.0 + 2^-64 - 2^-64 + 2^-136 - 2^-135 = 1.0 - 2^-136)
+    for (RoundMode rmode : {RM_RNE, RM_RTZ, RM_RDN, RM_RUP, RM_RMM}) {
+        Fp816Vector v_sub;
+        v_sub.fmt_a = FMT_TF32;
+        v_sub.fmt_b = FMT_TF32;
+        v_sub.rm = rmode;
+        v_sub.a = {0x3f800000u, 0x2f800000u, 0xaf800000u, 0x1d800000u, 0x9e000000u, 0, 0, 0};
+        v_sub.b = {0x3f800000u, 0x2f800000u, 0x2f800000u, 0x1d800000u, 0x1d800000u, 0, 0, 0};
+        v_sub.c_in = 0u;
+        v_sub.accum_en = false;
+        v_sub.tag = "opp_sign_deep_subtail_rm" + std::to_string(rmode);
+        out.push_back(v_sub);
+    }
+
+    // Randomized multi-scale cancellation stress sweep across BF16, FP16, TF32, and MXFP8
+    {
+        std::mt19937 sweep_rng(0xC411C317u);
+        const Fmt fmts[] = {FMT_BF16, FMT_FP16, FMT_TF32, FMT_MXFP8_E4M3, FMT_MXFP8_E5M2};
+        const RoundMode rms[] = {RM_RNE, RM_RTZ, RM_RDN, RM_RUP, RM_RMM};
+        for (int s = 0; s < 600; ++s) {
+            Fp816Vector v;
+            Fmt f = fmts[s % 5];
+            v.fmt_a = f;
+            v.fmt_b = f;
+            v.rm = rms[s % 5];
+            v.accum_en = ((s % 3) != 0);
+            v.a.assign(LANES, 0u);
+            v.b.assign(LANES, 0u);
+            if (f == FMT_MXFP8_E4M3 || f == FMT_MXFP8_E5M2) {
+                v.scale_fmt = (s & 1) ? SCALE_UE8M0 : SCALE_E4M3;
+                v.scale_a = (v.scale_fmt == SCALE_UE8M0) ? static_cast<uint8_t>(0x50u + (sweep_rng() % 0x40u))
+                                                         : static_cast<uint8_t>(0x20u + (sweep_rng() % 0x38u));
+                v.scale_b = (v.scale_fmt == SCALE_UE8M0) ? static_cast<uint8_t>(0x50u + (sweep_rng() % 0x40u))
+                                                         : static_cast<uint8_t>(0x20u + (sweep_rng() % 0x38u));
+            }
+            auto rand_elem = [&](int exp_shift) -> uint32_t {
+                uint32_t sign = (sweep_rng() & 1u);
+                if (f == FMT_BF16) {
+                    uint32_t e = static_cast<uint32_t>(std::max(1, std::min(250, 127 + exp_shift)));
+                    uint32_t m = sweep_rng() & 0x7Fu;
+                    return (sign << 15) | (e << 7) | m;
+                } else if (f == FMT_FP16) {
+                    uint32_t e = static_cast<uint32_t>(std::max(1, std::min(30, 15 + (exp_shift / 4))));
+                    uint32_t m = sweep_rng() & 0x3FFu;
+                    return (sign << 15) | (e << 10) | m;
+                } else if (f == FMT_TF32) {
+                    uint32_t e = static_cast<uint32_t>(std::max(1, std::min(250, 127 + exp_shift)));
+                    uint32_t m = sweep_rng() & 0x3FFu;
+                    return (sign << 31) | (e << 23) | (m << 13);
+                } else if (f == FMT_MXFP8_E4M3) {
+                    uint32_t e = static_cast<uint32_t>(1 + (sweep_rng() % 14));
+                    uint32_t m = sweep_rng() & 0x7u;
+                    return (sign << 7) | (e << 3) | m;
+                } else {
+                    uint32_t e = static_cast<uint32_t>(1 + (sweep_rng() % 30));
+                    uint32_t m = sweep_rng() & 0x3u;
+                    return (sign << 7) | (e << 2) | m;
+                }
+            };
+            int base_e = static_cast<int>(sweep_rng() % 61) - 30;
+            v.a[0] = rand_elem(base_e);
+            v.b[0] = rand_elem(base_e);
+            // Opposite-sign twin in lane 1 to induce near/exact primary cancellation
+            v.a[1] = v.a[0] ^ ((f == FMT_TF32) ? 0x80000000u : ((f == FMT_BF16 || f == FMT_FP16) ? 0x8000u : 0x80u));
+            v.b[1] = v.b[0];
+            if ((sweep_rng() & 3u) == 0u) {
+                // Perturb low mantissa bit for partial cancellation
+                v.a[1] ^= (f == FMT_TF32) ? 0x2000u : 0x1u;
+            }
+            for (int l = 2; l < 8; ++l) {
+                int delta = (l < 5) ? -static_cast<int>(sweep_rng() % 45) : -static_cast<int>(45 + (sweep_rng() % 60));
+                v.a[l] = rand_elem(base_e + delta / 2);
+                v.b[l] = rand_elem(base_e + delta - (delta / 2));
+            }
+            uint32_t c_exp = static_cast<uint32_t>(std::max(1, std::min(250, 127 + base_e * 2 - static_cast<int>(sweep_rng() % 70))));
+            v.c_in = ((sweep_rng() & 1u) << 31) | (c_exp << 23) | (sweep_rng() & 0x7FFFFFu);
+            v.tag = "multiscale_cancel_stress_" + std::to_string(s);
+            out.push_back(v);
+        }
+    }
+
     return out;
 }
 

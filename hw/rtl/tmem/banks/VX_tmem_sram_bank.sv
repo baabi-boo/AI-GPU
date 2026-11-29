@@ -118,8 +118,8 @@ module VX_tmem_sram_bank #(
 
     // Bank write ready when power is on and not stalled in an active RMW sequence
     assign wr_ready        = bank_pwr_on && (rmw_state_q == RMW_IDLE);
-    // Scrub accepted only when bank is idle on Port B and no active RMW or pending write
-    assign scrub_req_ready = bank_pwr_on && (rmw_state_q == RMW_IDLE) && !wr_valid && !rd_b_valid && !scrub_wb_pending_q;
+    // Scrub accepted only when bank is idle on Port B and no active RMW, scrub read, or pending writeback
+    assign scrub_req_ready = bank_pwr_on && (rmw_state_q == RMW_IDLE) && !wr_valid && !rd_b_valid && !scrub_rd_q && !scrub_wb_pending_q;
 
     // Port A, Port B, and RMW/Scrub read channels backed by three mirror-written
     // VX_dp_ram banks (1024 x 72b each) to guarantee non-blocking 2R1W + RMW/scrub

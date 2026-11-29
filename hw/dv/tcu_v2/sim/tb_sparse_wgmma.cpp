@@ -804,7 +804,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    // 9. Mixed integer x floating-point descriptor rejection check
+    // 9. Illegal operand-family mix and reserved scale-format descriptor rejection checks
     {
         WgmmaDesc bad_mix;
         bad_mix.desc_id = 0x7Eu;
@@ -817,6 +817,30 @@ int main(int argc, char** argv) {
         bad_mix.tile_n = 8;
         bad_mix.tile_k = 8;
         drv.test_illegal_desc_rejection(bad_mix, "mixed_int8_fp8");
+
+        WgmmaDesc bad_fam;
+        bad_fam.desc_id = 0x7Fu;
+        bad_fam.fmt_a = FMT_TF32;
+        bad_fam.fmt_b = FMT_MXFP4_E2M1;
+        bad_fam.fmt_c = FMT_FP32;
+        bad_fam.fmt_d = FMT_FP32;
+        bad_fam.scale_fmt = SCALE_UE8M0;
+        bad_fam.tile_m = 16;
+        bad_fam.tile_n = 8;
+        bad_fam.tile_k = 8;
+        drv.test_illegal_desc_rejection(bad_fam, "mixed_tf32_mxfp4");
+
+        WgmmaDesc bad_scale;
+        bad_scale.desc_id = 0x80u;
+        bad_scale.fmt_a = FMT_MXFP4_E2M1;
+        bad_scale.fmt_b = FMT_MXFP4_E2M1;
+        bad_scale.fmt_c = FMT_FP32;
+        bad_scale.fmt_d = FMT_FP32;
+        bad_scale.scale_fmt = static_cast<ScaleFmt>(3);
+        bad_scale.tile_m = 16;
+        bad_scale.tile_n = 8;
+        bad_scale.tile_k = 8;
+        drv.test_illegal_desc_rejection(bad_scale, "reserved_scale_fmt_3");
     }
 
     std::printf("[tb_sparse_wgmma] PASS: tests=%llu cycles=%llu\n",

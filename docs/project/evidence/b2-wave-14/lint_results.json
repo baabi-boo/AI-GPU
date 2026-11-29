@@ -17,7 +17,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 2.665
+      "elapsed_sec": 1.749
     },
     {
       "target": "fp8_bf16_fedp",
@@ -25,7 +25,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 1.503
+      "elapsed_sec": 1.091
     },
     {
       "target": "systolic_array",
@@ -33,7 +33,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 52.995
+      "elapsed_sec": 33.013
     },
     {
       "target": "sparse_wgmma",
@@ -41,7 +41,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 42.459
+      "elapsed_sec": 35.787
     },
     {
       "target": "tmem_subsystem",
@@ -49,7 +49,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 11.161
+      "elapsed_sec": 10.916
     },
     {
       "target": "cluster_slice",
@@ -57,7 +57,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 112.754
+      "elapsed_sec": 96.624
     },
     {
       "target": "epilogue_and_sva",
@@ -65,7 +65,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 94.588
+      "elapsed_sec": 94.238
     }
   ]
 }

@@ -80,7 +80,8 @@ module VX_tcu_v2_wgmma_desc_q #(
                           ((enq_desc.tile_k % 16'(TCU_V2_ARRAY_K)) == 16'd0);
 
         if (tcu_v2_fmt_is_mx(enq_desc.fmt_a) || tcu_v2_fmt_is_mx(enq_desc.fmt_b)) begin
-            scale_match_ok_w = (enq_desc.scale_fmt != TCU_V2_SCALE_NONE);
+            scale_match_ok_w = (enq_desc.scale_fmt == TCU_V2_SCALE_UE8M0) ||
+                               (enq_desc.scale_fmt == TCU_V2_SCALE_E4M3);
         end else begin
             scale_match_ok_w = (enq_desc.scale_fmt == TCU_V2_SCALE_NONE);
         end

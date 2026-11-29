@@ -98,7 +98,8 @@ module VX_tcu_v2_formal_wgmma_handshake
                     ((d.tile_n % 16'(TCU_V2_ARRAY_N)) == 16'd0) &&
                     ((d.tile_k % 16'(TCU_V2_ARRAY_K)) == 16'd0);
         if (tcu_v2_fmt_is_mx(d.fmt_a) || tcu_v2_fmt_is_mx(d.fmt_b)) begin
-            scale_ok = (d.scale_fmt != TCU_V2_SCALE_NONE);
+            scale_ok = (d.scale_fmt == TCU_V2_SCALE_UE8M0) ||
+                       (d.scale_fmt == TCU_V2_SCALE_E4M3);
         end else begin
             scale_ok = (d.scale_fmt == TCU_V2_SCALE_NONE);
         end
