@@ -114,7 +114,8 @@
         "hw/rtl/noc",
         "hw/rtl/coherence",
         "hw/rtl/ucie",
-        "hw/dv/noc_coherence"
+        "hw/dv/noc_coherence",
+        "docs/project/evidence/b2-wave-15"
       ],
       "required_gates": [
         "verilator_lint_clean",

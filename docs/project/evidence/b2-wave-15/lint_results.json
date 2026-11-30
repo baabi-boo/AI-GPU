@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "lint_only": true,
+  "overall_verdict": "PASS",
+  "targets": [
+    {
+      "target": "noc_router",
+      "top": "VX_noc_router_top",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 4.88
+    },
+    {
+      "target": "noc_mesh",
+      "top": "VX_noc_mesh_top",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 22.911
+    },
+    {
+      "target": "l2_slc_datapath",
+      "top": "VX_l2_slc_datapath_top",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 12.018
+    },
+    {
+      "target": "l2_moesi_cluster",
+      "top": "VX_l2_moesi_cluster_top",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 52.286
+    },
+    {
+      "target": "ucie_d2d_link",
+      "top": "VX_ucie_d2d_top",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 11.284
+    },
+    {
+      "target": "p2_coherent_soc",
+      "top": "VX_p2_coherent_soc_top",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 85.489
+    },
+    {
+      "target": "p2_coh_sva_wrap",
+      "top": "VX_p2_coh_sva_wrap",
+      "mode": "lint",
+      "returncode": 0,
+      "verdict": "PASS",
+      "elapsed_sec": 83.197
+    }
+  ]
+}
