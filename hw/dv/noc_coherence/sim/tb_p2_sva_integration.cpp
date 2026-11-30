@@ -459,6 +459,7 @@ int main(int argc, char** argv) {
               dec_rsp.data == orig_rsp.data, "Bridge RSP encode/decode roundtrip");
 
         TokenBucketShaper tb;
+        tb.pir_tokens = 96;
         check(tb.try_consume(64, false) && !tb.try_consume(16, false) && tb.try_consume(16, true),
               "Token bucket CIR/PIR dual-bucket semantics");
         tb.refill_tick();

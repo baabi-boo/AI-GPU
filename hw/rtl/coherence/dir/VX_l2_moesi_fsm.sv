@@ -417,6 +417,8 @@ module VX_l2_moesi_fsm #(
             end
             COH_REQ_GETM,
             COH_REQ_UPGRADE,
+            COH_REQ_ATOMIC,
+            COH_REQ_TENSOR_RED,
             COH_REQ_D2D_FWD: return MOESI_M;
             default:         return MOESI_I;
         endcase
