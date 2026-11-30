@@ -356,7 +356,7 @@ module VX_noc_pkt_rob #(
     assign gap_timeout_err_out    = gap_timeout_r;
     assign dup_seq_pulse_out      = dup_pulse_r;
     assign stale_seq_pulse_out    = stale_pulse_r;
-    assign gap_fault_alert_out    = |gap_timeout_r;
+    assign gap_fault_alert_out    = rob_en && (|gap_timeout_r);
     assign in_order_retired_out   = retired_cnt_r;
     assign ooo_buffered_out       = ooo_cnt_r;
     assign dup_stale_drops_out    = drop_cnt_r;

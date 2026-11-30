@@ -140,7 +140,7 @@ module VX_p2_noc_l2_ucie_adapter #(
 
             assign core_req_local_w[n].valid       = loc_val_w;
             assign core_req_local_w[n].txn_id      = loc_req_w.txn_id;
-            assign core_req_local_w[n].src_node    = L2_NODE_ID_W'(n);
+            assign core_req_local_w[n].src_node    = dual_die_en ? {1'b0, local_die_id, 3'(n)} : L2_NODE_ID_W'(n);
             assign core_req_local_w[n].src_die     = local_die_id;
             assign core_req_local_w[n].op          = loc_req_w.op;
             assign core_req_local_w[n].amo_op      = loc_req_w.amo_op;
@@ -165,7 +165,7 @@ module VX_p2_noc_l2_ucie_adapter #(
     always_comb begin
         for (int i = 0; i < NUM_NODES; ++i) begin
             niu_req_in[i]             = core_req_local_w[i];
-            core_req_local_ready_w[i] = niu_req_ready[i];
+            core_req_local_ready_w[i] = !core_req_is_rem_w[i] && niu_req_ready[i];
         end
         if (ucie_rx_req_in.valid) begin
             niu_req_in[0]             = ucie_rx_req_in;
@@ -193,7 +193,7 @@ module VX_p2_noc_l2_ucie_adapter #(
         end
         if (rem_req_arb_valid_w) begin
             ucie_tx_req_out          = core_req_in[rem_req_arb_idx_w];
-            ucie_tx_req_out.src_node = L2_NODE_ID_W'(rem_req_arb_idx_w);
+            ucie_tx_req_out.src_node = {1'b0, local_die_id, 3'(rem_req_arb_idx_w)};
             ucie_tx_req_out.src_die  = local_die_id;
         end
     end
@@ -233,14 +233,25 @@ module VX_p2_noc_l2_ucie_adapter #(
 
     always_comb begin
         for (int s = 0; s < NUM_SLICES; ++s) begin
-            logic has_rem_mask;
-            logic has_loc_mask;
-            logic tgt_is_rem_node;
-            has_rem_mask = |(l2_snp_out[s].tgt_mask >> NUM_NODES);
-            has_loc_mask = |(l2_snp_out[s].tgt_mask & ((16'd1 << NUM_NODES) - 16'd1));
-            tgt_is_rem_node = (l2_snp_out[s].tgt_node >= L2_NODE_ID_W'(NUM_NODES));
-            snp_needs_rem_w[s] = l2_snp_out[s].valid && dual_die_en && (tgt_is_rem_node || has_rem_mask);
-            snp_needs_loc_w[s] = l2_snp_out[s].valid && (!dual_die_en || !tgt_is_rem_node || has_loc_mask);
+            logic [7:0] rem_mask;
+            logic [7:0] loc_mask;
+            logic       tgt_is_rem_node;
+            logic       tgt_is_loc_node;
+            if (local_die_id == 1'b0) begin
+                loc_mask = l2_snp_out[s].tgt_mask[7:0];
+                rem_mask = l2_snp_out[s].tgt_mask[15:8];
+                tgt_is_rem_node = (l2_snp_out[s].tgt_node >= L2_NODE_ID_W'(8));
+                tgt_is_loc_node = (l2_snp_out[s].tgt_node <  L2_NODE_ID_W'(8));
+            end else begin
+                loc_mask = l2_snp_out[s].tgt_mask[15:8];
+                rem_mask = l2_snp_out[s].tgt_mask[7:0];
+                tgt_is_rem_node = (l2_snp_out[s].tgt_node <  L2_NODE_ID_W'(8));
+                tgt_is_loc_node = (l2_snp_out[s].tgt_node >= L2_NODE_ID_W'(8));
+            end
+            snp_needs_rem_w[s] = l2_snp_out[s].valid && dual_die_en &&
+                                 ((l2_snp_out[s].tgt_mask != 16'd0) ? (|rem_mask) : tgt_is_rem_node);
+            snp_needs_loc_w[s] = l2_snp_out[s].valid &&
+                                 (!dual_die_en || ((l2_snp_out[s].tgt_mask != 16'd0) ? (|loc_mask) : tgt_is_loc_node));
         end
     end
 
@@ -263,7 +274,22 @@ module VX_p2_noc_l2_ucie_adapter #(
         end
     end
 
-    // Inject local snoops from l2_snp_out and remote snoops from ucie_rx_snp_in into niu_snp_in
+    // Inject local snoops from l2_snp_out and remote snoops from ucie_rx_snp_in into niu_snp_in.
+    // Normalize die-local node indices (mask[7:0] on Die 0, mask[15:8] on Die 1) before
+    // submitting to the local 2D mesh NIU so VX_noc_coh_bridge routes to local node [0..NUM_NODES-1].
+    l2_coh_snp_t ucie_rx_snp_norm_w;
+    always_comb begin
+        ucie_rx_snp_norm_w = ucie_rx_snp_in;
+        if (ucie_rx_snp_in.valid) begin
+            ucie_rx_snp_norm_w.tgt_node = {2'd0, ucie_rx_snp_in.tgt_node[2:0]};
+            if (local_die_id == 1'b0) begin
+                ucie_rx_snp_norm_w.tgt_mask = {8'd0, ucie_rx_snp_in.tgt_mask[7:0]};
+            end else begin
+                ucie_rx_snp_norm_w.tgt_mask = {8'd0, ucie_rx_snp_in.tgt_mask[15:8]};
+            end
+        end
+    end
+
     always_comb begin
         for (int i = 0; i < NUM_NODES; ++i) begin
             logic loc_ok;
@@ -272,6 +298,11 @@ module VX_p2_noc_l2_ucie_adapter #(
             rem_ok = snp_needs_rem_w[i] ? (snp_rem_gnt_w[i] && ucie_tx_snp_ready) : 1'b1;
 
             niu_snp_in[i]       = l2_snp_out[i];
+            if (dual_die_en) begin
+                niu_snp_in[i].tgt_node = {2'd0, l2_snp_out[i].tgt_node[2:0]};
+                niu_snp_in[i].tgt_mask = (local_die_id == 1'b0) ? {8'd0, l2_snp_out[i].tgt_mask[7:0]}
+                                                                : {8'd0, l2_snp_out[i].tgt_mask[15:8]};
+            end
             niu_snp_in[i].valid = snp_needs_loc_w[i] && rem_ok;
             l2_snp_out_ready[i] = loc_ok && rem_ok;
         end
@@ -279,7 +310,7 @@ module VX_p2_noc_l2_ucie_adapter #(
         ucie_rx_snp_ready = 1'b0;
         if (ucie_rx_snp_in.valid) begin
             if (!snp_needs_loc_w[0]) begin
-                niu_snp_in[0]     = ucie_rx_snp_in;
+                niu_snp_in[0]     = ucie_rx_snp_norm_w;
                 ucie_rx_snp_ready = niu_snp_ready[0];
             end
         end
@@ -307,7 +338,7 @@ module VX_p2_noc_l2_ucie_adapter #(
     endfunction
 
     // Gather all candidates needing ucie_tx_rsp_out:
-    //   sources 0..NUM_SLICES-1: l2_rsp_out[s] targeting remote die (dst_node >= NUM_NODES)
+    //   sources 0..NUM_SLICES-1: l2_rsp_out[s] targeting remote die
     //   sources NUM_SLICES..2*NUM_SLICES-1: core_snp_rsp_in[i] targeting remote die (home_die != local_die_id)
     localparam int RSP_REM_SRCS = 2 * NUM_SLICES;
     logic [RSP_REM_SRCS-1:0]       rsp_rem_reqs_w;
@@ -320,8 +351,9 @@ module VX_p2_noc_l2_ucie_adapter #(
 
     always_comb begin
         for (int s = 0; s < NUM_SLICES; ++s) begin
-            l2_rsp_is_rem_w[s]     = l2_rsp_out[s].valid && dual_die_en &&
-                                     (l2_rsp_out[s].dst_node >= L2_NODE_ID_W'(NUM_NODES));
+            logic dst_die_w;
+            dst_die_w              = l2_rsp_out[s].dst_node[3];
+            l2_rsp_is_rem_w[s]     = l2_rsp_out[s].valid && dual_die_en && (dst_die_w != local_die_id);
             rsp_rem_reqs_w[s]      = l2_rsp_is_rem_w[s];
         end
         for (int i = 0; i < NUM_NODES; ++i) begin
@@ -368,6 +400,8 @@ module VX_p2_noc_l2_ucie_adapter #(
 
     always_comb begin
         for (int i = 0; i < NUM_NODES; ++i) begin
+            logic [SLICE_W-1:0] srsp_slice_w;
+            srsp_slice_w          = l2_hash_slice_id(core_snp_rsp_in[i].addr, dual_die_en)[SLICE_W-1:0];
             niu_rsp_in[i]         = '0;
             l2_rsp_out_ready[i]   = 1'b0;
             core_snp_rsp_ready[i] = 1'b0;
@@ -376,6 +410,9 @@ module VX_p2_noc_l2_ucie_adapter #(
                 l2_rsp_out_ready[i] = rsp_rem_gnt_w[i] && ucie_tx_rsp_ready;
             end else if (l2_rsp_out[i].valid) begin
                 niu_rsp_in[i]       = l2_rsp_out[i];
+                if (dual_die_en) begin
+                    niu_rsp_in[i].dst_node = {2'd0, l2_rsp_out[i].dst_node[2:0]};
+                end
                 l2_rsp_out_ready[i] = niu_rsp_ready[i];
             end else begin
                 l2_rsp_out_ready[i] = niu_rsp_ready[i];
@@ -384,8 +421,9 @@ module VX_p2_noc_l2_ucie_adapter #(
             if (core_srsp_is_rem_w[i]) begin
                 core_snp_rsp_ready[i] = rsp_rem_gnt_w[NUM_SLICES + i] && ucie_tx_rsp_ready;
             end else if (core_snp_rsp_in[i].valid && !(l2_rsp_out[i].valid && !l2_rsp_is_rem_w[i])) begin
-                niu_rsp_in[i]         = core_snp_rsp_in[i];
-                core_snp_rsp_ready[i] = niu_rsp_ready[i];
+                niu_rsp_in[i]           = core_snp_rsp_in[i];
+                niu_rsp_in[i].dst_node  = L2_NODE_ID_W'(srsp_slice_w);
+                core_snp_rsp_ready[i]   = niu_rsp_ready[i];
             end else if (!core_snp_rsp_in[i].valid) begin
                 core_snp_rsp_ready[i] = niu_rsp_ready[i];
             end
@@ -398,8 +436,9 @@ module VX_p2_noc_l2_ucie_adapter #(
                 ucie_rx_rsp_ready = l2_snp_rsp_ready[ucie_rx_srsp_slice_w];
             end else if (!(l2_rsp_out[0].valid && !l2_rsp_is_rem_w[0]) &&
                          !(core_snp_rsp_in[0].valid && !core_srsp_is_rem_w[0])) begin
-                niu_rsp_in[0]     = ucie_rx_rsp_in;
-                ucie_rx_rsp_ready = niu_rsp_ready[0];
+                niu_rsp_in[0]          = ucie_rx_rsp_in;
+                niu_rsp_in[0].dst_node = {2'd0, ucie_rx_rsp_in.dst_node[2:0]};
+                ucie_rx_rsp_ready      = niu_rsp_ready[0];
             end
         end
     end

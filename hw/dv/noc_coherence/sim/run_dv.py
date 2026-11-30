@@ -424,13 +424,13 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         start_new_session=True,
     )
     try:
-        build_out, build_err = proc.communicate(timeout=300)
+        build_out, build_err = proc.communicate(timeout=600)
         build_rc = proc.returncode
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, 9)
         build_out, build_err = proc.communicate()
         build_rc = 124
-        print(f"[run_dv] BUILD {name} TIMED OUT after 300s (SIGKILL pg)", file=sys.stderr)
+        print(f"[run_dv] BUILD {name} TIMED OUT after 600s (SIGKILL pg)", file=sys.stderr)
     if build_out:
         print(build_out, end="")
     if build_err:

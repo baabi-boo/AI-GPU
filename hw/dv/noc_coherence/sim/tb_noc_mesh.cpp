@@ -90,6 +90,7 @@ public:
     void reset() {
         dut_->reset = 1;
         dut_->die_id = 0;
+        dut_->dual_die_en = 0;
         dut_->qos_cfg = pack_qos_cfg(1, 2, 4, 8, 16, 128, true);
         dut_->ecc_inj_en = 0;
         dut_->ecc_inj_mask = 0;

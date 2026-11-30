@@ -131,6 +131,7 @@ module VX_p2_coherent_soc_top #(
         .clk               (clk),
         .reset             (reset),
         .die_id            (die_id),
+        .dual_die_en       (dual_die_en),
         .qos_cfg           (qos_cfg),
         .niu_req_in        (niu_req_in_w),
         .niu_req_ready     (niu_req_ready_w),
