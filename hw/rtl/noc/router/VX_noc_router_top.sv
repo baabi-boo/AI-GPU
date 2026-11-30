@@ -443,6 +443,7 @@ module VX_noc_router_top #(
     // 5x5 Non-Blocking Wormhole Crossbar
     // -------------------------------------------------------------------------
     VX_noc_xbar #(
+        .MESH_X    (MESH_X),
         .NUM_PORTS (NUM_PORTS),
         .NUM_VCS   (NUM_VCS)
     ) u_xbar (

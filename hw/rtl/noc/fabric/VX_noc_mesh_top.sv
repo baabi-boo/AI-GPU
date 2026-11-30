@@ -289,25 +289,25 @@ module VX_noc_mesh_top #(
 
             if (g_y == 0) begin : g_north_edge
                 assign rtr_in_flit[NODE_ID][PORT_NORTH]        = '0;
-                assign rtr_out_credit_ret[NODE_ID][PORT_NORTH] = {NUM_VCS{1'b1}};
+                assign rtr_out_credit_ret[NODE_ID][PORT_NORTH] = '0;
                 `UNUSED_VAR (rtr_out_flit[NODE_ID][PORT_NORTH])
                 `UNUSED_VAR (rtr_in_credit_ret[NODE_ID][PORT_NORTH])
             end
             if (g_y == (MESH_Y - 1)) begin : g_south_edge
                 assign rtr_in_flit[NODE_ID][PORT_SOUTH]        = '0;
-                assign rtr_out_credit_ret[NODE_ID][PORT_SOUTH] = {NUM_VCS{1'b1}};
+                assign rtr_out_credit_ret[NODE_ID][PORT_SOUTH] = '0;
                 `UNUSED_VAR (rtr_out_flit[NODE_ID][PORT_SOUTH])
                 `UNUSED_VAR (rtr_in_credit_ret[NODE_ID][PORT_SOUTH])
             end
             if (g_x == 0) begin : g_west_edge
                 assign rtr_in_flit[NODE_ID][PORT_WEST]        = '0;
-                assign rtr_out_credit_ret[NODE_ID][PORT_WEST] = {NUM_VCS{1'b1}};
+                assign rtr_out_credit_ret[NODE_ID][PORT_WEST] = '0;
                 `UNUSED_VAR (rtr_out_flit[NODE_ID][PORT_WEST])
                 `UNUSED_VAR (rtr_in_credit_ret[NODE_ID][PORT_WEST])
             end
             if (g_x == (MESH_X - 1)) begin : g_east_edge
                 assign rtr_in_flit[NODE_ID][PORT_EAST]        = '0;
-                assign rtr_out_credit_ret[NODE_ID][PORT_EAST] = {NUM_VCS{1'b1}};
+                assign rtr_out_credit_ret[NODE_ID][PORT_EAST] = '0;
                 `UNUSED_VAR (rtr_out_flit[NODE_ID][PORT_EAST])
                 `UNUSED_VAR (rtr_in_credit_ret[NODE_ID][PORT_EAST])
             end

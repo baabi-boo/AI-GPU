@@ -27,8 +27,8 @@ constexpr int NUM_SLICES = 4;
 constexpr size_t REQ_BITS     = 659;
 constexpr size_t SNP_BITS     = 83;
 constexpr size_t RSP_BITS     = 592;
-constexpr size_t MEM_REQ_BITS = 636;
-constexpr size_t MEM_RSP_BITS = 570;
+constexpr size_t MEM_REQ_BITS = 638;
+constexpr size_t MEM_RSP_BITS = 571;
 
 constexpr size_t REQ_WORDS     = (NUM_NODES * REQ_BITS + 31) / 32;
 constexpr size_t SNP_WORDS     = (NUM_NODES * SNP_BITS + 31) / 32;
@@ -246,33 +246,59 @@ public:
                 if (!pending_core_req_[die][n].empty()) {
                     pack_coh_req(d->core_req_in.data(), REQ_WORDS, static_cast<size_t>(n) * REQ_BITS,
                                  pending_core_req_[die][n].front());
-                    if ((d->core_req_ready >> n) & 1U) pop_req[die][n] = true;
                 }
                 if (!pending_snp_rsp_[die][n].empty()) {
                     pack_coh_rsp(d->core_snp_rsp_in.data(), RSP_WORDS, static_cast<size_t>(n) * RSP_BITS,
                                  pending_snp_rsp_[die][n].front());
-                    if ((d->core_snp_rsp_ready >> n) & 1U) pop_srsp[die][n] = true;
                 }
             }
             for (int s = 0; s < NUM_SLICES; ++s) {
                 if (!pending_mem_rsp_[die][s].empty()) {
                     pack_mem_rsp(d->mem_rsp_in.data(), s, pending_mem_rsp_[die][s].front());
-                    if ((d->mem_rsp_ready >> s) & 1U) pop_mrsp[die][s] = true;
                 }
             }
         }
 
-        step_raw();
+        auto cross_wire = [&]() {
+            dies_[0]->eval();
+            dies_[1]->eval();
+            for (int w = 0; w < 19; ++w) {
+                dies_[0]->ucie_rdi_rx_in[w] = dies_[1]->ucie_rdi_tx_out[w];
+                dies_[1]->ucie_rdi_rx_in[w] = dies_[0]->ucie_rdi_tx_out[w];
+            }
+            dies_[0]->ucie_rdi_tx_ready = dies_[1]->ucie_rdi_rx_ready;
+            dies_[1]->ucie_rdi_tx_ready = dies_[0]->ucie_rdi_rx_ready;
+            dies_[0]->ucie_sb_rx_in     = dies_[1]->ucie_sb_tx_out;
+            dies_[1]->ucie_sb_rx_in     = dies_[0]->ucie_sb_tx_out;
+        };
+
+        dies_[0]->clk = 0; dies_[1]->clk = 0;
+        cross_wire();
+        cross_wire();
 
         for (int die = 0; die < 2; ++die) {
             auto* d = dies_[die];
             for (int n = 0; n < NUM_NODES; ++n) {
-                if (pop_req[die][n]) pending_core_req_[die][n].pop_front();
-                if (pop_srsp[die][n]) pending_snp_rsp_[die][n].pop_front();
+                if (!pending_core_req_[die][n].empty() && ((d->core_req_ready >> n) & 1U)) {
+                    pop_req[die][n] = true;
+                }
+                if (!pending_snp_rsp_[die][n].empty() && ((d->core_snp_rsp_ready >> n) & 1U)) {
+                    pop_srsp[die][n] = true;
+                }
+            }
+            for (int s = 0; s < NUM_SLICES; ++s) {
+                if (!pending_mem_rsp_[die][s].empty() && ((d->mem_rsp_ready >> s) & 1U)) {
+                    pop_mrsp[die][s] = true;
+                }
+            }
+        }
 
+        for (int die = 0; die < 2; ++die) {
+            auto* d = dies_[die];
+            for (int n = 0; n < NUM_NODES; ++n) {
                 // Service incoming core snoop from local L1 model
                 CohSnp snp = unpack_coh_snp(d->core_snp_out.data(), SNP_WORDS, static_cast<size_t>(n) * SNP_BITS);
-                if (snp.valid) {
+                if (snp.valid && ((d->core_snp_ready >> n) & 1U)) {
                     uint64_t a = snp.addr & ~0x3FULL;
                     uint8_t global_node = static_cast<uint8_t>(die * 8 + n);
                     AgentLine& l1 = agent_cache_[a][global_node];
@@ -315,16 +341,15 @@ public:
 
                 // Collect core responses
                 CohRsp rsp = unpack_coh_rsp(d->core_rsp_out.data(), RSP_WORDS, static_cast<size_t>(n) * RSP_BITS);
-                if (rsp.valid) {
+                if (rsp.valid && ((d->core_rsp_ready >> n) & 1U)) {
                     completed_rsps.push_back(rsp);
                 }
             }
 
             // Service backing memory requests
             for (int s = 0; s < NUM_SLICES; ++s) {
-                if (pop_mrsp[die][s]) pending_mem_rsp_[die][s].pop_front();
                 BackingMemReq mreq = unpack_mem_req(d->mem_req_out.data(), s);
-                if (mreq.valid) {
+                if (mreq.valid && ((d->mem_req_ready >> s) & 1U)) {
                     uint64_t a = mreq.addr & ~0x3FULL;
                     if (mreq.is_write) {
                         backing_mem_[a] = mreq.wdata;
@@ -338,6 +363,20 @@ public:
                         pending_mem_rsp_[die][s].push_back(mrsp);
                     }
                 }
+            }
+        }
+
+        dies_[0]->clk = 1; dies_[1]->clk = 1;
+        dies_[0]->eval(); dies_[1]->eval();
+        ++cycles_;
+
+        for (int die = 0; die < 2; ++die) {
+            for (int n = 0; n < NUM_NODES; ++n) {
+                if (pop_req[die][n]) pending_core_req_[die][n].pop_front();
+                if (pop_srsp[die][n]) pending_snp_rsp_[die][n].pop_front();
+            }
+            for (int s = 0; s < NUM_SLICES; ++s) {
+                if (pop_mrsp[die][s]) pending_mem_rsp_[die][s].pop_front();
             }
         }
     }

@@ -4,6 +4,7 @@
 module VX_ucie_rdi_adapter (
     input  logic                              clk,
     input  logic                              reset,
+    input  logic                              link_reset,
     input  logic                              link_up,
     input  logic                              tx_train_idle_en,
     input  logic                              scramble_en,
@@ -54,12 +55,14 @@ module VX_ucie_rdi_adapter (
     logic [22:0]                  nc_rx_lfsr_w;
 
     // Select raw TX chunk
+    logic rx_ctrl_only_w;
     always_comb begin
         tx_raw_chunk_w  = tx_hold_q.slots[tx_chunk_q];
         tx_scr_valid_w  = tx_busy_q && !tx_is_ctrl_only_q;
         tx_scr_bypass_w = tx_is_ctrl_only_q || tx_train_idle_en;
-        rx_scr_valid_w  = rdi_rx_in.valid && !rdi_rx_in.is_idle && !(rdi_rx_in.is_ack || rdi_rx_in.is_nak);
-        rx_scr_bypass_w = rdi_rx_in.is_idle || rdi_rx_in.is_ack || rdi_rx_in.is_nak;
+        rx_ctrl_only_w  = rdi_rx_in.sop && rdi_rx_in.eop && (rdi_rx_in.is_ack || rdi_rx_in.is_nak);
+        rx_scr_valid_w  = rdi_rx_in.valid && rdi_rx_ready && !rdi_rx_in.is_idle && !rx_ctrl_only_w;
+        rx_scr_bypass_w = rdi_rx_in.is_idle || rx_ctrl_only_w;
     end
 
     VX_ucie_scrambler #(
@@ -93,8 +96,8 @@ module VX_ucie_rdi_adapter (
         if (tx_busy_q) begin
             rdi_tx_out.valid      = 1'b1;
             rdi_tx_out.is_idle    = 1'b0;
-            rdi_tx_out.is_ack     = tx_hold_q.hdr.ack_valid && tx_is_ctrl_only_q;
-            rdi_tx_out.is_nak     = tx_hold_q.hdr.nak_valid && tx_is_ctrl_only_q;
+            rdi_tx_out.is_ack     = tx_hold_q.hdr.ack_valid;
+            rdi_tx_out.is_nak     = tx_hold_q.hdr.nak_valid;
             rdi_tx_out.seq_num    = tx_hold_q.hdr.seq_num;
             rdi_tx_out.ack_seq    = tx_hold_q.hdr.ack_seq;
             rdi_tx_out.credit_ret = tx_hold_q.hdr.credit_return;
@@ -131,6 +134,15 @@ module VX_ucie_rdi_adapter (
             rx_out_hold_q     <= '0;
             tx_sub_cnt_q      <= 32'd0;
             rx_sub_cnt_q      <= 32'd0;
+        end else if (link_reset) begin
+            tx_busy_q         <= 1'b0;
+            tx_hold_q         <= '0;
+            tx_chunk_q        <= 2'd0;
+            tx_is_ctrl_only_q <= 1'b0;
+            rx_assy_q         <= '0;
+            rx_exp_chunk_q    <= 2'd0;
+            rx_out_valid_q    <= 1'b0;
+            rx_out_hold_q     <= '0;
         end else begin
             // TX serialization
             if (!tx_busy_q) begin

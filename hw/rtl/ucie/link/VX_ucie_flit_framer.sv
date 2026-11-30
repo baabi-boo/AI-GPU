@@ -66,6 +66,7 @@ module VX_ucie_flit_framer #(
     logic [3:0]                     idle_cnt_q;
     logic [31:0]                    framed_cnt_q;
 
+    logic [UCIE_SEQ_W-1:0]          framer_seq_q;
     logic                           out_valid_q;
     ucie_flit_256b_t                out_flit_q;
     logic                           out_is_data_q;
@@ -100,6 +101,7 @@ module VX_ucie_flit_framer #(
 
     assign piggy_ack_consumed = emit_data_flit_w && piggy_ack_valid;
     assign hdr_cred_ret_ack   = emit_data_flit_w || emit_ctrl_flit_w;
+    `UNUSED_VAR (next_seq_num)
 
     assign flit_out_valid   = out_valid_q;
     assign flit_out         = out_flit_q;
@@ -117,6 +119,7 @@ module VX_ucie_flit_framer #(
             acc_proto_q   <= UCIE_PROTO_CXL_CACHE;
             idle_cnt_q    <= 4'd0;
             framed_cnt_q  <= 32'd0;
+            framer_seq_q  <= 8'd0;
             out_valid_q   <= 1'b0;
             out_flit_q    <= '0;
             out_is_data_q <= 1'b0;
@@ -167,7 +170,7 @@ module VX_ucie_flit_framer #(
                 f                     = '0;
                 f.valid               = 1'b1;
                 f.hdr.proto           = (acc_cnt_q == 2'd0) ? proto_in : acc_proto_q;
-                f.hdr.seq_num         = next_seq_num;
+                f.hdr.seq_num         = framer_seq_q;
                 f.hdr.ack_seq         = local_ack_seq;
                 f.hdr.ack_valid       = piggy_ack_valid;
                 f.hdr.nak_valid       = 1'b0;
@@ -193,6 +196,7 @@ module VX_ucie_flit_framer #(
                 out_valid_q           <= 1'b1;
                 out_is_data_q         <= 1'b1;
                 framed_cnt_q          <= framed_cnt_q + 32'd1;
+                framer_seq_q          <= framer_seq_q + 8'd1;
 
                 // Reset or seed accumulator if a 3rd slot wasn't consumed above
                 if ((acc_cnt_q == 2'd3) && do_accept_slot_w) begin

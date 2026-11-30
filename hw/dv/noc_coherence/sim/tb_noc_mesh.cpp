@@ -132,13 +132,16 @@ public:
         dut_->niu_snp_out_ready = snp_out_rdy;
         dut_->niu_rsp_out_ready = rsp_out_rdy;
 
-        step_raw();
-
+        dut_->clk = 0;
+        dut_->eval();
         for (int n = 0; n < NUM_NODES; ++n) {
             req_out[n] = unpack_coh_req(dut_->niu_req_out.data(), REQ_WORDS, static_cast<size_t>(n) * REQ_BITS);
             snp_out[n] = unpack_coh_snp(dut_->niu_snp_out.data(), SNP_WORDS, static_cast<size_t>(n) * SNP_BITS);
             rsp_out[n] = unpack_coh_rsp(dut_->niu_rsp_out.data(), RSP_WORDS, static_cast<size_t>(n) * RSP_BITS);
         }
+        dut_->clk = 1;
+        dut_->eval();
+        ++cycles_;
     }
 
     uint64_t cycles() const { return cycles_; }

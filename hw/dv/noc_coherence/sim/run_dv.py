@@ -380,7 +380,7 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         "--cc",
         "--exe",
         "--build",
-        "-j", "2",
+        "-j", "1",
         "--assert",
         "-DASSERTIONS",
         "-DSIMULATION",
@@ -388,8 +388,8 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         "-Wno-REDEFMACRO",
         "--x-initial", "unique",
         "--x-assign", "unique",
-        "--output-split", "15000",
-        "--output-split-cfuncs", "1000",
+        "--output-split", "5000",
+        "--output-split-cfuncs", "500",
         "-DVX_CFG_XLEN=64",
         "-DVX_CFG_XLEN_64",
         "-y", str(RTL_ROOT / "libs"),
@@ -411,17 +411,36 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
     print(f"[run_dv] BUILD {name} ({top}) -> {exe_path} ...")
     env = dict(os.environ)
     env.pop("MAKEFLAGS", None)
-    build_proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False, timeout=900)
-    if build_proc.stdout:
-        print(build_proc.stdout, end="")
-    if build_proc.stderr:
-        print(build_proc.stderr, file=sys.stderr, end="")
-    if build_proc.returncode != 0:
+    build_rc = 0
+    build_out = ""
+    build_err = ""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=REPO_ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        build_out, build_err = proc.communicate(timeout=300)
+        build_rc = proc.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, 9)
+        build_out, build_err = proc.communicate()
+        build_rc = 124
+        print(f"[run_dv] BUILD {name} TIMED OUT after 300s (SIGKILL pg)", file=sys.stderr)
+    if build_out:
+        print(build_out, end="")
+    if build_err:
+        print(build_err, file=sys.stderr, end="")
+    if build_rc != 0:
         return {
             "target": name,
             "top": top,
             "mode": "build",
-            "returncode": build_proc.returncode,
+            "returncode": build_rc,
             "verdict": "FAIL",
             "elapsed_sec": round(time.monotonic() - t0, 3),
         }
@@ -438,18 +457,36 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         }
 
     print(f"[run_dv] RUN {name} ...")
-    run_proc = subprocess.run([str(exe_path)], cwd=target_dir, capture_output=True, text=True, check=False, timeout=120)
-    if run_proc.stdout:
-        print(run_proc.stdout, end="")
-    if run_proc.stderr:
-        print(run_proc.stderr, file=sys.stderr, end="")
+    run_rc = 0
+    run_out = ""
+    run_err = ""
+    rproc = subprocess.Popen(
+        [str(exe_path)],
+        cwd=target_dir,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        run_out, run_err = rproc.communicate(timeout=120)
+        run_rc = rproc.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(rproc.pid, 9)
+        run_out, run_err = rproc.communicate()
+        run_rc = 124
+        print(f"[run_dv] RUN {name} TIMED OUT after 120s (SIGKILL pg)", file=sys.stderr)
+    if run_out:
+        print(run_out, end="")
+    if run_err:
+        print(run_err, file=sys.stderr, end="")
 
-    counts = _parse_check_counts(run_proc.stdout)
-    sva_err = "%Error" in run_proc.stderr or "$error" in run_proc.stderr
+    counts = _parse_check_counts(run_out)
+    sva_err = "%Error" in run_err or "$error" in run_err
     if sva_err:
         counts["sva_failures"] += 1
     passed = (
-        run_proc.returncode == 0
+        run_rc == 0
         and counts["checks_passed"] > 0
         and counts["checks_failed"] == 0
         and counts["sva_failures"] == 0
@@ -460,13 +497,13 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         "top": top,
         "mode": "sim",
         "assertions_enabled": True,
-        "returncode": run_proc.returncode if passed else (run_proc.returncode or 1),
+        "returncode": run_rc if passed else (run_rc or 1),
         "verdict": "PASS" if passed else "FAIL",
         "checks_passed": counts["checks_passed"],
         "checks_failed": counts["checks_failed"],
         "sva_failures": counts["sva_failures"],
         "elapsed_sec": round(time.monotonic() - t0, 3),
-        "stdout_lines": [ln for ln in run_proc.stdout.splitlines() if ln.strip()],
+        "stdout_lines": [ln for ln in run_out.splitlines() if ln.strip()],
     }
 
 

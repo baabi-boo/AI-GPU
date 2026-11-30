@@ -24,8 +24,8 @@ constexpr int NUM_NODES  = 4;
 constexpr size_t REQ_BITS = 659;
 constexpr size_t SNP_BITS = 83;
 constexpr size_t RSP_BITS = 592;
-constexpr size_t MEM_REQ_BITS = 636;
-constexpr size_t MEM_RSP_BITS = 570;
+constexpr size_t MEM_REQ_BITS = 638;
+constexpr size_t MEM_RSP_BITS = 571;
 
 constexpr size_t REQ_WORDS     = (NUM_SLICES * REQ_BITS + 31) / 32;
 constexpr size_t SNP_WORDS     = (NUM_SLICES * SNP_BITS + 31) / 32;
@@ -178,7 +178,10 @@ public:
             }
         }
 
-        // Check accepted queues before posedge
+        dut_->clk = 0;
+        dut_->eval();
+
+        // Check accepted input queues & sample valid-ready outputs at clk=0 before posedge
         std::array<bool, NUM_SLICES> pop_srsp{};
         std::array<bool, NUM_SLICES> pop_mrsp{};
         for (int s = 0; s < NUM_SLICES; ++s) {
@@ -186,15 +189,10 @@ public:
             if (!pending_mem_rsp_[s].empty() && ((dut_->mem_rsp_ready >> s) & 1U)) pop_mrsp[s] = true;
         }
 
-        step_raw();
-
         for (int s = 0; s < NUM_SLICES; ++s) {
-            if (pop_srsp[s]) pending_snp_rsp_[s].pop_front();
-            if (pop_mrsp[s]) pending_mem_rsp_[s].pop_front();
-
             // Service outgoing backing memory requests
             BackingMemReq mreq = unpack_mem_req(dut_->mem_req_out.data(), s);
-            if (mreq.valid) {
+            if (mreq.valid && ((dut_->mem_req_ready >> s) & 1U)) {
                 uint64_t a = mreq.addr & ~0x3FULL;
                 if (mreq.is_write) {
                     backing_mem_[a] = mreq.wdata;
@@ -213,7 +211,7 @@ public:
 
             // Service outgoing snoops from L1 node models
             CohSnp snp = unpack_coh_snp(dut_->snp_out.data(), SNP_WORDS, static_cast<size_t>(s) * SNP_BITS);
-            if (snp.valid) {
+            if (snp.valid && ((dut_->snp_out_ready >> s) & 1U)) {
                 uint64_t a = snp.addr & ~0x3FULL;
                 for (int n = 0; n < NUM_NODES; ++n) {
                     bool hit_target = ((snp.tgt_mask >> n) & 1U) || (snp.tgt_mask == 0 && snp.tgt_node == n);
@@ -260,9 +258,18 @@ public:
 
             // Collect outgoing coherence responses
             CohRsp rsp = unpack_coh_rsp(dut_->rsp_out.data(), RSP_WORDS, static_cast<size_t>(s) * RSP_BITS);
-            if (rsp.valid) {
+            if (rsp.valid && ((dut_->rsp_out_ready >> s) & 1U)) {
                 observed_rsps.push_back(rsp);
             }
+        }
+
+        dut_->clk = 1;
+        dut_->eval();
+        ++cycles_;
+
+        for (int s = 0; s < NUM_SLICES; ++s) {
+            if (pop_srsp[s]) pending_snp_rsp_[s].pop_front();
+            if (pop_mrsp[s]) pending_mem_rsp_[s].pop_front();
         }
     }
 
@@ -550,7 +557,7 @@ int main(int argc, char** argv) {
                     check(golden.verify_sector_value(a, rsp.data, &err), err.empty() ? "Rand GetS data matches golden" : err.c_str());
                     h.update_l1_on_grant(node, a, rsp.grant_state, rsp.data, false);
                 }
-            } else {
+            } else if (cur_st != MoesiStable::MOESI_M) {
                 // Coherent Write (GetM)
                 CohReq rq{true, next_tid++, node, 0, CohReqOp::COH_REQ_GETM, L2AmoOp::L2_AMO_NONE,
                           L2Dtype::L2_DTYPE_INT32, a};

@@ -395,10 +395,10 @@ module VX_noc_coh_bridge #(
 
         if (tx_dat_state_tail_q) begin
             tx_rsp_ready = 1'b0;
-        end else if (tx_rsp_in.valid && tx_rsp_is_dat) begin
-            tx_rsp_ready = tx_dat_flit_ready;
+        end else if (tx_rsp_in.valid) begin
+            tx_rsp_ready = tx_rsp_is_dat ? tx_dat_flit_ready : tx_rsp_flit_ready;
         end else begin
-            tx_rsp_ready = tx_rsp_flit_ready;
+            tx_rsp_ready = tx_rsp_flit_ready && tx_dat_flit_ready;
         end
     end
 

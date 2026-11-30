@@ -349,13 +349,13 @@ module VX_l2_dir_sram #(
             // Victim selection: NEVER evict transient or poison entries
             if (w_vld && l2_state_is_stable(w_st) && (w_st != DIR_ST_I) && !w_psn) begin
                 if (w_st == DIR_ST_S) begin
-                    if (!found_s_vic || (w_rrpv >= s_vic_rrpv)) begin
+                    if (!found_s_vic || (w_rrpv > s_vic_rrpv)) begin
                         found_s_vic = 1'b1;
                         s_vic_way   = w_rot;
                         s_vic_rrpv  = w_rrpv;
                     end
                 end else begin
-                    if (!found_own_vic || (w_rrpv >= own_vic_rrpv)) begin
+                    if (!found_own_vic || (w_rrpv > own_vic_rrpv)) begin
                         found_own_vic = 1'b1;
                         own_vic_way   = w_rot;
                         own_vic_rrpv  = w_rrpv;
@@ -486,6 +486,7 @@ module VX_l2_dir_sram #(
                 way_poison_r[upd_set_w][upd_way] <= upd_entry.poison;
                 if (!was_valid && will_valid) begin
                     valid_cnt_r <= valid_cnt_r + 32'd1;
+                    plru_ptr_r[upd_set_w] <= WAY_W'((int'(upd_way) + 1) % SF_WAYS);
                 end else if (was_valid && !will_valid && (valid_cnt_r != 32'd0)) begin
                     valid_cnt_r <= valid_cnt_r - 32'd1;
                 end

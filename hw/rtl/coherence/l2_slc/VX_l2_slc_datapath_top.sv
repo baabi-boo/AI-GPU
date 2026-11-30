@@ -809,14 +809,17 @@ module VX_l2_slc_datapath_top #(
 
                         if (cmd_is_fill) begin
                             logic [WAY_W-1:0] fill_way;
-                            fill_way           = cmd_way_override_en ? cmd_way_override[WAY_W-1:0] : repl_victim_way;
+                            logic             fill_evict_victim;
+                            fill_way          = cmd_way_override_en ? cmd_way_override[WAY_W-1:0] :
+                                                (tag_lookup_hit ? tag_lookup_hit_way : repl_victim_way);
+                            fill_evict_victim = !tag_lookup_hit && tag_victim_valid && tag_victim_dirty;
                             lat_way_r          <= fill_way;
-                            lat_hit_r          <= 1'b0;
+                            lat_hit_r          <= tag_lookup_hit;
                             lat_dirty_r        <= cmd_is_write;
-                            lat_victim_valid_r <= tag_victim_valid;
-                            lat_victim_dirty_r <= tag_victim_dirty;
+                            lat_victim_valid_r <= tag_lookup_hit ? 1'b0 : tag_victim_valid;
+                            lat_victim_dirty_r <= tag_lookup_hit ? 1'b0 : tag_victim_dirty;
                             lat_victim_addr_r  <= {tag_victim_tag, cmd_set, 7'd0};
-                            if (tag_victim_valid && tag_victim_dirty) begin
+                            if (fill_evict_victim) begin
                                 state_r <= DP_FILL_VICTIM_RD;
                             end else begin
                                 state_r <= DP_FILL_WRITE;

@@ -208,6 +208,7 @@ module VX_l2_moesi_fsm #(
     logic                       race_nack_r;
     logic                       slc_amo_after_fill_r;
     logic                       is_wb_commit_r;
+    logic                       back_inv_wb_pend_r;
     logic                       ord_active_r;
 
     // Registered output interfaces
@@ -470,7 +471,7 @@ module VX_l2_moesi_fsm #(
     // Input & downstream handshakes
     assign eval_ready         = (stage_r == FSM_IDLE) && (!eval_capacity_stall);
     assign ack_done_ready     = (stage_r == FSM_BACK_INV_WAIT) || (stage_r == FSM_SNOOP_WAIT);
-    assign slc_rsp_ready      = (stage_r == FSM_SLC_WAIT) || (stage_r == FSM_SLC_FILL_WAIT);
+    assign slc_rsp_ready      = (stage_r == FSM_SLC_WAIT) || (stage_r == FSM_SLC_FILL_WAIT) || (stage_r == FSM_DIR_ALLOC_UPD);
     assign mem_fill_rsp_ready = (stage_r == FSM_MEM_FILL_WAIT);
 
     // Output signal wiring
@@ -580,6 +581,7 @@ module VX_l2_moesi_fsm #(
             race_nack_r             <= 1'b0;
             slc_amo_after_fill_r    <= 1'b0;
             is_wb_commit_r          <= 1'b0;
+            back_inv_wb_pend_r      <= 1'b0;
             ord_active_r            <= 1'b0;
             dir_upd_valid_r         <= 1'b0;
             dir_upd_addr_r          <= '0;
@@ -718,6 +720,7 @@ module VX_l2_moesi_fsm #(
                         race_nack_r          <= 1'b0;
                         slc_amo_after_fill_r <= 1'b0;
                         is_wb_commit_r       <= (eval_req.op == COH_REQ_PUTM) || (eval_req.op == COH_REQ_PUTO);
+                        back_inv_wb_pend_r   <= 1'b0;
 
                         perf_req_valid_r     <= 1'b1;
                         perf_req_op_r        <= eval_req.op;
@@ -783,7 +786,7 @@ module VX_l2_moesi_fsm #(
                         if (ack_done_dirty_data_valid && !slc_cmd_valid_r) begin
                             slc_cmd_valid_r       <= 1'b1;
                             slc_cmd_is_write_r    <= 1'b1;
-                            slc_cmd_is_fill_r     <= 1'b0;
+                            slc_cmd_is_fill_r     <= 1'b1;
                             slc_cmd_is_evict_r    <= 1'b0;
                             slc_cmd_is_amo_r      <= 1'b0;
                             slc_cmd_txn_id_r      <= req_r.txn_id;
@@ -791,6 +794,7 @@ module VX_l2_moesi_fsm #(
                             slc_cmd_sector_mask_r <= ack_done_sector_mask;
                             slc_cmd_wdata_r       <= ack_done_data_buf;
                             slc_cmd_mig_part_id_r <= req_r.mig_part_id;
+                            back_inv_wb_pend_r    <= 1'b1;
                             perf_snoop_hit_r      <= 1'b1;
                             perf_wb_commit_r      <= 1'b1;
                         end
@@ -803,10 +807,11 @@ module VX_l2_moesi_fsm #(
                 end
 
                 FSM_DIR_ALLOC_UPD: begin
-                    if (!dir_upd_valid_r && !slc_cmd_valid_r) begin
+                    if (back_inv_wb_pend_r && slc_rsp_valid) begin
+                        back_inv_wb_pend_r <= 1'b0;
+                    end
+                    if (!dir_upd_valid_r && !slc_cmd_valid_r && (!back_inv_wb_pend_r || slc_rsp_valid)) begin
                         stage_r <= FSM_PLAN_LOOKUP;
-                    end else if (slc_rsp_valid) begin
-                        // Drain response if dirty victim was written into SLC
                     end
                 end
 

@@ -633,13 +633,16 @@ module VX_noc_adv_fabric_ext #(
         adv_perf_out.flits_ejected      = rob_retired_cnt + rob_gap_skips + rob_poison_ret + rob_bypass_ret;
         adv_perf_out.flits_routed       = adv_decisions + adv_diversions + age_grants_tot + adv_port_sel_cnt[0];
         adv_perf_out.credit_stalls      = ecn_throttle_cycles + tb_backoff_cycles + tb_cir_empty_cycles[0] + tb_red_throttles[0] + tb_red_throttles[1] + tb_node_throttles[0];
-        adv_perf_out.vc_alloc_conflicts = adv_turn_blocks + age_esc_tot + age_max_streak + age_hog_preempts + {20'd0, age_fair_spread} + {28'd0, adv_min_hops};
+        adv_perf_out.vc_alloc_conflicts = adv_turn_blocks + age_esc_tot + age_max_streak + age_hog_preempts;
         adv_perf_out.sw_alloc_conflicts = rob_ooo_cnt + rob_drop_cnt + rob_burst_drains + ecn_mark_events + ecn_escalations + ecn_oscillations + ecn_state_cycles[2] + ecn_vn_sev_epochs[0];
-        adv_perf_out.mcast_forks        = coll_ops_done + coll_barriers_done + coll_op_hist[1] + age_wait_hist[3] + {24'd0, coll_grp_active};
-        adv_perf_out.ecc_ce_count       = trace_tot_captured + trace_vn_cnt[0] + trace_dropped_frozen + trace_ecc_trigs + {29'd0, trace_wr_ptr[2:0]};
+        adv_perf_out.mcast_forks        = coll_ops_done + coll_barriers_done + coll_op_hist[1] + age_wait_hist[3];
+        adv_perf_out.ecc_ce_count       = trace_tot_captured + trace_vn_cnt[0] + trace_dropped_frozen + trace_ecc_trigs;
         adv_perf_out.ecc_ue_count       = {31'd0, (|coll_grp_err) || (|coll_grp_timeout) || (|rob_gap_err) || rob_dup_pulse || rob_stale_pulse} + {31'd0, |coll_nan_events} + coll_ecc_errors;
-        adv_perf_out.watchdog_trips     = adv_esc_promos + adv_esc_hist[1] + coll_timeouts + trace_dl_trigs + {31'd0, trace_wrapped || trace_triggered || rob_gap_fault_out};
+        adv_perf_out.watchdog_trips     = adv_esc_promos + adv_esc_hist[1] + coll_timeouts + trace_dl_trigs;
     end
+
+    `UNUSED_VAR (adv_min_hops)
+    `UNUSED_VAR (trace_triggered)
 
     `UNUSED_VAR (coll_grp_done)
     `UNUSED_VAR (coll_grp_age)

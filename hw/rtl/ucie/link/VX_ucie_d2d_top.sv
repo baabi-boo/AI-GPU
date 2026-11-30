@@ -351,7 +351,7 @@ module VX_ucie_d2d_top #(
     `UNUSED_VAR (err_inj_cnt_w)
 
     // 6. Go-Back-N Replay Buffer
-    assign replay_push_valid_w = crc_tx_valid_w && framed_is_data_w;
+    assign replay_push_valid_w = crc_tx_valid_w && framed_is_data_w && !replay_tx_valid_w && rdi_tx_mux_ready_w;
 
     VX_ucie_replay_buf #(
         .RETRY_ENTRIES (RETRY_ENTRIES)
@@ -438,6 +438,7 @@ module VX_ucie_d2d_top #(
     VX_ucie_rdi_adapter u_rdi_adapter (
         .clk                 (clk),
         .reset               (reset),
+        .link_reset          (link_reset_w),
         .link_up             (link_up_w),
         .tx_train_idle_en    (tx_train_idle_en_w),
         .scramble_en         (1'b1),

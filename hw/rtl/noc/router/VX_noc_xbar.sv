@@ -5,6 +5,7 @@
 // header VC/mcast_mask/ECC recomputation, valid-masked zero-gating, one-hot grant
 // verification, and per-port / per-VN throughput counters.
 module VX_noc_xbar #(
+    parameter int MESH_X    = VX_noc_pkg::NOC_ARCH_MESH_X,
     parameter int NUM_PORTS = VX_noc_pkg::NOC_NUM_PORTS,
     parameter int NUM_VCS   = VX_noc_pkg::NOC_NUM_VCS
 ) (
@@ -101,6 +102,14 @@ module VX_noc_xbar #(
                 if (eff_is_mcast) begin
                     out_flit.hdr.mcast_mask = mcast_child_mask[op];
                     out_flit.hdr.mcast_en   = ($countones(mcast_child_mask[op]) > 1);
+                    out_flit.hdr.route_mode = ($countones(mcast_child_mask[op]) > 1) ? ROUTE_MCAST_XY : ROUTE_XY;
+                    if ($countones(mcast_child_mask[op]) == 1) begin
+                        for (int nid = 0; nid < NOC_MAX_NODES; ++nid) begin
+                            if (mcast_child_mask[op][nid]) begin
+                                out_flit.hdr.dst = noc_node_id_to_coord(NOC_NODE_ID_W'(nid), MESH_X);
+                            end
+                        end
+                    end
                 end
                 if (eff_ovc == VN_ESC) begin
                     out_flit.hdr.route_mode = ROUTE_YX_ESC;
