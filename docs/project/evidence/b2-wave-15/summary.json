@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W15",
+  "status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "physical_gates_unwaived": true,
+  "preserved_blockers": {
+    "P01-A03": "blocked",
+    "P07-P11": "not_started"
+  },
+  "generated_utc": "2026-12-01T08:17:02Z",
+  "source_commit": "ce9a26b7b44d0822ad518f9e9a8db967b295d70e",
+  "verified_commit": "ce9a26b7b44d0822ad518f9e9a8db967b295d70e",
+  "reviewer": "pending_stage3_pro_review",
+  "gates": {
+    "verilator_lint_clean": {
+      "outcome": "pass",
+      "evidence_level": "rtl_verified",
+      "artifact": "docs/project/evidence/b2-wave-15/lint_results.json",
+      "detail": "python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only passed 7/7 RTL+SVA targets with 0 warnings under Verilator 5.050: noc_router, noc_mesh, l2_slc_datapath, moesi_coherence, ucie_d2d_link, p2_coherent_soc, p2_coh_sva_wrap."
+    },
+    "rtlsim_unit_pass": {
+      "outcome": "pass",
+      "evidence_level": "rtl_verified",
+      "artifact": "docs/project/evidence/b2-wave-15/sim_results.json",
+      "detail": "All 7/7 Verilator C++20 simulations passed on fresh Stage 2B binaries (total checks_passed=5499, checks_failed=0, sva_failures=0): noc_router (checks=3531/0 failed, sva=0), noc_mesh (checks=477/0 failed, sva=0), l2_slc_datapath (checks=347/0 failed, sva=0), moesi_coherence (checks=172/0 failed, sva=0), ucie_d2d_link (checks=762/0 failed, sva=0), dual_die_mesh_stress (checks=146/0 failed, sva=0), p2_sva_integration (checks=64/0 failed, sva=0)."
+    },
+    "sva_zero_failures": {
+      "outcome": "pass",
+      "evidence_level": "rtl_verified",
+      "artifact": "docs/project/evidence/b2-wave-15/sim_results.json",
+      "detail": "All 7 Verilator simulation targets compiled with --assert -DASSERTIONS -DSIMULATION including p2_sva_integration (VX_p2_coh_sva_wrap: 64 checks, 1218 cycles, 0 SVA failures) and dual_die_mesh_stress (146 checks, 3539 cycles, 0 SVA failures)."
+    },
+    "yosys_z3_formal_pass": {
+      "outcome": "pass",
+      "evidence_level": "rtl_verified",
+      "artifact": "docs/project/evidence/b2-wave-15/formal_results.json",
+      "detail": "All 6/6 formal harnesses (68/68 cover points) and 8/8 leaf Yosys synth smokes passed under Yosys 0.69 + Z3 4.8.12: formal_noc_xy_deadlock (yosys sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify: assert=PASS, cover=12/12); formal_noc_vc_credit (yosys sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify: assert=PASS, cover=9/9); formal_moesi_invariants (yosys sat -tempinduct-baseonly -maxsteps 10 -set-assumes -prove-asserts -verify: assert=PASS, cover=13/13); formal_l2_ecc_atomic (yosys sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify: assert=PASS, cover=10/10); formal_ucie_crc_replay (yosys sat -set-assumes -prove-asserts -verify -seq 3: assert=PASS, cover=11/11); formal_ucie_ltssm (yosys-smtbmc -s z3 --unroll -t 20: assert=PASS, cover=13/13); 8/8 leaf synth smokes PASS; non-vacuity live mutation checks verified in /tmp (rc=1 FAIL_DETECTED=True on both Yosys SAT and Z3 --unroll)."
+    },
+    "pro_rtl_review": {
+      "outcome": "not_run",
+      "evidence_level": "rtl_verified",
+      "detail": "Stage 2B RTL+sim+formal verification complete; awaiting Stage 3/4 independent Pro RTL review & challenger/auditor sign-off."
+    }
+  },
+  "loc_metrics": {
+    "base_commit": "96424fa",
+    "committed_production_loc": 72373,
+    "committed_verification_test_loc": 26496,
+    "working_tree_production_delta": 0,
+    "working_tree_verification_delta": 116,
+    "net_production_loc": 72373,
+    "net_verification_test_loc": 26612,
+    "production_loc_by_bucket": {
+      "bootstrap": 8812,
+      "compiler": 0,
+      "driver_runtime": 0,
+      "frameworks_tools": 0,
+      "kernels": 0,
+      "rtl_silicon": 63561,
+      "simx": 0
+    },
+    "anti_bloat_warnings": [],
+    "frozen_path_violations": [],
+    "pinned_sha256_verified": 30,
+    "pinned_sha256_total": 30,
+    "clean_ip_scanned_files": 222,
+    "clean_ip_violations": 0
+  },
+  "notes": "Wave 15 Stage 2B checkpoint: 7/7 Verilator lint targets PASS, 7/7 Verilator+SVA sims PASS (5,499 checks, 0 SVA failures), 6/6 formal harnesses PASS (68/68 cover points; formal_ucie_ltssm via yosys-smtbmc -s z3 --unroll and 5 multi-module harnesses via Yosys opt -fast + sat), 8/8 leaf Yosys synth smokes PASS, and live mutation checks PASS. Ready for Stage 3/4 Pro verification."
+}

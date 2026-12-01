@@ -16,7 +16,7 @@
       "checks_passed": 3531,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 0.247,
+      "elapsed_sec": 0.403,
       "stdout_lines": [
         "[tb_noc_router] CHECKS_PASSED=3531 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=4"
       ]
@@ -31,7 +31,7 @@
       "checks_passed": 477,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 0.301,
+      "elapsed_sec": 0.516,
       "stdout_lines": [
         "[tb_noc_mesh] CHECKS_PASSED=477 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=58"
       ]
@@ -46,7 +46,7 @@
       "checks_passed": 347,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 0.316,
+      "elapsed_sec": 0.466,
       "stdout_lines": [
         "[tb_l2_slc_datapath] CHECKS_PASSED=347 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=8"
       ]
@@ -61,7 +61,7 @@
       "checks_passed": 172,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 1.849,
+      "elapsed_sec": 63.825,
       "stdout_lines": [
         "[tb_moesi_coherence] CHECKS_PASSED=172 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=344"
       ]
@@ -76,7 +76,7 @@
       "checks_passed": 762,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 0.363,
+      "elapsed_sec": 0.524,
       "stdout_lines": [
         "[tb_ucie_d2d_link] CHECKS_PASSED=762 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=629"
       ]
@@ -91,7 +91,7 @@
       "checks_passed": 146,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 19.514,
+      "elapsed_sec": 121.125,
       "stdout_lines": [
         "[tb_dual_die_mesh_stress] CHECKS_PASSED=146 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=3539"
       ]
@@ -106,7 +106,7 @@
       "checks_passed": 64,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 3.413,
+      "elapsed_sec": 103.836,
       "stdout_lines": [
         "[tb_p2_sva_integration] CHECKS_PASSED=64 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=1218"
       ]

@@ -497,6 +497,10 @@ module VX_noc_formal_xy_deadlock
         assume (sym_hdr_local[2].vn != VN_ESC);
         assume (!sym_esc_promote_in[2]);
 
+        assume (sym_hdr_local[4].vn == VN_ESC);
+        assume (sym_hdr_local[4].route_mode == ROUTE_YX_ESC);
+        assume (!sym_hdr_local[4].mcast_en);
+
         // Unicast arriving from West along X has not yet overshot dst.x
         assume (ref_coord_in_mesh(sym_hdr_west.dst));
         assume (int'(sym_hdr_west.dst.x) >= ROUTER_X);

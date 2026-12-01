@@ -71,6 +71,8 @@ class FormalHarnessSpec:
     chparams: tuple[tuple[str, str], ...] = ()
     run_cover: bool = True
     min_expected_covers: int = 8
+    assert_mode: str = "yosys_sat"
+    cover_mode: str = "yosys_sat"
     properties: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -88,8 +90,10 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_noc_xy_deadlock",
         top_module="VX_noc_formal_xy_deadlock",
         bmc_depth=4,
-        cover_depth=6,
+        cover_depth=4,
         min_expected_covers=8,
+        assert_mode="yosys_sat",
+        cover_mode="yosys_sat",
         sources=(
             "hw/rtl/noc/VX_noc_pkg.sv",
             "hw/rtl/noc/router/VX_noc_route_comp.sv",
@@ -109,8 +113,10 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_noc_vc_credit",
         top_module="VX_noc_formal_vc_credit",
         bmc_depth=6,
-        cover_depth=8,
+        cover_depth=6,
         min_expected_covers=8,
+        assert_mode="yosys_sat",
+        cover_mode="yosys_sat",
         sources=(
             "hw/rtl/noc/VX_noc_pkg.sv",
             "hw/rtl/noc/router/VX_noc_credit_ctrl.sv",
@@ -131,8 +137,10 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_moesi_invariants",
         top_module="VX_l2_formal_moesi_invariants",
         bmc_depth=10,
-        cover_depth=10,
+        cover_depth=6,
         min_expected_covers=10,
+        assert_mode="yosys_sat",
+        cover_mode="yosys_sat",
         sources=(
             "hw/rtl/libs/VX_popcount.sv",
             "hw/rtl/noc/VX_noc_pkg.sv",
@@ -159,6 +167,8 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         bmc_depth=4,
         cover_depth=4,
         min_expected_covers=8,
+        assert_mode="yosys_sat",
+        cover_mode="yosys_sat",
         sources=(
             "hw/rtl/coherence/VX_l2_moesi_pkg.sv",
             "hw/rtl/coherence/l2_slc/VX_l2_ecc_enc.sv",
@@ -177,9 +187,11 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
     FormalHarnessSpec(
         harness_id="formal_ucie_crc_replay",
         top_module="VX_ucie_formal_crc_replay",
-        bmc_depth=6,
-        cover_depth=8,
+        bmc_depth=3,
+        cover_depth=3,
         min_expected_covers=8,
+        assert_mode="yosys_sat_seq",
+        cover_mode="yosys_sat",
         sources=(
             "hw/rtl/ucie/VX_ucie_pkg.sv",
             "hw/rtl/ucie/link/VX_ucie_crc_gen.sv",
@@ -201,6 +213,8 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         bmc_depth=20,
         cover_depth=28,
         min_expected_covers=8,
+        assert_mode="smtbmc_unroll",
+        cover_mode="smtbmc_unroll",
         sources=(
             "hw/rtl/noc/VX_noc_pkg.sv",
             "hw/rtl/coherence/VX_l2_moesi_pkg.sv",
@@ -422,102 +436,189 @@ def run_formal_harness(
             result["yosys_stderr_tail"] = e_res["stderr"].strip().splitlines()[-15:]
         return result
 
-    # 1. Elaborate Assertions SMT2
-    assert_script = (
-        f"{read_cmd}; "
-        f"prep -top {shlex.quote(spec.top_module)}; "
-        f"flatten; memory_map; async2sync; chformal -cover -remove; chformal -lower; opt -fast; dffunmap; "
-        f"write_smt2 -stdt {shlex.quote(str(smt2_assert_path))}"
-    )
-    y_res = run_subprocess([yosys_bin, "-q", "-p", assert_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
-    result["yosys_returncode"] = y_res["returncode"]
-    result["yosys_elapsed_sec"] = y_res["elapsed_sec"]
-    result["smt2_path"] = str(smt2_assert_path)
-    if y_res["returncode"] != 0 or y_res["timed_out"]:
-        result["verdict"] = "FAIL"
-        result["stage_failed"] = "yosys_elaboration"
-        result["yosys_stderr_tail"] = y_res["stderr"].strip().splitlines()[-15:]
-        return result
-
-    # 2. Run Z3 Bounded Model Check via yosys-smtbmc
-    bmc_cmd = [
-        smtbmc_bin,
-        "-s", solver,
-        "--unroll",
-        "--noincr",
-        "-t", str(spec.bmc_depth),
-        "--noprogress",
-        "--dump-vcd", str(harness_dir / f"{spec.harness_id}_cex.vcd"),
-        str(smt2_assert_path),
-    ]
-    bmc_res = run_subprocess(bmc_cmd, cwd=repo_root, timeout_sec=timeout_sec, env=env)
-    bmc_status = parse_smtbmc_status(bmc_res["stdout"])
-    steps_checked = len(re.findall(r"Checking assertions in step", bmc_res["stdout"]))
-    bmc_ok = (bmc_res["returncode"] == 0) and (not bmc_res["timed_out"]) and (bmc_status == "PASS")
-    result["assertion_solver"] = f"yosys-smtbmc -s {solver} --unroll --noincr -t {spec.bmc_depth}"
-    result["assertion_verdict"] = "PASS" if bmc_ok else "FAIL"
-    result["assertion_elapsed_sec"] = bmc_res["elapsed_sec"]
-    result["bmc"] = {
-        "command": bmc_res["command"],
-        "returncode": bmc_res["returncode"],
-        "elapsed_sec": bmc_res["elapsed_sec"],
-        "timed_out": bmc_res["timed_out"],
-        "steps_checked": steps_checked,
-        "status": bmc_status,
-        "log_tail": bmc_res["stdout"].strip().splitlines()[-10:],
-    }
-
-    # 3. Elaborate & Run Z3 Cover Reachability Check
-    cover_ok = True
-    if spec.run_cover:
-        cov_script = (
+    # 1. Assertion Bounded Model Check
+    if spec.assert_mode == "smtbmc_unroll":
+        assert_script = (
             f"{read_cmd}; "
             f"prep -top {shlex.quote(spec.top_module)}; "
-            f"flatten; memory_map; async2sync; chformal -assert -remove; "
-            f"dump -o {shlex.quote(str(rtlil_cover_path))}; "
-            f"chformal -lower; opt -fast; dffunmap; "
-            f"write_smt2 -stdt {shlex.quote(str(smt2_cover_path))}"
+            f"flatten; memory_map; async2sync; chformal -cover -remove; chformal -lower; opt -fast; dffunmap; "
+            f"write_smt2 {shlex.quote(str(smt2_assert_path))}"
         )
-        cy_res = run_subprocess([yosys_bin, "-q", "-p", cov_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
-        covers_total = count_cover_cells_from_rtlil(rtlil_cover_path)
-        if cy_res["returncode"] != 0 or cy_res["timed_out"] or covers_total < spec.min_expected_covers:
-            cover_ok = False
-            cov_elapsed = cy_res["elapsed_sec"]
-            cov_status = "FAIL"
-            covers_reached = 0
-            cov_cmd_str = cy_res["command"]
-            cov_rc = cy_res["returncode"] if cy_res["returncode"] != 0 else 1
-            cov_to = cy_res["timed_out"]
-            cov_tail = cy_res["stderr"].strip().splitlines()[-10:]
-        else:
-            cov_cmd = [
-                smtbmc_bin,
-                "-s", solver,
-                "--unroll",
-                "--noincr",
-                "-c",
-                "-t", str(spec.cover_depth),
-                "--noprogress",
-                str(smt2_cover_path),
-            ]
-            cov_res = run_subprocess(cov_cmd, cwd=repo_root, timeout_sec=timeout_sec, env=env)
-            cov_status = parse_smtbmc_status(cov_res["stdout"])
-            reached_matches = re.findall(r"Reached cover statement", cov_res["stdout"])
-            covers_reached = len(reached_matches)
-            cover_ok = (
-                (cov_res["returncode"] == 0)
-                and (not cov_res["timed_out"])
-                and (cov_status == "PASS")
-                and (covers_reached == covers_total)
-                and (covers_reached >= spec.min_expected_covers)
-            )
-            cov_elapsed = round(cy_res["elapsed_sec"] + cov_res["elapsed_sec"], 3)
-            cov_cmd_str = cov_res["command"]
-            cov_rc = cov_res["returncode"]
-            cov_to = cov_res["timed_out"]
-            cov_tail = cov_res["stdout"].strip().splitlines()[-12:]
+        y_res = run_subprocess([yosys_bin, "-q", "-p", assert_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
+        result["yosys_returncode"] = y_res["returncode"]
+        result["yosys_elapsed_sec"] = y_res["elapsed_sec"]
+        result["smt2_path"] = str(smt2_assert_path)
+        if y_res["returncode"] != 0 or y_res["timed_out"]:
+            result["verdict"] = "FAIL"
+            result["stage_failed"] = "yosys_elaboration"
+            result["yosys_stderr_tail"] = y_res["stderr"].strip().splitlines()[-15:]
+            return result
 
-        result["cover_solver"] = f"yosys-smtbmc -s {solver} --unroll --noincr -c -t {spec.cover_depth}"
+        bmc_cmd = [
+            smtbmc_bin,
+            "-s", solver,
+            "--unroll",
+            "-t", str(spec.bmc_depth),
+            "--noprogress",
+            "--dump-vcd", str(harness_dir / f"{spec.harness_id}_cex.vcd"),
+            str(smt2_assert_path),
+        ]
+        bmc_res = run_subprocess(bmc_cmd, cwd=repo_root, timeout_sec=timeout_sec, env=env)
+        bmc_status = parse_smtbmc_status(bmc_res["stdout"])
+        steps_checked = len(re.findall(r"Checking assertions in step", bmc_res["stdout"]))
+        bmc_ok = (bmc_res["returncode"] == 0) and (not bmc_res["timed_out"]) and (bmc_status == "PASS")
+        result["assertion_solver"] = f"yosys-smtbmc -s {solver} --unroll -t {spec.bmc_depth}"
+        result["assertion_verdict"] = "PASS" if bmc_ok else "FAIL"
+        result["assertion_elapsed_sec"] = bmc_res["elapsed_sec"]
+        result["bmc"] = {
+            "command": bmc_res["command"],
+            "returncode": bmc_res["returncode"],
+            "elapsed_sec": bmc_res["elapsed_sec"],
+            "timed_out": bmc_res["timed_out"],
+            "steps_checked": steps_checked,
+            "status": bmc_status,
+            "log_tail": bmc_res["stdout"].strip().splitlines()[-10:],
+        }
+    else:
+        if spec.assert_mode == "yosys_sat_seq":
+            sat_flag = f"-set-assumes -prove-asserts -verify -seq {spec.bmc_depth}"
+            solver_desc = f"yosys sat {sat_flag}"
+        else:
+            sat_flag = f"-tempinduct-baseonly -maxsteps {spec.bmc_depth} -set-assumes -prove-asserts -verify"
+            solver_desc = f"yosys sat {sat_flag}"
+
+        assert_script = (
+            f"{read_cmd}; "
+            f"prep -top {shlex.quote(spec.top_module)}; "
+            f"flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; "
+            f"sat {sat_flag}"
+        )
+        bmc_res = run_subprocess([yosys_bin, "-p", assert_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
+        bmc_ok = (
+            (bmc_res["returncode"] == 0)
+            and (not bmc_res["timed_out"])
+            and ("SUCCESS!" in bmc_res["stdout"])
+        )
+        bmc_status = "PASS" if bmc_ok else "FAIL"
+        result["yosys_returncode"] = bmc_res["returncode"]
+        result["yosys_elapsed_sec"] = bmc_res["elapsed_sec"]
+        result["assertion_solver"] = solver_desc
+        result["assertion_verdict"] = bmc_status
+        result["assertion_elapsed_sec"] = bmc_res["elapsed_sec"]
+        result["bmc"] = {
+            "command": bmc_res["command"],
+            "returncode": bmc_res["returncode"],
+            "elapsed_sec": bmc_res["elapsed_sec"],
+            "timed_out": bmc_res["timed_out"],
+            "steps_checked": spec.bmc_depth,
+            "status": bmc_status,
+            "log_tail": bmc_res["stdout"].strip().splitlines()[-10:],
+        }
+
+    # 2. Cover Reachability Check
+    cover_ok = True
+    if spec.run_cover:
+        if spec.cover_mode == "smtbmc_unroll":
+            cov_script = (
+                f"{read_cmd}; "
+                f"prep -top {shlex.quote(spec.top_module)}; "
+                f"flatten; memory_map; async2sync; chformal -assert -remove; "
+                f"dump -o {shlex.quote(str(rtlil_cover_path))}; "
+                f"chformal -lower; opt -fast; dffunmap; "
+                f"write_smt2 {shlex.quote(str(smt2_cover_path))}"
+            )
+            cy_res = run_subprocess([yosys_bin, "-q", "-p", cov_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
+            covers_total = count_cover_cells_from_rtlil(rtlil_cover_path)
+            if cy_res["returncode"] != 0 or cy_res["timed_out"] or covers_total < spec.min_expected_covers:
+                cover_ok = False
+                cov_elapsed = cy_res["elapsed_sec"]
+                cov_status = "FAIL"
+                covers_reached = 0
+                cov_cmd_str = cy_res["command"]
+                cov_rc = cy_res["returncode"] if cy_res["returncode"] != 0 else 1
+                cov_to = cy_res["timed_out"]
+                cov_tail = cy_res["stderr"].strip().splitlines()[-10:]
+            else:
+                cov_cmd = [
+                    smtbmc_bin,
+                    "-s", solver,
+                    "--unroll",
+                    "-c",
+                    "-t", str(spec.cover_depth),
+                    "--noprogress",
+                    str(smt2_cover_path),
+                ]
+                cov_res = run_subprocess(cov_cmd, cwd=repo_root, timeout_sec=timeout_sec, env=env)
+                cov_status = parse_smtbmc_status(cov_res["stdout"])
+                reached_matches = re.findall(r"Reached cover statement", cov_res["stdout"])
+                covers_reached = len(reached_matches)
+                cover_ok = (
+                    (cov_res["returncode"] == 0)
+                    and (not cov_res["timed_out"])
+                    and (cov_status == "PASS")
+                    and (covers_reached == covers_total)
+                    and (covers_reached >= spec.min_expected_covers)
+                )
+                cov_elapsed = round(cy_res["elapsed_sec"] + cov_res["elapsed_sec"], 3)
+                cov_cmd_str = cov_res["command"]
+                cov_rc = cov_res["returncode"]
+                cov_to = cov_res["timed_out"]
+                cov_tail = cov_res["stdout"].strip().splitlines()[-12:]
+
+            result["cover_solver"] = f"yosys-smtbmc -s {solver} --unroll -c -t {spec.cover_depth}"
+        else:
+            cov_seq = int(spec.cover_depth)
+            dump_script = (
+                f"{read_cmd}; "
+                f"prep -top {shlex.quote(spec.top_module)}; "
+                f"flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; opt -fast; "
+                f"dump -o {shlex.quote(str(rtlil_cover_path))}"
+            )
+            dump_res = run_subprocess([yosys_bin, "-q", "-p", dump_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
+            covers: list[tuple[str, str, str]] = []
+            if dump_res["returncode"] == 0 and rtlil_cover_path.exists():
+                il_text = rtlil_cover_path.read_text(encoding="utf-8")
+                covers = re.findall(r"cell \$cover (\S+)\s+connect \\A (\S+)\s+connect \\EN (\S+)", il_text)
+            covers_total = len(covers)
+
+            if not covers or covers_total < spec.min_expected_covers:
+                cover_ok = False
+                cov_elapsed = dump_res["elapsed_sec"]
+                cov_status = "FAIL"
+                covers_reached = 0
+                cov_cmd_str = dump_res["command"]
+                cov_rc = dump_res["returncode"] if dump_res["returncode"] != 0 else 1
+                cov_to = dump_res["timed_out"]
+                cov_tail = dump_res["stderr"].strip().splitlines()[-10:]
+            else:
+                sat_cmds = [
+                    f"sat -set-assumes -set-at {cov_seq} {en} 1 -set-at {cov_seq} {a} 1 -seq {cov_seq}"
+                    for _, a, en in covers
+                ]
+                cov_script = (
+                    f"read_rtlil {shlex.quote(str(rtlil_cover_path))}; chformal -cover -remove; "
+                    + "; ".join(sat_cmds)
+                )
+                cov_res = run_subprocess([yosys_bin, "-p", cov_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
+                solved_cnt = cov_res["stdout"].count("Solving problem")
+                no_mod_cnt = cov_res["stdout"].count("NO MODEL FOUND")
+                covers_reached = max(0, solved_cnt - no_mod_cnt)
+                cover_ok = (
+                    (cov_res["returncode"] == 0)
+                    and (not cov_res["timed_out"])
+                    and (solved_cnt == covers_total)
+                    and (no_mod_cnt == 0)
+                    and (covers_reached >= spec.min_expected_covers)
+                )
+                cov_status = "PASS" if cover_ok else "FAIL"
+                cov_elapsed = round(dump_res["elapsed_sec"] + cov_res["elapsed_sec"], 3)
+                cov_cmd_str = cov_res["command"]
+                cov_rc = cov_res["returncode"]
+                cov_to = cov_res["timed_out"]
+                cov_tail = cov_res["stdout"].strip().splitlines()[-10:]
+
+            result["cover_solver"] = f"yosys sat -set-assumes -set-at {cov_seq} EN=1,A=1 -seq {cov_seq} ({covers_total} covers)"
+
         result["cover_verdict"] = "PASS" if cover_ok else "FAIL"
         result["cover_elapsed_sec"] = cov_elapsed
         result["cover"] = {

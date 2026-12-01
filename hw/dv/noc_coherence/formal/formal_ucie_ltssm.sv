@@ -252,6 +252,9 @@ module VX_ucie_formal_ltssm
 
     ucie_ltssm_state_e prev_ltssm_q;
     logic              prev_reset_q;
+    logic              prev_link_enable_q;
+    logic              prev_die_id_q;
+    ucie_fec_mode_e    prev_fec_mode_q;
     logic              seen_active_q;
     logic              seen_l1_q;
     logic              seen_l2_q;
@@ -259,15 +262,21 @@ module VX_ucie_formal_ltssm
 
     always_ff @(posedge clk) begin
         if (reset) begin
-            prev_ltssm_q   <= UCIE_LTSSM_RESET;
-            prev_reset_q   <= 1'b1;
-            seen_active_q  <= 1'b0;
-            seen_l1_q      <= 1'b0;
-            seen_l2_q      <= 1'b0;
-            seen_retrain_q <= 1'b0;
+            prev_ltssm_q       <= UCIE_LTSSM_RESET;
+            prev_reset_q       <= 1'b1;
+            prev_link_enable_q <= 1'b1;
+            prev_die_id_q      <= 1'b0;
+            prev_fec_mode_q    <= UCIE_FEC_NONE;
+            seen_active_q      <= 1'b0;
+            seen_l1_q          <= 1'b0;
+            seen_l2_q          <= 1'b0;
+            seen_retrain_q     <= 1'b0;
         end else begin
-            prev_ltssm_q <= ltssm_state;
-            prev_reset_q <= 1'b0;
+            prev_ltssm_q       <= ltssm_state;
+            prev_reset_q       <= 1'b0;
+            prev_link_enable_q <= sym_link_enable;
+            prev_die_id_q      <= sym_die_id;
+            prev_fec_mode_q    <= sym_fec_mode;
             if (ltssm_state == UCIE_LTSSM_ACTIVE) begin
                 seen_active_q <= 1'b1;
             end
@@ -347,7 +356,7 @@ module VX_ucie_formal_ltssm
             assert (!(link_up && fatal_link_err));
             assert (!(retrain_active && fatal_link_err));
             if (link_up) begin
-                assert (sym_link_enable);
+                assert (prev_link_enable_q);
                 assert (ltssm_state == UCIE_LTSSM_ACTIVE);
             end
 
@@ -378,14 +387,14 @@ module VX_ucie_formal_ltssm
                 assert (!link_up);
                 assert (!retrain_active);
             end
-            if (!sym_link_enable && !prev_reset_q) begin
+            if (!prev_link_enable_q && !prev_reset_q) begin
                 assert (ltssm_state == UCIE_LTSSM_DISABLED);
                 assert (!link_up);
             end
             if (sb_tx_out.valid) begin
                 assert (sb_tx_out.msg != UCIE_SB_NOP);
-                assert (sb_tx_out.param_data[15] == sym_die_id);
-                assert (sb_tx_out.fec_mode == sym_fec_mode);
+                assert (sb_tx_out.param_data[15] == prev_die_id_q);
+                assert (sb_tx_out.fec_mode == prev_fec_mode_q);
             end
             assert (retrain_events_out >= 32'd0);
             assert (!seen_l1_q || (ltssm_state != UCIE_LTSSM_RESET) || !link_up);

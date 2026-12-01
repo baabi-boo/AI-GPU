@@ -696,9 +696,12 @@ module VX_l2_formal_moesi_invariants
                      (sym_eval_dir_entry.state == DIR_ST_E)));
             assume (sym_eval_dir_entry.sharer_vec[sym_eval_req.src_node[3:0]]);
         end
-        if ((sym_eval_req.op == COH_REQ_PUTM) || (sym_eval_req.op == COH_REQ_PUTO)) begin
-            assume (sym_eval_dir_entry.valid &&
-                    ((sym_eval_dir_entry.state == DIR_ST_M) || (sym_eval_dir_entry.state == DIR_ST_O)));
+        if (sym_eval_req.op == COH_REQ_PUTM) begin
+            assume (sym_eval_dir_entry.valid && (sym_eval_dir_entry.state == DIR_ST_M));
+            assume (sym_eval_dir_entry.owner_node == sym_eval_req.src_node);
+        end
+        if (sym_eval_req.op == COH_REQ_PUTO) begin
+            assume (sym_eval_dir_entry.valid && (sym_eval_dir_entry.state == DIR_ST_O));
             assume (sym_eval_dir_entry.owner_node == sym_eval_req.src_node);
         end
         if (sym_eval_req.op == COH_REQ_PUTE) begin
@@ -706,7 +709,10 @@ module VX_l2_formal_moesi_invariants
             assume (sym_eval_dir_entry.owner_node == sym_eval_req.src_node);
         end
         if (sym_eval_req.op == COH_REQ_PUTS) begin
-            assume (sym_eval_dir_entry.valid);
+            assume (sym_eval_dir_entry.valid &&
+                    ((sym_eval_dir_entry.state == DIR_ST_S) ||
+                     ((sym_eval_dir_entry.state == DIR_ST_O) &&
+                      (sym_eval_dir_entry.owner_node != sym_eval_req.src_node))));
             assume (sym_eval_dir_entry.sharer_vec[sym_eval_req.src_node[3:0]]);
         end
 
