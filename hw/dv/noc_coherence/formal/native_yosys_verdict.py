@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Classify a single native Yosys SAT assertion-pass stdout, without running Yosys."""
 from collections import Counter
 from dataclasses import dataclass
