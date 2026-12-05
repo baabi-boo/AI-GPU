@@ -25,7 +25,9 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
-**Opt-in ordinary two-die trace:** The [standalone planner, capture runner and passive verifier](hw/dv/noc_coherence/sim/ordinary_result/README.md) leave the seven default benches unchanged. On the [tested source revision](https://github.com/baabi-boo/AI-GPU/commit/9fbcd31fc16132b7843f129575b7cbd4a43170b3), one fresh local Verilator run through the new wrapper passed all three capture stages, and separate validation of its fresh trace accepted 258 measured edges under v2, two stalled grant edges, and all eight final data words. All 31 host-only tests passed. The historical 160-edge result remains rejected. A second clean replay, separate retry coverage and hosted Wave 15 qualification are still pending.
+**Opt-in ordinary two-die trace:** The [standalone planner, capture runner and passive verifier](hw/dv/noc_coherence/sim/ordinary_result/README.md) leave the seven default benches unchanged. Two independent clean local Verilator captures on the [same source revision](https://github.com/baabi-boo/AI-GPU/commit/9fbcd31fc16132b7843f129575b7cbd4a43170b3) produced identical trace files. Separate verification accepted 258 measured edges under v2 in each run, with two stalled grant edges and all eight final data words checked. All 31 host-only tests passed. The historical 160-edge result remains rejected. This is repeatability for the ordinary case only; retry, complete Wave 15 replays and hosted qualification remain pending.
+
+**Leaf synthesis:** All eight stock Wave 15 leaf targets completed fresh local Yosys/Slang synthesis, explicit post-synthesis checks and final top-module statistics on the same tested source revision. These are leaf-level structure checks, not full-chip synthesis, timing, formal assertions, or functional results.
 
 **Warm admission and readiness test fixtures:** Only the designated synthetic tests now select pinned warm measurements for their temporary source trees. Current helpers, proofs and prerequisites retain their original identity, and a failed fixture load cannot fall back to a current-source copy. All 25 focused tests passed locally. The real current-source checks remain unchanged and still reject newer SimX sources against the frozen proof. This does not qualify the live source or pass hosted Governance.
 
@@ -82,7 +84,7 @@ Wave 15 remains **in progress**. A clean, out-of-tree Verilator 5.050 replay of 
 
 These are local simulation observations, not full Wave 15 qualification. The older result packets remain historical. The [historical formal transcript](docs/project/evidence/b2-wave-15/formal_results.json) contains no-model results in covers reported as reached; fresh per-cover witnesses and independent review are still required. The newer candidate and its outstanding checks are listed above. No physical FPGA, foundry or silicon gate changed.
 
-### Cumulative Verified Progress Snapshot (`master` @ `456d6d4`)
+### Historical verified progress at the PR #7 merge (`456d6d4`)
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
@@ -145,7 +147,7 @@ These are local simulation observations, not full Wave 15 qualification. The old
      - `0x0001 + 0.0 == 0x0001`, `0x0200 + 0.0 == 0x0200`, `0x03FF + 0.0 == 0x03FF`, `0x0001 + 0x0001 == 0x0002`, and odd-LSB `0x3801 + half-ULP -> 0x3802`.
    - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --sim-only --test all --clean` and confirm `7/7` PASS (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
 2. **Wave 15 Cycle 1 Phase B (Formal VETO-1..4 Remediation):**
-   - Fix the cover-parser case sensitivity (`"NO MODEL FOUND"` vs `"no model found."`) in [`hw/dv/noc_coherence/formal/run_noc_coh_formal.py`](hw/dv/noc_coherence/formal/run_noc_coh_formal.py) and non-vacuous proof depth in [`hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv`](hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv) (plus remaining Auditor VETO-1..4 items).
+   - The original cover parser could misclassify no-model results. The candidate reports individual query verdicts and binds each authored MOESI cover; proof depth, missing witnesses, CRC/replay non-vacuity and the remaining auditor checks still need independent evidence.
    - Re-run end-to-end `run_noc_coh_formal.py` (`6/6` formal harnesses + all covers + `8/8` leaf synth smokes + 3 live mutation non-vacuity checks) and update [`docs/project/evidence/b2-wave-15/formal_results.json`](docs/project/evidence/b2-wave-15/formal_results.json) and `summary.json`.
 3. **Wave 15 Cycle 2 Independent 4-Agent `pro` Sign-Off:**
    - Run fresh Primary RTL Reviewer, Secondary RTL Reviewer, Adversarial Challenger, and Forensic Integrity Auditor (`APPROVE` / `APPROVE` / `CONFIRM` / `CLEAN`), then mark `W15` `complete` in [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json).
