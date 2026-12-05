@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Formal replay update:** The Wave 15 runner now labels each Yosys SAT cover query and records its individual solver result. Missing, truncated or ambiguous output cannot produce a passing cover count. It also accepts an explicit generated-header directory via `--config-dir`, avoiding a machine-specific path. Eight local tests passed with native Yosys/Slang, including an intentionally unreachable cover that was correctly rejected. The L2 harness reached 10/10 cover conditions at depth 5, but its separate assertion job timed out at that depth. This is a reporting and portability change, not formal qualification.
+
 **Two-die framing update:** The NoC collective classifier now distinguishes a native single-flit tree request from an ordinary split coherent tensor request. An assertion-enabled Verilator 5.050 test of the classifier-only RTL change passed 150/150 dual-die stress checks at 4,018 cycles (the baseline failed the alert check, 149/150). A focused regression passed 20/20 versus 13/20 on the original classifier; genuine tree and multicast traffic and the timeout watchdog still work in the directed test. The stress bench footer does not independently prove SVA activation. Wave 15 qualification remains open, including formal and cache-upgrade cases.
 
 **Link regression update:** The wraparound stimulus now advances the actual wire sequence, injects one CRC fault, and checks sequence and acknowledgment progression during replay. A clean-generated local Verilator 5.050 build of the updated testbench passed 1,593/1,593 checks in 2,458 cycles: all 796 slots arrived exactly once, wire sequences 254/255/0/1 appeared twice each, acknowledgments crossed wrap while replay was active, and final replay occupancy was zero. No UCIe RTL changed. The table below is the earlier baseline replay; coherence, the dual-die alert, and complete integration/formal qualification remain open.
@@ -137,7 +139,7 @@ python3 -m unittest discover -s ci/project -p 'test_b2_*.py'
 # 2. Resume Wave 15 Cycle 1 Phase A (Verilator + SVA) and Phase B (Yosys + Z3 formal)
 python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only
 python3 hw/dv/noc_coherence/sim/run_dv.py --sim-only --test all --clean
-python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py
+python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py --config-dir "$B2_BUILD_DIR/hw"
 ```
 
 *Repository branch note:* All ADR-007 work (`feat/aigpu-b2-commercial`) is merged into `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7). The 6 older November 22–26 `audit/*`, `codex/*`, `dev/*`, and `recovery/*` remote branches (`19`–`80` commits behind `master`) are superseded historical P06 archival/audit snapshots intentionally left unmerged to preserve accepted P06/ADR-006/ADR-007 integrity.

@@ -37,11 +37,11 @@ DEFAULT_SMTBMC = "/home/antigravity/tools/yosys/bin/yosys-smtbmc"
 DEFAULT_SOLVER = "z3"
 DEFAULT_WORK_DIR = Path("/home/antigravity/vortex_builds/w15_formal")
 DEFAULT_OUT_DIR = Path("docs/project/evidence/b2-wave-15")
-DEFAULT_BUILD_HW_INC = "/home/antigravity/vortex_builds/build64_b2/hw"
+DEFAULT_CONFIG_DIR = Path.home() / "vortex_builds/build64_b2/hw"
+CONFIG_FILELIST = "hw/dv/noc_coherence/formal/generated_config.f"
 DEFAULT_TIMEOUT_SEC = 60
 
 COMMON_INCLUDE_DIRS: tuple[str, ...] = (
-    DEFAULT_BUILD_HW_INC,
     "hw/rtl",
     "hw/rtl/libs",
     "hw/rtl/interfaces",
@@ -354,7 +354,8 @@ def build_read_slang_cmd(
     def_flags = " ".join(f"-D {shlex.quote(d)}" for d in defines)
     gp_flags = " ".join(f"-G {shlex.quote(f'{k}={v}')}" for k, v in chparams)
     src_flags = " ".join(shlex.quote(s) for s in sources)
-    return f"read_slang {def_flags} {inc_flags} {gp_flags} --top {shlex.quote(top_module)} {src_flags}"
+    # The file list expands the generated include path as one argument to Slang.
+    return f"read_slang {def_flags} -f {CONFIG_FILELIST} {inc_flags} {gp_flags} --top {shlex.quote(top_module)} {src_flags}"
 
 
 def parse_smtbmc_status(output: str) -> str:
@@ -363,6 +364,71 @@ def parse_smtbmc_status(output: str) -> str:
     if "Status: FAILED" in output:
         return "FAIL"
     return "UNKNOWN"
+
+
+def parse_sat_cover_cells(rtlil: str) -> tuple[int, list[tuple[str, str, str]], str | None]:
+    """Inventory every $cover. Never issue a query for a partial or ambiguous cell."""
+    declarations = list(re.finditer(r"(?m)^[ \t]*cell[ \t]+\$cover(?=[ \t\r\n]|$)[^\n]*", rtlil))
+    cells: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+    port = r"\n[ \t]*connect[ \t]+\\(A|EN)[ \t]+([^\s;]+)[ \t]*\r?"
+    body = re.compile(port + port + r"\n[ \t]*end[ \t]*\r?$", re.M)
+    for declaration in declarations:
+        fields = declaration.group().split()
+        if len(fields) != 3 or fields[2] in seen:
+            return len(declarations), [], f"invalid or duplicate $cover declaration: {declaration.group().strip()}"
+        name = fields[2]
+        match = body.match(rtlil, declaration.end())
+        if match is None or match[1] == match[3]:
+            return len(declarations), [], f"cannot map exactly one scalar A and EN for $cover {name}"
+        ports = {match[1]: match[2], match[3]: match[4]}
+        cells.append((name, ports["A"], ports["EN"]))
+        seen.add(name)
+    return len(declarations), cells, None
+
+
+def parse_sat_cover_results(output: str, expected: int) -> list[str]:
+    """Require one ordered, explicitly terminated SAT query per indexed cover."""
+    if expected < 1:
+        raise ValueError("no cover queries expected")
+    statuses: list[str] = []
+    in_query = solving = ended = False
+    status = None
+    for raw in output.splitlines():
+        line = raw.strip()
+        if line.startswith("W15_COVER_QUERY_"):
+            if ended:
+                raise ValueError("unexpected marker after cover queries ended")
+            if in_query:
+                if status is None:
+                    raise ValueError(f"missing SAT result for query {len(statuses)}")
+                statuses.append(status)
+                in_query = solving = False
+                status = None
+            if line == "W15_COVER_QUERY_END" and len(statuses) == expected:
+                ended = True
+            elif line == f"W15_COVER_QUERY_BEGIN_{len(statuses)}" and len(statuses) < expected:
+                in_query = True
+            else:
+                raise ValueError(f"unexpected query marker: {line}")
+            continue
+        folded = line.casefold()
+        if folded.startswith("solving problem"):
+            if (not in_query or solving or
+                    not re.fullmatch(r"solving problem with [0-9]+ variables and [0-9]+ clauses\.\.", folded)):
+                raise ValueError(f"unexpected solver start: {line}")
+            solving = True
+        elif folded.startswith(("sat solving", "sat proof")):
+            terminals = {
+                "sat solving finished - model found:": "REACHED",
+                "sat solving finished - no model found.": "NO_MODEL",
+            }
+            if not in_query or not solving or status is not None or folded not in terminals:
+                raise ValueError(f"unexpected solver result: {line}")
+            status = terminals[folded]
+    if not ended:
+        raise ValueError("missing final cover-query marker")
+    return statuses
 
 
 def count_cover_cells_from_rtlil(il_path: Path) -> int:
@@ -518,6 +584,7 @@ def run_formal_harness(
     # 2. Cover Reachability Check
     cover_ok = True
     if spec.run_cover:
+        cover_details: dict[str, Any] = {}
         if spec.cover_mode == "smtbmc_unroll":
             cov_script = (
                 f"{read_cmd}; "
@@ -574,14 +641,17 @@ def run_formal_harness(
                 f"flatten; memory_map; async2sync; dffunmap; chformal -assert -remove; opt -fast; "
                 f"dump -o {shlex.quote(str(rtlil_cover_path))}"
             )
+            rtlil_cover_path.unlink(missing_ok=True)  # Do not consume a previous run's cover inventory.
             dump_res = run_subprocess([yosys_bin, "-q", "-p", dump_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
             covers: list[tuple[str, str, str]] = []
-            if dump_res["returncode"] == 0 and rtlil_cover_path.exists():
-                il_text = rtlil_cover_path.read_text(encoding="utf-8")
-                covers = re.findall(r"cell \$cover (\S+)\s+connect \\A (\S+)\s+connect \\EN (\S+)", il_text)
-            covers_total = len(covers)
+            covers_total = 0
+            error = "cover elaboration failed, timed out, or did not emit RTLIL"
+            if dump_res["returncode"] == 0 and not dump_res["timed_out"] and rtlil_cover_path.is_file():
+                covers_total, covers, error = parse_sat_cover_cells(rtlil_cover_path.read_text(encoding="utf-8"))
 
-            if not covers or covers_total < spec.min_expected_covers:
+            statuses: list[str] = []
+            if error or not covers or covers_total < spec.min_expected_covers:
+                error = error or f"expected at least {spec.min_expected_covers} covers, found {covers_total}"
                 cover_ok = False
                 cov_elapsed = dump_res["elapsed_sec"]
                 cov_status = "FAIL"
@@ -592,24 +662,24 @@ def run_formal_harness(
                 cov_tail = dump_res["stderr"].strip().splitlines()[-10:]
             else:
                 sat_cmds = [
+                    f"log W15_COVER_QUERY_BEGIN_{index}; "
                     f"sat -set-assumes -set-at {cov_seq} {en} 1 -set-at {cov_seq} {a} 1 -seq {cov_seq}"
-                    for _, a, en in covers
+                    for index, (_, a, en) in enumerate(covers)
                 ]
                 cov_script = (
                     f"read_rtlil {shlex.quote(str(rtlil_cover_path))}; chformal -cover -remove; "
-                    + "; ".join(sat_cmds)
+                    + "; ".join(sat_cmds) + "; log W15_COVER_QUERY_END"
                 )
                 cov_res = run_subprocess([yosys_bin, "-p", cov_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
-                solved_cnt = cov_res["stdout"].count("Solving problem")
-                no_mod_cnt = cov_res["stdout"].count("NO MODEL FOUND")
-                covers_reached = max(0, solved_cnt - no_mod_cnt)
-                cover_ok = (
-                    (cov_res["returncode"] == 0)
-                    and (not cov_res["timed_out"])
-                    and (solved_cnt == covers_total)
-                    and (no_mod_cnt == 0)
-                    and (covers_reached >= spec.min_expected_covers)
-                )
+                if cov_res["returncode"] != 0 or cov_res["timed_out"]:
+                    error = "cover solver failed or timed out"
+                else:
+                    try:
+                        statuses = parse_sat_cover_results(cov_res["stdout"], covers_total)
+                    except ValueError as exc:
+                        error = str(exc)
+                covers_reached = statuses.count("REACHED")
+                cover_ok = error is None and covers_reached == covers_total
                 cov_status = "PASS" if cover_ok else "FAIL"
                 cov_elapsed = round(dump_res["elapsed_sec"] + cov_res["elapsed_sec"], 3)
                 cov_cmd_str = cov_res["command"]
@@ -617,6 +687,12 @@ def run_formal_harness(
                 cov_to = cov_res["timed_out"]
                 cov_tail = cov_res["stdout"].strip().splitlines()[-10:]
 
+            cover_details["queries"] = [
+                {"index": i, "cell": name, "status": statuses[i] if statuses else "UNKNOWN"}
+                for i, (name, _, _) in enumerate(covers)
+            ]
+            if error:
+                cover_details["error"] = error
             result["cover_solver"] = f"yosys sat -set-assumes -set-at {cov_seq} EN=1,A=1 -seq {cov_seq} ({covers_total} covers)"
 
         result["cover_verdict"] = "PASS" if cover_ok else "FAIL"
@@ -631,6 +707,7 @@ def run_formal_harness(
             "min_expected_covers": spec.min_expected_covers,
             "status": cov_status,
             "log_tail": cov_tail,
+            **cover_details,
         }
 
     result["verdict"] = "PASS" if (bmc_ok and cover_ok) else "FAIL"
@@ -687,12 +764,20 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--solver", default=DEFAULT_SOLVER)
     parser.add_argument("--work-dir", type=Path, default=DEFAULT_WORK_DIR)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR,
+                        help="Directory containing generated VX_config.vh and VX_types.vh (default: %(default)s)")
     parser.add_argument("--target", action="append", default=[], help="Filter specific formal harness_id or synth module")
     parser.add_argument("--synth-only", action="store_true", help="Run only leaf Yosys synthesis smokes")
     parser.add_argument("--elab-only", action="store_true", help="Run only fast Yosys Slang elaboration checks")
     parser.add_argument("--skip-synth", action="store_true", help="Skip leaf Yosys synthesis smokes")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SEC)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.config_dir = args.config_dir.expanduser().resolve()
+    for name in ("VX_config.vh", "VX_types.vh"):
+        header = args.config_dir / name
+        if not header.is_file() or header.stat().st_size == 0:
+            parser.error(f"--config-dir: missing or empty generated header: {header}")
+    return args
 
 
 def resolve_tool_env(yosys_bin: str) -> dict[str, str]:
@@ -710,6 +795,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = args.out_dir if args.out_dir.is_absolute() else (repo_root / args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     env = resolve_tool_env(args.yosys)
+    env["W15_FORMAL_CONFIG_DIR"] = str(args.config_dir)
 
     yosys_ver_res = run_subprocess([args.yosys, "-V"], cwd=repo_root, timeout_sec=30, env=env)
     z3_ver_res = run_subprocess([args.solver, "--version"], cwd=repo_root, timeout_sec=30, env=env)
@@ -773,6 +859,7 @@ def main(argv: list[str] | None = None) -> int:
         "solver": args.solver,
         "solver_version": z3_ver_res["stdout"].strip(),
         "work_dir": str(args.work_dir),
+        "config_dir": str(args.config_dir),
         "elab_only": args.elab_only,
         "synth_only": args.synth_only,
         "overall_verdict": "PASS" if overall_pass else "FAIL",
