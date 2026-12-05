@@ -8,7 +8,7 @@ python3 -IB hw/dv/noc_coherence/sim/run_fabric_ordinary.py \
   --verilator "$VERILATOR" --verilator-root "$VERILATOR_KIT" --make "$MAKE"
 ```
 
-The plan-only command reads pins and prints the phases without launching tools or creating the output directory. With at least 2 GiB free and a reviewed plan, replace `--plan-only` with `--run` to request the single capture. A successful capture reports `captured_unvalidated`, not a trace verdict. The new wrapper has been checked with actual inputs in plan-only mode; its native execution has not yet been qualified. The verifier below is a separate step.
+The plan-only command reads pins and prints the phases without launching tools or creating the output directory. With at least 2 GiB free and a reviewed plan, replace `--plan-only` with `--run` to request the single capture. A successful capture reports `captured_unvalidated`, not a trace verdict. On the pinned initial PR revision, the wrapper completed one fresh local native capture and the separate verifier accepted its 258-edge v2 trace. This is not a second clean replay, retry coverage or qualification. The verifier below is a separate step.
 
 ## Passive ordinary result verification
 
