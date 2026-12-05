@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Formal file-list portability:** The tracked generated-header include list now has a text filename so the existing clean RTL handoff exporter audits and includes it. Its two lines and include behavior are unchanged. All six exporter checks and the focused formal tests passed locally; this is not a hosted Governance pass or hardware sign-off.
+
 **Formal replay update:** The Wave 15 runner now labels each Yosys SAT cover query and records its individual solver result. Missing, truncated or ambiguous output cannot produce a passing cover count. It also accepts an explicit generated-header directory via `--config-dir`, avoiding a machine-specific path. Eight local tests passed with native Yosys/Slang, including an intentionally unreachable cover that was correctly rejected. The L2 harness reached 10/10 cover conditions at depth 5, but its separate assertion job timed out at that depth. This is a reporting and portability change, not formal qualification.
 
 **Two-die framing update:** The NoC collective classifier now distinguishes a native single-flit tree request from an ordinary split coherent tensor request. An assertion-enabled Verilator 5.050 test of the classifier-only RTL change passed 150/150 dual-die stress checks at 4,018 cycles (the baseline failed the alert check, 149/150). A focused regression passed 20/20 versus 13/20 on the original classifier; genuine tree and multicast traffic and the timeout watchdog still work in the directed test. The stress bench footer does not independently prove SVA activation. Wave 15 qualification remains open, including formal and cache-upgrade cases.
