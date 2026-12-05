@@ -41,7 +41,7 @@ DEFAULT_SOLVER = "z3"
 DEFAULT_WORK_DIR = Path("/home/antigravity/vortex_builds/w15_formal")
 DEFAULT_OUT_DIR = Path("docs/project/evidence/b2-wave-15")
 DEFAULT_CONFIG_DIR = Path.home() / "vortex_builds/build64_b2/hw"
-CONFIG_FILELIST = "hw/dv/noc_coherence/formal/generated_config.f"
+CONFIG_FILELIST = "hw/dv/noc_coherence/formal/generated_config_filelist.txt"
 DEFAULT_TIMEOUT_SEC = 60
 
 COMMON_INCLUDE_DIRS: tuple[str, ...] = (
