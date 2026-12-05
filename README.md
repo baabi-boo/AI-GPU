@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**MOESI formal cover inventory:** Before issuing native cover queries, the runner now binds all 13 original MOESI cover statements to their own sampled signals and rejects missing or ambiguous mappings. The authored frame-six queries, ten-frame assertion bound and assumptions are unchanged. All 25 focused tests passed locally, and the mapper accepted all 13 sites in a retained native model. Separate original frame-six runs verified four witnesses and seven no-model results; two interrupted results earned no credit. This is not an aggregate assertion or hosted check pass.
+
 **Formal file-list portability:** The tracked generated-header include list now has a text filename so the existing clean RTL handoff exporter audits and includes it. Its two lines and include behavior are unchanged. All six exporter checks and the focused formal tests passed locally; this is not a hosted Governance pass or hardware sign-off.
 
 **Historical Governance test fixtures:** The synthetic P06 counter and warm replay tests now read pinned historical inputs instead of mixing them with the current checkout. The reader verifies all 69 source identities per profile, and any file that is also an actual executing helper must still match its current checkout bytes. This changes test fixtures only. Current-source admission, readiness and release checks remain unchanged and still reject the newer SimX source against the frozen proof. Across focused local runs, all 39 historical replay cases and nine fixture tests recorded successful outcomes. This is not fresh measurement, hosted Governance approval, or Wave 15 qualification.

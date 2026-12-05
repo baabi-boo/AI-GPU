@@ -659,6 +659,7 @@ def run_formal_harness(
         else:
             cov_seq = int(spec.cover_depth)
             named_vc = spec.harness_id == "formal_noc_vc_credit"
+            named_moesi = spec.harness_id == "formal_moesi_invariants"
             bindings = {}
             if named_vc:
                 # Keep the other five harnesses' inventories and result shapes unchanged.
@@ -684,6 +685,16 @@ def run_formal_harness(
                     except (OSError, ValueError) as exc:
                         error = f"VC cover inventory: {exc}"
                         covers = []  # An incomplete mapping must not issue or credit any query.
+                if named_moesi and error is None:
+                    try:
+                        if __package__:
+                            from .w15_moesi_cover_sites import SOURCE as MOESI_SOURCE, map_sites as map_moesi_sites
+                        else:
+                            from w15_moesi_cover_sites import SOURCE as MOESI_SOURCE, map_sites as map_moesi_sites
+                        map_moesi_sites((repo_root / MOESI_SOURCE).read_text(encoding="utf-8"), rtlil, covers)
+                    except (OSError, ValueError) as exc:
+                        error = f"MOESI cover inventory: {exc}"
+                        covers = []
 
             statuses: list[str] = []
             if error or not covers or covers_total < spec.min_expected_covers:
