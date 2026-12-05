@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import run_noc_coh_formal as runner
+from w15_native_assertion_fixture import synthetic_native
 
 
 START = "Solving problem with 166849 variables and 454488 clauses.."
@@ -112,7 +113,7 @@ class CoverParserTests(unittest.TestCase):
                     self.assertTrue(script.endswith("log " + END))
                     result.update(stdout=log, returncode=rc, timed_out=timeout)
                 else:
-                    result["stdout"] = "SUCCESS!"
+                    result["stdout"] = synthetic_native(spec().assert_mode, spec().bmc_depth)
                 return result
 
             with patch.object(runner, "run_subprocess", fake):

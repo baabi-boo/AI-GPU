@@ -3,13 +3,11 @@
 """Yosys Slang + Z3 formal verification and leaf synthesis runner for NoC, L2/MOESI, and UCIe RTL.
 
 Executes sequentially (-j1) with strict process-group SIGKILL timeouts:
-  1. Six formal assertion proofs via Yosys (`read_slang -DFORMAL -DSYNTHESIS ...;
-     prep -top ...; flatten; memory_map; async2sync; chformal -cover -remove;
-     chformal -lower; opt -fast; dffunmap; write_smt2 -stdt ...`) and
-     `yosys-smtbmc -s z3 --unroll --noincr -t <depth>`.
-  2. Six `$cover` reachability proofs (`chformal -assert -remove; chformal -lower; ...`
-     + `yosys-smtbmc -s z3 --unroll --noincr -c -t <depth>`), recording exact
-     cover point counts reached vs total `$cover` cells elaborated.
+  1. Check each harness's bounded assertions with its configured backend:
+     Yosys SAT (base-only or sequential) or yosys-smtbmc with Z3.
+     Native SAT verdicts require matching frames, imports, proof result and footer.
+  2. Check cover reachability separately using native SAT witness queries or
+     yosys-smtbmc -c. Record the number of reached versus elaborated cover cells.
   3. Eight leaf Yosys synthesis smokes (`synth -top <mod>; check -assert; stat`)
      covering critical NoC, MOESI directory, L2 ECC, and UCIe RTL units.
   4. Writes structured `formal_results.json` report into `--out-dir`.
@@ -30,6 +28,11 @@ import subprocess
 import sys
 import time
 from typing import Any
+
+if __package__:
+    from .native_yosys_verdict import parse_native
+else:  # Direct script execution and discovery from this directory.
+    from native_yosys_verdict import parse_native
 
 
 DEFAULT_YOSYS = "/home/antigravity/tools/yosys/bin/yosys"
@@ -74,6 +77,9 @@ class FormalHarnessSpec:
     assert_mode: str = "yosys_sat"
     cover_mode: str = "yosys_sat"
     properties: tuple[str, ...] = field(default_factory=tuple)
+    # Optional independent counts of lowered native SAT imports, not SV statement counts.
+    expected_native_assertions_per_frame: int | None = None
+    expected_native_assumptions_per_frame: int | None = None
 
 
 @dataclass(frozen=True)
@@ -551,9 +557,11 @@ def run_formal_harness(
         if spec.assert_mode == "yosys_sat_seq":
             sat_flag = f"-set-assumes -prove-asserts -verify -seq {spec.bmc_depth}"
             solver_desc = f"yosys sat {sat_flag}"
-        else:
+        elif spec.assert_mode == "yosys_sat":
             sat_flag = f"-tempinduct-baseonly -maxsteps {spec.bmc_depth} -set-assumes -prove-asserts -verify"
             solver_desc = f"yosys sat {sat_flag}"
+        else:
+            raise ValueError(f"Unsupported assertion mode: {spec.assert_mode!r}")
 
         assert_script = (
             f"{read_cmd}; "
@@ -562,11 +570,13 @@ def run_formal_harness(
             f"sat {sat_flag}"
         )
         bmc_res = run_subprocess([yosys_bin, "-p", assert_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
-        bmc_ok = (
-            (bmc_res["returncode"] == 0)
-            and (not bmc_res["timed_out"])
-            and ("SUCCESS!" in bmc_res["stdout"])
+        receipt = parse_native(
+            bmc_res["stdout"], mode=spec.assert_mode, depth=spec.bmc_depth,
+            returncode=bmc_res["returncode"], timed_out=bmc_res["timed_out"],
+            expected_assertions=spec.expected_native_assertions_per_frame,
+            expected_assumptions=spec.expected_native_assumptions_per_frame,
         )
+        bmc_ok = receipt.passed
         bmc_status = "PASS" if bmc_ok else "FAIL"
         result["yosys_returncode"] = bmc_res["returncode"]
         result["yosys_elapsed_sec"] = bmc_res["elapsed_sec"]
@@ -578,7 +588,18 @@ def run_formal_harness(
             "returncode": bmc_res["returncode"],
             "elapsed_sec": bmc_res["elapsed_sec"],
             "timed_out": bmc_res["timed_out"],
-            "steps_checked": spec.bmc_depth,
+            # Zero on any rejected native transcript, even with prefix proofs.
+            "steps_checked": receipt.steps_checked,
+            "native_receipt": {
+                "mode": spec.assert_mode,
+                "reason": receipt.reason,
+                "frames_seen": list(receipt.frames_seen),
+                "assertion_imports": list(receipt.assertions),
+                "assumption_imports": list(receipt.assumptions),
+                "base_cases_proven": list(receipt.base_proven),
+                "expected_assertions_per_frame": spec.expected_native_assertions_per_frame,
+                "expected_assumptions_per_frame": spec.expected_native_assumptions_per_frame,
+            },
             "status": bmc_status,
             "log_tail": bmc_res["stdout"].strip().splitlines()[-10:],
         }

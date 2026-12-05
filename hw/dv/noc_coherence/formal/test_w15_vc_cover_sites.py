@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import run_noc_coh_formal as runner
+from w15_native_assertion_fixture import synthetic_native
 import w15_vc_cover_sites as vc
 
 VC = next(h for h in runner.FORMAL_HARNESS_SPECS if h.harness_id == "formal_noc_vc_credit")
@@ -96,7 +97,8 @@ def execute(source, dumped, *, spec=VC, log=None, rc=0, timeout=False, assertion
                 rec.update(stdout=log if log is not None else transcript([YES] * 9),
                            returncode=rc, timed_out=timeout)
             else:
-                rec.update(stdout="SUCCESS!" if assertion_ok else "proof failed", returncode=0 if assertion_ok else 1)
+                rec.update(stdout=synthetic_native(spec.assert_mode, spec.bmc_depth) if assertion_ok else "proof failed",
+                           returncode=0 if assertion_ok else 1)
             return rec
 
         with patch.object(runner, "run_subprocess", fake):
