@@ -102,9 +102,18 @@ public:
         cycles_ = 0;
     }
 
+    // Optional passive wire observation and a bounded, lossless reverse-link stall.
+    // A held NAK is neither accepted by the sender nor presented to its peer.
+    struct WrapProbe {
+        unsigned nak_hold_left = 16;
+        unsigned nak_handshakes = 0;
+        bool reached_254 = false;
+        std::array<unsigned, 4> sop_count{}; // fresh + replay SOPs for 254,255,0,1
+    };
+
     void tick(const UcieFdiFlit& tx0, const UcieFdiFlit& tx1,
               UcieFdiFlit& rx0, UcieFdiFlit& rx1,
-              bool fdi_rx_rdy0 = true, bool fdi_rx_rdy1 = true) {
+              bool fdi_rx_rdy0 = true, bool fdi_rx_rdy1 = true, WrapProbe* probe = nullptr) {
         wide_zero<19>(d0_->fdi_tx_in.data());
         wide_zero<19>(d1_->fdi_tx_in.data());
         if (tx0.valid) pack_ucie_fdi(d0_->fdi_tx_in.data(), 19, 0, tx0);
@@ -124,6 +133,29 @@ public:
         d0_->sb_rx_in     = d1_->sb_tx_out;
         d1_->sb_rx_in     = d0_->sb_tx_out;
         d0_->eval();  d1_->eval();
+
+        if (probe) {
+            const auto rev = unpack_ucie_rdi(d1_->rdi_tx_out.data(), 19, 0);
+            const bool target_nak = rev.valid && !rev.is_idle && rev.sop
+                                 && rev.is_nak && rev.ack_seq == 254;
+            if (target_nak && probe->nak_hold_left != 0) {
+                --probe->nak_hold_left;
+                d1_->rdi_tx_ready = 0;
+                wide_zero<19>(d0_->rdi_rx_in.data());
+                d0_->eval(); d1_->eval();
+            } else if (target_nak && d1_->rdi_tx_ready) {
+                ++probe->nak_handshakes;
+            }
+
+            const auto fwd = unpack_ucie_rdi(d1_->rdi_rx_in.data(), 19, 0);
+            if (fwd.valid && !fwd.is_idle && fwd.sop && !fwd.eop && d0_->rdi_tx_ready) {
+                probe->reached_254 |= (fwd.seq_num == 254);
+                // Gate out 0 and 1 seen during warm-up before the first wrap.
+                const auto index = static_cast<uint8_t>(fwd.seq_num - 254);
+                if (probe->reached_254 && index < probe->sop_count.size())
+                    ++probe->sop_count[index];
+            }
+        }
 
         // Sample FDI RX outputs right at the posedge (before state advances)
         rx0 = unpack_ucie_fdi(d0_->fdi_rx_out.data(), 19, 0);
@@ -399,38 +431,75 @@ int main(int argc, char** argv) {
         h.reset(UcieFecMode::UCIE_FEC_LITE);
         check(h.wait_active(180), "Reset for wraparound replay cumulative ACK test");
 
-        // Stream 253 clean slots to advance tx_next_seq near 254, then inject CRC fault across 254,255,0,1
+        // Drive until the observed link (not the count of coalesced FDI slots)
+        // crosses 255->0 and has assigned six more sequence numbers. Delaying
+        // the first return NAK lets several frames accumulate for Go-Back-N.
+        DualLinkHarness::WrapProbe probe{};
         std::deque<UcieFdiFlit> exp_rx1;
         std::mt19937_64 rng(0x25425501ULL);
-        int sent = 0;
-        int got  = 0;
-        bool saw_wrap_replay = false;
-        for (int cyc = 0; cyc < 2400 && (sent < 262 || !exp_rx1.empty()); ++cyc) {
-            LinkStatus ls0 = unpack_link_status(d0->link_status_out);
-            d0->crc_err_inj_en = (ls0.tx_next_seq == 254 || ls0.tx_next_seq == 255) ? 1 : 0;
-            if (ls0.replay_active) saw_wrap_replay = true;
+        int sent = 0, got = 0, extra = 0;
+        bool stop_sending = false;
+        std::array<bool, 3> ack_while_replaying{}; // 254->255, 255->0, 0->1
+        for (int cyc = 0; cyc < 2400; ++cyc) {
+            const auto before = unpack_link_status(d0->link_status_out);
+            stop_sending |= probe.sop_count[2] != 0 && before.tx_next_seq == 6;
+            // The fresh-flit mux flips slot 0 after the retry copy is saved.
+            // Never arm the hook on a retransmit.
+            d0->crc_err_inj_en = !probe.reached_254 && before.tx_next_seq == 254;
 
             UcieFdiFlit tx0{}, rx0{}, rx1{};
-            if (sent < 262 && d0->fdi_tx_ready) {
+            if (!stop_sending && d0->fdi_tx_ready) {
                 tx0 = make_fdi_slot(static_cast<uint8_t>(sent % 4), 0, 1,
                                     static_cast<uint8_t>(sent & 0xFF), 0xB0000ULL + sent * 64ULL, rng());
                 exp_rx1.push_back(tx0);
                 ++sent;
             }
-            // Alternate backpressure on RX while replay/ACKs overlap across wraparound
-            bool rx1_rdy = ((cyc % 3) != 1);
-            h.tick(tx0, UcieFdiFlit{}, rx0, rx1, true, rx1_rdy);
-            if (rx1.valid && rx1_rdy && !exp_rx1.empty()) {
-                const auto& e = exp_rx1.front();
-                check(rx1.addr == e.addr && rx1.payload == e.payload,
-                      "Wraparound (254,255,0,1) replay + cumulative ACK delivered exact payload");
-                exp_rx1.pop_front();
-                ++got;
+            const bool rx1_rdy = ((cyc % 3) != 1);
+            h.tick(tx0, UcieFdiFlit{}, rx0, rx1, true, rx1_rdy, &probe);
+            const auto after = unpack_link_status(d0->link_status_out);
+            if (before.replay_active && after.replay_active
+                && uint8_t(after.tx_ack_seq - before.tx_ack_seq) == 1) {
+                const auto index = static_cast<uint8_t>(before.tx_ack_seq - 254);
+                if (index < ack_while_replaying.size()) ack_while_replaying[index] = true;
+            }
+            if (rx1.valid && rx1_rdy) {
+                if (exp_rx1.empty()) {
+                    ++extra;
+                } else {
+                    const auto& e = exp_rx1.front();
+                    check(rx1.addr == e.addr && rx1.payload == e.payload
+                          && rx1.slot_type == e.slot_type && rx1.vc_id == e.vc_id
+                          && rx1.src_die == e.src_die && rx1.dst_die == e.dst_die
+                          && rx1.txn_id == e.txn_id && rx1.coh_op == e.coh_op && rx1.poison == e.poison,
+                          "Wrap replay delivered exact in-order FDI address, payload and metadata");
+                    exp_rx1.pop_front();
+                    ++got;
+                }
             }
         }
         d0->crc_err_inj_en = 0;
-        check(got == 262 && exp_rx1.empty() && saw_wrap_replay,
-              "All 262 slots recovered across 254,255,0,1 replay + cumulative ACK");
+        const auto tx = unpack_link_status(d0->link_status_out);
+        const auto rx = unpack_link_status(d1->link_status_out);
+        const auto p0 = unpack_ucie_perf(d0->perf_cnt_out.data());
+        const auto p1 = unpack_ucie_perf(d1->perf_cnt_out.data());
+        check(probe.nak_hold_left == 0 && probe.nak_handshakes == 1,
+              "NAK254 was held then accepted exactly once");
+        check(p1.crc_errors == 1 && p1.nak_sent == 1 && p0.nak_recv == 1 && p0.replay_events == 1,
+              "One receive CRC fault caused one NAK and one sender replay");
+        check(probe.sop_count == std::array<unsigned,4>{2,2,2,2},
+              "Accepted wire SOPs 254,255,0,1 were each transmitted twice");
+        check(ack_while_replaying == std::array<bool,3>{true,true,true},
+              "ACK base retired 254->255->0->1 while sender replay remained active");
+        check(stop_sending && sent > 0 && got == sent && extra == 0 && exp_rx1.empty(),
+              "Every accepted FDI slot arrived once with no unexpected output");
+        check(!tx.replay_active && tx.retry_occ == 0 && tx.tx_ack_seq == tx.tx_next_seq
+              && tx.tx_next_seq == rx.rx_exp_seq && !tx.fatal_link_err && !rx.fatal_link_err,
+              "Wrap replay drained, link not fatal, and sender/receiver cursors agree");
+        std::printf("[tb_ucie_d2d_link] WRAP accepted=%d delivered=%d extra=%d "
+                    "wire=%u/%u/%u/%u active_acks=%d/%d/%d crc=%u nak=%u replay=%u occ=%u\n",
+                    sent, got, extra, probe.sop_count[0], probe.sop_count[1], probe.sop_count[2],
+                    probe.sop_count[3], int(ack_while_replaying[0]), int(ack_while_replaying[1]),
+                    int(ack_while_replaying[2]), p1.crc_errors, p0.nak_recv, p0.replay_events, tx.retry_occ);
     }
 
     // -------------------------------------------------------------------------
