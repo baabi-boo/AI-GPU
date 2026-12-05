@@ -5,6 +5,7 @@ from copy import deepcopy
 import json
 
 import p06_qualified_warm_replay as replay
+from p06_frozen_packet_sources_test_fixture import stage_inputs_for_synthetic_packet
 from p06_counter_qualification_test_fixture import (
     CONTROL_PATH, DIAGNOSTIC_PATH, SyntheticQualificationPacket,
 )
@@ -20,12 +21,19 @@ class SyntheticQualifiedWarmPacket(SyntheticQualificationPacket):
         self.original_proof = self.proof
         self.proof_body = (replay.ROOT / replay.contract.SOURCE_PROOF_PATH).read_bytes()
         self.proof = replay.contract.validate_proof(self.proof_body)
-        required = (set(replay.RUNNER_HELPERS) | set(replay.ADMISSION_HELPERS)
-            | set(replay.contract.SOURCE_FILES)
-            | {row["path"] for row in self.proof["measurement_sources"]})
-        names = set(self.sources) | required
-        for name in required:
-            self.put("artifacts/source/" + name, (replay.ROOT / name).read_bytes())
+        measured_roles = {row["path"] for row in self.proof["measurement_sources"]}
+        protected = (set(replay.RUNNER_HELPERS) | set(replay.ADMISSION_HELPERS)
+                     | set(replay.contract.SOURCE_FILES))
+        # Keep the original packet population. A measured source can also be
+        # an executing reader or a live prerequisite even when it isn't one
+        # of the named runner helpers. Such bytes must not be frozen over.
+        protected |= measured_roles & {row["path"] for row in replay.TRUSTED_READER_SOURCES}
+        staged = stage_inputs_for_synthetic_packet(
+            "warm", self.proof["measurement_sources"], protected,
+            lambda name: (replay.ROOT / name).read_bytes())
+        names = set(self.sources) | set(staged)
+        for name, body in staged.items():
+            self.put("artifacts/source/" + name, body)
         self.source["files"] = [descriptor(name, self.files["artifacts/source/" + name])
                                 for name in sorted(names)]
         self.sources = {row["path"]: row for row in self.source["files"]}
