@@ -23,6 +23,22 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
+### Wave 15 replay checkpoint (2026-12-05 UTC)
+
+Wave 15 remains **in progress**. A clean, out-of-tree Verilator 5.050 replay of the [PR #7 merge source](https://github.com/baabi-boo/AI-GPU/commit/456d6d42850ca5d3a49fddf5886e11bf4a2bb661) using the `aigpu-b2-tile` generated RV64 configuration produced these results:
+
+| Target | Result |
+| --- | --- |
+| `noc_router` | Pass, 3,531/3,531 checks |
+| `noc_mesh` | Pass, 481/481 checks |
+| `l2_slc_datapath` | Pass, 361/361 checks; the five archived FP16 failures did not reproduce |
+| `moesi_coherence` | Fail, 177/178 checks; the concurrent upgrade test observed two grants instead of one grant and one NACK |
+| `ucie_d2d_link` | Fail, 1,053/1,054 checks; all 262 slots arrived, but added diagnostic logging showed the link sequence ended at 88 without exercising the required wrap/replay |
+| `dual_die_mesh_stress` | Fail, 149/150 checks; the zero-uncorrectable-NoC-error-alert check failed |
+| `p2_sva_integration` | No completed result in this replay checkpoint |
+
+These are local simulation observations, not full Wave 15 qualification. The older result packets remain historical. The [historical formal transcript](docs/project/evidence/b2-wave-15/formal_results.json) contains no-model results in covers reported as reached; fresh per-cover witnesses and independent review are still required. Next: finish the integration replay; diagnose the upgrade and NoC alerts; repair the wraparound test so it observes link sequence, fault and replay explicitly; rerun formal coverage with reliable per-query verdicts. No physical FPGA, foundry or silicon gate changed.
+
 ### Cumulative Verified Progress Snapshot (`master` @ `456d6d4`)
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
@@ -84,7 +100,7 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 1. **Wave 15 Cycle 1 Phase A (Verilator + SVA Sims):**
    - Resolve the remaining **5 FP16 subnormal / RNE tie-to-even checks** in `hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv` and `hw/dv/noc_coherence/sim/p2_golden_ref.cpp` / `tb_l2_slc_datapath.cpp` (recorded in [`docs/project/evidence/b2-wave-15/sim_results.json`](docs/project/evidence/b2-wave-15/sim_results.json)):
      - `0x0001 + 0.0 == 0x0001`, `0x0200 + 0.0 == 0x0200`, `0x03FF + 0.0 == 0x03FF`, `0x0001 + 0x0001 == 0x0002`, and odd-LSB `0x3801 + half-ULP -> 0x3802`.
-   - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --target all --json` and confirm `7/7` PASS (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
+   - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --sim-only --test all --clean` and confirm `7/7` PASS (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
 2. **Wave 15 Cycle 1 Phase B (Formal VETO-1..4 Remediation):**
    - Fix the cover-parser case sensitivity (`"NO MODEL FOUND"` vs `"no model found."`) in [`hw/dv/noc_coherence/formal/run_noc_coh_formal.py`](hw/dv/noc_coherence/formal/run_noc_coh_formal.py) and non-vacuous proof depth in [`hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv`](hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv) (plus remaining Auditor VETO-1..4 items).
    - Re-run end-to-end `run_noc_coh_formal.py` (`6/6` formal harnesses + all covers + `8/8` leaf synth smokes + 3 live mutation non-vacuity checks) and update [`docs/project/evidence/b2-wave-15/formal_results.json`](docs/project/evidence/b2-wave-15/formal_results.json) and `summary.json`.
@@ -115,9 +131,9 @@ python3 ci/project/b2_program_tracker.py --verify --json
 python3 -m unittest discover -s ci/project -p 'test_b2_*.py'
 
 # 2. Resume Wave 15 Cycle 1 Phase A (Verilator + SVA) and Phase B (Yosys + Z3 formal)
-python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only --json
-python3 hw/dv/noc_coherence/sim/run_dv.py --target all --json
-python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py --json
+python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only
+python3 hw/dv/noc_coherence/sim/run_dv.py --sim-only --test all --clean
+python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py
 ```
 
 *Repository branch note:* All ADR-007 work (`feat/aigpu-b2-commercial`) is merged into `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7). The 6 older November 22–26 `audit/*`, `codex/*`, `dev/*`, and `recovery/*` remote branches (`19`–`80` commits behind `master`) are superseded historical P06 archival/audit snapshots intentionally left unmerged to preserve accepted P06/ADR-006/ADR-007 integrity.
