@@ -115,8 +115,8 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_noc_vc_credit",
         top_module="VX_noc_formal_vc_credit",
         bmc_depth=6,
-        cover_depth=6,
-        min_expected_covers=8,
+        cover_depth=6,  # Default; VC SAT covers use the exact per-site frames.
+        min_expected_covers=9,
         assert_mode="yosys_sat",
         cover_mode="yosys_sat",
         sources=(
@@ -637,6 +637,12 @@ def run_formal_harness(
             result["cover_solver"] = f"yosys-smtbmc -s {solver} --unroll -c -t {spec.cover_depth}"
         else:
             cov_seq = int(spec.cover_depth)
+            named_vc = spec.harness_id == "formal_noc_vc_credit"
+            bindings = {}
+            if named_vc:
+                # Keep the other five harnesses' inventories and result shapes unchanged.
+                from w15_vc_cover_sites import SOURCE, map_sites
+                result["cover_depth_mode"] = "per_site_exact"
             dump_script = (
                 f"{read_cmd}; "
                 f"prep -top {shlex.quote(spec.top_module)}; "
@@ -649,7 +655,14 @@ def run_formal_harness(
             covers_total = 0
             error = "cover elaboration failed, timed out, or did not emit RTLIL"
             if dump_res["returncode"] == 0 and not dump_res["timed_out"] and rtlil_cover_path.is_file():
-                covers_total, covers, error = parse_sat_cover_cells(rtlil_cover_path.read_text(encoding="utf-8"))
+                rtlil = rtlil_cover_path.read_text(encoding="utf-8")
+                covers_total, covers, error = parse_sat_cover_cells(rtlil)
+                if named_vc and error is None:
+                    try:
+                        bindings = map_sites((repo_root / SOURCE).read_text(encoding="utf-8"), rtlil, covers)
+                    except (OSError, ValueError) as exc:
+                        error = f"VC cover inventory: {exc}"
+                        covers = []  # An incomplete mapping must not issue or credit any query.
 
             statuses: list[str] = []
             if error or not covers or covers_total < spec.min_expected_covers:
@@ -663,11 +676,13 @@ def run_formal_harness(
                 cov_to = dump_res["timed_out"]
                 cov_tail = dump_res["stderr"].strip().splitlines()[-10:]
             else:
-                sat_cmds = [
-                    f"log W15_COVER_QUERY_BEGIN_{index}; "
-                    f"sat -set-assumes -set-at {cov_seq} {en} 1 -set-at {cov_seq} {a} 1 -seq {cov_seq}"
-                    for index, (_, a, en) in enumerate(covers)
-                ]
+                sat_cmds = []
+                for index, (name, a, en) in enumerate(covers):
+                    frame = bindings[name].site.frame if named_vc else cov_seq
+                    sat_cmds.append(
+                        f"log W15_COVER_QUERY_BEGIN_{index}; "
+                        f"sat -set-assumes -set-at {frame} {en} 1 -set-at {frame} {a} 1 -seq {frame}"
+                    )
                 cov_script = (
                     f"read_rtlil {shlex.quote(str(rtlil_cover_path))}; chformal -cover -remove; "
                     + "; ".join(sat_cmds) + "; log W15_COVER_QUERY_END"
@@ -693,9 +708,16 @@ def run_formal_harness(
                 {"index": i, "cell": name, "status": statuses[i] if statuses else "UNKNOWN"}
                 for i, (name, _, _) in enumerate(covers)
             ]
+            if named_vc:
+                for query, (name, a, en) in zip(cover_details["queries"], covers):
+                    bound = bindings[name]
+                    query.update(label=bound.site.label, frame=bound.site.frame,
+                                 source=SOURCE, span=list(bound.span), A=a, EN=en)
+                result["cover_solver"] = "yosys sat -set-assumes; exact A=1 and EN=1 at each named query's frame (see cover.queries)"
+            else:
+                result["cover_solver"] = f"yosys sat -set-assumes -set-at {cov_seq} EN=1,A=1 -seq {cov_seq} ({covers_total} covers)"
             if error:
                 cover_details["error"] = error
-            result["cover_solver"] = f"yosys sat -set-assumes -set-at {cov_seq} EN=1,A=1 -seq {cov_seq} ({covers_total} covers)"
 
         result["cover_verdict"] = "PASS" if cover_ok else "FAIL"
         result["cover_elapsed_sec"] = cov_elapsed
@@ -817,7 +839,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.synth_only:
         for spec in selected_harnesses:
-            print(f"[RUN  ] {spec.harness_id} (top={spec.top_module}, bmc={spec.bmc_depth}, cov={spec.cover_depth})")
+            cov_label = "per-site" if spec.harness_id == "formal_noc_vc_credit" else spec.cover_depth
+            print(f"[RUN  ] {spec.harness_id} (top={spec.top_module}, bmc={spec.bmc_depth}, cov={cov_label})")
             res = run_formal_harness(
                 spec=spec,
                 repo_root=repo_root,
