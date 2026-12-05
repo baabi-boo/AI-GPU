@@ -39,6 +39,8 @@ Wave 15 remains **in progress**. A clean, out-of-tree Verilator 5.050 replay of 
 
 These are local simulation observations, not full Wave 15 qualification. The older result packets remain historical. The [historical formal transcript](docs/project/evidence/b2-wave-15/formal_results.json) contains no-model results in covers reported as reached; fresh per-cover witnesses and independent review are still required. Next: finish the integration replay; diagnose the upgrade and NoC alerts; repair the wraparound test so it observes link sequence, fault and replay explicitly; rerun formal coverage with reliable per-query verdicts. No physical FPGA, foundry or silicon gate changed.
 
+**P06 fixture-only backport.** Historical P06 tests now use separately identified frozen test inputs. This does not change the simulator, recorded proofs, CI workflows, or the validators that check the live checkout. Focused local fixture tests passed; three unchanged live-source tests still reject this checkout because the recorded proof does not cover the current SimX source files. The [prior Project Governance run](https://github.com/baabi-boo/AI-GPU/actions/runs/47465669761) failed. The fixture results neither requalify current SimX nor complete Wave 15.
+
 ### Cumulative Verified Progress Snapshot (`master` @ `456d6d4`)
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |

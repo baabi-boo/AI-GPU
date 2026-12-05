@@ -24,20 +24,36 @@ REVISION = "a" * 40
 class AdmissionInputs:
     """Mock external replay, while keeping the live filesystem checks active."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, synthetic_profile=None):
+        if synthetic_profile is not None and (type(synthetic_profile) is not str
+                                              or synthetic_profile != "counter"):
+            raise ValueError("select the explicit synthetic counter admission profile")
         self.root = Path(directory)
         self.source = self.root / "source"
-        self.source.mkdir()
+        if synthetic_profile is None:
+            self.source.mkdir()
         self.proof = contract.load_proof(ROOT / contract.SOURCE_PROOF_PATH,
                                          contract.SOURCE_PROOF_SHA256)
         self.helpers = admission.reader_sources()
-        names = {row["path"] for row in self.proof["measurement_sources"] + self.helpers}
-        names.add(contract.SOURCE_PROOF_PATH)
-        names.add(self.proof["diagnostics"]["public_source_inventory"]["path"])
+        measured = self.proof["measurement_sources"]
+        protected = {row["path"] for row in self.helpers}
+        protected.update((contract.SOURCE_PROOF_PATH,
+                          self.proof["diagnostics"]["public_source_inventory"]["path"]))
+        names = protected | {row["path"] for row in measured}
+        read_body = source_body
+        if synthetic_profile is not None:
+            # Only the explicitly synthetic counter tests use frozen measured
+            # bytes. Never replace live reader/prerequisite bytes or inherit
+            # this selection in WarmAdmissionInputs' no-argument super call.
+            from p06_frozen_packet_sources_test_fixture import stage_inputs_for_synthetic_packet
+            staged = stage_inputs_for_synthetic_packet(
+                "counter", measured, sorted(protected), lambda name: (ROOT / name).read_bytes())
+            read_body = staged.__getitem__
+            self.source.mkdir()
         for name in names:
             destination = self.source / name
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(source_body(name))
+            destination.write_bytes(read_body(name))
         self.proof_path = self.source / contract.SOURCE_PROOF_PATH
         self.archives = {}
         for name in ("diagnostics", "controls"):
@@ -113,7 +129,7 @@ class CounterQualificationAdmissionTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="counter-qualification-admission-")
         self.addCleanup(self.directory.cleanup)
-        self.inputs = AdmissionInputs(self.directory.name)
+        self.inputs = AdmissionInputs(self.directory.name, synthetic_profile="counter")
         self.patches = self.inputs.patches()
         self.addCleanup(self.patches.close)
 

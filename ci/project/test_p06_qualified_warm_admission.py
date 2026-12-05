@@ -18,15 +18,37 @@ ROOT = contract.ROOT
 
 
 class WarmAdmissionInputs(AdmissionInputs):
-    def __init__(self, directory):
-        super().__init__(directory)
-        self.warm_proof = contract.load_proof(ROOT / contract.SOURCE_PROOF_PATH, contract.SOURCE_PROOF_SHA256)
-        self.helpers = admission.reader_sources()
-        rows = self.warm_proof["measurement_sources"] + self.helpers + admission.prerequisite_input_rows(self.warm_proof)
-        for name in {row["path"] for row in rows}:
+    def __init__(self, directory, *, synthetic_profile=None):
+        if synthetic_profile is not None and (type(synthetic_profile) is not str
+                                              or synthetic_profile != "warm"):
+            raise ValueError("select the explicit synthetic warm admission profile")
+        if synthetic_profile is None:
+            super().__init__(directory)
+        warm_proof = contract.load_proof(ROOT / contract.SOURCE_PROOF_PATH, contract.SOURCE_PROOF_SHA256)
+        helpers = admission.reader_sources()
+        prerequisites = admission.prerequisite_input_rows(warm_proof)
+        measured = warm_proof["measurement_sources"]
+        staged = None
+        if synthetic_profile is not None:
+            # Validate the warm measurement inputs before the inherited fixture
+            # creates files. Its separate counter profile supplies the historic
+            # prerequisites; no unprotected live measurement fallback is used.
+            from p06_frozen_packet_sources_test_fixture import stage_inputs_for_synthetic_packet
+            protected = {row["path"] for row in helpers + prerequisites}
+            staged = stage_inputs_for_synthetic_packet(
+                "warm", measured, sorted(protected), lambda name: (ROOT / name).read_bytes())
+            if type(staged) is not dict:
+                raise ValueError("synthetic warm measurements were not staged")
+            super().__init__(directory, synthetic_profile="counter")
+        self.warm_proof = warm_proof
+        self.helpers = helpers
+        for name in {row["path"] for row in measured + helpers + prerequisites}:
             destination = self.source / name
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, destination)
+            if synthetic_profile is None:
+                shutil.copyfile(ROOT / name, destination)
+            else:
+                destination.write_bytes(staged[name])
         self.proof_path = self.source / contract.SOURCE_PROOF_PATH
 
     def patches(self):
@@ -47,7 +69,7 @@ class QualifiedWarmAdmissionTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="qualified-warm-admission-")
         self.addCleanup(directory.cleanup)
-        self.inputs = WarmAdmissionInputs(directory.name)
+        self.inputs = WarmAdmissionInputs(directory.name, synthetic_profile="warm")
         self.patches = self.inputs.patches()
         self.addCleanup(self.patches.close)
 
