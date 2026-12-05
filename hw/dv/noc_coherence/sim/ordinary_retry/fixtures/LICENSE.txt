@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+
+Applies to ordered-retry.json and offers-only.json in this directory.
+Both files contain invented observations only; neither is a run capture.
