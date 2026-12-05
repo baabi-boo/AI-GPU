@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "lint_only": false,
+  "overall_verdict": "FAIL",
+  "total_checks_passed": 4366,
+  "total_checks_failed": 5,
+  "total_sva_failures": 0,
+  "targets": [
+    {
+      "target": "noc_router",
+      "top": "VX_noc_router_top",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 3531,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "elapsed_sec": 0.515,
+      "stdout_lines": [
+        "[tb_noc_router] CHECKS_PASSED=3531 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=4"
+      ]
+    },
+    {
+      "target": "noc_mesh",
+      "top": "VX_noc_mesh_top",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 481,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "elapsed_sec": 42.74,
+      "stdout_lines": [
+        "[tb_noc_mesh] CHECKS_PASSED=481 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=58"
+      ]
+    },
+    {
+      "target": "l2_slc_datapath",
+      "top": "VX_l2_slc_datapath_top",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 1,
+      "verdict": "FAIL",
+      "checks_passed": 354,
+      "checks_failed": 5,
+      "sva_failures": 0,
+      "elapsed_sec": 52.452,
+      "stdout_lines": [
+        "[tb_l2_slc_datapath] FAIL: FP16 subnormal 0x0001 + 0.0 == 0x0001",
+        "[tb_l2_slc_datapath] FAIL: FP16 subnormal 0x0200 + 0.0 == 0x0200",
+        "[tb_l2_slc_datapath] FAIL: FP16 max subnormal 0x03FF + 0.0 == 0x03FF",
+        "[tb_l2_slc_datapath] FAIL: FP16 subnormal 0x0001 + 0x0001 == 0x0002",
+        "[tb_l2_slc_datapath] FAIL: FP16 RNE tie-to-even (odd LSB 0x3801 + half-ULP -> 0x3802)",
+        "[tb_l2_slc_datapath] CHECKS_PASSED=354 CHECKS_FAILED=5 SVA_FAILURES=0 cycles=8"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,527 @@
+{
+  "schema_version": 1,
+  "wave_id": "W15",
+  "timestamp_utc": "2026-12-01T08:15:52.388340+00:00",
+  "yosys_version": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+  "solver": "z3",
+  "solver_version": "Z3 version 4.8.12 - 64 bit",
+  "work_dir": "/home/antigravity/vortex_builds/w15_formal",
+  "elab_only": false,
+  "synth_only": false,
+  "overall_verdict": "PASS",
+  "formal_harnesses": [
+    {
+      "harness_id": "formal_noc_xy_deadlock",
+      "top_module": "VX_noc_formal_xy_deadlock",
+      "bmc_depth": 4,
+      "cover_depth": 4,
+      "params": {},
+      "properties": [
+        "XY routing never emits forbidden Y->X turns (noc_xy_turn_legal)",
+        "Unicast routing never loops back to ingress port and selects valid port < 5",
+        "Manhattan distance strictly decreases on every non-local hop",
+        "Escape VC controller enforces 1-hot promotion rate-limited by cooldown",
+        "Multicast child masks are disjoint subsets of input mask summing exactly to mask"
+      ],
+      "yosys_returncode": 0,
+      "yosys_elapsed_sec": 6.691,
+      "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify",
+      "assertion_verdict": "PASS",
+      "assertion_elapsed_sec": 6.691,
+      "bmc": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_noc_formal_xy_deadlock hw/rtl/noc/VX_noc_pkg.sv hw/rtl/noc/router/VX_noc_route_comp.sv hw/rtl/noc/router/VX_noc_escape_vc_ctrl.sv hw/rtl/noc/qos_coll/VX_noc_adaptive_advisor.sv hw/dv/noc_coherence/formal/formal_noc_xy_deadlock.sv; prep -top VX_noc_formal_xy_deadlock; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify'",
+        "returncode": 0,
+        "elapsed_sec": 6.691,
+        "timed_out": false,
+        "steps_checked": 4,
+        "status": "PASS",
+        "log_tail": [
+          "Import proof for assert: 1'1 when $auto$async2sync.cc:107:execute$43232.",
+          "",
+          "[base case 4] Solving problem with 223877 variables and 611844 clauses..",
+          "Base case for induction length 4 proven.",
+          "",
+          "Reached maximum number of time steps -> proved base case for 4 steps: SUCCESS!",
+          "",
+          "End of script. Logfile hash: c05a94d821, time: 6.66s, user: 6.45s, system: 0.16s, MEM: 195.71 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 36% 1x sat (2 sec), 17% 10x opt_expr (1 sec), ..."
+        ]
+      },
+      "cover_solver": "yosys sat -set-assumes -set-at 4 EN=1,A=1 -seq 4 (12 covers)",
+      "cover_verdict": "PASS",
+      "cover_elapsed_sec": 20.713,
+      "cover": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_rtlil /home/antigravity/vortex_builds/w15_formal/formal_noc_xy_deadlock/formal_noc_xy_deadlock_cover.il; chformal -cover -remove; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43764 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43812 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43782 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43806 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43800 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43794 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43788 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43776 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43770 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43758 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43752 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$43934 1 -set-at 4 $auto$async2sync.cc:116:execute$43746 1 -seq 4'",
+        "returncode": 0,
+        "elapsed_sec": 20.713,
+        "timed_out": false,
+        "covers_total": 12,
+        "covers_reached": 12,
+        "min_expected_covers": 8,
+        "status": "PASS",
+        "log_tail": [
+          "     4 \\sym_hdr_local [30:14]                               0         0                   00000000000000000",
+          "     4 \\sym_hdr_local [50:43]                              16        10                            00010000",
+          "     4 \\sym_hdr_local [61:60]                               0         0                                  00",
+          "     4 \\sym_hdr_local [66:64]                               0         0                                 000",
+          "     4 \\sym_vc_need_route [0]                               0         0                                   0",
+          "     4 \\sym_vc_valid [0]                                    0         0                                   0",
+          "",
+          "End of script. Logfile hash: 0db45a41c3, time: 16.57s, user: 15.49s, system: 0.22s, MEM: 160.21 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 99% 12x sat (15 sec), 0% 2x read_rtlil (0 sec), ..."
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "harness_id": "formal_noc_vc_credit",
+      "top_module": "VX_noc_formal_vc_credit",
+      "bmc_depth": 6,
+      "cover_depth": 6,
+      "params": {},
+      "properties": [
+        "Credit conservation (0 <= credits <= VC_DEPTH) matches shadow model across all ports/VCs",
+        "Simultaneous send+return preserves credit balance without loss or overflow",
+        "Unguarded underflow/overflow attempts flag fault without wrapping counter",
+        "VX_noc_age_matrix grants are strictly one-hot ($onehot0) and subset of active requests",
+        "VX_noc_sw_alloc iSLIP grants are bijectively one-hot and only grant credited active VCs"
+      ],
+      "yosys_returncode": 0,
+      "yosys_elapsed_sec": 69.878,
+      "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify",
+      "assertion_verdict": "PASS",
+      "assertion_elapsed_sec": 69.878,
+      "bmc": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_noc_formal_vc_credit hw/rtl/noc/VX_noc_pkg.sv hw/rtl/noc/router/VX_noc_credit_ctrl.sv hw/rtl/noc/qos_coll/VX_noc_age_matrix.sv hw/rtl/noc/router/VX_noc_qos_arbiter.sv hw/rtl/noc/router/VX_noc_sw_alloc.sv hw/dv/noc_coherence/formal/formal_noc_vc_credit.sv; prep -top VX_noc_formal_vc_credit; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify'",
+        "returncode": 0,
+        "elapsed_sec": 69.878,
+        "timed_out": false,
+        "steps_checked": 6,
+        "status": "PASS",
+        "log_tail": [
+          "Import proof for assert: $auto$async2sync.cc:116:execute$37968 when $auto$async2sync.cc:107:execute$37976.",
+          "",
+          "[base case 6] Solving problem with 1413727 variables and 3903663 clauses..",
+          "Base case for induction length 6 proven.",
+          "",
+          "Reached maximum number of time steps -> proved base case for 6 steps: SUCCESS!",
+          "",
+          "End of script. Logfile hash: c7c2eb5511, time: 69.77s, user: 67.54s, system: 1.08s, MEM: 934.99 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 88% 1x sat (60 sec), 3% 9x opt_clean (2 sec), ..."
+        ]
+      },
+      "cover_solver": "yosys sat -set-assumes -set-at 6 EN=1,A=1 -seq 6 (9 covers)",
+      "cover_verdict": "PASS",
+      "cover_elapsed_sec": 147.207,
+      "cover": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_rtlil /home/antigravity/vortex_builds/w15_formal/formal_noc_vc_credit/formal_noc_vc_credit_cover.il; chformal -cover -remove; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38394 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38382 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38364 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38388 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38370 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38358 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38400 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38376 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$38540 1 -set-at 6 $auto$async2sync.cc:116:execute$38406 1 -seq 6'",
+        "returncode": 0,
+        "elapsed_sec": 147.207,
+        "timed_out": false,
+        "covers_total": 9,
+        "covers_reached": 9,
+        "min_expected_covers": 8,
+        "status": "PASS",
+        "log_tail": [
+          "     6 \\sym_qos_cfg                                                          --        --                                                                                                                                                                                                                                                                           0001000100010010100111001000101110010",
+          "     6 \\sym_tx_valid                                                         24        18                                                                                                                                                                                                                                                                                                           11000",
+          "     6 \\sym_tx_vc                                                           299       12b                                                                                                                                                                                                                                                                                                 000000100101011",
+          "     6 \\sym_vc_in_escape                                                1061188    103144                                                                                                                                                                                                                                                                                       0000100000011000101000100",
+          "     6 \\sym_vc_need_swa                                                29521887   1c277df                                                                                                                                                                                                                                                                                       1110000100111011111011111",
+          "     6 \\sym_vc_wait_age                                                      --        --    000000011100000010011100100010111000000000011111000010010100100010111001000010000001000010011000000010011000000010010100000000111010000000111000000000111000101011111000000010011011000010011100000010011111000000011110000010001100000000010000000000000000000010011000100010111000000010111100100010011100",
+          "",
+          "End of script. Logfile hash: 0c16e60da6, time: 137.72s, user: 115.34s, system: 2.23s, MEM: 744.12 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 99% 9x sat (117 sec), 0% 2x read_rtlil (0 sec), ..."
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "harness_id": "formal_moesi_invariants",
+      "top_module": "VX_l2_formal_moesi_invariants",
+      "bmc_depth": 10,
+      "cover_depth": 6,
+      "params": {},
+      "properties": [
+        "SWMR directory invariants: M/E enforce popcount(sharer_vec)==1 && owner bit set",
+        "O state enforces owner bit set in sharer_vec; I state enforces sharer_vec==0",
+        "VX_l2_proto_checker verifies all live FSM directory transitions are legal",
+        "Snoop-vs-writeback race preserves dirty payload via synthetic ack and WB_ACK",
+        "Concurrent upgrade race grants at most 1 writer and NACKs losing upgrade"
+      ],
+      "yosys_returncode": 0,
+      "yosys_elapsed_sec": 80.391,
+      "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 10 -set-assumes -prove-asserts -verify",
+      "assertion_verdict": "PASS",
+      "assertion_elapsed_sec": 80.391,
+      "bmc": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_l2_formal_moesi_invariants hw/rtl/libs/VX_popcount.sv hw/rtl/noc/VX_noc_pkg.sv hw/rtl/coherence/VX_l2_moesi_pkg.sv hw/rtl/ucie/VX_ucie_pkg.sv hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv hw/rtl/coherence/dir/VX_l2_sharer_tracker.sv hw/rtl/coherence/dir/VX_l2_moesi_fsm.sv hw/rtl/coherence/dir/VX_l2_race_resolver.sv hw/rtl/coherence/dir_ext/VX_l2_proto_checker.sv hw/dv/noc_coherence/formal/formal_moesi_invariants.sv; prep -top VX_l2_formal_moesi_invariants; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; sat -tempinduct-baseonly -maxsteps 10 -set-assumes -prove-asserts -verify'",
+        "returncode": 0,
+        "elapsed_sec": 80.391,
+        "timed_out": false,
+        "steps_checked": 10,
+        "status": "PASS",
+        "log_tail": [
+          "Import proof for assert: $auto$async2sync.cc:116:execute$21910 when $auto$async2sync.cc:107:execute$21900.",
+          "",
+          "[base case 10] Solving problem with 2214676 variables and 6288033 clauses..",
+          "Base case for induction length 10 proven.",
+          "",
+          "Reached maximum number of time steps -> proved base case for 10 steps: SUCCESS!",
+          "",
+          "End of script. Logfile hash: dfd003d936, time: 80.30s, user: 77.19s, system: 1.12s, MEM: 1258.93 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 92% 1x sat (72 sec), 2% 10x opt_clean (1 sec), ..."
+        ]
+      },
+      "cover_solver": "yosys sat -set-assumes -set-at 6 EN=1,A=1 -seq 6 (13 covers)",
+      "cover_verdict": "PASS",
+      "cover_elapsed_sec": 73.502,
+      "cover": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_rtlil /home/antigravity/vortex_builds/w15_formal/formal_moesi_invariants/formal_moesi_invariants_cover.il; chformal -cover -remove; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22072 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22096 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22060 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22042 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22066 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22078 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22084 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22090 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22054 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22048 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22036 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22108 1 -seq 6; sat -set-assumes -set-at 6 $auto$async2sync.cc:107:execute$22098 1 -set-at 6 $auto$async2sync.cc:116:execute$22102 1 -seq 6'",
+        "returncode": 0,
+        "elapsed_sec": 73.502,
+        "timed_out": false,
+        "covers_total": 13,
+        "covers_reached": 13,
+        "min_expected_covers": 10,
+        "status": "PASS",
+        "log_tail": [
+          "     6 \\sym_proto_raw_addr [47:7]                           --        --                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           00000000000000000000000000000000000000000",
+          "     6 \\sym_proto_raw_entry [24:5]                       65536     10000                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                00010000000000000000",
+          "     6 \\sym_proto_raw_entry [72:26]                         --        --                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     10000000000000000000000000000000000000000000000",
+          "     6 \\sym_proto_raw_op                                     1         1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               00001",
+          "     6 \\sym_proto_raw_prev_st                               23        17                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               10111",
+          "     6 \\sym_proto_raw_upd_valid                              0         0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   0",
+          "",
+          "End of script. Logfile hash: 84af32bed1, time: 67.54s, user: 64.58s, system: 1.52s, MEM: 624.05 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 99% 13x sat (66 sec), 0% 2x read_rtlil (0 sec), ..."
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "harness_id": "formal_l2_ecc_atomic",
+      "top_module": "VX_l2_formal_l2_ecc_atomic",
+      "bmc_depth": 4,
+      "cover_depth": 4,
+      "params": {},
+      "properties": [
+        "Hsiao(72,64) SECDED: 0-bit error yields bit-exact data with ce=0, ue=0",
+        "Hsiao(72,64) SECDED: any 1-bit flip in 72-bit codeword yields bit-exact recovery with ce=1, ue=0",
+        "Hsiao(72,64) SECDED: any distinct 2-bit flip triggers ue=1, ce=0",
+        "VX_l2_atomic_int_alu exactness for ADD/MIN/MAX/AND/OR/XOR/SWAP/CAS/RED in INT32 & INT64",
+        "Non-target lanes preserved bit-exact and CAS writes arg iff old == cmp"
+      ],
+      "yosys_returncode": 0,
+      "yosys_elapsed_sec": 77.203,
+      "assertion_solver": "yosys sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify",
+      "assertion_verdict": "PASS",
+      "assertion_elapsed_sec": 77.203,
+      "bmc": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_l2_formal_l2_ecc_atomic hw/rtl/coherence/VX_l2_moesi_pkg.sv hw/rtl/coherence/l2_slc/VX_l2_ecc_enc.sv hw/rtl/coherence/l2_slc/VX_l2_ecc_dec.sv hw/rtl/coherence/l2_slc/VX_l2_atomic_int_alu.sv hw/dv/noc_coherence/formal/formal_l2_ecc_atomic.sv; prep -top VX_l2_formal_l2_ecc_atomic; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify'",
+        "returncode": 0,
+        "elapsed_sec": 77.203,
+        "timed_out": false,
+        "steps_checked": 4,
+        "status": "PASS",
+        "log_tail": [
+          "Import proof for assert: $auto$async2sync.cc:116:execute$2379 when $auto$async2sync.cc:107:execute$2375.",
+          "",
+          "[base case 4] Solving problem with 945065 variables and 2673768 clauses..",
+          "Base case for induction length 4 proven.",
+          "",
+          "Reached maximum number of time steps -> proved base case for 4 steps: SUCCESS!",
+          "",
+          "End of script. Logfile hash: 87ffc7b766, time: 77.15s, user: 71.44s, system: 0.81s, MEM: 781.02 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 96% 1x sat (69 sec), 1% 10x opt_clean (0 sec), ..."
+        ]
+      },
+      "cover_solver": "yosys sat -set-assumes -set-at 4 EN=1,A=1 -seq 4 (10 covers)",
+      "cover_verdict": "PASS",
+      "cover_elapsed_sec": 12.073,
+      "cover": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_rtlil /home/antigravity/vortex_builds/w15_formal/formal_l2_ecc_atomic/formal_l2_ecc_atomic_cover.il; chformal -cover -remove; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2481 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2475 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2493 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2439 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2445 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2451 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2457 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2463 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2469 1 -seq 4; sat -set-assumes -set-at 4 $auto$async2sync.cc:107:execute$2435 1 -set-at 4 $auto$async2sync.cc:116:execute$2487 1 -seq 4'",
+        "returncode": 0,
+        "elapsed_sec": 12.073,
+        "timed_out": false,
+        "covers_total": 10,
+        "covers_reached": 10,
+        "min_expected_covers": 8,
+        "status": "PASS",
+        "log_tail": [
+          "Import constraint from assume cell: $4198y when 1'1.",
+          "Import constraint from assume cell: $4193y when 1'1.",
+          "Import constraint from assume cell: $4180y when 1'1.",
+          "",
+          "Solving problem with 166849 variables and 454488 clauses..",
+          "SAT solving finished - no model found.",
+          "",
+          "End of script. Logfile hash: 541ef842b1, time: 10.12s, user: 9.60s, system: 0.14s, MEM: 153.49 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 99% 10x sat (9 sec), 0% 2x read_rtlil (0 sec), ..."
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "harness_id": "formal_ucie_crc_replay",
+      "top_module": "VX_ucie_formal_crc_replay",
+      "bmc_depth": 3,
+      "cover_depth": 3,
+      "params": {},
+      "properties": [
+        "Uncorrupted 256B UCIe flit always passes CRC-16 header & CRC-32C payload checks",
+        "Any 1-bit flip in header triggers hdr_crc_err=1; any 1-bit flip in slot payload triggers payload_crc_err=1",
+        "VX_ucie_credit_mgr maintains 0 <= tx_credits_avail <= CREDIT_INIT across all 4 VCs",
+        "VX_ucie_ack_nak_ctrl enforces modulo-256 sequence progression (255->0 wrap) and rejects duplicates/CRC errors"
+      ],
+      "yosys_returncode": 0,
+      "yosys_elapsed_sec": 51.439,
+      "assertion_solver": "yosys sat -set-assumes -prove-asserts -verify -seq 3",
+      "assertion_verdict": "PASS",
+      "assertion_elapsed_sec": 51.439,
+      "bmc": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_slang -D FORMAL -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_ucie_formal_crc_replay hw/rtl/ucie/VX_ucie_pkg.sv hw/rtl/ucie/link/VX_ucie_crc_gen.sv hw/rtl/ucie/link/VX_ucie_crc_chk.sv hw/rtl/ucie/link/VX_ucie_credit_mgr.sv hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv; prep -top VX_ucie_formal_crc_replay; flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; sat -set-assumes -prove-asserts -verify -seq 3'",
+        "returncode": 0,
+        "elapsed_sec": 51.439,
+        "timed_out": false,
+        "steps_checked": 3,
+        "status": "PASS",
+        "log_tail": [
+          "                | $$  | $$    | $$$$$       | $$  | $$   ",
+          "                | $$  | $$    | $$__/       | $$  | $$   ",
+          "                | $$/$$ $$    | $$          | $$  | $$   ",
+          "                |  $$$$$$/ /$$| $$$$$$$$ /$$| $$$$$$$//$$",
+          "                 \\____ $$$|__/|________/|__/|_______/|__/",
+          "                       \\__/                              ",
+          "",
+          "End of script. Logfile hash: 3ba087d02d, time: 51.35s, user: 39.29s, system: 1.06s, MEM: 952.79 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 54% 2x proc_prune (21 sec), 17% 1x sat (6 sec), ..."
+        ]
+      },
+      "cover_solver": "yosys sat -set-assumes -set-at 3 EN=1,A=1 -seq 3 (11 covers)",
+      "cover_verdict": "PASS",
+      "cover_elapsed_sec": 96.041,
+      "cover": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys -p 'read_rtlil /home/antigravity/vortex_builds/w15_formal/formal_ucie_crc_replay/formal_ucie_crc_replay_cover.il; chformal -cover -remove; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24603 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24561 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24567 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24585 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24555 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24597 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24579 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24591 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24549 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24543 1 -seq 3; sat -set-assumes -set-at 3 $auto$async2sync.cc:107:execute$24599 1 -set-at 3 $auto$async2sync.cc:116:execute$24573 1 -seq 3'",
+        "returncode": 0,
+        "elapsed_sec": 96.041,
+        "timed_out": false,
+        "covers_total": 11,
+        "covers_reached": 11,
+        "min_expected_covers": 8,
+        "status": "PASS",
+        "log_tail": [
+          "Import constraint from assume cell: $10203y when 1'1.",
+          "Import constraint from assume cell: $10211y when 1'1.",
+          "Import constraint from assume cell: 1'1 when 1'1.",
+          "",
+          "Solving problem with 1206700 variables and 3205633 clauses..",
+          "SAT solving finished - no model found.",
+          "",
+          "End of script. Logfile hash: 65bd1a076c, time: 63.53s, user: 60.56s, system: 1.36s, MEM: 934.11 MB peak",
+          "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+          "Time spent: 99% 11x sat (61 sec), 0% 2x read_rtlil (0 sec), ..."
+        ]
+      },
+      "verdict": "PASS"
+    },
+    {
+      "harness_id": "formal_ucie_ltssm",
+      "top_module": "VX_ucie_formal_ltssm",
+      "bmc_depth": 20,
+      "cover_depth": 28,
+      "params": {},
+      "properties": [
+        "Reset dominance forces LTSSM into UCIE_LTSSM_RESET with link_up=0",
+        "Legal LTSSM transition graph only (no RESET->ACTIVE or L2->ACTIVE direct jumps)",
+        "link_up == 1 strictly iff ltssm_state == UCIE_LTSSM_ACTIVE",
+        "VX_ucie_d2d_interleave 256B dual-die home-die bijection on addr[8] and single-die local lock"
+      ],
+      "yosys_returncode": 0,
+      "yosys_elapsed_sec": 0.262,
+      "smt2_path": "/home/antigravity/vortex_builds/w15_formal/formal_ucie_ltssm/formal_ucie_ltssm.smt2",
+      "assertion_solver": "yosys-smtbmc -s z3 --unroll -t 20",
+      "assertion_verdict": "PASS",
+      "assertion_elapsed_sec": 11.942,
+      "bmc": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys-smtbmc -s z3 --unroll -t 20 --noprogress --dump-vcd /home/antigravity/vortex_builds/w15_formal/formal_ucie_ltssm/formal_ucie_ltssm_cex.vcd /home/antigravity/vortex_builds/w15_formal/formal_ucie_ltssm/formal_ucie_ltssm.smt2",
+        "returncode": 0,
+        "elapsed_sec": 11.942,
+        "timed_out": false,
+        "steps_checked": 20,
+        "status": "PASS",
+        "log_tail": [
+          "##   0:00:03  Checking assertions in step 11..",
+          "##   0:00:03  Checking assertions in step 12..",
+          "##   0:00:04  Checking assertions in step 13..",
+          "##   0:00:05  Checking assertions in step 14..",
+          "##   0:00:06  Checking assertions in step 15..",
+          "##   0:00:07  Checking assertions in step 16..",
+          "##   0:00:08  Checking assertions in step 17..",
+          "##   0:00:09  Checking assertions in step 18..",
+          "##   0:00:10  Checking assertions in step 19..",
+          "##   0:00:11  Status: PASSED"
+        ]
+      },
+      "cover_solver": "yosys-smtbmc -s z3 --unroll -c -t 28",
+      "cover_verdict": "PASS",
+      "cover_elapsed_sec": 36.728,
+      "cover": {
+        "command": "/home/antigravity/tools/yosys/bin/yosys-smtbmc -s z3 --unroll -c -t 28 --noprogress /home/antigravity/vortex_builds/w15_formal/formal_ucie_ltssm/formal_ucie_ltssm_cover.smt2",
+        "returncode": 0,
+        "elapsed_sec": 36.728,
+        "timed_out": false,
+        "covers_total": 13,
+        "covers_reached": 13,
+        "min_expected_covers": 8,
+        "status": "PASS",
+        "log_tail": [
+          "##   0:00:14  Checking cover reachability in step 18..",
+          "##   0:00:15  Reached cover statement in step 18 at VX_ucie_formal_ltssm: hw/dv/noc_coherence/formal/formal_ucie_ltssm.sv:413.13-413.70 ($775)",
+          "##   0:00:15  Checking cover reachability in step 18..",
+          "##   0:00:17  Checking cover reachability in step 19..",
+          "##   0:00:18  Checking cover reachability in step 20..",
+          "##   0:00:20  Checking cover reachability in step 21..",
+          "##   0:00:22  Checking cover reachability in step 22..",
+          "##   0:00:24  Checking cover reachability in step 23..",
+          "##   0:00:27  Checking cover reachability in step 24..",
+          "##   0:00:30  Checking cover reachability in step 25..",
+          "##   0:00:36  Reached cover statement in step 25 at VX_ucie_formal_ltssm: hw/dv/noc_coherence/formal/formal_ucie_ltssm.sv:414.13-414.74 ($779)",
+          "##   0:00:36  Status: PASSED"
+        ]
+      },
+      "verdict": "PASS"
+    }
+  ],
+  "synth_smoke": [
+    {
+      "module": "VX_noc_route_comp",
+      "params": {},
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_noc_route_comp hw/rtl/noc/VX_noc_pkg.sv hw/rtl/noc/router/VX_noc_route_comp.sv; synth -top VX_noc_route_comp; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 1.63,
+      "stats": {
+        "wires": 645,
+        "wire_bits": 4099,
+        "cells": 868
+      }
+    },
+    {
+      "module": "VX_noc_credit_ctrl",
+      "params": {
+        "VC_DEPTH": 4,
+        "CREDIT_W": 3
+      },
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge -G VC_DEPTH=4 -G CREDIT_W=3 --top VX_noc_credit_ctrl hw/rtl/noc/VX_noc_pkg.sv hw/rtl/noc/router/VX_noc_credit_ctrl.sv; synth -top VX_noc_credit_ctrl; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 2.55,
+      "stats": {
+        "wires": 1549,
+        "wire_bits": 3965,
+        "cells": 2753
+      }
+    },
+    {
+      "module": "VX_noc_age_matrix",
+      "params": {
+        "NUM_REQS": 8
+      },
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge -G NUM_REQS=8 --top VX_noc_age_matrix hw/rtl/noc/VX_noc_pkg.sv hw/rtl/noc/qos_coll/VX_noc_age_matrix.sv; synth -top VX_noc_age_matrix; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 3.147,
+      "stats": {
+        "wires": 4145,
+        "wire_bits": 6052,
+        "cells": 5116
+      }
+    },
+    {
+      "module": "VX_l2_ecc_dec",
+      "params": {
+        "NUM_WORDS": 1
+      },
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge -G NUM_WORDS=1 --top VX_l2_ecc_dec hw/rtl/coherence/VX_l2_moesi_pkg.sv hw/rtl/coherence/l2_slc/VX_l2_ecc_dec.sv; synth -top VX_l2_ecc_dec; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 1.655,
+      "stats": {
+        "wires": 603,
+        "wire_bits": 2014,
+        "cells": 652
+      }
+    },
+    {
+      "module": "VX_l2_sharer_tracker",
+      "params": {},
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_l2_sharer_tracker hw/rtl/libs/VX_popcount.sv hw/rtl/coherence/VX_l2_moesi_pkg.sv hw/rtl/coherence/dir/VX_l2_sharer_tracker.sv; synth -top VX_l2_sharer_tracker; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 0.809,
+      "stats": {
+        "wires": 862,
+        "wire_bits": 1601,
+        "cells": 1054
+      }
+    },
+    {
+      "module": "VX_l2_race_resolver",
+      "params": {},
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_l2_race_resolver hw/rtl/coherence/VX_l2_moesi_pkg.sv hw/rtl/coherence/dir/VX_l2_race_resolver.sv; synth -top VX_l2_race_resolver; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 1.948,
+      "stats": {
+        "wires": 1015,
+        "wire_bits": 6043,
+        "cells": 2300
+      }
+    },
+    {
+      "module": "VX_ucie_credit_mgr",
+      "params": {},
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_ucie_credit_mgr hw/rtl/ucie/VX_ucie_pkg.sv hw/rtl/ucie/link/VX_ucie_credit_mgr.sv; synth -top VX_ucie_credit_mgr; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 0.516,
+      "stats": {
+        "wires": 465,
+        "wire_bits": 1028,
+        "cells": 703
+      }
+    },
+    {
+      "module": "VX_ucie_ltssm_fsm",
+      "params": {},
+      "command": "read_slang -D SYNTHESIS -I /home/antigravity/vortex_builds/build64_b2/hw -I hw/rtl -I hw/rtl/libs -I hw/rtl/interfaces -I hw/rtl/noc -I hw/rtl/noc/router -I hw/rtl/noc/fabric -I hw/rtl/noc/qos_coll -I hw/rtl/coherence -I hw/rtl/coherence/dir -I hw/rtl/coherence/dir_ext -I hw/rtl/coherence/l2_slc -I hw/rtl/ucie -I hw/rtl/ucie/link -I hw/rtl/ucie/bridge  --top VX_ucie_ltssm_fsm hw/rtl/ucie/VX_ucie_pkg.sv hw/rtl/ucie/link/VX_ucie_ltssm_fsm.sv; synth -top VX_ucie_ltssm_fsm; check -assert; stat",
+      "verdict": "PASS",
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_sec": 0.403,
+      "stats": {
+        "wires": 250,
+        "wire_bits": 445,
+        "cells": 312
+      }
+    }
+  ],
+  "z3_vs_yosys_sat_notes": "formal_ucie_ltssm passes directly under yosys-smtbmc -s z3 --unroll (without -stdt) in 11.3s/34.1s. The remaining 5 multi-module harnesses trigger a Z3 4.8.12 parser/datatype-expansion stall at step 0 under write_smt2 -stdt and solver timeout under default write_smt2 --unroll; matching Wave 14 precedent (docs/project/evidence/b2-wave-14/formal_results.json), those 5 harnesses are proven via Yosys opt -fast + sat (-tempinduct-baseonly / -seq) for bounded assertions and cover reachability."
+}
