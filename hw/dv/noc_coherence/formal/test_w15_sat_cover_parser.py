@@ -4,6 +4,7 @@
 from dataclasses import replace
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -139,6 +140,27 @@ class CoverParserTests(unittest.TestCase):
                 self.assertEqual((result["verdict"], cover["covers_reached"], cover["covers_total"]), ("FAIL", 0, 2))
                 self.assertEqual([q["status"] for q in cover["queries"]], ["UNKNOWN", "UNKNOWN"])
                 self.assertTrue(cover["error"])
+
+    def test_xy_cover_spec_includes_logged_post_reset_events_and_all_authored_sites(self):
+        xy = next(h for h in runner.FORMAL_HARNESS_SPECS if h.harness_id == "formal_noc_xy_deadlock")
+        self.assertGreaterEqual(xy.bmc_depth, 4)
+        # Registered events first reach the sampled cover predicates at frame 5.
+        self.assertGreaterEqual(xy.cover_depth, 5)
+        # Check the complete straight-line inventory in the XY harness, not the
+        # lower generic minimum shared by the other formal configurations.
+        source = Path(__file__).with_name("formal_noc_xy_deadlock.sv").read_text()
+        authored = len(re.findall(r"^\s*cover\s*\(", source, re.MULTILINE))
+        self.assertEqual(authored, 12)
+        self.assertEqual(xy.min_expected_covers, authored)
+        # Even 11 model-bearing queries must not excuse one lost cover cell.
+        truncated = "".join(
+            f"  cell $cover $site{i}\n    connect \\A \\a\n    connect \\EN \\en\n  end\n"
+            for i in range(authored - 1)
+        )
+        result = self.mocked_harness(dumped=truncated, minimum=xy.min_expected_covers)
+        self.assertEqual(result["cover"]["covers_total"], 11)
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertNotIn("read_rtlil", result["cover"]["command"])
 
     def test_report_does_not_query_stale_incomplete_or_undersized_inventory(self):
         for args, total in (

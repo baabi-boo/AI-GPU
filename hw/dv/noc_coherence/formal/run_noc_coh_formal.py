@@ -90,8 +90,10 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_noc_xy_deadlock",
         top_module="VX_noc_formal_xy_deadlock",
         bmc_depth=4,
-        cover_depth=4,
-        min_expected_covers=8,
+        # Registered route and advisory events reach the cover sampler one
+        # frame after the first active inputs. Preserve all twelve authored sites.
+        cover_depth=5,
+        min_expected_covers=12,
         assert_mode="yosys_sat",
         cover_mode="yosys_sat",
         sources=(
