@@ -305,6 +305,11 @@ module VX_l2_slc_datapath_top #(
     // -------------------------------------------------------------------------
     // Tag Array Instantiation
     // -------------------------------------------------------------------------
+    logic wb_write_amo_stall_w;
+    assign wb_write_amo_stall_w = cmd_valid && !cmd_is_fill && !cmd_is_evict &&
+                                  (cmd_is_write || cmd_is_amo) &&
+                                  !tag_lookup_hit && wb_snoop_hit;
+
     assign tag_lookup_en  = (state_r == DP_IDLE) && cmd_valid;
     assign tag_lookup_set = cmd_set;
     assign tag_lookup_tag = cmd_tag;
@@ -748,7 +753,7 @@ module VX_l2_slc_datapath_top #(
     // -------------------------------------------------------------------------
     // Main Sequential Control FSM & Response Generation
     // -------------------------------------------------------------------------
-    assign cmd_ready = (state_r == DP_IDLE);
+    assign cmd_ready = (state_r == DP_IDLE) && !wb_write_amo_stall_w;
 
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -790,7 +795,7 @@ module VX_l2_slc_datapath_top #(
 
             case (state_r)
                 DP_IDLE: begin
-                    if (cmd_valid) begin
+                    if (cmd_valid && cmd_ready) begin
                         lat_is_write_r      <= cmd_is_write;
                         lat_is_amo_r        <= cmd_is_amo;
                         lat_amo_op_r        <= cmd_amo_op;
@@ -843,21 +848,17 @@ module VX_l2_slc_datapath_top #(
                         end else begin
                             // Normal read/write/AMO lookup
                             lat_way_r          <= tag_lookup_hit_way;
-                            lat_hit_r          <= tag_lookup_hit || wb_snoop_hit;
-                            lat_dirty_r        <= tag_lookup_hit ? tag_lookup_hit_dirty : wb_snoop_hit;
+                            lat_hit_r          <= tag_lookup_hit || (wb_snoop_hit && !cmd_is_write && !cmd_is_amo);
+                            lat_dirty_r        <= tag_lookup_hit ? tag_lookup_hit_dirty : (wb_snoop_hit && !cmd_is_write && !cmd_is_amo);
                             lat_victim_valid_r <= 1'b0;
                             lat_victim_dirty_r <= 1'b0;
                             lat_victim_addr_r  <= '0;
                             if (tag_lookup_hit) begin
                                 state_r <= DP_DEMAND_RD;
                             end else if (wb_snoop_hit) begin
-                                // Forward dirty line still waiting in WB buffer
+                                // Forward dirty line still waiting in WB buffer for reads
                                 lat_rdata_r <= wb_snoop_data;
-                                if (cmd_is_amo) begin
-                                    state_r <= DP_AMO_EXEC;
-                                end else begin
-                                    state_r <= DP_RSP_HOLD;
-                                end
+                                state_r     <= DP_RSP_HOLD;
                             end else begin
                                 state_r <= DP_RSP_HOLD;
                             end
@@ -967,12 +968,7 @@ module VX_l2_slc_datapath_top #(
                         amo_new_sector_r <= amo_done_new_sector;
                         amo_word_we_r    <= amo_done_word_we;
                         atomic_ops_r     <= atomic_ops_r + 32'd1;
-                        if (lat_wb_snoop_hit_r) begin
-                            // WB snoop hit case: return old value without writing stale bank slot
-                            state_r <= DP_RSP_HOLD;
-                        end else begin
-                            state_r <= DP_AMO_WB;
-                        end
+                        state_r          <= DP_AMO_WB;
                     end
                 end
 
@@ -1018,5 +1014,7 @@ module VX_l2_slc_datapath_top #(
     assign rsp_ecc_ce       = lat_ecc_ce_r;
     assign rsp_ecc_ue       = lat_ecc_ue_r;
     assign atomic_ops_out   = atomic_ops_r;
+
+    `UNUSED_VAR (lat_wb_snoop_hit_r)
 
 endmodule

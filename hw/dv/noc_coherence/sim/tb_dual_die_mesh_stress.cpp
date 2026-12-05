@@ -524,6 +524,51 @@ int main(int argc, char** argv) {
             h.l1(0, 1, rem_addr).state = MoesiStable::MOESI_I;
             h.l1(0, 1, rem_addr).dirty = false;
         }
+
+        // Cross-die upper-lane COH_REQ_ATOMIC (byte_offset=40, word 5 in wdata[511:64])
+        uint64_t amo_addr = test_addrs[3] + 40ULL; // hashes to Die 1, upper lane 5
+        Sector512 amo_pre = golden.golden_latest_sector(amo_addr);
+        Sector512 amo_arg{};
+        amo_arg[5] = 0x0000002A00000015ULL; // nonzero upper-lane operand in wdata[511:64]
+        CohReq x_amo{true, 4, 2, 0, CohReqOp::COH_REQ_ATOMIC, L2AmoOp::L2_AMO_ADD, L2Dtype::L2_DTYPE_INT32,
+                     amo_addr, 3, amo_arg};
+        CohRsp x_amo_rsp = h.exec_txn(0, 2, x_amo);
+        check(x_amo_rsp.valid && !x_amo_rsp.poison, "Cross-die upper-lane COH_REQ_ATOMIC completed");
+        AtomicResult x_amo_exp = eval_atomic_int(L2AmoOp::L2_AMO_ADD, L2Dtype::L2_DTYPE_INT32, 40, amo_pre, amo_arg, 0);
+        for (int d_i = 0; d_i < 2; ++d_i) {
+            for (int n_i = 0; n_i < NUM_NODES; ++n_i) {
+                h.l1(d_i, n_i, amo_addr).state = MoesiStable::MOESI_I;
+                h.l1(d_i, n_i, amo_addr).dirty = false;
+            }
+        }
+        golden.on_atomic_commit(amo_addr, x_amo_exp.new_sector);
+        CohRsp x_amo_rd = h.exec_txn(0, 2, CohReq{true, 5, 2, 0, CohReqOp::COH_REQ_GETS, L2AmoOp::L2_AMO_NONE,
+                                                  L2Dtype::L2_DTYPE_INT32, amo_addr});
+        check(x_amo_rd.valid && x_amo_rd.data == x_amo_exp.new_sector,
+              "Cross-die upper-lane COH_REQ_ATOMIC preserved wdata[511:64] operand bit-exact");
+        h.update_l1(0, 2, amo_addr, x_amo_rd.grant_state, x_amo_rd.data, false);
+
+        // Cross-die 512-bit COH_REQ_TENSOR_RED with nonzero wdata[511:64]
+        uint64_t tred_addr = test_addrs[5]; // hashes to Die 1
+        Sector512 tred_pre = golden.golden_latest_sector(tred_addr);
+        Sector512 tred_arg = make_sec(0x01020304ULL); // nonzero across all 8 64-bit lanes [511:0]
+        CohReq x_tred{true, 6, 3, 0, CohReqOp::COH_REQ_TENSOR_RED, L2AmoOp::L2_AMO_RED, L2Dtype::L2_DTYPE_INT32,
+                      tred_addr, 3, tred_arg};
+        CohRsp x_tred_rsp = h.exec_txn(0, 3, x_tred);
+        check(x_tred_rsp.valid && !x_tred_rsp.poison, "Cross-die COH_REQ_TENSOR_RED completed");
+        AtomicResult x_tred_exp = eval_atomic_int(L2AmoOp::L2_AMO_RED, L2Dtype::L2_DTYPE_INT32, 0, tred_pre, tred_arg, 0);
+        for (int d_i = 0; d_i < 2; ++d_i) {
+            for (int n_i = 0; n_i < NUM_NODES; ++n_i) {
+                h.l1(d_i, n_i, tred_addr).state = MoesiStable::MOESI_I;
+                h.l1(d_i, n_i, tred_addr).dirty = false;
+            }
+        }
+        golden.on_atomic_commit(tred_addr, x_tred_exp.new_sector);
+        CohRsp x_tred_rd = h.exec_txn(0, 3, CohReq{true, 7, 3, 0, CohReqOp::COH_REQ_GETS, L2AmoOp::L2_AMO_NONE,
+                                                   L2Dtype::L2_DTYPE_INT32, tred_addr});
+        check(x_tred_rd.valid && x_tred_rd.data == x_tred_exp.new_sector,
+              "Cross-die COH_REQ_TENSOR_RED preserved full 512-bit wdata[511:64] reduction");
+        h.update_l1(0, 3, tred_addr, x_tred_rd.grant_state, x_tred_rd.data, false);
     }
 
     // -------------------------------------------------------------------------

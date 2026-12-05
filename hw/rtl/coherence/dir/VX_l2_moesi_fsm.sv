@@ -350,7 +350,8 @@ module VX_l2_moesi_fsm #(
         input coh_req_op_e               op,
         input logic [L2_MAX_SHARERS-1:0] nxt_sharers,
         input logic                      allow_excl,
-        input logic                      is_poison
+        input logic                      is_poison,
+        input logic                      req_is_own
     );
         if (is_poison) begin
             return DIR_ST_POISON;
@@ -381,11 +382,19 @@ module VX_l2_moesi_fsm #(
                 end
             end
             COH_REQ_PUTO: begin
-                return (nxt_sharers == '0) ? DIR_ST_I : DIR_ST_S;
+                if (l2_state_has_owner(cur_st) && !req_is_own) begin
+                    return (nxt_sharers == '0) ? DIR_ST_I : cur_st;
+                end else begin
+                    return (nxt_sharers == '0) ? DIR_ST_I : DIR_ST_S;
+                end
             end
             COH_REQ_PUTE,
             COH_REQ_PUTM: begin
-                return (nxt_sharers == '0) ? DIR_ST_I : DIR_ST_S;
+                if (l2_state_has_owner(cur_st) && !req_is_own) begin
+                    return (nxt_sharers == '0) ? DIR_ST_I : cur_st;
+                end else begin
+                    return (nxt_sharers == '0) ? DIR_ST_I : DIR_ST_S;
+                end
             end
             COH_REQ_ATOMIC,
             COH_REQ_TENSOR_RED,
@@ -666,9 +675,6 @@ module VX_l2_moesi_fsm #(
                     have_data_r     <= 1'b1;
                     data_is_dirty_r <= 1'b1;
                 end
-                if (race_upgrade_loser_nack) begin
-                    race_nack_r <= 1'b1;
-                end
             end
 
             // Handshake auto-clears for registered valid/ready ports
@@ -821,10 +827,12 @@ module VX_l2_moesi_fsm #(
                     moesi_dir_state_e t_st;
                     moesi_dir_state_e f_st;
                     moesi_stable_e    g_st;
+                    logic             is_cur_own;
 
+                    is_cur_own = l2_state_has_owner(dir_ent_r.state) && (dir_ent_r.owner_node == req_r.src_node);
                     t_st = calc_transient_state(dir_ent_r.state, req_r.op, trk_allow_exclusive_grant);
                     f_st = calc_final_state(dir_ent_r.state, req_r.op, trk_next_sharer_vec,
-                                            trk_allow_exclusive_grant, poison_r);
+                                            trk_allow_exclusive_grant, poison_r, is_cur_own);
                     g_st = dir_to_stable_grant(req_r.op, f_st, dir_ent_r.state, trk_allow_exclusive_grant);
 
                     trans_state_r    <= t_st;
@@ -1141,16 +1149,37 @@ module VX_l2_moesi_fsm #(
                         l2_dir_entry_t commit_ent;
                         moesi_dir_state_e commit_st;
 
-                        commit_st = poison_r ? DIR_ST_POISON : final_state_r;
-                        commit_ent.valid        = (commit_st != DIR_ST_I);
-                        commit_ent.state        = commit_st;
-                        commit_ent.line_tag     = req_r.addr[L2_PA_W-1:7];
-                        commit_ent.owner_node   = poison_r ? '0 : next_owner_r;
-                        commit_ent.sharer_vec   = poison_r ? '0 : next_sharers_r;
-                        commit_ent.dirty_in_llc = next_dirty_llc_r || (is_wb_commit_r && !poison_r);
-                        commit_ent.sf_tracked   = 1'b1;
-                        commit_ent.rrpv         = 2'd0;
-                        commit_ent.poison       = poison_r;
+                        if (poison_r) begin
+                            commit_st               = DIR_ST_POISON;
+                            commit_ent.valid        = 1'b1;
+                            commit_ent.state        = commit_st;
+                            commit_ent.line_tag     = req_r.addr[L2_PA_W-1:7];
+                            commit_ent.owner_node   = '0;
+                            commit_ent.sharer_vec   = '0;
+                            commit_ent.dirty_in_llc = next_dirty_llc_r;
+                            commit_ent.sf_tracked   = 1'b1;
+                            commit_ent.rrpv         = 2'd0;
+                            commit_ent.poison       = 1'b1;
+                        end else if (race_nack_r) begin
+                            // Aborted/NACKed transaction must restore prior stable directory state
+                            commit_st               = dir_ent_r.state;
+                            commit_ent              = dir_ent_r;
+                            commit_ent.valid        = (commit_st != DIR_ST_I);
+                            commit_ent.line_tag     = req_r.addr[L2_PA_W-1:7];
+                            commit_ent.sf_tracked   = 1'b1;
+                            commit_ent.poison       = 1'b0;
+                        end else begin
+                            commit_st               = final_state_r;
+                            commit_ent.valid        = (commit_st != DIR_ST_I);
+                            commit_ent.state        = commit_st;
+                            commit_ent.line_tag     = req_r.addr[L2_PA_W-1:7];
+                            commit_ent.owner_node   = next_owner_r;
+                            commit_ent.sharer_vec   = next_sharers_r;
+                            commit_ent.dirty_in_llc = next_dirty_llc_r || is_wb_commit_r;
+                            commit_ent.sf_tracked   = 1'b1;
+                            commit_ent.rrpv         = 2'd0;
+                            commit_ent.poison       = 1'b0;
+                        end
 
                         dir_upd_valid_r   <= 1'b1;
                         dir_upd_addr_r    <= req_r.addr;
@@ -1174,7 +1203,7 @@ module VX_l2_moesi_fsm #(
                         moesi_stable_e eff_grant;
                         coh_rsp_op_e   eff_op;
 
-                        eff_grant = poison_r ? MOESI_I : grant_stable_r;
+                        eff_grant = (poison_r || race_nack_r) ? MOESI_I : grant_stable_r;
                         eff_op    = choose_rsp_op(req_r.op, eff_grant, data_is_dirty_r, poison_r, race_nack_r);
 
                         coh_rsp_out_r.valid       <= 1'b1;
@@ -1186,7 +1215,7 @@ module VX_l2_moesi_fsm #(
                         coh_rsp_out_r.addr        <= req_r.addr;
                         coh_rsp_out_r.data        <= data_buf_r;
                         coh_rsp_out_r.sector_mask <= sector_mask_r;
-                        coh_rsp_out_r.dirty       <= data_is_dirty_r && ((req_r.op == COH_REQ_GETM) || (req_r.op == COH_REQ_GETS));
+                        coh_rsp_out_r.dirty       <= !race_nack_r && data_is_dirty_r && ((req_r.op == COH_REQ_GETM) || (req_r.op == COH_REQ_GETS));
                         coh_rsp_out_r.ecc_ce      <= ecc_ce_r;
                         coh_rsp_out_r.ecc_ue      <= ecc_ue_r;
                         coh_rsp_out_r.poison      <= poison_r;
@@ -1209,6 +1238,7 @@ module VX_l2_moesi_fsm #(
         end
     end
 
+    `UNUSED_VAR (race_upgrade_loser_nack)
     `UNUSED_VAR (cap_stall_r)
     `UNUSED_VAR (need_back_inv_r)
     `UNUSED_VAR (dir_hit_r)

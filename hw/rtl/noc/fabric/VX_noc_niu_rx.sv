@@ -78,19 +78,12 @@ module VX_noc_niu_rx #(
     assign ecc_ue_count_out = dec_ue_count;
 
     // -------------------------------------------------------------------------
-    // Per-VN Ejection FIFOs (Independent Head-of-Line-Blocking-Free Buffers)
+    // Per-VC Ejection FIFOs (5 Independent Buffers: VN_REQ..VN_DAT + VN_ESC)
     // -------------------------------------------------------------------------
-    // VN_ESC flits (escape virtual channel carrying any protocol class) are
-    // routed to the appropriate class FIFO based on their header coh_op or
-    // default VN_RSP/VN_REQ slot so escape-routed traffic still reaches agents.
-    // Specifically:
-    //   - VN_REQ (0) -> req_fifo
-    //   - VN_SNP (1) -> snp_fifo
-    //   - VN_RSP (2) -> rsp_fifo
-    //   - VN_DAT (3) -> dat_fifo
-    //   - VN_ESC (4) -> classified by flit_type/coh_op (requests -> req_fifo,
-    //                   otherwise rsp_fifo/dat_fifo) and credits returned on VN_ESC!
-    localparam int NUM_EJ_FIFOS = 4;
+    // Each of the 5 virtual channels (0=VN_REQ, 1=VN_SNP, 2=VN_RSP, 3=VN_DAT,
+    // 4=VN_ESC) has its own EFIFO_D-deep ejection FIFO matching the router's
+    // per-VC credit depth so VN_ESC traffic can never overflow ej_fifo[0..3].
+    localparam int NUM_EJ_FIFOS = NUM_VCS;
 
     logic [NUM_EJ_FIFOS-1:0]               ej_push;
     logic [NUM_EJ_FIFOS-1:0]               ej_pop;
@@ -99,48 +92,46 @@ module VX_noc_niu_rx #(
     noc_flit_t [NUM_EJ_FIFOS-1:0]          ej_dout;
     logic [NUM_EJ_FIFOS-1:0][FLIT_W-1:0]   ej_dout_bits;
     logic [FLIT_W-1:0]                     dec_flit_bits;
-    logic [NUM_EJ_FIFOS-1:0]               ej_src_is_esc;
-
-    // Track for each FIFO entry whether it originated on VN_ESC so credit
-    // return goes back to the exact VC index (VN_ESC vs native VN).
-    logic [NUM_EJ_FIFOS-1:0]               esc_tag_pop_val;
 
     assign dec_flit_bits = dec_flit;
 
-    logic [1:0] dec_target_fifo;
-    logic       dec_is_esc;
+    logic [2:0] dec_target_fifo;
+
+    function automatic logic [1:0] classify_esc_bridge_chan(
+        input logic                       mcast_en,
+        input noc_flit_type_e             flit_type,
+        input logic [NOC_COH_OP_W-1:0]    coh_op
+    );
+        if (mcast_en) begin
+            return 2'd1; // SNP
+        end else if (flit_type == FLIT_HEAD || flit_type == FLIT_TAIL) begin
+            if (coh_op == COH_REQ_PUTS ||
+                coh_op == COH_REQ_PUTE ||
+                coh_op == COH_REQ_PUTO ||
+                coh_op == COH_REQ_PUTM ||
+                coh_op == COH_REQ_ATOMIC ||
+                coh_op == COH_REQ_TENSOR_RED) begin
+                return 2'd0; // REQ
+            end else begin
+                return 2'd3; // DAT
+            end
+        end else begin
+            return 2'd2; // RSP
+        end
+    endfunction
 
     always_comb begin
-        dec_is_esc = (dec_flit.hdr.vn == VN_ESC);
         case (dec_flit.hdr.vn)
-            VN_REQ:  dec_target_fifo = 2'd0;
-            VN_SNP:  dec_target_fifo = 2'd1;
-            VN_RSP:  dec_target_fifo = 2'd2;
-            VN_DAT:  dec_target_fifo = 2'd3;
-            VN_ESC: begin
-                if (dec_flit.hdr.mcast_en) begin
-                    dec_target_fifo = 2'd1;
-                end else if (dec_flit.hdr.flit_type == FLIT_HEAD || dec_flit.hdr.flit_type == FLIT_TAIL) begin
-                    if (dec_flit.hdr.coh_op == COH_REQ_PUTS ||
-                        dec_flit.hdr.coh_op == COH_REQ_PUTE ||
-                        dec_flit.hdr.coh_op == COH_REQ_PUTO ||
-                        dec_flit.hdr.coh_op == COH_REQ_PUTM ||
-                        dec_flit.hdr.coh_op == COH_REQ_ATOMIC ||
-                        dec_flit.hdr.coh_op == COH_REQ_TENSOR_RED) begin
-                        dec_target_fifo = 2'd0;
-                    end else begin
-                        dec_target_fifo = 2'd3;
-                    end
-                end else begin
-                    dec_target_fifo = 2'd2;
-                end
-            end
-            default: dec_target_fifo = 2'd2;
+            VN_REQ:  dec_target_fifo = 3'd0;
+            VN_SNP:  dec_target_fifo = 3'd1;
+            VN_RSP:  dec_target_fifo = 3'd2;
+            VN_DAT:  dec_target_fifo = 3'd3;
+            VN_ESC:  dec_target_fifo = 3'd4;
+            default: dec_target_fifo = 3'd2;
         endcase
 
         for (int f = 0; f < NUM_EJ_FIFOS; ++f) begin
-            ej_push[f]       = dec_flit.valid && (dec_target_fifo == 2'(f)) && !ej_full[f];
-            ej_src_is_esc[f] = dec_is_esc;
+            ej_push[f] = dec_flit.valid && (dec_target_fifo == 3'(f)) && !ej_full[f];
         end
     end
 
@@ -164,28 +155,10 @@ module VX_noc_niu_rx #(
             `UNUSED_PIN (alm_full),
             `UNUSED_PIN (size)
         );
-
-        VX_fifo_queue #(
-            .DATAW   (1),
-            .DEPTH   (EFIFO_D),
-            .OUT_REG (0)
-        ) u_esc_tag_fifo (
-            .clk      (clk),
-            .reset    (reset),
-            .push     (ej_push[g_f]),
-            .pop      (ej_pop[g_f]),
-            .data_in  (ej_src_is_esc[g_f]),
-            .data_out (esc_tag_pop_val[g_f]),
-            `UNUSED_PIN (empty),
-            `UNUSED_PIN (alm_empty),
-            `UNUSED_PIN (full),
-            `UNUSED_PIN (alm_full),
-            `UNUSED_PIN (size)
-        );
     end
 
     // -------------------------------------------------------------------------
-    // Coherence Protocol Bridge (RX side depacketizes VN FIFOs -> structs)
+    // Coherence Protocol Bridge (RX side depacketizes VN FIFOs + VN_ESC -> structs)
     // -------------------------------------------------------------------------
     noc_flit_t br_req_in;
     logic      br_req_in_ready;
@@ -196,23 +169,180 @@ module VX_noc_niu_rx #(
     noc_flit_t br_dat_in;
     logic      br_dat_in_ready;
 
+    // Arbitrate ej_fifo[4] (VN_ESC) with ej_fifo[0..3] per target bridge channel,
+    // locking multi-flit streams from HEAD until TAIL so packets stay atomic.
+    logic [1:0] esc_head_chan;
+    logic       esc_head_is_head;
+    logic       esc_head_is_tail;
+    logic       esc_lock_active_q;
+    logic [1:0] esc_lock_chan_q;
+    logic       esc_eff_chan_is_req;
+    logic       esc_eff_chan_is_snp;
+    logic       esc_eff_chan_is_rsp;
+    logic       esc_eff_chan_is_dat;
+    logic [1:0] esc_eff_chan;
+    logic [3:0] nat_lock_q;
+    logic [3:0] esc_rr_q;
+    logic       esc_pop_req;
+    logic       esc_pop_snp;
+    logic       esc_pop_rsp;
+    logic       esc_pop_dat;
+
     always_comb begin
-        br_req_in       = ej_dout[0];
-        br_req_in.valid = !ej_empty[0];
+        esc_head_chan    = classify_esc_bridge_chan(
+                               ej_dout[4].hdr.mcast_en,
+                               ej_dout[4].hdr.flit_type,
+                               ej_dout[4].hdr.coh_op);
+        esc_head_is_head = noc_flit_is_head(ej_dout[4].hdr.flit_type);
+        esc_head_is_tail = noc_flit_is_tail(ej_dout[4].hdr.flit_type);
+        esc_eff_chan     = esc_lock_active_q ? esc_lock_chan_q : esc_head_chan;
 
-        br_snp_in       = ej_dout[1];
-        br_snp_in.valid = !ej_empty[1];
+        esc_eff_chan_is_req = !ej_empty[4] && (esc_eff_chan == 2'd0);
+        esc_eff_chan_is_snp = !ej_empty[4] && (esc_eff_chan == 2'd1);
+        esc_eff_chan_is_rsp = !ej_empty[4] && (esc_eff_chan == 2'd2);
+        esc_eff_chan_is_dat = !ej_empty[4] && (esc_eff_chan == 2'd3);
 
-        br_rsp_in       = ej_dout[2];
-        br_rsp_in.valid = !ej_empty[2];
+        // Channel 0 (REQ): choose between ej_fifo[0] and ej_fifo[4]
+        if (nat_lock_q[0]) begin
+            br_req_in       = ej_dout[0];
+            br_req_in.valid = !ej_empty[0];
+            ej_pop[0]       = !ej_empty[0] && br_req_in_ready;
+            esc_pop_req     = 1'b0;
+        end else if (esc_lock_active_q && esc_eff_chan_is_req) begin
+            br_req_in       = ej_dout[4];
+            br_req_in.valid = 1'b1;
+            ej_pop[0]       = 1'b0;
+            esc_pop_req     = br_req_in_ready;
+        end else if (!ej_empty[0] && esc_eff_chan_is_req) begin
+            if (esc_rr_q[0]) begin
+                br_req_in       = ej_dout[4];
+                br_req_in.valid = 1'b1;
+                ej_pop[0]       = 1'b0;
+                esc_pop_req     = br_req_in_ready;
+            end else begin
+                br_req_in       = ej_dout[0];
+                br_req_in.valid = 1'b1;
+                ej_pop[0]       = br_req_in_ready;
+                esc_pop_req     = 1'b0;
+            end
+        end else if (esc_eff_chan_is_req) begin
+            br_req_in       = ej_dout[4];
+            br_req_in.valid = 1'b1;
+            ej_pop[0]       = 1'b0;
+            esc_pop_req     = br_req_in_ready;
+        end else begin
+            br_req_in       = ej_dout[0];
+            br_req_in.valid = !ej_empty[0];
+            ej_pop[0]       = !ej_empty[0] && br_req_in_ready;
+            esc_pop_req     = 1'b0;
+        end
 
-        br_dat_in       = ej_dout[3];
-        br_dat_in.valid = !ej_empty[3];
+        // Channel 1 (SNP): choose between ej_fifo[1] and ej_fifo[4]
+        if (nat_lock_q[1]) begin
+            br_snp_in       = ej_dout[1];
+            br_snp_in.valid = !ej_empty[1];
+            ej_pop[1]       = !ej_empty[1] && br_snp_in_ready;
+            esc_pop_snp     = 1'b0;
+        end else if (esc_lock_active_q && esc_eff_chan_is_snp) begin
+            br_snp_in       = ej_dout[4];
+            br_snp_in.valid = 1'b1;
+            ej_pop[1]       = 1'b0;
+            esc_pop_snp     = br_snp_in_ready;
+        end else if (!ej_empty[1] && esc_eff_chan_is_snp) begin
+            if (esc_rr_q[1]) begin
+                br_snp_in       = ej_dout[4];
+                br_snp_in.valid = 1'b1;
+                ej_pop[1]       = 1'b0;
+                esc_pop_snp     = br_snp_in_ready;
+            end else begin
+                br_snp_in       = ej_dout[1];
+                br_snp_in.valid = 1'b1;
+                ej_pop[1]       = br_snp_in_ready;
+                esc_pop_snp     = 1'b0;
+            end
+        end else if (esc_eff_chan_is_snp) begin
+            br_snp_in       = ej_dout[4];
+            br_snp_in.valid = 1'b1;
+            ej_pop[1]       = 1'b0;
+            esc_pop_snp     = br_snp_in_ready;
+        end else begin
+            br_snp_in       = ej_dout[1];
+            br_snp_in.valid = !ej_empty[1];
+            ej_pop[1]       = !ej_empty[1] && br_snp_in_ready;
+            esc_pop_snp     = 1'b0;
+        end
 
-        ej_pop[0] = !ej_empty[0] && br_req_in_ready;
-        ej_pop[1] = !ej_empty[1] && br_snp_in_ready;
-        ej_pop[2] = !ej_empty[2] && br_rsp_in_ready;
-        ej_pop[3] = !ej_empty[3] && br_dat_in_ready;
+        // Channel 2 (RSP): choose between ej_fifo[2] and ej_fifo[4]
+        if (nat_lock_q[2]) begin
+            br_rsp_in       = ej_dout[2];
+            br_rsp_in.valid = !ej_empty[2];
+            ej_pop[2]       = !ej_empty[2] && br_rsp_in_ready;
+            esc_pop_rsp     = 1'b0;
+        end else if (esc_lock_active_q && esc_eff_chan_is_rsp) begin
+            br_rsp_in       = ej_dout[4];
+            br_rsp_in.valid = 1'b1;
+            ej_pop[2]       = 1'b0;
+            esc_pop_rsp     = br_rsp_in_ready;
+        end else if (!ej_empty[2] && esc_eff_chan_is_rsp) begin
+            if (esc_rr_q[2]) begin
+                br_rsp_in       = ej_dout[4];
+                br_rsp_in.valid = 1'b1;
+                ej_pop[2]       = 1'b0;
+                esc_pop_rsp     = br_rsp_in_ready;
+            end else begin
+                br_rsp_in       = ej_dout[2];
+                br_rsp_in.valid = 1'b1;
+                ej_pop[2]       = br_rsp_in_ready;
+                esc_pop_rsp     = 1'b0;
+            end
+        end else if (esc_eff_chan_is_rsp) begin
+            br_rsp_in       = ej_dout[4];
+            br_rsp_in.valid = 1'b1;
+            ej_pop[2]       = 1'b0;
+            esc_pop_rsp     = br_rsp_in_ready;
+        end else begin
+            br_rsp_in       = ej_dout[2];
+            br_rsp_in.valid = !ej_empty[2];
+            ej_pop[2]       = !ej_empty[2] && br_rsp_in_ready;
+            esc_pop_rsp     = 1'b0;
+        end
+
+        // Channel 3 (DAT): choose between ej_fifo[3] and ej_fifo[4]
+        if (nat_lock_q[3]) begin
+            br_dat_in       = ej_dout[3];
+            br_dat_in.valid = !ej_empty[3];
+            ej_pop[3]       = !ej_empty[3] && br_dat_in_ready;
+            esc_pop_dat     = 1'b0;
+        end else if (esc_lock_active_q && esc_eff_chan_is_dat) begin
+            br_dat_in       = ej_dout[4];
+            br_dat_in.valid = 1'b1;
+            ej_pop[3]       = 1'b0;
+            esc_pop_dat     = br_dat_in_ready;
+        end else if (!ej_empty[3] && esc_eff_chan_is_dat) begin
+            if (esc_rr_q[3]) begin
+                br_dat_in       = ej_dout[4];
+                br_dat_in.valid = 1'b1;
+                ej_pop[3]       = 1'b0;
+                esc_pop_dat     = br_dat_in_ready;
+            end else begin
+                br_dat_in       = ej_dout[3];
+                br_dat_in.valid = 1'b1;
+                ej_pop[3]       = br_dat_in_ready;
+                esc_pop_dat     = 1'b0;
+            end
+        end else if (esc_eff_chan_is_dat) begin
+            br_dat_in       = ej_dout[4];
+            br_dat_in.valid = 1'b1;
+            ej_pop[3]       = 1'b0;
+            esc_pop_dat     = br_dat_in_ready;
+        end else begin
+            br_dat_in       = ej_dout[3];
+            br_dat_in.valid = !ej_empty[3];
+            ej_pop[3]       = !ej_empty[3] && br_dat_in_ready;
+            esc_pop_dat     = 1'b0;
+        end
+
+        ej_pop[4] = esc_pop_req || esc_pop_snp || esc_pop_rsp || esc_pop_dat;
     end
 
     VX_noc_coh_bridge #(
@@ -260,41 +390,50 @@ module VX_noc_niu_rx #(
     // -------------------------------------------------------------------------
     // Accurate Credit Return to Router LOCAL Port & Ejection Telemetry
     // -------------------------------------------------------------------------
-    // Note: Return 1 credit per popped flit on its exact ingress VC.
-    // Because VN_ESC flits can come from multiple FIFOs simultaneously if
-    // popped in the same cycle, we accumulate pending VN_ESC credits if >1
-    // escape flit pops in one cycle (never losing a credit).
     logic [NUM_VCS-1:0]  credit_ret_comb;
-    logic [3:0]          esc_credit_pend_q;
-    logic [2:0]          esc_pops_this_cyc;
-    logic                esc_ret_this_cyc;
     logic [31:0]         flits_ejected_q;
     logic                overflow_err_q;
 
     always_comb begin
-        esc_pops_this_cyc = 3'd0;
-        credit_ret_comb   = {NUM_VCS{1'b0}};
-        for (int f = 0; f < NUM_EJ_FIFOS; ++f) begin
-            if (ej_pop[f]) begin
-                if (esc_tag_pop_val[f]) begin
-                    esc_pops_this_cyc = esc_pops_this_cyc + 3'd1;
-                end else begin
-                    credit_ret_comb[f] = 1'b1;
-                end
-            end
+        for (int v = 0; v < NUM_VCS; ++v) begin
+            credit_ret_comb[v] = ej_pop[v];
         end
-        esc_ret_this_cyc        = (esc_pops_this_cyc != 3'd0) || (esc_credit_pend_q != 4'd0);
-        credit_ret_comb[VN_ESC] = esc_ret_this_cyc;
     end
 
     always_ff @(posedge clk) begin
         if (reset) begin
-            esc_credit_pend_q <= 4'd0;
+            esc_lock_active_q <= 1'b0;
+            esc_lock_chan_q   <= 2'd0;
+            nat_lock_q        <= 4'd0;
+            esc_rr_q          <= 4'd0;
             flits_ejected_q   <= 32'd0;
             overflow_err_q    <= 1'b0;
         end else begin
-            if (esc_ret_this_cyc) begin
-                esc_credit_pend_q <= esc_credit_pend_q + {1'b0, esc_pops_this_cyc} - 4'd1;
+            for (int f = 0; f < 4; ++f) begin
+                if (ej_pop[f]) begin
+                    if (noc_flit_is_head(ej_dout[f].hdr.flit_type) &&
+                        !noc_flit_is_tail(ej_dout[f].hdr.flit_type)) begin
+                        nat_lock_q[f] <= 1'b1;
+                    end else if (noc_flit_is_tail(ej_dout[f].hdr.flit_type)) begin
+                        nat_lock_q[f] <= 1'b0;
+                    end
+                end
+            end
+
+            if (ej_pop[4]) begin
+                if (esc_head_is_head && !esc_head_is_tail) begin
+                    esc_lock_active_q <= 1'b1;
+                    esc_lock_chan_q   <= esc_head_chan;
+                end else if (esc_head_is_tail) begin
+                    esc_lock_active_q <= 1'b0;
+                end
+                esc_rr_q[esc_eff_chan] <= !esc_rr_q[esc_eff_chan];
+            end else begin
+                for (int c = 0; c < 4; ++c) begin
+                    if (ej_pop[c] && (esc_eff_chan == 2'(c)) && !ej_empty[4]) begin
+                        esc_rr_q[c] <= !esc_rr_q[c];
+                    end
+                end
             end
 
             if (dec_flit.valid) begin

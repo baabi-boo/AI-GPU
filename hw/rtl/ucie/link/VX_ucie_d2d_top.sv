@@ -300,30 +300,9 @@ module VX_ucie_d2d_top #(
         .flits_framed_out   (flits_framed_w)
     );
 
-    // 5. TX CRC-16 + CRC-32C Generator (combinational stage before replay buffer)
-    // Wait: if crc_err_inj_en is asserted on initial TX, replay buffer stores the
-    // CLEAN flit or the injected flit?
-    // CRITICAL! If replay buffer stored the CORRUPTED flit, then replaying it on NAK
-    // would replay the SAME corrupted CRC forever until max retries!
-    // Instead, the replay buffer MUST store the CLEAN CRC-protected flit, and
-    // `crc_err_inj_en` should inject on the RDI wire path (only when not replaying,
-    // or controlled by crc_err_inj_en on fresh TX)!
-    // Let's check: if `VX_ucie_crc_gen` runs BEFORE `VX_ucie_replay_buf` with `crc_err_inj_en = 1'b0`,
-    // then `VX_ucie_replay_buf` stores the CLEAN flit with valid `hdr_crc16` and `trailer_crc32`!
-    // Wait — what if we instantiate `VX_ucie_crc_gen` on the path AFTER framing with `PIPE_STAGE=0`
-    // and `crc_err_inj_en = crc_err_inj_en && !replay_active_w` on the wire mux, OR pass clean
-    // flit into replay buffer and flip bit on the RDI TX mux when `crc_err_inj_en && !replay_active_w`?
-    // Better yet: run `VX_ucie_crc_gen` (`PIPE_STAGE=0`) right BEFORE `replay_buf` for clean CRCs,
-    // AND apply `crc_err_inj_en && !replay_active_w` on the wire output of `rdi_tx_mux_flit_w`!
-    // Wait: let's pass `crc_err_inj_en` into `VX_ucie_crc_gen` ONLY if we also want `err_inj_cnt_w` counted,
-    // OR let `VX_ucie_crc_gen` sit at the TX mux output?
-    // Think! If `VX_ucie_crc_gen` sits BEFORE `replay_buf`, `replay_buf` gets valid `hdr_crc16` and `trailer_crc32`
-    // and we flip `rdi_tx_mux_flit_w.slots[0][0] ^= (crc_err_inj_en && !replay_active_w && |rdi_tx_mux_flit_w.hdr.slot_valid_mask)`
-    // at the TX mux! That way:
-    // 1) `crc_err_inj_en` corrupts the wire flit during initial transmission (so RX `VX_ucie_crc_chk` catches it and sends NAK!).
-    // 2) `VX_ucie_replay_buf` has the CLEAN original flit, so on Go-Back-N replay (or once `crc_err_inj_en` drops) the replayed flit has a VALID CRC and succeeds!
-    // Let's also wire `crc_err_inj_en` to `VX_ucie_crc_gen`'s `crc_err_inj_en`? No, if `VX_ucie_crc_gen` corrupted the stored flit inside `replay_buf`, replay would fail forever!
-    // Keeping clean CRC in `replay_buf` and applying `crc_err_inj_en` at the TX wire mux (gated by `!replay_active_w`) is the textbook hardware design!
+    // 5. TX CRC-16 + CRC-32C Generator (combinational stage before replay buffer).
+    // The replay buffer stores clean CRC-protected flits; crc_err_inj_en is applied
+    // only on fresh wire transmission at the TX mux so Go-Back-N replays valid CRCs.
 
     VX_ucie_crc_gen #(
         .PIPE_STAGE (1'b0)
@@ -595,20 +574,54 @@ module VX_ucie_d2d_top #(
     logic [7:0]                                  adv_diag_health_score_w;
     logic [63:0]                                 adv_diag_summary_w;
 
-    // Register previous-cycle CRC error counter & replay pulse for edge-safe events
-    logic [31:0] prev_rx_crc_errors_q;
-    logic [31:0] prev_replay_events_q;
-    logic [31:0] prev_retrain_events_q;
+    // Register previous-cycle counters for edge-safe events and align auth_tx_seq_q with PIPE_STAGE=1
+    logic [31:0]           prev_rx_crc_errors_q;
+    logic [31:0]           prev_replay_events_q;
+    logic [31:0]           prev_retrain_events_q;
+    logic [UCIE_SEQ_W-1:0] auth_tx_seq_q;
+    logic                  adv_bw_stall_seen_q;
+    logic [31:0]           adv_bw_stall_cnt_q;
+    logic                  adv_retrain_need_seen_q;
+    logic [31:0]           adv_retrain_need_cnt_q;
+    logic                  adv_retry_storm_seen_q;
+    logic [31:0]           adv_retry_storm_cnt_q;
+    logic [31:0]           adv_health_drop_cnt_q;
 
     always_ff @(posedge clk) begin
         if (reset) begin
-            prev_rx_crc_errors_q  <= 32'd0;
-            prev_replay_events_q  <= 32'd0;
-            prev_retrain_events_q <= 32'd0;
+            prev_rx_crc_errors_q    <= 32'd0;
+            prev_replay_events_q    <= 32'd0;
+            prev_retrain_events_q   <= 32'd0;
+            auth_tx_seq_q           <= '0;
+            adv_bw_stall_seen_q     <= 1'b0;
+            adv_bw_stall_cnt_q      <= 32'd0;
+            adv_retrain_need_seen_q <= 1'b0;
+            adv_retrain_need_cnt_q  <= 32'd0;
+            adv_retry_storm_seen_q  <= 1'b0;
+            adv_retry_storm_cnt_q   <= 32'd0;
+            adv_health_drop_cnt_q   <= 32'd0;
         end else begin
-            prev_rx_crc_errors_q  <= rx_crc_errors_w;
-            prev_replay_events_q  <= replay_events_w;
-            prev_retrain_events_q <= retrain_events_w;
+            prev_rx_crc_errors_q    <= rx_crc_errors_w;
+            prev_replay_events_q    <= replay_events_w;
+            prev_retrain_events_q   <= retrain_events_w;
+            if (rdi_tx_out.valid && !rdi_tx_out.is_idle && rdi_tx_ready && adv_auth_tx_ready_w) begin
+                auth_tx_seq_q <= rdi_tx_out.seq_num;
+            end
+            adv_bw_stall_seen_q     <= adv_bw_out_valid_w && !(|adv_bw_vc_grant_w);
+            if (adv_bw_out_valid_w && !(|adv_bw_vc_grant_w) && !adv_bw_stall_seen_q) begin
+                adv_bw_stall_cnt_q <= adv_bw_stall_cnt_q + 32'd1;
+            end
+            adv_retrain_need_seen_q <= adv_lane_retrain_needed_w;
+            if (adv_lane_retrain_needed_w && !adv_retrain_need_seen_q) begin
+                adv_retrain_need_cnt_q <= adv_retrain_need_cnt_q + 32'd1;
+            end
+            adv_retry_storm_seen_q  <= adv_diag_retry_storm_w;
+            if (adv_diag_retry_storm_w && !adv_retry_storm_seen_q) begin
+                adv_retry_storm_cnt_q <= adv_retry_storm_cnt_q + 32'd1;
+            end
+            if (adv_diag_health_score_w < 8'd100) begin
+                adv_health_drop_cnt_q <= adv_health_drop_cnt_q + 32'd1;
+            end
         end
     end
 
@@ -703,7 +716,7 @@ module VX_ucie_d2d_top #(
         .auth_rx_valid          (adv_auth_tx_out_valid_w),
         .auth_rx_ready          (adv_auth_rx_ready_w),
         .auth_rx_data_in        (adv_auth_tx_data_out_w),
-        .auth_rx_seq_in         (rdi_tx_out.seq_num),
+        .auth_rx_seq_in         (auth_tx_seq_q),
         .auth_rx_tag_in         (adv_auth_tag_out_w),
         .auth_rx_nonce_in       (adv_auth_tx_nonce_out_w),
         .auth_rx_out_valid      (adv_auth_rx_out_valid_w),
@@ -755,11 +768,10 @@ module VX_ucie_d2d_top #(
         perf_cnt_out.crc_errors      = rx_crc_errors_w + adv_fec_corr_cnt_w;
         perf_cnt_out.nak_sent        = nak_sent_w;
         perf_cnt_out.nak_recv        = nak_recv_w;
-        perf_cnt_out.replay_events   = replay_events_w + {31'd0, adv_diag_retry_storm_w};
-        perf_cnt_out.retrain_events  = retrain_events_w + {31'd0, adv_lane_retrain_needed_w};
-        perf_cnt_out.credit_stalls   = credit_stalls_w + {31'd0, adv_bw_out_valid_w && !(|adv_bw_vc_grant_w)};
-        perf_cnt_out.remote_fwd_reqs = fdi_tx_slots_w + fdi_rx_slots_w +
-                                       {24'd0, adv_diag_health_score_w};
+        perf_cnt_out.replay_events   = replay_events_w + adv_retry_storm_cnt_q;
+        perf_cnt_out.retrain_events  = retrain_events_w + adv_retrain_need_cnt_q;
+        perf_cnt_out.credit_stalls   = credit_stalls_w + adv_bw_stall_cnt_q;
+        perf_cnt_out.remote_fwd_reqs = fdi_tx_slots_w + fdi_rx_slots_w + adv_health_drop_cnt_q;
     end
 
     `UNUSED_VAR (adv_fec_enc_ready_w)

@@ -151,7 +151,7 @@ module VX_l2_atomic_fp_alu (
             logic        rnd_up;
             logic [10:0] rounded;
             sig24   = {1'b1, m};
-            rsh     = -14 - int'(e_unbiased);
+            rsh     = -15 - int'(e_unbiased);
             ext_sig = {sig24, 1'b0};
             sticky  = 1'b0;
             for (int b = 0; b < 25; ++b) begin

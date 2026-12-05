@@ -68,6 +68,28 @@ module VX_noc_flit_ecc_enc #(
     end
 
     // -------------------------------------------------------------------------
+    // 4-Bit Lane-Disambiguation Parity (All-512b SECDED with Folded data_ecc)
+    // -------------------------------------------------------------------------
+    logic [NUM_LANES-1:0] lane_even_par;
+    logic [3:0]           lane_secded_tag;
+    noc_flit_hdr_t        enc_hdr_in;
+
+    always_comb begin
+        for (int l = 0; l < NUM_LANES; ++l) begin
+            lane_even_par[l] = ^lane_data[l];
+        end
+        lane_secded_tag[0] = lane_even_par[1] ^ lane_even_par[3] ^ lane_even_par[5] ^ lane_even_par[7];
+        lane_secded_tag[1] = lane_even_par[2] ^ lane_even_par[3] ^ lane_even_par[6] ^ lane_even_par[7];
+        lane_secded_tag[2] = lane_even_par[4] ^ lane_even_par[5] ^ lane_even_par[6] ^ lane_even_par[7];
+        lane_secded_tag[3] = ^lane_even_par;
+
+        enc_hdr_in = flit_in.hdr;
+        if (flit_in.valid && !flit_in.hdr.mcast_en && (flit_in.hdr.mcast_mask == 16'd0)) begin
+            enc_hdr_in.mcast_mask = {12'hA55, lane_secded_tag};
+        end
+    end
+
+    // -------------------------------------------------------------------------
     // Header Hsiao(72,64) SECDED computation matching noc_hdr_ecc_calc
     // -------------------------------------------------------------------------
     logic [HDR_TOTAL_W-1:0]                      hdr_raw_bits;
@@ -77,7 +99,7 @@ module VX_noc_flit_ecc_enc #(
     logic [NOC_HDR_ECC_W-1:0][3:0]               hdr_xor_l3;
     logic [NOC_HDR_ECC_W-1:0]                    hdr_raw_ecc;
 
-    assign hdr_raw_bits = flit_in.hdr;
+    assign hdr_raw_bits = enc_hdr_in;
 
     always_comb begin
         hdr_folded_64 = {hdr_raw_bits[HDR_TOTAL_W-1:NOC_HDR_ECC_W], 3'b000};
@@ -136,6 +158,7 @@ module VX_noc_flit_ecc_enc #(
 
     always_comb begin
         clean_flit             = flit_in;
+        clean_flit.hdr         = enc_hdr_in;
         clean_flit.hdr.hdr_ecc = hdr_raw_ecc;
         clean_flit.data_ecc    = folded_data_ecc;
         clean_hdr_bits         = clean_flit.hdr;

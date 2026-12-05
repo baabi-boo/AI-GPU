@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+`include "VX_platform.vh"
 module VX_ucie_sva_monitors
     import VX_ucie_pkg::*;
 #(
@@ -240,10 +241,10 @@ module VX_ucie_sva_monitors
         else $error("VX_ucie_sva_monitors: SVA ACK/NAK simultaneous");
 `endif
 
-    logic _unused_ucie_mon;
-    assign _unused_ucie_mon = &{1'b0,
-        fdi_tx_in, rdi_rx_in, sb_rx_in,
-        prev_status_q, prev_perf_q.remote_fwd_reqs
-    };
+    `UNUSED_VAR (fdi_tx_in)
+    `UNUSED_VAR (rdi_rx_in)
+    `UNUSED_VAR (sb_rx_in)
+    `UNUSED_VAR (prev_status_q)
+    `UNUSED_VAR (prev_perf_q.remote_fwd_reqs)
 
 endmodule

@@ -370,6 +370,29 @@ int main(int argc, char** argv) {
         PerfSnapshot ps = unpack_perf(dut->perf_cnt_out.data());
         check(ps.ecc_ce_count >= 1, "NoC perf_cnt ecc_ce_count incremented on CE");
         check(dut->ecc_ue_alert == 0, "ecc_ue_alert stays 0 on single-bit CE");
+
+        // Upper-lane single-bit CE (lane 5, bit 3 => ecc_inj_mask = 0xA3)
+        dut->ecc_inj_en = 1;
+        dut->ecc_inj_mask = 0xA3;
+        rsp.txn_id = 212;
+        rpi[0] = rsp;
+        h.tick(ri, si, rpi, ro, so, rpo);
+        for (int c = 0; c < 4; ++c) {
+            rpi[0] = {};
+            h.tick(ri, si, rpi, ro, so, rpo);
+        }
+        dut->ecc_inj_en = 0;
+        bool got_upper_ce = false;
+        for (int c = 0; c < 40; ++c) {
+            h.tick(ri, si, {}, ro, so, rpo);
+            if (rpo[3].valid && rpo[3].txn_id == 212) {
+                check(rpo[3].data == rsp.data, "Upper-lane (lane 5) single-bit CE auto-corrected bit-exact");
+                check(!rpo[3].poison && !rpo[3].ecc_ue, "Upper-lane single-bit CE did not poison response");
+                got_upper_ce = true;
+            }
+        }
+        check(got_upper_ce, "Upper-lane CE-injected DATA_M packet received at node 3");
+        check(dut->ecc_ue_alert == 0, "ecc_ue_alert stays 0 on upper-lane single-bit CE");
     }
 
     // -------------------------------------------------------------------------

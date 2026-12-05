@@ -184,26 +184,39 @@ module VX_l2_proto_checker #(
                 return (next_st == DIR_ST_S) || (next_st == DIR_ST_E) || (next_st == DIR_ST_M) ||
                        (next_st == DIR_ST_IS_D) || (next_st == DIR_ST_IE_D) ||
                        (next_st == DIR_ST_IM_AD) || (next_st == DIR_ST_IM_A) ||
-                       (next_st == DIR_ST_IM_D);
+                       (next_st == DIR_ST_IM_D) || (next_st == DIR_ST_SM_A) ||
+                       (next_st == DIR_ST_MI_A) || (next_st == DIR_ST_OI_A) ||
+                       (next_st == DIR_ST_EI_A) || (next_st == DIR_ST_SI_A) ||
+                       (next_st == DIR_ST_II_A);
             end
             DIR_ST_S: begin
                 return (next_st == DIR_ST_I) || (next_st == DIR_ST_M) ||
                        (next_st == DIR_ST_SM_AD) || (next_st == DIR_ST_SM_A) ||
-                       (next_st == DIR_ST_SI_A) || (next_st == DIR_ST_IM_AD);
+                       (next_st == DIR_ST_SI_A) || (next_st == DIR_ST_MI_A) ||
+                       (next_st == DIR_ST_OI_A) || (next_st == DIR_ST_EI_A) ||
+                       (next_st == DIR_ST_IM_AD) || (next_st == DIR_ST_II_A);
             end
             DIR_ST_E: begin
                 return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_M) ||
                        (next_st == DIR_ST_EM_A) || (next_st == DIR_ST_EI_A) ||
-                       (next_st == DIR_ST_IS_D) || (next_st == DIR_ST_IM_A);
+                       (next_st == DIR_ST_SI_A) || (next_st == DIR_ST_OI_A) ||
+                       (next_st == DIR_ST_MI_A) || (next_st == DIR_ST_IS_D) ||
+                       (next_st == DIR_ST_IM_A) || (next_st == DIR_ST_II_A);
             end
             DIR_ST_O: begin
                 return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_M) ||
-                       (next_st == DIR_ST_OM_A) || (next_st == DIR_ST_OI_A) || (next_st == DIR_ST_SI_A);
+                       (next_st == DIR_ST_OM_A) || (next_st == DIR_ST_OI_A) ||
+                       (next_st == DIR_ST_SI_A) || (next_st == DIR_ST_EI_A) ||
+                       (next_st == DIR_ST_MI_A) || (next_st == DIR_ST_MO_A) ||
+                       (next_st == DIR_ST_II_A);
             end
             DIR_ST_M: begin
                 return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_O) ||
                        (next_st == DIR_ST_MI_A) || (next_st == DIR_ST_MO_A) ||
-                       (next_st == DIR_ST_MS_A) || (next_st == DIR_ST_IM_A);
+                       (next_st == DIR_ST_MS_A) || (next_st == DIR_ST_IM_A) ||
+                       (next_st == DIR_ST_OI_A) || (next_st == DIR_ST_EI_A) ||
+                       (next_st == DIR_ST_SI_A) || (next_st == DIR_ST_SM_A) ||
+                       (next_st == DIR_ST_II_A);
             end
             // Transient states must resolve to stable states, follow-on drain, or II_A race cleanup
             DIR_ST_IS_D:  return (next_st == DIR_ST_S) || (next_st == DIR_ST_E) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);
@@ -215,9 +228,9 @@ module VX_l2_proto_checker #(
             DIR_ST_SM_A:  return (next_st == DIR_ST_M) || (next_st == DIR_ST_S) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);
             DIR_ST_OM_A:  return (next_st == DIR_ST_M) || (next_st == DIR_ST_O) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);
             DIR_ST_EM_A:  return (next_st == DIR_ST_M) || (next_st == DIR_ST_E) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);
-            DIR_ST_MI_A:  return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_O) || (next_st == DIR_ST_II_A);
-            DIR_ST_OI_A:  return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_II_A);
-            DIR_ST_EI_A:  return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_II_A);
+            DIR_ST_MI_A:  return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_O) || (next_st == DIR_ST_M) || (next_st == DIR_ST_II_A);
+            DIR_ST_OI_A:  return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_O) || (next_st == DIR_ST_II_A);
+            DIR_ST_EI_A:  return (next_st == DIR_ST_I) || (next_st == DIR_ST_S) || (next_st == DIR_ST_E) || (next_st == DIR_ST_II_A);
             DIR_ST_SI_A:  return (next_st == DIR_ST_S) || (next_st == DIR_ST_O) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);
             DIR_ST_MO_A:  return (next_st == DIR_ST_O) || (next_st == DIR_ST_S) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);
             DIR_ST_MS_A:  return (next_st == DIR_ST_S) || (next_st == DIR_ST_I) || (next_st == DIR_ST_II_A);

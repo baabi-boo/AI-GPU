@@ -667,7 +667,7 @@ uint16_t fp32_to_fp16_rne_bits(uint32_t f) {
         uint32_t exp5 = static_cast<uint32_t>(eu + 15) & 0x1FU;
         return static_cast<uint16_t>((s << 15) | (exp5 << 10) | (rounded & 0x3FFU));
     }
-    int rsh = -14 - eu;
+    int rsh = -15 - eu;
     uint32_t sig24 = (1U << 23) | m;
     uint32_t ext_sig = sig24 << 1;
     bool sticky = false;

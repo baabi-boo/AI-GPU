@@ -349,6 +349,91 @@ int main(int argc, char** argv) {
     }
 
     // -------------------------------------------------------------------------
+    // Test 3B: Multi-Slot Backpressure Credit Conservation & Clean Seq 0->1 Auth
+    // -------------------------------------------------------------------------
+    {
+        h.reset(UcieFecMode::UCIE_FEC_LITE);
+        check(h.wait_active(180), "Reset for clean seq 0->1 & multi-slot backpressure check");
+
+        // Send 24 consecutive multi-VC slots across clean seq 0->1..N while stalling FDI RX heavily
+        std::deque<UcieFdiFlit> exp_rx1;
+        std::mt19937_64 rng(0x5EC00001ULL);
+        int sent = 0;
+        int got  = 0;
+        for (int cyc = 0; cyc < 300 && (sent < 24 || !exp_rx1.empty()); ++cyc) {
+            UcieFdiFlit tx0{}, rx0{}, rx1{};
+            if (sent < 24 && d0->fdi_tx_ready) {
+                tx0 = make_fdi_slot(static_cast<uint8_t>(sent % 4), 0, 1,
+                                    static_cast<uint8_t>(0x40 + sent), 0xA0000ULL + sent * 64ULL, rng());
+                exp_rx1.push_back(tx0);
+                ++sent;
+            }
+            // Heavy RX backpressure (ready only every 4th cycle) to force deframer stalls across multi-slot flits
+            bool rx1_rdy = (cyc % 4 == 0);
+            h.tick(tx0, UcieFdiFlit{}, rx0, rx1, true, rx1_rdy);
+            if (rx1.valid && rx1_rdy) {
+                if (!exp_rx1.empty()) {
+                    const auto& e = exp_rx1.front();
+                    check(rx1.txn_id == e.txn_id && rx1.payload == e.payload,
+                          "Multi-slot backpressure RX slot matches bit-exact");
+                    exp_rx1.pop_front();
+                    ++got;
+                }
+            }
+        }
+        check(got == 24 && exp_rx1.empty(), "All 24 multi-slot backpressured slots delivered");
+
+        // Verify zero false crc_err_latched on clean seq 0->1 transitions and zero fatal credit overflow
+        LinkStatus ls0 = unpack_link_status(d0->link_status_out);
+        LinkStatus ls1 = unpack_link_status(d1->link_status_out);
+        check(!ls0.crc_err_latched && !ls1.crc_err_latched,
+              "Clean seq 0->1 traffic causes zero false crc_err_latched");
+        check(!ls0.fatal_link_err && !ls1.fatal_link_err,
+              "Multi-slot backpressure maintains credit conservation without fatal_link_err");
+    }
+
+    // -------------------------------------------------------------------------
+    // Test 3C: Cumulative ACK During Active Replay Across Wraparound (254,255,0,1)
+    // -------------------------------------------------------------------------
+    {
+        h.reset(UcieFecMode::UCIE_FEC_LITE);
+        check(h.wait_active(180), "Reset for wraparound replay cumulative ACK test");
+
+        // Stream 253 clean slots to advance tx_next_seq near 254, then inject CRC fault across 254,255,0,1
+        std::deque<UcieFdiFlit> exp_rx1;
+        std::mt19937_64 rng(0x25425501ULL);
+        int sent = 0;
+        int got  = 0;
+        bool saw_wrap_replay = false;
+        for (int cyc = 0; cyc < 2400 && (sent < 262 || !exp_rx1.empty()); ++cyc) {
+            LinkStatus ls0 = unpack_link_status(d0->link_status_out);
+            d0->crc_err_inj_en = (ls0.tx_next_seq == 254 || ls0.tx_next_seq == 255) ? 1 : 0;
+            if (ls0.replay_active) saw_wrap_replay = true;
+
+            UcieFdiFlit tx0{}, rx0{}, rx1{};
+            if (sent < 262 && d0->fdi_tx_ready) {
+                tx0 = make_fdi_slot(static_cast<uint8_t>(sent % 4), 0, 1,
+                                    static_cast<uint8_t>(sent & 0xFF), 0xB0000ULL + sent * 64ULL, rng());
+                exp_rx1.push_back(tx0);
+                ++sent;
+            }
+            // Alternate backpressure on RX while replay/ACKs overlap across wraparound
+            bool rx1_rdy = ((cyc % 3) != 1);
+            h.tick(tx0, UcieFdiFlit{}, rx0, rx1, true, rx1_rdy);
+            if (rx1.valid && rx1_rdy && !exp_rx1.empty()) {
+                const auto& e = exp_rx1.front();
+                check(rx1.addr == e.addr && rx1.payload == e.payload,
+                      "Wraparound (254,255,0,1) replay + cumulative ACK delivered exact payload");
+                exp_rx1.pop_front();
+                ++got;
+            }
+        }
+        d0->crc_err_inj_en = 0;
+        check(got == 262 && exp_rx1.empty() && saw_wrap_replay,
+              "All 262 slots recovered across 254,255,0,1 replay + cumulative ACK");
+    }
+
+    // -------------------------------------------------------------------------
     // Test 4: L1 / L2 Low-Power Entry & Exit + Manual Retrain
     // -------------------------------------------------------------------------
     {

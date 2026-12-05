@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+`include "VX_platform.vh"
 module VX_p2_coh_sva_wrap
     import VX_noc_pkg::*;
     import VX_l2_moesi_pkg::*;
@@ -238,8 +239,9 @@ module VX_p2_coh_sva_wrap
         end
     end
 
-    logic _unused_soc_prev;
-    assign _unused_soc_prev = &{1'b0, soc_prev_telem_q.noc, soc_prev_telem_q.l2, soc_prev_telem_q.ucie};
+    `UNUSED_VAR (soc_prev_telem_q.noc)
+    `UNUSED_VAR (soc_prev_telem_q.l2)
+    `UNUSED_VAR (soc_prev_telem_q.ucie)
 
 `ifdef ASSERTIONS
     property p_soc_no_deadlock;

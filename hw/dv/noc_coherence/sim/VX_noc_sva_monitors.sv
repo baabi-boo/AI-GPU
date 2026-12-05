@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+`include "VX_platform.vh"
 module VX_noc_sva_monitors
     import VX_noc_pkg::*;
     import VX_l2_moesi_pkg::*;
@@ -174,8 +175,9 @@ module VX_noc_sva_monitors
             end
         end
 
-        logic _unused_node_counters;
-        assign _unused_node_counters = &{1'b0, niu_req_inflight_q, niu_snp_inflight_q, rtr_esc_cycles_q};
+        `UNUSED_VAR (niu_req_inflight_q)
+        `UNUSED_VAR (niu_snp_inflight_q)
+        `UNUSED_VAR (rtr_esc_cycles_q)
 
         always_ff @(posedge clk) begin
             if (!reset && prev_valid_q && !prev_reset_q) begin

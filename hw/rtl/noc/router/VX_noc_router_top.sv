@@ -127,6 +127,7 @@ module VX_noc_router_top #(
     noc_vn_e [NUM_PORTS-1:0]                              mcast_xbar_out_vc;
     logic [NUM_PORTS-1:0][NOC_MAX_NODES-1:0]              mcast_xbar_child_mask;
     logic [NUM_PORTS-1:0][NUM_VCS-1:0]                    mcast_fork_done;
+    logic [NUM_PORTS-1:0][NUM_VCS-1:0]                    mcast_out_vc_reserved;
     logic [NUM_PORTS-1:0][NUM_VCS-1:0][NUM_PORTS-1:0]     mcast_rem_pmask_dbg;
     logic                                                 mcast_active;
     logic [31:0]                                          mcast_fork_events;
@@ -273,6 +274,7 @@ module VX_noc_router_top #(
             .vc_alloc_grant         (vc_alloc_grant[gp]),
             .vc_alloc_out_vc        (vc_alloc_out_vc[gp]),
             .esc_promote_en         (esc_promote_en[gp]),
+            .out_vc_reserved        (out_vc_reserved),
             .sw_grant               (sw_grant_vc[gp]),
             .mcast_fork_done        (mcast_fork_done[gp]),
             .flit_retired           (buf_deq_en[gp]),
@@ -364,6 +366,7 @@ module VX_noc_router_top #(
         .req_in_escape      (vc_in_escape),
         .downstream_credits (downstream_credits),
         .vc_tail_release    (vc_tail_release),
+        .mcast_vc_reserved  (mcast_out_vc_reserved),
         .vc_alloc_grant     (vc_alloc_grant),
         .vc_alloc_out_vc    (vc_alloc_out_vc),
         .out_vc_reserved    (out_vc_reserved),
@@ -426,12 +429,14 @@ module VX_noc_router_top #(
         .downstream_credits     (downstream_credits),
         .swa_out_port_busy      (swa_out_port_busy),
         .out_port_stalled       (latch_out_stalled),
+        .out_vc_reserved        (out_vc_reserved),
         .mcast_xbar_valid       (mcast_xbar_valid),
         .mcast_xbar_in_port_oh  (mcast_xbar_in_port_oh),
         .mcast_xbar_in_vc_oh    (mcast_xbar_in_vc_oh),
         .mcast_xbar_out_vc      (mcast_xbar_out_vc),
         .mcast_xbar_child_mask  (mcast_xbar_child_mask),
         .mcast_fork_done        (mcast_fork_done),
+        .mcast_out_vc_reserved  (mcast_out_vc_reserved),
         .mcast_rem_pmask_dbg    (mcast_rem_pmask_dbg),
         .mcast_active           (mcast_active),
         .mcast_fork_events_out  (mcast_fork_events),

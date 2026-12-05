@@ -135,7 +135,9 @@ module VX_noc_route_comp #(
             is_mcast        = 1'b0;
 
             if (use_esc) begin
-                eff_mode = ROUTE_YX_ESC;
+                // Packets arriving along X (WEST/EAST) cannot perform Y-first turns onto N/S
+                // when YX-legal checking applies; finish X first via deterministic XY (X->Y is legal).
+                eff_mode = ((IN_PORT_E == PORT_WEST) || (IN_PORT_E == PORT_EAST)) ? ROUTE_XY : ROUTE_YX_ESC;
             end else if (in_mcast_en && (in_rmode == ROUTE_MCAST_XY)) begin
                 eff_mode = ROUTE_MCAST_XY;
             end else begin
@@ -234,20 +236,29 @@ module VX_noc_route_comp #(
             esc_routes_cnt_r   <= 32'd0;
             mcast_routes_cnt_r <= 32'd0;
         end else begin
+            logic [31:0] routes_inc;
+            logic [31:0] esc_inc;
+            logic [31:0] mcast_inc;
+            routes_inc = 32'd0;
+            esc_inc    = 32'd0;
+            mcast_inc  = 32'd0;
             for (int v = 0; v < NUM_VCS; ++v) begin
                 if (route_valid[v] && noc_flit_is_head(head_flit[v].hdr.flit_type)) begin
-                    routes_cnt_r <= routes_cnt_r + 32'd1;
+                    routes_inc = routes_inc + 32'd1;
                     if (comb_is_esc[v]) begin
-                        esc_routes_cnt_r <= esc_routes_cnt_r + 32'd1;
+                        esc_inc = esc_inc + 32'd1;
                     end
                     if (comb_is_mcast[v]) begin
-                        mcast_routes_cnt_r <= mcast_routes_cnt_r + 32'd1;
+                        mcast_inc = mcast_inc + 32'd1;
                     end
                     if (!comb_turn_legal[v]) begin
                         turn_err_r[v] <= 1'b1;
                     end
                 end
             end
+            routes_cnt_r       <= routes_cnt_r + routes_inc;
+            esc_routes_cnt_r   <= esc_routes_cnt_r + esc_inc;
+            mcast_routes_cnt_r <= mcast_routes_cnt_r + mcast_inc;
         end
     end
 

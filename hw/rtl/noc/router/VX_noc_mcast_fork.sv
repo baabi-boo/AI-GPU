@@ -27,9 +27,10 @@ module VX_noc_mcast_fork #(
     // Downstream credits per output port and VC
     input  logic [NUM_PORTS-1:0][NUM_VCS-1:0][CREDIT_W-1:0]       downstream_credits,
 
-    // Switch allocator output-port availability (1 = output port already claimed by unicast SWA)
+    // Switch allocator output-port availability & VC reservation status
     input  logic [NUM_PORTS-1:0]                                  swa_out_port_busy,
     input  logic [NUM_PORTS-1:0]                                  out_port_stalled,
+    input  logic [NUM_PORTS-1:0][NUM_VCS-1:0]                     out_vc_reserved,
 
     // Fork requests to crossbar & retire strobes back to input VC buffer / VC state
     output logic [NUM_PORTS-1:0]                                  mcast_xbar_valid,
@@ -38,6 +39,7 @@ module VX_noc_mcast_fork #(
     output VX_noc_pkg::noc_vn_e [NUM_PORTS-1:0]                   mcast_xbar_out_vc,
     output logic [NUM_PORTS-1:0][VX_noc_pkg::NOC_MAX_NODES-1:0]   mcast_xbar_child_mask,
     output logic [NUM_PORTS-1:0][NUM_VCS-1:0]                     mcast_fork_done,
+    output logic [NUM_PORTS-1:0][NUM_VCS-1:0]                     mcast_out_vc_reserved,
     output logic [NUM_PORTS-1:0][NUM_VCS-1:0][NUM_PORTS-1:0]      mcast_rem_pmask_dbg,
     output logic                                                  mcast_active,
     output logic [31:0]                                           mcast_fork_events_out,
@@ -149,21 +151,27 @@ module VX_noc_mcast_fork #(
         end
     end
 
-    // Evaluate per-branch credit/port availability and drive crossbar fork requests
+    // Evaluate per-branch credit/port/VC availability and drive crossbar fork requests
     always_comb begin
-        sel_credit_blocked = 1'b0;
+        sel_credit_blocked    = 1'b0;
+        mcast_out_vc_reserved = '0;
         for (int op = 0; op < NUM_PORTS; ++op) begin
             logic            has_credit;
             logic            port_free;
+            logic            ovc_free;
             logic [VC_W-1:0] ov_idx;
             ov_idx = (int'(sel_out_vc) < NUM_VCS) ? VC_W'(int'(sel_out_vc)) : '0;
             has_credit = (int'(sel_out_vc) < NUM_VCS) &&
                          (downstream_credits[op][ov_idx] != '0);
-            port_free  = !swa_out_port_busy[op] && !out_port_stalled[op];
+            ovc_free   = (int'(sel_out_vc) < NUM_VCS) && !out_vc_reserved[op][ov_idx];
+            port_free  = !swa_out_port_busy[op] && !out_port_stalled[op] && ovc_free;
 
             sel_branch_fire[op] = sel_ivc_valid && sel_eff_pmask[op] && port_free && has_credit;
             if (sel_ivc_valid && sel_eff_pmask[op] && !has_credit) begin
                 sel_credit_blocked = 1'b1;
+            end
+            if (sel_ivc_valid && sel_eff_pmask[op] && ovc_free) begin
+                mcast_out_vc_reserved[op][ov_idx] = 1'b1;
             end
 
             precomp_child_masks[op] = noc_mcast_child_mask(
@@ -179,6 +187,21 @@ module VX_noc_mcast_fork #(
             mcast_xbar_in_vc_oh[op]   = sel_branch_fire[op] ? sel_in_vc_oh   : '0;
             mcast_xbar_out_vc[op]     = sel_out_vc;
             mcast_xbar_child_mask[op] = sel_branch_fire[op] ? precomp_child_masks[op] : '0;
+        end
+
+        for (int p = 0; p < NUM_PORTS; ++p) begin
+            for (int v = 0; v < NUM_VCS; ++v) begin
+                logic [VC_W-1:0] locked_ov_idx;
+                locked_ov_idx = (int'(assigned_out_vc[p][v]) < NUM_VCS)
+                                ? VC_W'(int'(assigned_out_vc[p][v])) : '0;
+                if (vc_valid[p][v] && vc_is_mcast[p][v] && pkt_lock_r[p][v]) begin
+                    for (int op = 0; op < NUM_PORTS; ++op) begin
+                        if (assigned_mcast_pmask[p][v][op]) begin
+                            mcast_out_vc_reserved[op][locked_ov_idx] = 1'b1;
+                        end
+                    end
+                end
+            end
         end
 
         sel_all_branches_done = sel_ivc_valid && ((sel_eff_pmask & ~sel_branch_fire) == '0);

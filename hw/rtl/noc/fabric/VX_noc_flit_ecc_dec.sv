@@ -246,22 +246,19 @@ module VX_noc_flit_ecc_dec #(
     end
 
     // -------------------------------------------------------------------------
-    // Combine Per-Lane Exact Correction & Folded Payload Correction
+    // Combine Per-Lane Exact Correction & Folded+Lane-Tagged 512b SECDED
     // -------------------------------------------------------------------------
     // When lane_par_valid=1 (per-lane Hsiao sideband available), each 64-bit lane
-    // corrects its own single-bit errors independently (supporting up to 1 SBE
-    // per lane simultaneously) and detects per-lane double-bit UEs.
-    // When lane_par_valid=0 (only flit_in.data_ecc carried across router links),
-    // folded_syndrome detects/corrects single-bit errors in lane 0 (or flags UE
-    // on double-bit errors anywhere in the 512b payload). Notice: if a single-bit
-    // payload error happened in lane k > 0 across the mesh without per-lane parity,
-    // folded_syndrome still locates bit (b % 64) and detects single-bit error.
-    // To avoid mis-correcting lane 0 if lane k > 0 had the error, we preserve
-    // lane 0 correction cleanly when lane_par_valid=0 and folded_ce=1 with
-    // folded_any_data_match=1, AND assert ce_pulse. For full 8-lane accuracy,
-    // NIU/link checks pass lane_par_valid=1 or rely on header poison + UE check.
+    // corrects its own single-bit errors independently and detects per-lane UEs.
+    // When lane_par_valid=0 and the encoder's 4-bit lane-disambiguation tag is
+    // present in unicast hdr.mcast_mask, folded_syndrome locates bit (b % 64) and
+    // the 4-bit lane tag locates the exact lane [0..7] (and detects 2-bit flips
+    // at identical bit offsets across two lanes), yielding true 512-bit SECDED.
+    // Otherwise (no sideband or tag), lane 0 is corrected only when lanes 1..7
+    // are all zero; non-zero upper lanes are flagged as lane-ambiguous UE.
     logic [NOC_FLIT_DATA_W-1:0] comb_corr_payload;
     logic [NOC_FLIT_ECC_W-1:0]  comb_corr_data_ecc;
+    noc_flit_hdr_t              comb_hdr_pre;
     noc_flit_hdr_t              comb_corr_hdr;
     noc_flit_t                  comb_corr_flit;
     logic                       comb_ce;
@@ -271,10 +268,32 @@ module VX_noc_flit_ecc_dec #(
     logic [9:0]                 comb_err_bit_loc;
     logic                       any_lane_ce;
     logic                       any_lane_ue;
+    logic                       upper_lanes_zero;
+    logic                       folded_ambig_ue;
+    logic [NUM_LANES-1:0]       lane_even_par;
+    logic [3:0]                 recomp_lane_tag;
+    logic [3:0]                 lecc_syn;
+    logic                       has_hdr_lane_ecc;
+    logic                       lecc_mismatch;
 
     always_comb begin
-        any_lane_ce = |lane_ce;
-        any_lane_ue = |lane_ue;
+        any_lane_ce      = |lane_ce;
+        any_lane_ue      = |lane_ue;
+        upper_lanes_zero = (flit_in.payload[NOC_FLIT_DATA_W-1:64] == '0);
+        folded_ambig_ue  = 1'b0;
+
+        for (int l = 0; l < NUM_LANES; ++l) begin
+            lane_even_par[l] = ^lane_data[l];
+        end
+        recomp_lane_tag[0] = lane_even_par[1] ^ lane_even_par[3] ^ lane_even_par[5] ^ lane_even_par[7];
+        recomp_lane_tag[1] = lane_even_par[2] ^ lane_even_par[3] ^ lane_even_par[6] ^ lane_even_par[7];
+        recomp_lane_tag[2] = lane_even_par[4] ^ lane_even_par[5] ^ lane_even_par[6] ^ lane_even_par[7];
+        recomp_lane_tag[3] = ^lane_even_par;
+
+        comb_hdr_pre     = noc_flit_hdr_t'(hdr_corr_bits);
+        has_hdr_lane_ecc = flit_in.valid && !comb_hdr_pre.mcast_en && (comb_hdr_pre.mcast_mask[15:4] == 12'hA55);
+        lecc_syn         = comb_hdr_pre.mcast_mask[3:0] ^ recomp_lane_tag;
+        lecc_mismatch    = (lecc_syn != 4'd0);
 
         if (lane_par_valid) begin
             for (int l = 0; l < NUM_LANES; ++l) begin
@@ -287,17 +306,52 @@ module VX_noc_flit_ecc_dec #(
             comb_ce = (any_lane_ce || hdr_ce || (folded_ce && folded_any_par_match)) &&
                       !(any_lane_ue || hdr_ue);
             comb_ue = any_lane_ue || hdr_ue || (folded_ue && !any_lane_ce && !any_lane_ue);
+        end else if (has_hdr_lane_ecc) begin
+            comb_corr_payload  = flit_in.payload;
+            comb_corr_data_ecc = flit_in.data_ecc;
+            if (folded_ce && folded_any_data_match) begin
+                if (lecc_syn[3]) begin
+                    comb_corr_payload[int'(lecc_syn[2:0])*64 +: 64] =
+                        flit_in.payload[int'(lecc_syn[2:0])*64 +: 64] ^ folded_data_match;
+                    comb_ue = hdr_ue;
+                    comb_ce = !hdr_ue;
+                end else begin
+                    comb_ue = 1'b1;
+                    comb_ce = 1'b0;
+                end
+            end else if (folded_ce && folded_any_par_match) begin
+                if (!lecc_mismatch) begin
+                    comb_corr_data_ecc = flit_in.data_ecc ^ folded_par_match;
+                    comb_ue = hdr_ue;
+                    comb_ce = !hdr_ue;
+                end else begin
+                    comb_ue = 1'b1;
+                    comb_ce = 1'b0;
+                end
+            end else begin
+                comb_ue = folded_ue || lecc_mismatch || hdr_ue;
+                comb_ce = hdr_ce && !comb_ue;
+            end
         end else begin
             comb_corr_payload = flit_in.payload;
             if (folded_ce && folded_any_data_match) begin
-                comb_corr_payload[63:0] = flit_in.payload[63:0] ^ folded_data_match;
+                if (upper_lanes_zero) begin
+                    comb_corr_payload[63:0] = flit_in.payload[63:0] ^ folded_data_match;
+                end else begin
+                    folded_ambig_ue = 1'b1;
+                end
             end
-            comb_corr_data_ecc = folded_ce ? (flit_in.data_ecc ^ folded_par_match) : flit_in.data_ecc;
-            comb_ce            = (folded_ce || hdr_ce) && !(folded_ue || hdr_ue);
-            comb_ue            = folded_ue || hdr_ue;
+            comb_corr_data_ecc = (folded_ce && !folded_ambig_ue)
+                                 ? (flit_in.data_ecc ^ folded_par_match)
+                                 : flit_in.data_ecc;
+            comb_ue            = folded_ue || folded_ambig_ue || hdr_ue;
+            comb_ce            = ((folded_ce && !folded_ambig_ue) || hdr_ce) && !comb_ue;
         end
 
-        comb_corr_hdr        = noc_flit_hdr_t'(hdr_corr_bits);
+        comb_corr_hdr = comb_hdr_pre;
+        if (has_hdr_lane_ecc) begin
+            comb_corr_hdr.mcast_mask = 16'd0;
+        end
         comb_corr_hdr.poison = comb_corr_hdr.poison || comb_ue;
 
         comb_corr_flit          = flit_in;
@@ -319,7 +373,15 @@ module VX_noc_flit_ecc_dec #(
                 end
             end
             comb_err_bit_loc = {1'b0, err_lane_idx, err_bit_in_lane};
-        end else if (folded_ce) begin
+        end else if (has_hdr_lane_ecc && folded_ce && folded_any_data_match && lecc_syn[3]) begin
+            err_lane_idx = lecc_syn[2:0];
+            for (int b = 0; b < 64; ++b) begin
+                if (folded_data_match[b]) begin
+                    err_bit_in_lane = 6'(b);
+                end
+            end
+            comb_err_bit_loc = {1'b0, err_lane_idx, err_bit_in_lane};
+        end else if (folded_ce && !folded_ambig_ue) begin
             for (int b = 0; b < 64; ++b) begin
                 if (folded_data_match[b]) begin
                     err_bit_in_lane = 6'(b);

@@ -88,8 +88,18 @@ module VX_ucie_replay_buf #(
     assign trigger_replay_w    = !replay_mode_q && !buf_empty_w &&
                                  (nak_hits_inflight_w || replay_timeout_pulse);
 
-    assign replay_valid  = replay_mode_q && !buf_empty_w;
-    assign replay_flit   = buf_mem[replay_ptr_q];
+    logic [PTR_W-1:0]        rptr_off_w;
+    logic [PTR_W-1:0]        cur_rptr_w;
+    logic [PTR_W:0]          cur_occ_w;
+    logic                    rptr_retired_w;
+
+    assign rptr_off_w     = replay_ptr_q - tail_ptr_q;
+    assign rptr_retired_w = ack_advances_w && ({1'b0, rptr_off_w} < retire_cnt_w);
+    assign cur_rptr_w     = rptr_retired_w ? (tail_ptr_q + retire_cnt_w[PTR_W-1:0]) : replay_ptr_q;
+    assign cur_occ_w      = ack_advances_w ? (occ_cnt_q - retire_cnt_w) : occ_cnt_q;
+
+    assign replay_valid  = replay_mode_q && (cur_occ_w != {(PTR_W+1){1'b0}});
+    assign replay_flit   = buf_mem[cur_rptr_w];
     assign replay_active = replay_mode_q;
 
     assign tx_next_seq       = next_seq_q;
@@ -151,13 +161,17 @@ module VX_ucie_replay_buf #(
             if (replay_mode_q) begin
                 if (new_occ == {(PTR_W+1){1'b0}}) begin
                     replay_mode_q <= 1'b0;
+                    replay_ptr_q  <= new_tail_ptr;
                 end else if (replay_valid && replay_ready) begin
                     tx_retries_q <= tx_retries_q + 32'd1;
-                    if ((replay_ptr_q + PTR_W'(1)) == head_ptr_q) begin
+                    if ((cur_rptr_w + PTR_W'(1)) == head_ptr_q) begin
                         replay_mode_q <= 1'b0;
+                        replay_ptr_q  <= cur_rptr_w + PTR_W'(1);
                     end else begin
-                        replay_ptr_q <= replay_ptr_q + PTR_W'(1);
+                        replay_ptr_q  <= cur_rptr_w + PTR_W'(1);
                     end
+                end else begin
+                    replay_ptr_q <= cur_rptr_w;
                 end
             end else if (trigger_replay_w) begin
                 // Determine starting replay pointer (after any same-cycle retire)

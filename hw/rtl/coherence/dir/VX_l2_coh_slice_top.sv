@@ -35,7 +35,15 @@ module VX_l2_coh_slice_top #(
     input  logic                                   ecc_inj_en,
     input  logic [71:0]                            ecc_inj_mask,
     output VX_l2_moesi_pkg::l2_ecc_status_t        ecc_status_out,
-    output VX_l2_moesi_pkg::l2_perf_cnt_t          perf_cnt_out
+    output VX_l2_moesi_pkg::l2_perf_cnt_t          perf_cnt_out,
+    // Directory update & coherence response context observation
+    output logic                                   dir_obs_upd_valid_out,
+    output logic [VX_l2_moesi_pkg::L2_PA_W-1:0]    dir_obs_upd_addr_out,
+    output VX_l2_moesi_pkg::moesi_dir_state_e      dir_obs_prev_state_out,
+    output VX_l2_moesi_pkg::l2_dir_entry_t         dir_obs_new_entry_out,
+    output VX_l2_moesi_pkg::coh_req_op_e           dir_obs_cause_op_out,
+    output logic [VX_l2_moesi_pkg::L2_MAX_SHARERS-1:0] dir_obs_cur_sharer_vec_out,
+    output VX_l2_moesi_pkg::moesi_dir_state_e      dir_obs_cur_dir_state_out
 );
 
     import VX_l2_moesi_pkg::*;
@@ -783,6 +791,37 @@ module VX_l2_coh_slice_top #(
         ecc_status_out.ce_total = perf_cnt_out.ecc_ce_count;
         ecc_status_out.ue_total = perf_cnt_out.ecc_ue_count;
     end
+
+    // Track per-slice active transaction previous directory state & cause op for live checker
+    moesi_dir_state_e          obs_prev_state_r;
+    coh_req_op_e               obs_cause_op_r;
+    logic [L2_MAX_SHARERS-1:0] obs_cur_sharer_r;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            obs_prev_state_r <= DIR_ST_I;
+            obs_cause_op_r   <= COH_REQ_NONE;
+            obs_cur_sharer_r <= '0;
+        end else begin
+            if (sf_eval_valid && sf_eval_ready) begin
+                obs_prev_state_r <= sf_eval_dir_entry.state;
+                obs_cause_op_r   <= sf_eval_req.op;
+                obs_cur_sharer_r <= sf_eval_dir_entry.sharer_vec;
+            end
+            if (dir_commit_valid && dir_commit_ready) begin
+                obs_prev_state_r <= dir_commit_entry.state;
+                obs_cur_sharer_r <= dir_commit_entry.sharer_vec;
+            end
+        end
+    end
+
+    assign dir_obs_upd_valid_out      = dir_commit_valid && dir_commit_ready;
+    assign dir_obs_upd_addr_out       = dir_commit_addr;
+    assign dir_obs_prev_state_out     = obs_prev_state_r;
+    assign dir_obs_new_entry_out      = dir_commit_entry;
+    assign dir_obs_cause_op_out       = obs_cause_op_r;
+    assign dir_obs_cur_sharer_vec_out = obs_cur_sharer_r;
+    assign dir_obs_cur_dir_state_out  = obs_prev_state_r;
 
     `UNUSED_VAR (ord_issue_requeued)
     `UNUSED_VAR (ord_q_empty)

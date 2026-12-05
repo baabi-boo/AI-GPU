@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+`include "VX_platform.vh"
 module VX_moesi_sva_monitors
     import VX_l2_moesi_pkg::*;
     import VX_p2_coh_bridge_pkg::*;
@@ -41,19 +42,19 @@ module VX_moesi_sva_monitors
     function automatic logic dir_entry_swmr_legal(input l2_dir_entry_t e);
         int sh_cnt;
         logic owner_in_sharers;
-        logic _unused_e;
-        _unused_e = &{1'b0, e.line_tag, e.dirty_in_llc, e.sf_tracked, e.rrpv, e.poison};
-        if (_unused_e) begin
-            return 1'b0;
-        end
+        `UNUSED_VAR (e.line_tag)
+        `UNUSED_VAR (e.dirty_in_llc)
+        `UNUSED_VAR (e.sf_tracked)
+        `UNUSED_VAR (e.rrpv)
+        `UNUSED_VAR (e.poison)
         if (!e.valid || (e.state == DIR_ST_I) || (e.state == DIR_ST_POISON)) begin
             return 1'b1;
         end
         sh_cnt = popcnt16(e.sharer_vec);
         owner_in_sharers = (int'(e.owner_node) < L2_MAX_SHARERS) ? e.sharer_vec[e.owner_node[3:0]] : 1'b0;
         case (e.state)
-            DIR_ST_M: return (sh_cnt <= 1) && ((sh_cnt == 0) || owner_in_sharers);
-            DIR_ST_E: return (sh_cnt <= 1) && ((sh_cnt == 0) || owner_in_sharers);
+            DIR_ST_M: return (sh_cnt == 1) && owner_in_sharers;
+            DIR_ST_E: return (sh_cnt == 1) && owner_in_sharers;
             DIR_ST_O: return (sh_cnt >= 1) && owner_in_sharers;
             DIR_ST_S: return (sh_cnt >= 1);
             default:  return 1'b1;
@@ -87,9 +88,11 @@ module VX_moesi_sva_monitors
         end
     end
 
-    logic _unused_prev_ecc;
-    assign _unused_prev_ecc = &{1'b0, prev_ecc_q.ce_detected, prev_ecc_q.ue_detected,
-                                prev_ecc_q.last_syndrome, prev_ecc_q.last_set, prev_ecc_q.last_way};
+    `UNUSED_VAR (prev_ecc_q.ce_detected)
+    `UNUSED_VAR (prev_ecc_q.ue_detected)
+    `UNUSED_VAR (prev_ecc_q.last_syndrome)
+    `UNUSED_VAR (prev_ecc_q.last_set)
+    `UNUSED_VAR (prev_ecc_q.last_way)
 
     // Cluster-level telemetry monotonicity & X-freedom
     always_ff @(posedge clk) begin
@@ -205,8 +208,8 @@ module VX_moesi_sva_monitors
             end
         end
 
-        logic _unused_slice_cnts;
-        assign _unused_slice_cnts = &{1'b0, snp_inflight_q, wb_sent_cnt_q};
+        `UNUSED_VAR (snp_inflight_q)
+        `UNUSED_VAR (wb_sent_cnt_q)
 
         always_ff @(posedge clk) begin
             if (!reset && prev_valid_q && !prev_reset_q) begin

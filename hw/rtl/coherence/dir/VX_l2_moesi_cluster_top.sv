@@ -61,6 +61,13 @@ module VX_l2_moesi_cluster_top #(
 
     l2_ecc_status_t [NUM_SLICES-1:0]       slice_ecc_status_w;
     l2_perf_cnt_t   [NUM_SLICES-1:0]       slice_perf_cnt_w;
+    logic [NUM_SLICES-1:0]                 slice_dir_upd_v_w;
+    logic [NUM_SLICES-1:0][L2_PA_W-1:0]    slice_dir_upd_addr_w;
+    moesi_dir_state_e [NUM_SLICES-1:0]     slice_dir_prev_st_w;
+    l2_dir_entry_t [NUM_SLICES-1:0]        slice_dir_new_ent_w;
+    coh_req_op_e [NUM_SLICES-1:0]          slice_dir_cause_op_w;
+    logic [NUM_SLICES-1:0][L2_MAX_SHARERS-1:0] slice_cur_sharer_vec_w;
+    moesi_dir_state_e [NUM_SLICES-1:0]     slice_cur_dir_st_w;
 
     // Instantiate per-ingress VX_l2_slice_hash_router to map req_in[p].addr -> home slice
     for (genvar p = 0; p < NUM_SLICES; ++p) begin : g_hash_router
@@ -173,8 +180,25 @@ module VX_l2_moesi_cluster_top #(
             .ecc_inj_en     (ecc_inj_en && (s == 0)),
             .ecc_inj_mask   (ecc_inj_mask),
             .ecc_status_out (slice_ecc_status_w[s]),
-            .perf_cnt_out   (slice_perf_cnt_w[s])
+            .perf_cnt_out   (slice_perf_cnt_w[s]),
+            .dir_obs_upd_valid_out      (slice_dir_upd_v_w[s]),
+            .dir_obs_upd_addr_out       (slice_dir_upd_addr_w[s]),
+            .dir_obs_prev_state_out     (slice_dir_prev_st_w[s]),
+            .dir_obs_new_entry_out      (slice_dir_new_ent_w[s]),
+            .dir_obs_cause_op_out       (slice_dir_cause_op_w[s]),
+            .dir_obs_cur_sharer_vec_out (slice_cur_sharer_vec_w[s]),
+            .dir_obs_cur_dir_state_out  (slice_cur_dir_st_w[s])
         );
+    end
+
+    if (NUM_SLICES > 1) begin : g_unused_slice_obs
+        `UNUSED_VAR (slice_dir_upd_v_w[NUM_SLICES-1:1])
+        `UNUSED_VAR (slice_dir_upd_addr_w[NUM_SLICES-1:1])
+        `UNUSED_VAR (slice_dir_prev_st_w[NUM_SLICES-1:1])
+        `UNUSED_VAR (slice_dir_new_ent_w[NUM_SLICES-1:1])
+        `UNUSED_VAR (slice_dir_cause_op_w[NUM_SLICES-1:1])
+        `UNUSED_VAR (slice_cur_sharer_vec_w[NUM_SLICES-1:1])
+        `UNUSED_VAR (slice_cur_dir_st_w[NUM_SLICES-1:1])
     end
 
     // -------------------------------------------------------------------------
@@ -561,6 +585,11 @@ module VX_l2_moesi_cluster_top #(
     logic [31:0]                           dir_ext_d2d_hazard_stalls_w;
     logic [11:0]                           dir_ext_proto_max_dwell_w;
 
+    moesi_dir_state_e                      dir_ext_dir_prev_st_w;
+    coh_req_op_e                           dir_ext_dir_cause_op_w;
+    logic [L2_MAX_SHARERS-1:0]             dir_ext_coh_sharer_vec_w;
+    moesi_dir_state_e                      dir_ext_coh_dir_st_w;
+
     always_comb begin
         dir_ext_arb_req_valid_w  = '0;
         dir_ext_arb_req_addr_w   = '0;
@@ -575,9 +604,6 @@ module VX_l2_moesi_cluster_top #(
         dir_ext_txn_done_id_w    = '0;
         dir_ext_txn_done_addr_w  = '0;
         dir_ext_txn_done_node_w  = '0;
-        dir_ext_dir_upd_v_w      = 1'b0;
-        dir_ext_dir_upd_addr_w   = '0;
-        dir_ext_dir_new_ent_w    = '0;
         dir_ext_cause_op_w       = COH_REQ_NONE;
 
         for (int s = 0; s < NUM_SLICES; ++s) begin
@@ -595,13 +621,31 @@ module VX_l2_moesi_cluster_top #(
                     dir_ext_cause_op_w       = req_in[s].op;
                 end
             end
-            if (rsp_out[s].valid && rsp_out_ready[s]) begin
-                dir_ext_rsp_valid_w     = 1'b1;
-                dir_ext_rsp_w           = rsp_out[s];
-                dir_ext_txn_done_v_w    = 1'b1;
-                dir_ext_txn_done_id_w   = rsp_out[s].txn_id;
-                dir_ext_txn_done_addr_w = rsp_out[s].addr;
-                dir_ext_txn_done_node_w = rsp_out[s].dst_node;
+        end
+
+        // Live protocol-checker observation on slice 0 (all transitions & responses share single slice state context)
+        dir_ext_dir_upd_v_w      = slice_dir_upd_v_w[0];
+        dir_ext_dir_upd_addr_w   = slice_dir_upd_addr_w[0];
+        dir_ext_dir_prev_st_w    = slice_dir_prev_st_w[0];
+        dir_ext_dir_new_ent_w    = slice_dir_new_ent_w[0];
+        dir_ext_dir_cause_op_w   = slice_dir_cause_op_w[0];
+        dir_ext_coh_sharer_vec_w = slice_cur_sharer_vec_w[0];
+        dir_ext_coh_dir_st_w     = slice_cur_dir_st_w[0];
+        if (rsp_out[0].valid && rsp_out_ready[0]) begin
+            dir_ext_rsp_valid_w     = 1'b1;
+            dir_ext_rsp_w           = rsp_out[0];
+            dir_ext_txn_done_v_w    = 1'b1;
+            dir_ext_txn_done_id_w   = rsp_out[0].txn_id;
+            dir_ext_txn_done_addr_w = rsp_out[0].addr;
+            dir_ext_txn_done_node_w = rsp_out[0].dst_node;
+        end else begin
+            for (int s = 1; s < NUM_SLICES; ++s) begin
+                if (rsp_out[s].valid && rsp_out_ready[s]) begin
+                    dir_ext_txn_done_v_w    = 1'b1;
+                    dir_ext_txn_done_id_w   = rsp_out[s].txn_id;
+                    dir_ext_txn_done_addr_w = rsp_out[s].addr;
+                    dir_ext_txn_done_node_w = rsp_out[s].dst_node;
+                end
             end
         end
     end
@@ -726,13 +770,13 @@ module VX_l2_moesi_cluster_top #(
         .dir_scrub_ue_cnt          (dir_ext_scrub_ue_cnt_w),
         .dir_upd_valid             (dir_ext_dir_upd_v_w),
         .dir_upd_addr              (dir_ext_dir_upd_addr_w),
-        .dir_prev_state            (DIR_ST_I),
+        .dir_prev_state            (dir_ext_dir_prev_st_w),
         .dir_new_entry             (dir_ext_dir_new_ent_w),
-        .dir_cause_op              (dir_ext_cause_op_w),
+        .dir_cause_op              (dir_ext_dir_cause_op_w),
         .coh_rsp_valid             (dir_ext_rsp_valid_w),
         .coh_rsp                   (dir_ext_rsp_w),
-        .coh_cur_sharer_vec        (16'd0),
-        .coh_cur_dir_state         (DIR_ST_S),
+        .coh_cur_sharer_vec        (dir_ext_coh_sharer_vec_w),
+        .coh_cur_dir_state         (dir_ext_coh_dir_st_w),
         .snoop_was_needed          (1'b0),
         .snoop_was_hit             (1'b0),
         .proto_violation_alert     (dir_ext_proto_viol_alert_w),
@@ -838,11 +882,16 @@ module VX_l2_moesi_cluster_top #(
 
         // Blend SLC & directory extension health/telemetry into cluster outputs
         ecc_status_out.ce_total     = ecc_status_out.ce_total + dir_ext_scrub_ce_cnt_w;
-        ecc_status_out.ue_total     = ecc_status_out.ue_total + dir_ext_scrub_ue_cnt_w;
+        ecc_status_out.ue_total     = ecc_status_out.ue_total + dir_ext_scrub_ue_cnt_w +
+                                      dir_ext_proto_viol_cnt_w;
         ecc_status_out.ce_detected  = ecc_status_out.ce_detected || slc_ext_ecc_warn_w || slc_ext_ecc_storm_w;
         ecc_status_out.ue_detected  = ecc_status_out.ue_detected || slc_ext_ecc_sticky_ue_v_w ||
                                       slc_ext_victim_ecc_err_w || slc_ext_codec_dec_err_w ||
-                                      !slc_ext_codec_rt_ok_w;
+                                      !slc_ext_codec_rt_ok_w || dir_ext_proto_viol_alert_w;
+        if (dir_ext_proto_viol_alert_w && !ecc_status_out.ce_detected && !slc_ext_ecc_sticky_ue_v_w) begin
+            ecc_status_out.last_syndrome = dir_ext_proto_viol_code_w;
+            ecc_status_out.last_set      = dir_ext_proto_viol_addr_w[22:7];
+        end
         ecc_status_out.scrub_cycles = ecc_status_out.scrub_cycles + dir_ext_scrub_walks_cnt_w;
 
         perf_cnt_out.hit_count      = perf_cnt_out.hit_count + {31'd0, slc_ext_victim_hit_w};
@@ -852,9 +901,19 @@ module VX_l2_moesi_cluster_top #(
         perf_cnt_out.tensor_red_ops = perf_cnt_out.tensor_red_ops + slc_ext_perf_w +
                                       {31'd0, slc_ext_kahan_valid_w && !slc_ext_kahan_nan_w};
         perf_cnt_out.mshr_stalls    = perf_cnt_out.mshr_stalls + dir_ext_fair_lock_acqs_w +
-                                      dir_ext_d2d_hazard_stalls_w +
+                                      dir_ext_d2d_hazard_stalls_w + dir_ext_lat_tail_out_w +
                                       {31'd0, slc_ext_mig_throttle_w || slc_ext_pf_valid_w};
     end
+
+`ifdef ASSERTIONS
+    always_ff @(posedge clk) begin
+        if (!reset) begin
+            assert (!dir_ext_proto_viol_alert_w)
+                else $error("VX_l2_moesi_cluster_top: live proto_violation_alert code=%h addr=%h",
+                            dir_ext_proto_viol_code_w, dir_ext_proto_viol_addr_w);
+        end
+    end
+`endif
 
     `UNUSED_VAR (slc_ext_pf_addr_w)
     `UNUSED_VAR (slc_ext_pf_src_node_w)
@@ -919,9 +978,8 @@ module VX_l2_moesi_cluster_top #(
     `UNUSED_VAR (dir_ext_scrub_wr_way_w)
     `UNUSED_VAR (dir_ext_scrub_wr_entry_w)
     `UNUSED_VAR (dir_ext_scrub_wr_par_w)
-    `UNUSED_VAR (dir_ext_proto_viol_alert_w)
-    `UNUSED_VAR (dir_ext_proto_viol_code_w)
-    `UNUSED_VAR (dir_ext_proto_viol_addr_w)
+    `UNUSED_VAR (dir_ext_proto_viol_addr_w[6:0])
+    `UNUSED_VAR (dir_ext_proto_viol_addr_w[L2_PA_W-1:23])
     `UNUSED_VAR (dir_ext_d2d_alloc_ready_w)
     `UNUSED_VAR (dir_ext_d2d_alloc_epoch_w)
     `UNUSED_VAR (dir_ext_d2d_rmt_rsp_ready_w)
@@ -945,10 +1003,8 @@ module VX_l2_moesi_cluster_top #(
     `UNUSED_VAR (dir_ext_lat_max_cyc_w)
     `UNUSED_VAR (dir_ext_lat_total_txns_w)
     `UNUSED_VAR (dir_ext_ovf_active_cnt_w)
-    `UNUSED_VAR (dir_ext_proto_viol_cnt_w)
     `UNUSED_VAR (dir_ext_d2d_comp_cnt_w)
     `UNUSED_VAR (dir_ext_lat_win_avg_w)
-    `UNUSED_VAR (dir_ext_lat_tail_out_w)
     `UNUSED_VAR (dir_ext_proto_max_dwell_w)
 
 endmodule

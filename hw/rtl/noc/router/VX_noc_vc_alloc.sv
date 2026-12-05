@@ -29,8 +29,9 @@ module VX_noc_vc_alloc #(
     // Downstream credits per output port & VC
     input  logic [NUM_PORTS-1:0][NUM_VCS-1:0][CREDIT_W-1:0]  downstream_credits,
 
-    // Tail release strobes from input VC state trackers
+    // Tail release strobes from input VC state trackers & active multicast reservations
     input  logic [NUM_PORTS-1:0][NUM_VCS-1:0]                vc_tail_release,
+    input  logic [NUM_PORTS-1:0][NUM_VCS-1:0]                mcast_vc_reserved,
 
     // Grants back to input VC state trackers
     output logic [NUM_PORTS-1:0][NUM_VCS-1:0]                vc_alloc_grant,
@@ -94,7 +95,7 @@ module VX_noc_vc_alloc #(
                         vn_match = (ov == int'(req_out_vc[ip][iv])) && (ov != int'(VN_ESC));
                     end
 
-                    ovc_free   = !ovc_busy_r[op_idx][ov];
+                    ovc_free   = !ovc_busy_r[op_idx][ov] && !mcast_vc_reserved[op_idx][ov];
                     has_credit = (downstream_credits[op_idx][ov] != '0);
                     if (vc_need_vca[ip][iv] && (int'(req_out_port[ip][iv]) < NUM_PORTS)) begin
                         req_matrix[op_idx][ov][ivc_idx] = vn_match && ovc_free && has_credit;

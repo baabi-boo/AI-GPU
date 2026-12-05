@@ -488,18 +488,48 @@ int main(int argc, char** argv) {
         reqs = {};
 
         int ack_cnt = 0;
+        int nack_cnt = 0;
         int nack_or_ack = 0;
         for (int c = 0; c < 300 && nack_or_ack < 2; ++c) {
             h.service_cycle(reqs, rsps);
             for (const auto& r : rsps) {
                 if (r.txn_id == 22 || r.txn_id == 23) {
                     ++nack_or_ack;
-                    if (r.rsp_op == CohRspOp::COH_RSP_ACK) ++ack_cnt;
+                    if (r.rsp_op == CohRspOp::COH_RSP_ACK || r.rsp_op == CohRspOp::COH_RSP_DATA_M) {
+                        check(r.grant_state == MoesiStable::MOESI_M, "Upgrade winner receives MOESI_M grant");
+                        ++ack_cnt;
+                    } else if (r.rsp_op == CohRspOp::COH_RSP_NACK) {
+                        check(r.grant_state == MoesiStable::MOESI_I, "Upgrade loser NACK has MOESI_I grant");
+                        ++nack_cnt;
+                    }
                 }
             }
             rsps.clear();
         }
-        check(nack_or_ack == 2 && ack_cnt >= 1, "Concurrent upgrade race serialized cleanly (winner ACK, loser serialized/NACK)");
+        check(nack_or_ack == 2 && ack_cnt == 1 && nack_cnt == 1,
+              "Concurrent upgrade race serialized cleanly (1 winner ACK, 1 loser NACK)");
+
+        // O-owner PutS must preserve SWMR (owner remains in sharer_vec)
+        uint64_t o_puts_addr = make_line_addr(4, 3);
+        Sector512 o_base = fill_sec(0x77770000ULL);
+        Sector512 o_dirty = fill_sec(0x88880000ULL);
+        h.init_line(o_puts_addr, o_base);
+        CohRsp om = h.run_single_txn(
+            CohReq{true, 24, 0, 0, CohReqOp::COH_REQ_GETM, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, o_puts_addr}, 0);
+        check(om.valid && om.grant_state == MoesiStable::MOESI_M, "O-owner PutS setup GetM");
+        h.update_l1_on_grant(0, o_puts_addr, MoesiStable::MOESI_M, o_dirty, true);
+        CohRsp os = h.run_single_txn(
+            CohReq{true, 25, 1, 0, CohReqOp::COH_REQ_GETS, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, o_puts_addr}, 1);
+        check(os.valid && os.grant_state == MoesiStable::MOESI_S && os.data == o_dirty,
+              "O-owner PutS setup M->O+S");
+        h.update_l1_on_grant(1, o_puts_addr, MoesiStable::MOESI_S, os.data, false);
+        CohRsp o_puts_rsp = h.run_single_txn(
+            CohReq{true, 26, 0, 0, CohReqOp::COH_REQ_PUTS, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, o_puts_addr}, 0);
+        check(o_puts_rsp.valid && !o_puts_rsp.poison, "O-owner PutS completed without SWMR fault");
+        // Verify Node 2 GetS still gets latest dirty o_dirty from preserved owner Node 0
+        CohRsp o_chk = h.run_single_txn(
+            CohReq{true, 27, 2, 0, CohReqOp::COH_REQ_GETS, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, o_puts_addr}, 2);
+        check(o_chk.valid && o_chk.data == o_dirty, "Post O-owner PutS GetS still retrieves dirty data from owner");
     }
 
     // -------------------------------------------------------------------------

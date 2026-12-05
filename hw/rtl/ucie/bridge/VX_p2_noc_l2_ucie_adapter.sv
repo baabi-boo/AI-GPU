@@ -212,22 +212,14 @@ module VX_p2_noc_l2_ucie_adapter #(
     //                 ucie_rx_snp_in -> Local NoC
     //                 niu_snp_out -> core_snp_out
     // -------------------------------------------------------------------------
-    // Wait: how does the adapter know whether an L2 slice snoop (`l2_snp_out[s]`) targets
-    // a local agent or a remote-die agent?
-    // Look at `l2_coh_snp_t`:
-    //   `tgt_node` (5b, bit 4 = die_id or node_id >= NUM_NODES!), `tgt_mask` (16b, bits [15:4] or [7:4] for remote nodes).
-    // Let's handle BOTH conventions cleanly!
-    //   1) If `dual_die_en && ((l2_snp_out[s].tgt_node >= L2_NODE_ID_W'(NUM_NODES)) || |(l2_snp_out[s].tgt_mask & ~16'((1 << NUM_NODES)-1)))`:
-    //      or if `l2_snp_out[s].tgt_node[4] != local_die_id` when encoded with die bit:
-    //      Send a copy to `ucie_tx_snp_out` (if any remote sharer / remote tgt_node) AND/OR local NoC if any local sharers!
-    //   Even simpler:
-    //   - `snp_has_remote = dual_die_en && ((l2_snp_out[s].tgt_node >= L2_NODE_ID_W'(NUM_NODES)) || (|(l2_snp_out[s].tgt_mask[15:NUM_NODES])))`
-    //   - `snp_has_local  = (l2_snp_out[s].tgt_node < L2_NODE_ID_W'(NUM_NODES)) || (|(l2_snp_out[s].tgt_mask[NUM_NODES-1:0]))`
-    //   Let's check! If `tgt_mask == 0` and `tgt_node < NUM_NODES`, it's purely local (`niu_snp_in[s]`).
-    //   If `tgt_node >= NUM_NODES` or `tgt_mask` includes nodes `>= NUM_NODES`, it forwards over `ucie_tx_snp_out`!
-    logic [NUM_SLICES-1:0] snp_needs_rem_w;
-    logic [NUM_SLICES-1:0] snp_needs_loc_w;
-    logic [NUM_SLICES-1:0] snp_rem_gnt_w;
+    // Route L2 slice snoops to local NoC agents, remote UCIe TX, or both when
+    // sharers span both dies (mask[7:0] = Die 0 nodes, mask[15:8] = Die 1 nodes).
+    logic [NUM_SLICES-1:0]         snp_needs_rem_w;
+    logic [NUM_SLICES-1:0]         snp_needs_loc_w;
+    logic [NUM_SLICES-1:0]         loc_snp_sent_q;
+    logic [NUM_SLICES-1:0]         rem_snp_sent_q;
+    logic [NUM_SLICES-1:0]         snp_rem_req_w;
+    logic [NUM_SLICES-1:0]         snp_rem_gnt_w;
     logic [$clog2(NUM_SLICES)-1:0] snp_rem_idx_w;
     logic                          snp_rem_valid_w;
 
@@ -252,6 +244,7 @@ module VX_p2_noc_l2_ucie_adapter #(
                                  ((l2_snp_out[s].tgt_mask != 16'd0) ? (|rem_mask) : tgt_is_rem_node);
             snp_needs_loc_w[s] = l2_snp_out[s].valid &&
                                  (!dual_die_en || ((l2_snp_out[s].tgt_mask != 16'd0) ? (|loc_mask) : tgt_is_loc_node));
+            snp_rem_req_w[s]   = snp_needs_rem_w[s] && !rem_snp_sent_q[s];
         end
     end
 
@@ -260,7 +253,7 @@ module VX_p2_noc_l2_ucie_adapter #(
     ) u_rem_snp_arb (
         .clk          (clk),
         .reset        (reset),
-        .requests     (snp_needs_rem_w),
+        .requests     (snp_rem_req_w),
         .grant_index  (snp_rem_idx_w),
         .grant_onehot (snp_rem_gnt_w),
         .grant_valid  (snp_rem_valid_w),
@@ -290,12 +283,21 @@ module VX_p2_noc_l2_ucie_adapter #(
         end
     end
 
+    logic [NUM_SLICES-1:0] loc_snp_fire_w;
+    logic [NUM_SLICES-1:0] rem_snp_fire_w;
+    logic [NUM_SLICES-1:0] loc_snp_req_w;
+
     always_comb begin
         for (int i = 0; i < NUM_NODES; ++i) begin
-            logic loc_ok;
-            logic rem_ok;
-            loc_ok = snp_needs_loc_w[i] ? niu_snp_ready[i] : 1'b1;
-            rem_ok = snp_needs_rem_w[i] ? (snp_rem_gnt_w[i] && ucie_tx_snp_ready) : 1'b1;
+            logic loc_done;
+            logic rem_done;
+
+            loc_snp_req_w[i]  = snp_needs_loc_w[i] && !loc_snp_sent_q[i];
+            loc_snp_fire_w[i] = loc_snp_req_w[i] && niu_snp_ready[i];
+            rem_snp_fire_w[i] = snp_rem_req_w[i] && snp_rem_gnt_w[i] && ucie_tx_snp_ready;
+
+            loc_done = !snp_needs_loc_w[i] || loc_snp_sent_q[i] || loc_snp_fire_w[i];
+            rem_done = !snp_needs_rem_w[i] || rem_snp_sent_q[i] || rem_snp_fire_w[i];
 
             niu_snp_in[i]       = l2_snp_out[i];
             if (dual_die_en) begin
@@ -303,15 +305,32 @@ module VX_p2_noc_l2_ucie_adapter #(
                 niu_snp_in[i].tgt_mask = (local_die_id == 1'b0) ? {8'd0, l2_snp_out[i].tgt_mask[7:0]}
                                                                 : {8'd0, l2_snp_out[i].tgt_mask[15:8]};
             end
-            niu_snp_in[i].valid = snp_needs_loc_w[i] && rem_ok;
-            l2_snp_out_ready[i] = loc_ok && rem_ok;
+            niu_snp_in[i].valid = loc_snp_req_w[i];
+            l2_snp_out_ready[i] = l2_snp_out[i].valid && loc_done && rem_done;
         end
 
         ucie_rx_snp_ready = 1'b0;
         if (ucie_rx_snp_in.valid) begin
-            if (!snp_needs_loc_w[0]) begin
+            if (!loc_snp_req_w[0]) begin
                 niu_snp_in[0]     = ucie_rx_snp_norm_w;
                 ucie_rx_snp_ready = niu_snp_ready[0];
+            end
+        end
+    end
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            loc_snp_sent_q <= '0;
+            rem_snp_sent_q <= '0;
+        end else begin
+            for (int s = 0; s < NUM_SLICES; ++s) begin
+                if (!l2_snp_out[s].valid || l2_snp_out_ready[s]) begin
+                    loc_snp_sent_q[s] <= 1'b0;
+                    rem_snp_sent_q[s] <= 1'b0;
+                end else begin
+                    loc_snp_sent_q[s] <= loc_snp_sent_q[s] || loc_snp_fire_w[s];
+                    rem_snp_sent_q[s] <= rem_snp_sent_q[s] || rem_snp_fire_w[s];
+                end
             end
         end
     end
@@ -476,10 +495,15 @@ module VX_p2_noc_l2_ucie_adapter #(
             local_hits_q  <= 32'd0;
             remote_fwds_q <= 32'd0;
         end else begin
+            logic [31:0] local_hits_inc;
+            local_hits_inc = 32'd0;
             for (int i = 0; i < NUM_NODES; ++i) begin
                 if (core_req_in[i].valid && core_req_ready[i] && !core_req_is_rem_w[i]) begin
-                    local_hits_q <= local_hits_q + 32'd1;
+                    local_hits_inc = local_hits_inc + 32'd1;
                 end
+            end
+            if (local_hits_inc != 32'd0) begin
+                local_hits_q <= local_hits_q + local_hits_inc;
             end
             if (ucie_tx_req_out.valid && ucie_tx_req_ready) begin
                 remote_fwds_q <= remote_fwds_q + 32'd1;

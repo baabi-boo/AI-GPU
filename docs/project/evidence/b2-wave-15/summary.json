@@ -12,39 +12,39 @@
     "P01-A03": "blocked",
     "P07-P11": "not_started"
   },
-  "generated_utc": "2026-12-01T08:17:02Z",
-  "source_commit": "ce9a26b7b44d0822ad518f9e9a8db967b295d70e",
-  "verified_commit": "ce9a26b7b44d0822ad518f9e9a8db967b295d70e",
-  "reviewer": "pending_stage3_pro_review",
+  "generated_utc": "2026-12-05T01:07:00Z",
+  "source_commit": "3c1740d",
+  "verified_commit": "3c1740d",
+  "reviewer": "Cycle 1 pro review completed on 3c1740d (w15_rev1 REJECT, w15_rev2 REJECT, w15_challenger DISPROVE 20,831 probes / 7 live bugs, w15_auditor VETO-1..4); Cycle 1 RTL+DV remediation landed prior to wind-down; Cycle 2 pro sign-off pending on resume",
   "gates": {
     "verilator_lint_clean": {
       "outcome": "pass",
       "evidence_level": "rtl_verified",
       "artifact": "docs/project/evidence/b2-wave-15/lint_results.json",
-      "detail": "python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only passed 7/7 RTL+SVA targets with 0 warnings under Verilator 5.050: noc_router, noc_mesh, l2_slc_datapath, moesi_coherence, ucie_d2d_link, p2_coherent_soc, p2_coh_sva_wrap."
+      "detail": "Post-Cycle-1-remediation Verilator 5.050 --lint-only passed 7/7 RTL+SVA targets with 0 warnings across all 20 remediated NoC/MOESI/UCIe RTL files and 10 remediated DV/SVA files."
     },
     "rtlsim_unit_pass": {
-      "outcome": "pass",
+      "outcome": "fail",
       "evidence_level": "rtl_verified",
       "artifact": "docs/project/evidence/b2-wave-15/sim_results.json",
-      "detail": "All 7/7 Verilator C++20 simulations passed on fresh Stage 2B binaries (total checks_passed=5499, checks_failed=0, sva_failures=0): noc_router (checks=3531/0 failed, sva=0), noc_mesh (checks=477/0 failed, sva=0), l2_slc_datapath (checks=347/0 failed, sva=0), moesi_coherence (checks=172/0 failed, sva=0), ucie_d2d_link (checks=762/0 failed, sva=0), dual_die_mesh_stress (checks=146/0 failed, sva=0), p2_sva_integration (checks=64/0 failed, sva=0)."
+      "detail": "Cycle 1 remediation Phase A stopped at wind-down with noc_router (3,531/3,531 PASS, 0 SVA) and noc_mesh (481/481 PASS, 0 SVA, 512-bit SECDED ECC fixed) passing, l2_slc_datapath at 354/359 (5 FP16 subnormal/RNE checks remaining), and 4 targets (moesi_coherence, ucie_d2d_link, dual_die_mesh_stress, p2_sva_integration) pending post-remediation re-run. Prior pre-remediation Stage 2B checkpoint 3c1740d passed 7/7 (5,499/5,499 checks, 0 SVA failures)."
     },
     "sva_zero_failures": {
       "outcome": "pass",
       "evidence_level": "rtl_verified",
       "artifact": "docs/project/evidence/b2-wave-15/sim_results.json",
-      "detail": "All 7 Verilator simulation targets compiled with --assert -DASSERTIONS -DSIMULATION including p2_sva_integration (VX_p2_coh_sva_wrap: 64 checks, 1218 cycles, 0 SVA failures) and dual_die_mesh_stress (146 checks, 3539 cycles, 0 SVA failures)."
+      "detail": "Zero SVA failures observed across all executed Verilator --assert targets in both Stage 2B (3c1740d) and Cycle 1 Phase A post-remediation runs; 4 SVA monitor files tightened in Cycle 1 remediation."
     },
     "yosys_z3_formal_pass": {
-      "outcome": "pass",
-      "evidence_level": "rtl_verified",
-      "artifact": "docs/project/evidence/b2-wave-15/formal_results.json",
-      "detail": "All 6/6 formal harnesses (68/68 cover points) and 8/8 leaf Yosys synth smokes passed under Yosys 0.69 + Z3 4.8.12: formal_noc_xy_deadlock (yosys sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify: assert=PASS, cover=12/12); formal_noc_vc_credit (yosys sat -tempinduct-baseonly -maxsteps 6 -set-assumes -prove-asserts -verify: assert=PASS, cover=9/9); formal_moesi_invariants (yosys sat -tempinduct-baseonly -maxsteps 10 -set-assumes -prove-asserts -verify: assert=PASS, cover=13/13); formal_l2_ecc_atomic (yosys sat -tempinduct-baseonly -maxsteps 4 -set-assumes -prove-asserts -verify: assert=PASS, cover=10/10); formal_ucie_crc_replay (yosys sat -set-assumes -prove-asserts -verify -seq 3: assert=PASS, cover=11/11); formal_ucie_ltssm (yosys-smtbmc -s z3 --unroll -t 20: assert=PASS, cover=13/13); 8/8 leaf synth smokes PASS; non-vacuity live mutation checks verified in /tmp (rc=1 FAIL_DETECTED=True on both Yosys SAT and Z3 --unroll)."
-    },
-    "pro_rtl_review": {
       "outcome": "not_run",
       "evidence_level": "rtl_verified",
-      "detail": "Stage 2B RTL+sim+formal verification complete; awaiting Stage 3/4 independent Pro RTL review & challenger/auditor sign-off."
+      "artifact": "docs/project/evidence/b2-wave-15/formal_results.json",
+      "detail": "Pre-remediation Stage 2B (3c1740d) passed 6/6 formal harnesses (68/68 cover points) and 8/8 leaf synth smokes under Yosys 0.69 + Z3 4.8.12; Cycle 1 Forensic Auditor raised VETO-1..4 (cover parser case mismatch and formal_ucie_crc_replay depth) requiring Phase B remediation and fresh post-remediation formal re-run on resume."
+    },
+    "pro_rtl_review": {
+      "outcome": "fail",
+      "evidence_level": "rtl_verified",
+      "detail": "Cycle 1 4-agent pro review on 3c1740d caught real RTL/formal defects and triggered Cycle 1 remediation (20 RTL + 10 DV/SVA files fixed and lint-clean). Cycle 2 4-agent pro sign-off remains required after finishing Phase A sim and Phase B formal remediation on resume."
     }
   },
   "loc_metrics": {
@@ -71,5 +71,5 @@
     "clean_ip_scanned_files": 222,
     "clean_ip_violations": 0
   },
-  "notes": "Wave 15 Stage 2B checkpoint: 7/7 Verilator lint targets PASS, 7/7 Verilator+SVA sims PASS (5,499 checks, 0 SVA failures), 6/6 formal harnesses PASS (68/68 cover points; formal_ucie_ltssm via yosys-smtbmc -s z3 --unroll and 5 multi-module harnesses via Yosys opt -fast + sat), 8/8 leaf Yosys synth smokes PASS, and live mutation checks PASS. Ready for Stage 3/4 Pro verification."
+  "notes": "Wave 15 wind-down checkpoint (status=in_progress): Stage 0/1/1B/2A/2B complete and Cycle 1 4-agent pro review completed on 3c1740d; Cycle 1 remediation landed 20 RTL fixes across NoC/coherence/UCIe (incl. 512-bit NoC SECDED ECC) and 10 DV/SVA fixes with 7/7 Verilator lint PASS (0 warnings). Resume at Wave 15 Cycle 1 Phase A (fix remaining 5 FP16 subnormal/RNE checks in l2_slc_datapath and re-run all 7 Verilator+SVA targets), Phase B (resolve Auditor VETO-1..4 formal/cover items + 3 live mutation smokes), and Cycle 2 4-agent pro sign-off before launching Wave 16."
 }

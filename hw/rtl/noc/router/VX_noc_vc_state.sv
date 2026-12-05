@@ -27,6 +27,7 @@ module VX_noc_vc_state #(
     input  logic [NUM_VCS-1:0]                      vc_alloc_grant,
     input  VX_noc_pkg::noc_vn_e [NUM_VCS-1:0]       vc_alloc_out_vc,
     input  logic [NUM_VCS-1:0]                      esc_promote_en,
+    input  logic [NUM_PORTS-1:0][NUM_VCS-1:0]       out_vc_reserved,
 
     // Switch allocation grants & multicast fork completion
     input  logic [NUM_VCS-1:0]                      sw_grant,
@@ -59,6 +60,7 @@ module VX_noc_vc_state #(
     import VX_noc_pkg::*;
 
     localparam int FLIT_CNT_W   = $clog2(MAX_PKT_FLITS + 2);
+    localparam int VC_W         = (NUM_VCS > 1) ? $clog2(NUM_VCS) : 1;
     localparam logic IS_MESH_IN = (PORT_ID != int'(PORT_LOCAL));
 
     `STATIC_ASSERT(NUM_VCS >= 1, ("NUM_VCS must be >= 1"))
@@ -93,31 +95,51 @@ module VX_noc_vc_state #(
     logic [NUM_VCS-1:0][31:0]              pkts_fwd_r;
 
     logic [NUM_VCS-1:0]                    comb_mcast_pkt;
+    logic [NUM_VCS-1:0]                    comb_mcast_ovc_busy;
     logic [NUM_VCS-1:0]                    comb_atomicity_err;
 
     // Next-state logic, QoS inheritance + age escalation, and output decode
     always_comb begin
         for (int v = 0; v < NUM_VCS; ++v) begin
-            noc_qos_e base_qos;
-            noc_qos_e boosted_qos;
-            logic     age_boost_hit;
-            logic     in_locked_state;
-            logic     pkt_id_mismatch;
-            logic     src_dst_mismatch;
-            logic     unexpected_head;
-            logic     burst_overflow;
+            noc_qos_e      base_qos;
+            noc_qos_e      boosted_qos;
+            logic          age_boost_hit;
+            logic          in_locked_state;
+            logic          pkt_id_mismatch;
+            logic          src_dst_mismatch;
+            logic          unexpected_head;
+            logic          burst_overflow;
+            logic          esc_promo_qos;
+            logic [VC_W-1:0] mcast_ovc_idx;
+            logic [VC_W-1:0] wait_ovc_idx;
+            logic            wait_ovc_busy;
 
             state_n[v] = state_r[v];
             comb_mcast_pkt[v] = head_flit[v].hdr.mcast_en &&
                                 (head_flit[v].hdr.route_mode == ROUTE_MCAST_XY) &&
                                 ($countones(route_info[v].mcast_port_mask) > 1);
+            mcast_ovc_idx = (int'(route_info[v].out_vc) < NUM_VCS) ? VC_W'(int'(route_info[v].out_vc)) : '0;
+            comb_mcast_ovc_busy[v] = 1'b0;
+            for (int op = 0; op < NUM_PORTS; ++op) begin
+                if (route_info[v].mcast_port_mask[op] && out_vc_reserved[op][mcast_ovc_idx]) begin
+                    comb_mcast_ovc_busy[v] = 1'b1;
+                end
+            end
+
+            wait_ovc_idx  = (int'(out_vc_r[v]) < NUM_VCS) ? VC_W'(int'(out_vc_r[v])) : '0;
+            wait_ovc_busy = 1'b0;
+            for (int op = 0; op < NUM_PORTS; ++op) begin
+                if (mcast_pmask_r[v][op] && out_vc_reserved[op][wait_ovc_idx]) begin
+                    wait_ovc_busy = 1'b1;
+                end
+            end
 
             case (state_r[v])
                 VC_ST_IDLE: begin
                     if (vc_valid[v] && head_is_head[v]) begin
                         if (route_valid[v]) begin
                             if (comb_mcast_pkt[v]) begin
-                                state_n[v] = VC_ST_MCAST_FORK;
+                                state_n[v] = comb_mcast_ovc_busy[v] ? VC_ST_WAIT_VC : VC_ST_MCAST_FORK;
                             end else begin
                                 state_n[v] = VC_ST_WAIT_VC;
                             end
@@ -132,7 +154,7 @@ module VX_noc_vc_state #(
                         state_n[v] = VC_ST_IDLE;
                     end else if (route_valid[v]) begin
                         if (comb_mcast_pkt[v]) begin
-                            state_n[v] = VC_ST_MCAST_FORK;
+                            state_n[v] = comb_mcast_ovc_busy[v] ? VC_ST_WAIT_VC : VC_ST_MCAST_FORK;
                         end else begin
                             state_n[v] = VC_ST_WAIT_VC;
                         end
@@ -142,6 +164,10 @@ module VX_noc_vc_state #(
                 VC_ST_WAIT_VC: begin
                     if (!vc_valid[v]) begin
                         state_n[v] = VC_ST_IDLE;
+                    end else if (is_mcast_r[v]) begin
+                        if (!wait_ovc_busy) begin
+                            state_n[v] = VC_ST_MCAST_FORK;
+                        end
                     end else if (vc_alloc_grant[v]) begin
                         state_n[v] = VC_ST_ACTIVE;
                     end
@@ -163,7 +189,7 @@ module VX_noc_vc_state #(
                     if (vc_valid[v] && head_is_head[v]) begin
                         if (route_valid[v]) begin
                             if (comb_mcast_pkt[v]) begin
-                                state_n[v] = VC_ST_MCAST_FORK;
+                                state_n[v] = comb_mcast_ovc_busy[v] ? VC_ST_WAIT_VC : VC_ST_MCAST_FORK;
                             end else begin
                                 state_n[v] = VC_ST_WAIT_VC;
                             end
@@ -200,7 +226,9 @@ module VX_noc_vc_state #(
             age_boost_hit = (age_boost_thresh != 8'd0) &&
                             (age_cnt_r[v] >= {4'd0, age_boost_thresh});
 
-            if (in_esc_r[v] || esc_promote_en[v]) begin
+            esc_promo_qos = esc_promote_en[v] && (state_r[v] == VC_ST_WAIT_VC) && !is_mcast_r[v];
+
+            if (in_esc_r[v] || esc_promo_qos) begin
                 boosted_qos = QOS_CRITICAL;
             end else if (age_boost_hit) begin
                 case (base_qos)
@@ -218,7 +246,7 @@ module VX_noc_vc_state #(
             vc_need_route[v]          = (state_r[v] == VC_ST_IDLE && vc_valid[v] && head_is_head[v]) ||
                                         (state_r[v] == VC_ST_ROUTING && vc_valid[v]) ||
                                         (state_r[v] == VC_ST_DRAIN && vc_valid[v] && head_is_head[v]);
-            vc_need_vca[v]            = (state_r[v] == VC_ST_WAIT_VC) && vc_valid[v];
+            vc_need_vca[v]            = (state_r[v] == VC_ST_WAIT_VC) && vc_valid[v] && !is_mcast_r[v];
             vc_need_swa[v]            = (state_r[v] == VC_ST_ACTIVE) && vc_valid[v];
             vc_is_mcast[v]            = (state_r[v] == VC_ST_MCAST_FORK) ||
                                         ((state_r[v] != VC_ST_IDLE) && is_mcast_r[v]);
@@ -284,12 +312,13 @@ module VX_noc_vc_state #(
                 end
 
                 // Latch allocated output VC from separable VC allocator
-                if ((state_r[v] == VC_ST_WAIT_VC) && vc_alloc_grant[v]) begin
+                if ((state_r[v] == VC_ST_WAIT_VC) && !is_mcast_r[v] && vc_alloc_grant[v]) begin
                     out_vc_r[v] <= vc_alloc_out_vc[v];
                 end
 
-                // Escape promotion elevates a waiting VC onto VN_ESC
-                if (esc_promote_en[v] && (state_r[v] == VC_ST_WAIT_VC || state_r[v] == VC_ST_ACTIVE)) begin
+                // Escape promotion elevates a waiting unicast VC onto VN_ESC before VCA grant
+                if (esc_promote_en[v] && (state_r[v] == VC_ST_WAIT_VC) &&
+                    !is_mcast_r[v] && !vc_alloc_grant[v]) begin
                     in_esc_r[v] <= 1'b1;
                     out_vc_r[v] <= VN_ESC;
                 end

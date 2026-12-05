@@ -459,6 +459,101 @@ int main(int argc, char** argv) {
                 check(new_r.rdata == exp.new_sector, "FP16/BF16 AMO matches golden IEEE-754 RNE");
             }
         }
+
+        // Directed FP16 subnormal exactness checks (smallest, boundary, RNE ties)
+        {
+            struct Fp16SubVec {
+                uint16_t mem16;
+                uint16_t arg16;
+                L2AmoOp  op;
+                uint16_t exp16;
+                const char* desc;
+            };
+            const std::array<Fp16SubVec, 9> fp16_sub_vecs = {{
+                {0x0001U, 0x0000U, L2AmoOp::L2_AMO_ADD, 0x0001U, "FP16 subnormal 0x0001 + 0.0 == 0x0001"},
+                {0x0200U, 0x0000U, L2AmoOp::L2_AMO_ADD, 0x0200U, "FP16 subnormal 0x0200 + 0.0 == 0x0200"},
+                {0x03FFU, 0x0000U, L2AmoOp::L2_AMO_ADD, 0x03FFU, "FP16 max subnormal 0x03FF + 0.0 == 0x03FF"},
+                {0x0001U, 0x0001U, L2AmoOp::L2_AMO_ADD, 0x0002U, "FP16 subnormal 0x0001 + 0x0001 == 0x0002"},
+                {0x0200U, 0x0200U, L2AmoOp::L2_AMO_ADD, 0x0400U, "FP16 subnormal-to-normal carry 0x0200+0x0200==0x0400"},
+                {0x0800U, 0x0001U, L2AmoOp::L2_AMO_ADD, 0x0800U, "FP16 RNE tie-to-even near subnormal (even LSB 0x0800 + half-ULP 0x0001 -> 0x0800)"},
+                {0x0801U, 0x0001U, L2AmoOp::L2_AMO_ADD, 0x0802U, "FP16 RNE tie-to-even near subnormal (odd LSB 0x0801 + half-ULP 0x0001 -> 0x0802)"},
+                {0x3800U, 0x0C00U, L2AmoOp::L2_AMO_ADD, 0x3800U, "FP16 RNE tie-to-even (even LSB 0x3800 + half-ULP 0x0C00 -> 0x3800)"},
+                {0x3801U, 0x0C00U, L2AmoOp::L2_AMO_ADD, 0x3802U, "FP16 RNE tie-to-even (odd LSB 0x3801 + half-ULP 0x0C00 -> 0x3802)"},
+            }};
+            for (const auto& sv : fp16_sub_vecs) {
+                uint8_t boff = 2; // lane 1
+                uint64_t addr = set_addr(120 + tid, 11, boff);
+                Sector512 init_s{}, arg_s{};
+                for (int i = 0; i < 8; ++i) {
+                    init_s[i] = static_cast<uint64_t>(sv.mem16) * 0x0001000100010001ULL;
+                    arg_s[i]  = static_cast<uint64_t>(sv.arg16) * 0x0001000100010001ULL;
+                }
+                h.issue_cmd(false, true, false, false, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_FP16,
+                            L2ReplPolicy::L2_REPL_SRRIP, tid++, addr, init_s);
+                h.issue_cmd(false, false, false, true, sv.op, L2Dtype::L2_DTYPE_FP16,
+                            L2ReplPolicy::L2_REPL_SRRIP, tid++, addr, arg_s, 0ULL);
+                CmdRsp new_r = h.issue_cmd(false, false, false, false, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_FP16,
+                                           L2ReplPolicy::L2_REPL_SRRIP, tid++, addr, Sector512{});
+                AtomicResult exp = eval_atomic_fp(sv.op, L2Dtype::L2_DTYPE_FP16, boff, init_s, arg_s, 0ULL);
+                uint16_t got16 = get_u16(new_r.rdata, 1);
+                check(got16 == sv.exp16 && new_r.rdata == exp.new_sector, sv.desc);
+            }
+        }
+
+        // Directed WB-snoop-hit write and AMO hazard verification
+        {
+            h.reset();
+            h.wb_log().clear();
+            for (uint64_t t = 1; t <= 4; ++t) {
+                h.issue_cmd(true, true, false, false, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32,
+                            L2ReplPolicy::L2_REPL_SRRIP, static_cast<uint8_t>(10 + t),
+                            set_addr(t, 6), make_pat(0x2000ULL * t));
+            }
+            // Hold WB drain stalled and evict a dirty victim into WB buffer
+            dut->wb_mem_req_ready = 0;
+            CmdRsp ev_r = h.issue_cmd(false, true, false, false, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32,
+                                      L2ReplPolicy::L2_REPL_SRRIP, 20, set_addr(5, 6), make_pat(0x5000ULL));
+            check(ev_r.victim_valid && ev_r.victim_dirty, "WB snoop write/AMO test evicted dirty victim");
+            uint64_t vic_addr = ev_r.victim_addr;
+
+            // Present a write to vic_addr while WB is stalled -> cmd_ready must deassert
+            dut->cmd_valid = 1;
+            dut->cmd_is_write = 1;
+            dut->cmd_is_fill = 0;
+            dut->cmd_is_evict = 0;
+            dut->cmd_is_amo = 0;
+            dut->cmd_addr = vic_addr;
+            dut->clk = 0; dut->eval();
+            check(dut->cmd_ready == 0, "Write hitting pending WB buffer stalls cmd_ready cleanly");
+
+            // Also verify AMO hitting pending WB buffer stalls cmd_ready cleanly
+            dut->cmd_is_write = 0;
+            dut->cmd_is_amo = 1;
+            dut->cmd_amo_op = static_cast<uint8_t>(L2AmoOp::L2_AMO_ADD);
+            dut->cmd_dtype = static_cast<uint8_t>(L2Dtype::L2_DTYPE_INT32);
+            dut->clk = 0; dut->eval();
+            check(dut->cmd_ready == 0, "AMO hitting pending WB buffer stalls cmd_ready cleanly");
+            dut->cmd_valid = 0;
+            dut->cmd_is_amo = 0;
+
+            // Release WB drain and verify write + AMO both commit without data loss
+            dut->wb_mem_req_ready = 1;
+            for (int c = 0; c < 12; ++c) h.step();
+            check(!h.wb_log().empty() && h.wb_log().back().addr == vic_addr, "WB drained stalled victim");
+
+            Sector512 wr_sec = make_pat(0x88880000ULL);
+            h.issue_cmd(true, true, false, false, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32,
+                        L2ReplPolicy::L2_REPL_SRRIP, 21, vic_addr, wr_sec);
+            Sector512 amo_arg{};
+            amo_arg[0] = 0x00000010ULL;
+            h.issue_cmd(false, false, false, true, L2AmoOp::L2_AMO_ADD, L2Dtype::L2_DTYPE_INT32,
+                        L2ReplPolicy::L2_REPL_SRRIP, 22, vic_addr, amo_arg);
+            CmdRsp rd_after = h.issue_cmd(false, false, false, false, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32,
+                                          L2ReplPolicy::L2_REPL_SRRIP, 23, vic_addr, Sector512{});
+            AtomicResult exp_after = eval_atomic_int(L2AmoOp::L2_AMO_ADD, L2Dtype::L2_DTYPE_INT32, 0, wr_sec, amo_arg, 0);
+            check(rd_after.hit && rd_after.rdata == exp_after.new_sector,
+                  "Post-WB-drain write + AMO preserved exact updated data");
+        }
         check(dut->atomic_ops_out > 0, "atomic_ops_out counter incremented");
     }
 

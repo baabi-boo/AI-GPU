@@ -239,30 +239,46 @@ module VX_l2_sharer_tracker (
             end
 
             COH_REQ_PUTS: begin
-                nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
-                if (cur_state == DIR_ST_O) begin
-                    nxt_owner_comb = cur_owner_node;
+                if ((cur_state == DIR_ST_O) && req_is_owner) begin
+                    // Dirty O-owner cannot clean-evict via PutS; preserve owner bit in sharer_vec
+                    nxt_sharers_comb = cur_sharer_vec;
+                    nxt_owner_comb   = cur_owner_node;
                 end else begin
-                    nxt_owner_comb = '0;
+                    nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
+                    if (cur_state == DIR_ST_O) begin
+                        nxt_owner_comb = cur_owner_node;
+                    end else begin
+                        nxt_owner_comb = '0;
+                    end
                 end
             end
 
             COH_REQ_PUTE,
             COH_REQ_PUTM: begin
-                nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
-                if (req_is_owner) begin
-                    nxt_owner_comb = '0;
+                if (l2_state_has_owner(cur_state) && !req_is_owner) begin
+                    // Non-owner cannot drop another node's ownership
+                    nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
+                    nxt_owner_comb   = cur_owner_node;
+                    nxt_dirty_comb   = cur_dirty_in_llc;
                 end else begin
-                    nxt_owner_comb = cur_owner_node;
+                    nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
+                    nxt_owner_comb   = '0;
+                    nxt_dirty_comb   = (req_op == COH_REQ_PUTM) ? 1'b1 : cur_dirty_in_llc;
                 end
-                nxt_dirty_comb = (req_op == COH_REQ_PUTM) ? 1'b1 : cur_dirty_in_llc;
             end
 
             COH_REQ_PUTO: begin
-                // Owner drops dirty ownership back to LLC; remaining sharers stay in S
-                nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
-                nxt_owner_comb   = '0;
-                nxt_dirty_comb   = 1'b1;
+                if (l2_state_has_owner(cur_state) && !req_is_owner) begin
+                    // Non-owner cannot drop another node's dirty ownership
+                    nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
+                    nxt_owner_comb   = cur_owner_node;
+                    nxt_dirty_comb   = cur_dirty_in_llc;
+                end else begin
+                    // Owner drops dirty ownership back to LLC; remaining sharers stay in S
+                    nxt_sharers_comb = cur_sharer_vec & (~req_node_mask_w);
+                    nxt_owner_comb   = '0;
+                    nxt_dirty_comb   = 1'b1;
+                end
             end
 
             COH_REQ_ATOMIC,
