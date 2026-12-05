@@ -18,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 RTL_ROOT = REPO_ROOT / "hw/rtl"
 DV_SIM_DIR = Path(__file__).resolve().parent
 BUILD_CFG_HW = Path("/home/antigravity/vortex_builds/build64_b2/hw")
+GENERATED_HEADERS = ("VX_config.vh", "VX_types.vh")
 VERILATOR_VLT = REPO_ROOT / "hw/unittest/verilator.vlt.in"
 DEFAULT_BUILD_DIR = Path("/home/antigravity/vortex_builds/w15_dv_sim")
 DEFAULT_OUT_DIR = REPO_ROOT / "docs/project/evidence/b2-wave-15"
@@ -30,7 +31,6 @@ COMMON_PKGS = [
 ]
 
 COMMON_INC = [
-    f"-I{BUILD_CFG_HW}",
     f"-I{RTL_ROOT}",
     f"-I{RTL_ROOT}/libs",
     f"-I{RTL_ROOT}/interfaces",
@@ -289,6 +289,64 @@ def _newest_src_mtime(paths: list[str]) -> float:
     return newest
 
 
+def _generated_config_dir(value: str) -> Path:
+    """Validate explicit input before any build/output work; never fall back."""
+    if not value:
+        raise argparse.ArgumentTypeError("expected a generated-header directory")
+    try:
+        path = Path(value).expanduser().resolve(strict=True)
+        if not path.is_dir():
+            raise argparse.ArgumentTypeError(f"not a directory: {path}")
+        for name in GENERATED_HEADERS:
+            header = path / name
+            if not header.is_file():
+                raise argparse.ArgumentTypeError(f"missing generated header: {header}")
+            with header.open("rb") as stream:
+                if not stream.read(1):
+                    raise argparse.ArgumentTypeError(f"empty generated header: {header}")
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return path
+
+
+def _reject_config_cleanup_overlap(config_dir: Path, build_dir: Path, selected: list[str]) -> None:
+    """Protect explicit inputs before *any* selected target can clean its tree."""
+    roots = {}
+    for name in selected:
+        if name not in SIM_TARGETS:  # Unknown names never reach run_sim.
+            continue
+        target = build_dir / name
+        try:
+            roots[name] = target.resolve(strict=True)
+        except FileNotFoundError:  # Fresh build directories need not exist yet.
+            roots[name] = target.resolve(strict=False)
+
+    # A chain such as external header -> link in build -> external file still
+    # depends on the middle link. Check actual link entries as well as endpoints.
+    config_dir = config_dir.absolute()
+    pending = [config_dir, *(config_dir / name for name in GENERATED_HEADERS)]
+    seen: set[Path] = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        entries = [path.resolve(strict=True)]
+        if path != path.parent:
+            pending.append(path.parent)
+        if path.is_symlink():
+            parent = path.parent.resolve(strict=True)
+            entries.append(parent / path.name)
+            pending.append(parent / os.readlink(path))
+        for entry in entries:
+            for name, root in roots.items():
+                if entry == root or root in entry.parents:
+                    raise argparse.ArgumentTypeError(
+                        f"{entry} overlaps simulation cleanup root for {name!r}: {root}; "
+                        "keep generated inputs outside selected target directories"
+                    )
+
+
 def _resolve_verilator() -> str:
     env_v = os.environ.get("VERILATOR_BIN")
     if env_v:
@@ -313,7 +371,7 @@ def _parse_check_counts(stdout_text: str) -> dict[str, int]:
     return counts
 
 
-def run_lint(name: str, verilator_bin: str) -> dict[str, object]:
+def run_lint(name: str, verilator_bin: str, *, config_dir: Path = BUILD_CFG_HW) -> dict[str, object]:
     cfg = LINT_TARGETS[name]
     top = str(cfg["top"])
     params = list(cfg["params"])  # type: ignore[arg-type]
@@ -332,6 +390,7 @@ def run_lint(name: str, verilator_bin: str) -> dict[str, object]:
         "-DVX_CFG_XLEN_64",
         "-y", str(RTL_ROOT / "libs"),
         *params,
+        f"-I{config_dir}",
         *COMMON_INC,
         "--top-module", top,
         *COMMON_PKGS,
@@ -354,7 +413,8 @@ def run_lint(name: str, verilator_bin: str) -> dict[str, object]:
     }
 
 
-def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict[str, object]:
+def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool, *,
+            config_dir: Path = BUILD_CFG_HW) -> dict[str, object]:
     cfg = SIM_TARGETS[name]
     top = str(cfg["top"])
     tb_cpp = str(DV_SIM_DIR / str(cfg["tb"]))
@@ -394,6 +454,7 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         "-DVX_CFG_XLEN_64",
         "-y", str(RTL_ROOT / "libs"),
         *params,
+        f"-I{config_dir}",
         *COMMON_INC,
         "--Mdir", str(obj_dir),
         "-o", str(exe_path),
@@ -514,15 +575,27 @@ def main() -> int:
     parser.add_argument("--test", default="all", help="Single target name or 'all'")
     parser.add_argument("--build-dir", type=Path, default=DEFAULT_BUILD_DIR, help="Out-of-tree build directory")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Evidence JSON output directory")
+    parser.add_argument("--config-dir", metavar="DIR",
+                        help="Directory containing generated VX_config.vh and VX_types.vh "
+                             f"(default: {BUILD_CFG_HW}); keep inputs outside selected simulation targets")
     parser.add_argument("--clean", action="store_true", help="Force clean rebuild")
     args = parser.parse_args()
+
+    do_lint = args.lint_only or (not args.sim_only)
+    do_sim = args.sim_only or (not args.lint_only)
+    sel_sim = list(SIM_TARGETS) if args.test == "all" else [args.test]
+    config_dir = BUILD_CFG_HW
+    if args.config_dir is not None:  # Preserve the unvalidated legacy default.
+        try:
+            config_dir = _generated_config_dir(args.config_dir)
+            if do_sim:
+                _reject_config_cleanup_overlap(Path(args.config_dir).expanduser(), args.build_dir, sel_sim)
+        except (argparse.ArgumentTypeError, OSError, RuntimeError, ValueError) as exc:
+            parser.error(f"--config-dir: {exc}")
 
     verilator_bin = _resolve_verilator()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     overall_rc = 0
-
-    do_lint = args.lint_only or (not args.sim_only)
-    do_sim = args.sim_only or (not args.lint_only)
 
     if do_lint:
         sel_lint = list(LINT_TARGETS.keys()) if args.test == "all" else [args.test]
@@ -532,7 +605,7 @@ def main() -> int:
             if name not in LINT_TARGETS:
                 print(f"[run_dv] unknown lint target: {name}", file=sys.stderr)
                 return 2
-            res = run_lint(name, verilator_bin)
+            res = run_lint(name, verilator_bin, config_dir=config_dir)
             lint_results.append(res)
             if int(res["returncode"]) != 0:  # type: ignore[arg-type]
                 lint_rc = int(res["returncode"])  # type: ignore[arg-type]
@@ -549,14 +622,13 @@ def main() -> int:
             return lint_rc
 
     if do_sim:
-        sel_sim = list(SIM_TARGETS.keys()) if args.test == "all" else [args.test]
         sim_results: list[dict[str, object]] = []
         sim_rc = 0
         for name in sel_sim:
             if name not in SIM_TARGETS:
                 print(f"[run_dv] unknown sim target: {name}", file=sys.stderr)
                 return 2
-            res = run_sim(name, verilator_bin, args.build_dir, args.clean)
+            res = run_sim(name, verilator_bin, args.build_dir, args.clean, config_dir=config_dir)
             sim_results.append(res)
             if res["verdict"] != "PASS":
                 sim_rc = int(res["returncode"]) or 1  # type: ignore[arg-type]
