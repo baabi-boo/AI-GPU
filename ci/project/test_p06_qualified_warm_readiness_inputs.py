@@ -30,6 +30,12 @@ def snapshot(root):
         for path in root.rglob("*") if path.is_file() and not path.is_symlink()}
 
 
+def _with_frozen_warm_measurements(test):
+    """Mark this one temporary-copy test as using pinned warm measurement data."""
+    test._frozen_warm_measurement_fixture = True
+    return test
+
+
 class ContractInputTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="p06-readiness-contract-inputs-")
@@ -40,20 +46,38 @@ class ContractInputTests(unittest.TestCase):
                                                qualification.SOURCE_PROOF_SHA256)
         self.helpers = readiness.admission.reader_sources()
         self.prerequisites = readiness.admission.prerequisite_input_rows(self.proof)
-        paths = {row["path"] for row in
-                 self.proof["measurement_sources"] + self.helpers + self.prerequisites}
-        paths.add(qualification.warm.MANIFEST_PATH)
-        self.assertLess(sum((ROOT / name).stat().st_size for name in paths), 5 * 1024**2)
+        measured = self.proof["measurement_sources"]
+        protected = {row["path"] for row in self.helpers + self.prerequisites}
+        protected.add(qualification.warm.MANIFEST_PATH)
+        paths = protected | {row["path"] for row in measured}
+        staged = None
+        test = getattr(self, self._testMethodName)
+        use_frozen_warm = getattr(test, "_frozen_warm_measurement_fixture", False) is True
+        if use_frozen_warm:
+            # Only a marked temporary-copy test can substitute measured fixture
+            # data. Current helper, proof and prerequisite roles stay current.
+            from p06_frozen_packet_sources_test_fixture import stage_inputs_for_synthetic_packet
+            staged = stage_inputs_for_synthetic_packet(
+                "warm", measured, sorted(protected), lambda name: (ROOT / name).read_bytes())
+            if type(staged) is not dict:
+                raise ValueError("synthetic warm readiness measurements were not staged")
+            self.assertLess(sum(len(body) for body in staged.values()), 5 * 1024**2)
+        else:
+            self.assertLess(sum((ROOT / name).stat().st_size for name in paths), 5 * 1024**2)
         for name in paths:
             target = self.source / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, target)
+            if not use_frozen_warm:
+                shutil.copyfile(ROOT / name, target)
+            else:
+                target.write_bytes(staged[name])
 
     def observe(self):
         checks = readiness._Checks()
         original = readiness._inspect_contracts({"source_dir": self.source}, checks)
         return indexed(checks), original
 
+    @_with_frozen_warm_measurements
     def test_frozen_proofs_sampling_and_all_69_measurements_are_bound_without_admission(self):
         before = snapshot(self.source)
         with mock.patch.object(readiness.admission, "Admission") as admission, \
@@ -79,6 +103,7 @@ class ContractInputTests(unittest.TestCase):
         self.assertEqual(original, readiness.qualification.base_proof())
         self.assertEqual(snapshot(self.source), before)
 
+    @_with_frozen_warm_measurements
     def test_changed_caller_and_missing_measurement_do_not_hide_other_rows(self):
         caller = readiness.qualification.CHANGED_SOURCE
         missing = "sim/common/perf_counter.h"
@@ -135,6 +160,7 @@ class ContractInputTests(unittest.TestCase):
                 finally:
                     target.write_bytes(body)
 
+    @_with_frozen_warm_measurements
     def test_raising_semantic_proof_helper_preserves_frozen_measurement_checks(self):
         with mock.patch.object(readiness.qualification, "load_proof",
                                side_effect=ValueError("semantic proof helper failed")):
@@ -145,6 +171,7 @@ class ContractInputTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "observed" for row in measured))
         self.assertIsNotNone(original)
 
+    @_with_frozen_warm_measurements
     def test_helper_and_prerequisite_mismatches_remain_separate_from_measurements(self):
         helper = "ci/project/p06_qualified_warm_admission.py"
         prerequisite = readiness.qualification.base_proof()["diagnostics"]["public_source_inventory"]["path"]
