@@ -94,11 +94,11 @@ These are local simulation observations, not full Wave 15 qualification. The old
 
 ---
 
-### 2. Exactly What Needs to Be Resumed From Here
+### 2. Original PR #7 handoff (historical; see the replay checkpoint above)
 
 #### Immediate Step 1 — Complete Wave 15 (`status: in_progress` → `complete`)
 1. **Wave 15 Cycle 1 Phase A (Verilator + SVA Sims):**
-   - Resolve the remaining **5 FP16 subnormal / RNE tie-to-even checks** in `hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv` and `hw/dv/noc_coherence/sim/p2_golden_ref.cpp` / `tb_l2_slc_datapath.cpp` (recorded in [`docs/project/evidence/b2-wave-15/sim_results.json`](docs/project/evidence/b2-wave-15/sim_results.json)):
+   - Historical checkpoint: five FP16 subnormal / RNE tie-to-even checks were reported in [the archived simulation log](docs/project/evidence/b2-wave-15/sim_results.json). They did not reproduce in the fresh 361/361 L2 replay; keep the vectors and do not change arithmetic based on the archived failures alone:
      - `0x0001 + 0.0 == 0x0001`, `0x0200 + 0.0 == 0x0200`, `0x03FF + 0.0 == 0x03FF`, `0x0001 + 0x0001 == 0x0002`, and odd-LSB `0x3801 + half-ULP -> 0x3802`.
    - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --sim-only --test all --clean` and confirm `7/7` PASS (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
 2. **Wave 15 Cycle 1 Phase B (Formal VETO-1..4 Remediation):**
