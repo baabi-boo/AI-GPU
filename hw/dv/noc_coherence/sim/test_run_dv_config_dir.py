@@ -36,7 +36,7 @@ class ConfigDirTests(unittest.TestCase):
         return ["run_dv.py", mode, "--test", "noc_router", "--build-dir", str(self.build),
                 "--out-dir", str(self.out), *extra]
 
-    def capture(self, mode, *extra):
+    def capture_call(self, mode, *extra):
         with patch.object(sys, "argv", self.args(mode, *extra)), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             if mode == "--lint-only":
@@ -48,7 +48,24 @@ class ConfigDirTests(unittest.TestCase):
                     with self.assertRaises(BuildCaptured):
                         dv.main()
             self.assertEqual(called.call_count, 1)
-            return called.call_args.args[0]
+            return called.call_args
+
+    def capture(self, mode, *extra):
+        return self.capture_call(mode, *extra).args[0]
+
+    def test_driver_override_is_consumed_by_argv_not_child_environment(self):
+        driver = str(self.root / "selected compiler")
+        parent = {"VERILATOR_BIN": driver, "VERILATOR_ROOT": "tool fixture",
+                  "MAKEFLAGS": "-j8", "PATH": "path fixture"}
+        for mode in ("--lint-only", "--sim-only"):
+            with self.subTest(mode=mode), patch.dict(os.environ, parent, clear=True):
+                called = self.capture_call(mode)
+                self.assertEqual(called.args[0][0], driver)
+                expected = {key: value for key, value in parent.items() if key != "VERILATOR_BIN"}
+                if mode == "--sim-only":
+                    expected.pop("MAKEFLAGS")
+                self.assertEqual(dict(called.kwargs.get("env", os.environ)), expected)
+                self.assertEqual(dict(os.environ), parent)
 
     def test_explicit_relative_directory_both_modes(self):
         old_cwd = os.getcwd()

@@ -357,6 +357,14 @@ def _resolve_verilator() -> str:
     return "verilator"
 
 
+def _verilator_child_env() -> dict[str, str]:
+    env = dict(os.environ)
+    # run_dv consumes this as the driver selector. The upstream launcher
+    # uses the same name for its backend, so keep it out of the child env.
+    env.pop("VERILATOR_BIN", None)
+    return env
+
+
 def _parse_check_counts(stdout_text: str) -> dict[str, int]:
     counts = {"checks_passed": 0, "checks_failed": 0, "sva_failures": 0}
     m_p = re.search(r"CHECKS_PASSED=(\d+)", stdout_text)
@@ -398,7 +406,8 @@ def run_lint(name: str, verilator_bin: str, *, config_dir: Path = BUILD_CFG_HW) 
     ]
     t0 = time.monotonic()
     print(f"[run_dv] LINT {name} ({top}) ...")
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False, timeout=180)
+    proc = subprocess.run(cmd, cwd=REPO_ROOT, env=_verilator_child_env(),
+                          capture_output=True, text=True, check=False, timeout=180)
     if proc.stdout:
         print(proc.stdout, end="")
     if proc.stderr:
@@ -470,7 +479,7 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool, *,
 
     t0 = time.monotonic()
     print(f"[run_dv] BUILD {name} ({top}) -> {exe_path} ...")
-    env = dict(os.environ)
+    env = _verilator_child_env()
     env.pop("MAKEFLAGS", None)
     build_rc = 0
     build_out = ""
