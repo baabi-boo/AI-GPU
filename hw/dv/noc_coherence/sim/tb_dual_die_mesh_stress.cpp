@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "VVX_p2_coherent_soc_top.h"
 #include "p2_golden_ref.h"
+#include "p2_dual_die_host_tick.hpp"
 #include <verilated.h>
 
 #include <array>
@@ -232,10 +233,25 @@ public:
     }
 
     void service_cycle(std::vector<CohRsp>& completed_rsps) {
+        QueueRetirement pops{};
+        p2_ref::host_tick::tick(p2_ref::host_tick::Operations{
+            [&] { pack_pending(); },
+            [&](bool high) { dies_[0]->clk = high; dies_[1]->clk = high; },
+            [&] { cross_wire_turn(); },
+            [&] { service_settled(completed_rsps, pops); },
+            [&] { dies_[0]->eval(); dies_[1]->eval(); },
+            [&] { retire_pops(pops); },
+        }, cycles_);
+    }
+
+private:
+    struct QueueRetirement {
         std::array<std::array<bool, NUM_NODES>, 2> pop_req{};
         std::array<std::array<bool, NUM_NODES>, 2> pop_srsp{};
         std::array<std::array<bool, NUM_SLICES>, 2> pop_mrsp{};
+    };
 
+    void pack_pending() {
         for (int die = 0; die < 2; ++die) {
             auto* d = dies_[die];
             wide_zero<REQ_WORDS>(d->core_req_in.data());
@@ -258,24 +274,23 @@ public:
                 }
             }
         }
+    }
 
-        auto cross_wire = [&]() {
-            dies_[0]->eval();
-            dies_[1]->eval();
-            for (int w = 0; w < 19; ++w) {
-                dies_[0]->ucie_rdi_rx_in[w] = dies_[1]->ucie_rdi_tx_out[w];
-                dies_[1]->ucie_rdi_rx_in[w] = dies_[0]->ucie_rdi_tx_out[w];
-            }
-            dies_[0]->ucie_rdi_tx_ready = dies_[1]->ucie_rdi_rx_ready;
-            dies_[1]->ucie_rdi_tx_ready = dies_[0]->ucie_rdi_rx_ready;
-            dies_[0]->ucie_sb_rx_in     = dies_[1]->ucie_sb_tx_out;
-            dies_[1]->ucie_sb_rx_in     = dies_[0]->ucie_sb_tx_out;
-        };
+    void cross_wire_turn() {
+        dies_[0]->eval();
+        dies_[1]->eval();
+        for (int w = 0; w < 19; ++w) {
+            dies_[0]->ucie_rdi_rx_in[w] = dies_[1]->ucie_rdi_tx_out[w];
+            dies_[1]->ucie_rdi_rx_in[w] = dies_[0]->ucie_rdi_tx_out[w];
+        }
+        dies_[0]->ucie_rdi_tx_ready = dies_[1]->ucie_rdi_rx_ready;
+        dies_[1]->ucie_rdi_tx_ready = dies_[0]->ucie_rdi_rx_ready;
+        dies_[0]->ucie_sb_rx_in     = dies_[1]->ucie_sb_tx_out;
+        dies_[1]->ucie_sb_rx_in     = dies_[0]->ucie_sb_tx_out;
+    }
 
-        dies_[0]->clk = 0; dies_[1]->clk = 0;
-        cross_wire();
-        cross_wire();
-
+    void service_settled(std::vector<CohRsp>& completed_rsps, QueueRetirement& pops) {
+        auto& [pop_req, pop_srsp, pop_mrsp] = pops;
         for (int die = 0; die < 2; ++die) {
             auto* d = dies_[die];
             for (int n = 0; n < NUM_NODES; ++n) {
@@ -365,11 +380,10 @@ public:
                 }
             }
         }
+    }
 
-        dies_[0]->clk = 1; dies_[1]->clk = 1;
-        dies_[0]->eval(); dies_[1]->eval();
-        ++cycles_;
-
+    void retire_pops(const QueueRetirement& pops) {
+        const auto& [pop_req, pop_srsp, pop_mrsp] = pops;
         for (int die = 0; die < 2; ++die) {
             for (int n = 0; n < NUM_NODES; ++n) {
                 if (pop_req[die][n]) pending_core_req_[die][n].pop_front();
@@ -380,6 +394,8 @@ public:
             }
         }
     }
+
+public:
 
     CohRsp exec_txn(int die, int local_node, const CohReq& rq) {
         pending_core_req_[die][local_node].push_back(rq);

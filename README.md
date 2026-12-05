@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Two-die simulation host refactor:** The stock stress test now shares a tick helper that keeps required queue and bridge updates separate from optional observation. A fresh local Verilator 5.050 build and run of the unchanged stock scenario passed all 150 checks in 4,018 cycles. The stock entry point and default seven-test suite are unchanged. This verifies the stock path only, not the opt-in ordinary bridge, a second replay, or hardware qualification.
+
 **MOESI formal cover inventory:** Before issuing native cover queries, the runner now binds all 13 original MOESI cover statements to their own sampled signals and rejects missing or ambiguous mappings. The authored frame-six queries, ten-frame assertion bound and assumptions are unchanged. All 25 focused tests passed locally, and the mapper accepted all 13 sites in a retained native model. Separate original frame-six runs verified four witnesses and seven no-model results; two interrupted results earned no credit. This is not an aggregate assertion or hosted check pass.
 
 **Formal file-list portability:** The tracked generated-header include list now has a text filename so the existing clean RTL handoff exporter audits and includes it. Its two lines and include behavior are unchanged. All six exporter checks and the focused formal tests passed locally; this is not a hosted Governance pass or hardware sign-off.
