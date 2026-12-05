@@ -1,5 +1,8 @@
 # Current project status
 
+**ADR-007 (`aigpu-b2` Commercial Pre-Silicon Program, Waves 13–32) merged to `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7) (`456d6d4`):**
+`W13` (`0a0077f`) and `W14` (`27c15b2`, Pillar 1 `TFRv2`/`tcgen05` + 256 KiB `TMEM` RTL) are **`complete`** with unanimous 4/4 `pro` sign-off; `W15` (`faa15c9`, Pillar 2 Coherent 2D Mesh NoC + L2/SLC MOESI Directory + UCIe 2.0 D2D RTL) is **`in_progress`** at Cycle 1 remediation (`7/7` Verilator lint PASS, `20` RTL + `10` DV/SVA fixes merged; `5` remaining FP16 subnormal/RNE checks in `l2_slc_datapath` + Phase B formal VETO-1..4 + Cycle 2 `pro` review to resume). Cumulative verified code: **`72,880 / 500,000`** net non-test production LOC (`14.58%`) + **`26,860`** net verification/test LOC (`0` anti-bloat/frozen-path violations). See the [master README handoff](../../README.md#current-program-status--adr-007-aigpu-b2-commercial-pre-silicon-program-merged-via-pr-7), [master plan](b2-commercial-master-plan.md), and [wave ledger](b2_program_ledger.json).
+
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and
 `P07`–`P11` remain `not_started` (unwaived physical FPGA / commercial tapeout

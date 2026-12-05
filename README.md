@@ -14,6 +14,118 @@ simulator configuration. “NVIDIA-style” describes the ambition of programmab
 compute, specialized matrix units, fast memory and usable software. It does not
 mean NVIDIA performance, CUDA compatibility, product equivalence or affiliation.
 
+---
+
+## Current Program Status — ADR-007 (`aigpu-b2` Commercial Pre-Silicon Program, Merged via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7))
+
+All development from `feat/aigpu-b2-commercial` has been merged cleanly into `master` at commit [`456d6d4`](https://github.com/baabi-boo/AI-GPU/commit/456d6d42850ca5d3a49fddf5886e11bf4a2bb661) (`faa15c9` branch tip, `251` changed files relative to ADR-006 base `96424fa`).
+
+> **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
+> Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
+
+### Cumulative Verified Progress Snapshot (`master` @ `456d6d4`)
+
+| Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
+|---|---:|---:|---|
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`72,880`** (`14.58%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,812` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
+| — `rtl_silicon` *(Pillar 1 + Pillar 2 SystemVerilog RTL)* | `64,068` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie}/` |
+| — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `0` *(Waves 19–31)* | `365,000` | Scheduled in Waves 19–31 |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`26,860`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence}/`, `ci/project/test_b2_*.py` |
+| **Completed / In-Progress / Remaining Waves** | **`2` / `1` / `17`** | `20` (`Waves 13–32`) | [`docs/project/b2-commercial-master-plan.md`](docs/project/b2-commercial-master-plan.md) |
+| **Anti-bloat / Frozen-path / Clean-IP Violations** | **`0` / `0` / `0`** | `0` | `check_project.py`, `b2_program_tracker.py --verify` |
+
+---
+
+### 1. What Has Been Completed and Merged to `master`
+
+#### Prior Foundation Preserved (`P00`–`P06` + `ADR-006` Tracks A–F @ `96424fa`)
+- Completed `P00`, `P02`–`P06` and `ADR-006` pre-silicon Tracks A–F (`aigpu-b1` 64-core & `aigpu-b1-tile` 4-core profiles, native RV64 `p02-tfr` `rtlsim` AI/LLM kernels through 2-layer Llama `.safetensors` inference, `python/aigpu_sdk/` ONNX/FX compiler, standalone `hw/asic/` SRAM/SDC/UPF/JTAG/SoC shell, 4 OpenROAD 0-DRC PDN-routed ASAP7/Nangate45 GDSII macros, 70 SVA monitors + 4 Z3 formal proofs, and the investor/RFQ data room under [`docs/dataroom/aigpu-b1-architecture-datasheet.md`](docs/dataroom/aigpu-b1-architecture-datasheet.md) and [`docs/dataroom/foundry-rfq-package.md`](docs/dataroom/foundry-rfq-package.md)).
+
+#### `ADR-007` Charter & Program Infrastructure (`605b628`)
+- Ratified [ADR-007](docs/project/decisions.md#adr-007--reticle-class-blackwell-competing-aigpu-b2-commercial-pre-silicon--full-stack-program), [20-wave Master Plan (`Waves 13–32`)](docs/project/b2-commercial-master-plan.md), [machine-readable wave ledger](docs/project/b2_program_ledger.json), and anti-bloat net-production-LOC tracker ([`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) + [`ci/project/test_b2_program_tracker.py`](ci/project/test_b2_program_tracker.py)).
+
+#### Wave 13 — Toolchain/EDA Bootstrap & `aigpu-b2` Architecture Freeze (`0a0077f` — **`complete`**)
+- **Net LOC:** `+8,550` production LOC (`8,812` cumulative) / `+3,105` test LOC (`3,164` cumulative).
+- **Target Architecture Profiles (`ci/profile_check.py` `+0.0%` error across all 5 B1/B2 profiles):**
+  - [`profiles/aigpu-b2.json`](profiles/aigpu-b2.json): Full-reticle single-die datacenter AI GPU (`128` RV64X cores, `512` `TFRv2`/`tcgen05` tensor pipes, `1,152` TFLOPS FP16 / `2,304` FP8 / `4,608` TOPS FP4 dense @ `2.0 GHz`, `128 MiB` L2/SLC + `32 MiB` TMEM, `4.0 TB/s` modeled HBM3E).
+  - [`profiles/aigpu-b2-dual.json`](profiles/aigpu-b2-dual.json): Dual-die CoWoS/UCIe 2.0 unified GPU (`256` cores, `2,304` TFLOPS FP16 / `9,216` TOPS FP4 dense, `256 MiB` unified L2/SLC + `64 MiB` TMEM, `8.0 TB/s` HBM3E + `10 TB/s` UCIe 2.0 D2D).
+  - [`profiles/aigpu-b2-tile.json`](profiles/aigpu-b2-tile.json): 4-core RTL-verifiable compute tile & MPW slice.
+- **Engineering & Gate Tooling:** [`ci/project/b2_arch_spec.py`](ci/project/b2_arch_spec.py), [`ci/project/b2_roofline_compare.py`](ci/project/b2_roofline_compare.py), [`ci/project/b2_ppa_model.py`](ci/project/b2_ppa_model.py), [`ci/project/b2_wave_gates.py`](ci/project/b2_wave_gates.py), [`ci/project/b2_toolchain_verify.py`](ci/project/b2_toolchain_verify.py), and unit suites (`122/122` `test_b2_*.py` PASS, `183/183` core governance tests PASS).
+- **Live Toolchain & Sim/RTL Smoke Verification ([`docs/project/evidence/b2-wave-13/summary.json`](docs/project/evidence/b2-wave-13/summary.json)):** Verified Verilator 5.050, Yosys 0.69, OpenSTA 3.1.0, CIRCT/slang, Z3 4.8.12, OpenROAD ORFS + KLayout Docker, RISC-V GCC 12.2, Clang 20.1.8, and CPU PyTorch 2.15 + ML stack; passed live 4-core `aigpu-b2-tile` SimX (`demo`, `sgemm_tcu`), 1-core RV64 `p02-tfr` `rtlsim` (`demo`, `sgemm_tcu`), and unanimous 4/4 Cycle 2 independent `pro` review (`APPROVE` / `APPROVE` / `CONFIRMED 111/111` / `CLEAN`).
+
+#### Wave 14 — Pillar 1 RTL: 5th-Gen `TFRv2`/`tcgen05` Tensor Core & Dedicated `TMEM` (`27c15b2` — **`complete`**)
+- **Net LOC:** `+30,278` production RTL LOC (`39,090` cumulative) / `+12,157` DV/formal LOC (`15,321` cumulative).
+- **Production RTL (`80` `.sv` files, `78/78` modules instantiated, `0` dead/sink-only modules, `101/101` Clean-IP clean):**
+  - [`hw/rtl/tcu/v2/`](hw/rtl/tcu/v2): `16×8×8` `TFRv2`/`tcgen05`-class systolic Tensor Core (`VX_tcu_v2_top.sv`, `VX_tcu_tmem_cluster_slice.sv`) supporting `NVFP4`, `MXFP4`, `MXFP6` (`E2M3`/`E3M2`), `FP8` (`E4M3`/`E5M2`), `MXFP8`, `BF16`, `FP16`, `TF32`, `INT8`, `2:4` structured sparsity (compressor/decompressor/validator/selector), exact 640-bit wide signed Kulisch FP8/BF16 CSA reduction, hardware block microscaling (`UE8M0`/`E4M3`), asynchronous 2-CTA warp-group WGMMA descriptor queue/scoreboard/barrier control, and fused bias/activation/cast epilogue.
+  - [`hw/rtl/tmem/`](hw/rtl/tmem): Dedicated 256 KiB/core 32-bank **Tensor Memory (`TMEM`)** (`VX_tmem_top.sv`) decoupled from the register file with `ld`/`st`/`mma`/`wait` engines, region allocator, bounds/hazard units, swizzled bank crossbars, and Hsiao `(72,64)` SECDED ECC encoder/decoder/scrubber.
+- **Verification & Unanimous 4/4 `pro` Sign-Off ([`docs/project/evidence/b2-wave-14/summary.json`](docs/project/evidence/b2-wave-14/summary.json)):**
+  - `7/7` Verilator 5.050 `--lint-only -Wall --assert` zero-warning PASS.
+  - `8/8` fresh Verilator C++20 + active SVA (`-DASSERTIONS`) binaries PASS with zero-tolerance exact wide-integer oracle checks (`golden_selftest`, `fp4_fp6_fedp` `2,137` vectors, `fp8_bf16_fedp` `3,345` vectors, `systolic_array` `25` tiles, `sparse_wgmma` `20` tests, `tmem_subsystem` `63` checks w/ `CE=6/UE=1` SECDED, `cluster_slice` end-to-end TCU↔TMEM routing, `epilogue_and_sva` `14` checks / `0` SVA failures).
+  - `6/6` non-vacuous Yosys 0.69 + Z3 4.8.12 formal proofs + `56/56` `$cover` points + live mutation non-vacuity check + `6/6` Yosys leaf synthesis smokes PASS.
+  - Unanimous 4/4 Cycle 5 independent `pro` sign-off (`w14_rev1_c5` `APPROVE`, `w14_rev2_c5` `APPROVE`, `w14_challenger_c5` `CONFIRM 9,840/9,840`, `w14_auditor_c5` `CLEAN`; **18 real RTL bugs caught & fixed** across Cycles 1–5).
+
+#### Wave 15 — Pillar 2 RTL: Coherent 2D Mesh NoC, Distributed L2/SLC MOESI Directory & UCIe 2.0 D2D (`faa15c9` — **`in_progress`**)
+- **Net LOC:** `+33,790` production RTL LOC (`72,880` cumulative) / `+11,539` DV/formal LOC (`26,860` cumulative).
+- **Production RTL (`100` `.sv` files, `96/96` modules instantiated under [`hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv`](hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv)):**
+  - [`hw/rtl/noc/`](hw/rtl/noc): Parameterized 2D Mesh NoC with wormhole VC routers, XY dimension-order deadlock-free routing, escape-VC control, credit-based flow control, 512-bit SECDED ECC (`VX_noc_flit_ecc_{enc,dec}.sv`), multicast fork & collective tree engine, congestion control, token-bucket QoS, and deadlock watchdog.
+  - [`hw/rtl/coherence/`](hw/rtl/coherence): 128 MiB/die Distributed L2/SLC slices, MOESI coherence directory FSM, sharer tracker, protocol checker, atomic FP16/INT ALU-in-L2, and writeback/invalidation ordering.
+  - [`hw/rtl/ucie/`](hw/rtl/ucie): UCIe 2.0 die-to-die coherent streaming link layer (FDI/RDI adapters, LTSSM, CRC/RS-FEC, replay buffer, ack/nak & credit managers, lane deskew/repair, flit authentication, home proxy, and dual-die address interleaver).
+- **Verification Progress Before Wind-Down ([`docs/project/evidence/b2-wave-15/summary.json`](docs/project/evidence/b2-wave-15/summary.json)):**
+  - **Stages 0–2B (`3c1740d`):** Pre-remediation baseline passed `7/7` Verilator lint, `7/7` Verilator+SVA binaries (`5,499/5,499` checks, `0` SVA failures), `6/6` formal harnesses (`68/68` covers), `8/8` Yosys leaf synth smokes, and `2/2` mutation checks.
+  - **Stage 3 Cycle 1 4-agent `pro` review (`3c1740d`):** Surfaced real RTL & formal defects across NoC ECC/escape-VC/multicast, MOESI upgrade race & O-owner PutS SWMR, WB snoop/AMO loss, FP16 subnormal shift, UCIe credit/replay/auth/dedup, and Auditor VETO-1..4 (`run_noc_coh_formal.py` cover-parser case mismatch & `formal_ucie_crc_replay` depth).
+  - **Cycle 1 Remediation Landed (`faa15c9`):** Fixed **20 RTL files** across `noc/`, `coherence/`, and `ucie/` (including full 512-bit 8-lane SECDED ECC disambiguation in `VX_noc_flit_ecc_{enc,dec}.sv`) and **10 DV/SVA files**; post-remediation **`7/7` Verilator lint PASS (`0` warnings)**, **`noc_router` `3,531/3,531` PASS (`0` SVA)**, **`noc_mesh` `481/481` PASS (`0` SVA)**, and `l2_slc_datapath` at `354/359` (`0` SVA).
+
+---
+
+### 2. Exactly What Needs to Be Resumed From Here
+
+#### Immediate Step 1 — Complete Wave 15 (`status: in_progress` → `complete`)
+1. **Wave 15 Cycle 1 Phase A (Verilator + SVA Sims):**
+   - Resolve the remaining **5 FP16 subnormal / RNE tie-to-even checks** in `hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv` and `hw/dv/noc_coherence/sim/p2_golden_ref.cpp` / `tb_l2_slc_datapath.cpp` (recorded in [`docs/project/evidence/b2-wave-15/sim_results.json`](docs/project/evidence/b2-wave-15/sim_results.json)):
+     - `0x0001 + 0.0 == 0x0001`, `0x0200 + 0.0 == 0x0200`, `0x03FF + 0.0 == 0x03FF`, `0x0001 + 0x0001 == 0x0002`, and odd-LSB `0x3801 + half-ULP -> 0x3802`.
+   - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --target all --json` and confirm `7/7` PASS (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
+2. **Wave 15 Cycle 1 Phase B (Formal VETO-1..4 Remediation):**
+   - Fix the cover-parser case sensitivity (`"NO MODEL FOUND"` vs `"no model found."`) in [`hw/dv/noc_coherence/formal/run_noc_coh_formal.py`](hw/dv/noc_coherence/formal/run_noc_coh_formal.py) and non-vacuous proof depth in [`hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv`](hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv) (plus remaining Auditor VETO-1..4 items).
+   - Re-run end-to-end `run_noc_coh_formal.py` (`6/6` formal harnesses + all covers + `8/8` leaf synth smokes + 3 live mutation non-vacuity checks) and update [`docs/project/evidence/b2-wave-15/formal_results.json`](docs/project/evidence/b2-wave-15/formal_results.json) and `summary.json`.
+3. **Wave 15 Cycle 2 Independent 4-Agent `pro` Sign-Off:**
+   - Run fresh Primary RTL Reviewer, Secondary RTL Reviewer, Adversarial Challenger, and Forensic Integrity Auditor (`APPROVE` / `APPROVE` / `CONFIRM` / `CLEAN`), then mark `W15` `complete` in [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json).
+
+#### Ordered Remaining Program Waves (`Waves 16–32`, `~427,120+` Net Production LOC Remaining to Clear `>=500,000`)
+
+| Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
+|---|---|---:|---:|---|
+| **W16** | Pillar 3 RTL: HBM3E multi-channel FR-FCFS controller/scheduler + SECDED/Chipkill ECC, Hardware Decompression Engine (`LZ4`/Snappy/Deflate/Bitcomp), 5D DXA/TMA multicast (`hw/rtl/{hbm3e,de,dxa/v2}/`) | `28,000` | `8,000` | Verilator lint, `rtlsim` unit + SVA, Yosys synth, `pro` RTL review |
+| **W17** | Pillar 4 RTL: Hardware GigaThread Command Processor (64 work queues, persistent CTAs), MIG spatial/QoS isolation, PCIe Gen6 DMA/IOMMU(SV48/ATS/PRI)/SR-IOV, full `VX_asic_b2_soc_top` integration (`hw/rtl/{cp_b2,mig,pcie}/`, `hw/asic/soc/b2/`) | `34,000` | `10,000` | Verilator lint, SoC B2 integration sim + SVA, Yosys+Z3 formal, `pro` RTL review |
+| **W18** | Pillar 5 RTL & ASIC Collateral: RAS/ECC scrubbers & poison propagation, DVFS/thermal PMU, Confidential Computing AES-256-GCM/SPDM hooks, full `aigpu-b2` SRAM manifest/SDC/UPF 2.1/DFT/OpenROAD PnR (`hw/rtl/{ras,pmu,sec}/`, `hw/asic/b2/`) | `30,000` | `7,000` | Verilator lint, SVA, Yosys/OpenSTA, OpenROAD macro PnR, `pro` RTL review |
+| **W19** | Cycle-Accurate SimX B2 Lockstep Models (`sim/simx/b2/`, `sim/common/b2/`): full `SimChannel` timing/functional models for Pillars 1–5 + dual-die coherence | `75,000` | `15,000` | SimX B2 build, SimX↔RTL instruction/cycle parity (`<5%`), Cardinal Rule `pro` review |
+| **W20–W22** | Commercial GPU Compiler & DSL (`compiler/aigpu_cc/`, `python/aigpu_triton/`): multi-level SSA IR (`TensorIR`→`TileIR`→`SimtIR`→`Rv64xIR`), fusion/tiling/swizzling, warp specialization, async DXA+TMEM pipelining, regalloc, RV64X ELF codegen, `@aigpu.jit` Triton-like DSL & autotuner | `90,000` | `20,000` | Compiler build, IR/codegen unit suites, end-to-end DSL execution on SimX, `pro` review |
+| **W23–W25** | Production AI/Math Kernel Libraries (`sw/libs/aigpu_{blas,flash,moe,dnn,quant}/`): CUTLASS-class dense & `2:4` sparse GEMM (`FP16`/`BF16`/`TF32`/`FP8`/`MXFP8`/`MXFP6`/`MXFP4`/`NVFP4`/`INT8`), FlashAttention-3/4 fwd+bwd + GQA/MLA + PagedAttention, MoE top-k/grouped GEMM, fused norms/SwiGLU/CrossEntropy/AdamW, dynamic FP4/FP8 quantizers | `80,000` | `18,000` | Numeric reference tests vs FP64, SimX execution across FP4/FP8/BF16/sparse/grad, `pro` review |
+| **W26–W28** | OS Driver, Async Runtime & Collectives (`sw/driver/aigpu_drm/`, `sw/runtime_b2/`, `sw/ccl/`): Linux DRM/KFD-style driver (GEM/TTM/HMM, IOMMU page faults, MIG/RAS sysfs/UAPI + mock-PCI harness), `libaigpu` async streams/events/DAG graphs/VMM, `aigpuCCL` Ring/Tree/UCIe collectives | `65,000` | `15,000` | Driver harness, fault/MIG isolation, stream/graph/VMM lifecycle, multi-die `aigpuCCL` SimX tests, `pro` review |
+| **W29–W31** | Frameworks, LLM Serving, Training & Dev Tools (`python/aigpu_{torch,serve}/`, `tools/aigpu_{prof,dbg}/`): PyTorch `PrivateUse1` + `torch.compile` Inductor + autograd/AMP + `ProcessGroupAIGPU`, `aigpu_serve` continuous-batching/PagedAttention/prefix-cache/speculative serving (Llama-3/Qwen/DeepSeek-MoE), `aigpu-prof` roofline/timeline profiler & `aigpu-dbg` debugger/sanitizer | `55,000` | `12,000` | PyTorch `PrivateUse1` + training convergence, LLM serving tests, profiler/debugger tests, P05 `vortex_ai` untouched, `pro` review |
+| **W32** | Final Pre-Silicon Qualification & Data Room (`tools/dashboard/`, `docs/dataroom/`): OpenROAD 0-DRC GDSII on `aigpu-b2` macros (`foundry_signoff: false`), full-stack LLM serve+train+collective qualification, clean Apache-2.0 RTL export (`0` violations), investor dashboard & updated Foundry RFQ | `5,000` | `2,500` | `b2_program_tracker.py --verify --require-500k` PASS, OpenROAD 0-DRC, `check_project.py` PASS, `pro` final sign-off |
+
+#### Quick Resume Verification Commands
+Run from the repository root (`master` branch):
+```bash
+# 1. Verify governance, ADR-006 presilicon ledger, ADR-007 LOC/anti-bloat tracker, and B2 tests
+python3 ci/project/check_project.py
+python3 ci/project/check_presilicon.py
+python3 ci/project/b2_program_tracker.py --verify --json
+python3 -m unittest discover -s ci/project -p 'test_b2_*.py'
+
+# 2. Resume Wave 15 Cycle 1 Phase A (Verilator + SVA) and Phase B (Yosys + Z3 formal)
+python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only --json
+python3 hw/dv/noc_coherence/sim/run_dv.py --target all --json
+python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py --json
+```
+
+*Repository branch note:* All ADR-007 work (`feat/aigpu-b2-commercial`) is merged into `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7). The 6 older November 22–26 `audit/*`, `codex/*`, `dev/*`, and `recovery/*` remote branches (`19`–`80` commits behind `master`) are superseded historical P06 archival/audit snapshots intentionally left unmerged to preserve accepted P06/ADR-006/ADR-007 integrity.
+
+---
+
+## Historical P05 / P06 Status Records (Preserved Below)
+
 **Latest completed phase: P05 — Python and framework integration (`complete`
 at bounded simulated scope).** The copying Python binding, two eager PyTorch
 operators, six matmul signatures and fixed model have their own
