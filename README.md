@@ -33,6 +33,15 @@ This checkpoint does not credit a same-commit `moesi_coherence` pass. The earlie
 
 **Verification runner configuration:** The simulation and lint runner accepts an explicit generated-header directory via `--config-dir`. It rejects missing headers and, for simulation, rejects header locations that a selected build cleanup could remove. Omitting the option preserves the previous commands. Sixteen focused test groups passed. Local assertion-enabled simulations using the explicit option passed 3,531/3,531 router checks and 481/481 checks on the 2×2 mesh (resumed compilation). No RTL changed, and this does not count as a fresh run of all Wave 15 benches.
 
+**Optional nominal replay for the router and P2:** After building either target, the [receipt helper](hw/dv/noc_coherence/sim/nominal_receipt/receipt_run.py) can run that trusted executable again. It requires its expected SHA-256, saves stdout and stderr separately, and rejects a nonzero exit, missing or duplicate footer, unexpected output, or timeout. This checks one replay, not the original build or assertion coverage: both benches print a literal `SVA_FAILURES=0`. Keep the paired P2 assertion canary and all CI gates. To run locally on Linux with Python 3.10+, set `TARGET` to `noc_router` or `p2_sva_integration`, `BUILD` to the build root, `SHA256` to the trusted digest of `$BUILD/$TARGET/sim_$TARGET`, and `OUT` to a new directory outside that build:
+
+```sh
+python3 -B hw/dv/noc_coherence/sim/nominal_receipt/receipt_run.py \
+  --target "$TARGET" --build-dir "$BUILD" --binary-sha256 "$SHA256" --out-dir "$OUT"
+```
+
+Accept only a zero helper exit and `VALID_NOMINAL_FOOTER` in the new `receipt.json`. By default the check and cycle counts must be positive; add `--pin-counts` to require the historical router (3,531/4) or P2 (64/1,218) pair. The synthetic controls can run from a read-only checkout; set `TMPDIR` to a writable location that allows executing the fixture binaries. Run them with `python3 -B -m unittest discover -s hw/dv/noc_coherence/sim/nominal_receipt`.
+
 **P2 assertion activation update:** A paired negative control now checks the integrated simulated deadlock assertion. Normal traffic passed 64/64 checks at 1,218 cycles. With an intentionally short QoS starvation limit, the simulated alarm appeared at cycle 23 and the exact named assertion stopped the simulator. The new checker rejects a run with assertions disabled, unrelated failure or malformed output; seven parser test groups passed. This witnesses one active monitor, not actual design deadlock, full assertion coverage or a silicon result.
 
 **XY routing formal coverage update:** The runner retains its four-step bounded assertion check and evaluates all 12 authored covers at frame five. The unmodified four-frame cover run reached 8/12; the updated runner passed the same four-step assertions and reached 12/12 at the later sampling edge. Nine focused parser and runner tests passed. No RTL or assumptions changed; this is one bounded harness, not a five-step assertion proof or Wave 15 qualification.
