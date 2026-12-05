@@ -17,7 +17,7 @@ class QualificationAdmissionIdentityTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="qualification-admission-adversarial-")
         self.addCleanup(directory.cleanup)
-        self.inputs = AdmissionInputs(directory.name)
+        self.inputs = AdmissionInputs(directory.name, synthetic_profile="counter")
         patches = self.inputs.patches()
         self.addCleanup(patches.close)
 

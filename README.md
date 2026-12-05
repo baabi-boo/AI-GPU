@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Counter admission test fixtures:** The two counter admission test classes explicitly stage historical measured inputs in temporary synthetic trees, while keeping the current proof, helper and prerequisite identities intact. The default fixture and all real admission and readiness checks are unchanged. All 33 focused tests passed locally, including rejection controls. The unchanged current-source checks still reject SimX source drift. This is not fresh qualification or a hosted Governance pass.
+
 **Two-die simulation host refactor:** The stock stress test now shares a tick helper that keeps required queue and bridge updates separate from optional observation. A fresh local Verilator 5.050 build and run of the unchanged stock scenario passed all 150 checks in 4,018 cycles. The stock entry point and default seven-test suite are unchanged. This verifies the stock path only, not the opt-in ordinary bridge, a second replay, or hardware qualification.
 
 **MOESI formal cover inventory:** Before issuing native cover queries, the runner now binds all 13 original MOESI cover statements to their own sampled signals and rejects missing or ambiguous mappings. The authored frame-six queries, ten-frame assertion bound and assumptions are unchanged. All 25 focused tests passed locally, and the mapper accepted all 13 sites in a retained native model. Separate original frame-six runs verified four witnesses and seven no-model results; two interrupted results earned no credit. This is not an aggregate assertion or hosted check pass.
