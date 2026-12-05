@@ -1131,7 +1131,23 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.render_pr_table:
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
-        committed_metrics = tracker.compute_program_metrics(repo_root, ledger)
+        try:
+            committed_metrics = tracker.compute_program_metrics(repo_root, ledger)
+        except tracker.HistoryUnavailable as exc:
+            error = f"Committed LOC measurement unavailable: {exc}"
+            if args.json:
+                print(json.dumps({
+                    "schema_version": SCHEMA_VERSION,
+                    "ok": False,
+                    "error_code": "history_unavailable",
+                    "errors": [error],
+                    "markdown": None,
+                    "committed_metrics": None,
+                    "precommit_metrics": None,
+                }, indent=2, sort_keys=True))
+            else:
+                print(f"ERROR: {error}", file=sys.stderr)
+            return 1
         preview = compute_precommit_loc_preview(repo_root, ledger)
         md = render_pr_progress_table(ledger, committed_metrics, precommit_metrics=preview)
         if args.json:

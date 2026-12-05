@@ -329,7 +329,11 @@ class TestParityAndWaveEvidence(unittest.TestCase):
 class TestPrTableAndCli(unittest.TestCase):
     def test_pr_table_rendering_and_cli_json_modes(self):
         ledger = json.loads((REPO_ROOT / "docs/project/b2_program_ledger.json").read_text(encoding="utf-8"))
-        metrics = tracker.compute_program_metrics(REPO_ROOT, ledger)
+        # Markdown formatting must not depend on the depth of the project checkout.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, fixture_ledger = _init_temp_git_repo(root)
+            metrics = tracker.compute_program_metrics(root, fixture_ledger)
         md = gates.render_pr_progress_table(ledger, metrics)
         self.assertIn("| `W13` | `bootstrap` |", md)
         self.assertIn("| `W32` | `qualification_dataroom` |", md)
@@ -377,6 +381,66 @@ class TestPrTableAndCli(unittest.TestCase):
             ]), encoding="utf-8")
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(gates.main(["--check-parity", str(bad_parity_path)]), 1)
+
+    @staticmethod
+    def _pr_table_cli(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, gates.__file__, "--repo-root", str(root),
+             "--ledger", "docs/project/b2_program_ledger.json", "--render-pr-table", *args],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_pr_table_cli_history_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "full"
+            repo.mkdir()
+            _, ledger = _init_temp_git_repo(repo)
+            shallow = Path(tmp) / "shallow"
+            _git(Path(tmp), "clone", "--quiet", "--depth=1", repo.as_uri(), str(shallow))
+            self.assertEqual(_git(shallow, "rev-parse", "--is-shallow-repository"), "true")
+
+            # A locally available but unrelated commit must also fail.
+            ledger["base_commit"] = _git(repo, "commit-tree", "HEAD^{tree}", "-m", "other root")
+            (repo / "docs/project/b2_program_ledger.json").write_text(
+                json.dumps(ledger), encoding="utf-8",
+            )
+            for root in (shallow, repo):
+                with self.subTest(root=root.name):
+                    json_run = self._pr_table_cli(root, "--json")
+                    self.assertEqual(json_run.returncode, 1)
+                    self.assertEqual(json_run.stderr, "")
+                    report = json.loads(json_run.stdout)
+                    self.assertEqual(report["schema_version"], gates.SCHEMA_VERSION)
+                    self.assertIs(report["ok"], False)
+                    self.assertEqual(report["error_code"], "history_unavailable")
+                    self.assertIn("Cannot verify ADR-007 base", report["errors"][0])
+                    for key in ("markdown", "committed_metrics", "precommit_metrics"):
+                        self.assertIsNone(report[key])
+                    text_run = self._pr_table_cli(root)
+                    self.assertEqual(text_run.returncode, 1)
+                    self.assertEqual(text_run.stdout, "")
+                    self.assertEqual(text_run.stderr, "ERROR: " + report["errors"][0] + "\n")
+
+    def test_pr_table_cli_genuine_zero_and_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_temp_git_repo(root)
+            for expected in (0, 1):
+                if expected:
+                    (root / "hw/rtl/count.sv").write_text("module count; endmodule\n", encoding="utf-8")
+                    _git(root, "add", "hw/rtl/count.sv")
+                    _git(root, "commit", "-m", "one production line")
+                with self.subTest(expected=expected):
+                    run = self._pr_table_cli(root, "--json")
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stderr, "")
+                    payload = json.loads(run.stdout)
+                    self.assertEqual(payload["committed_metrics"]["net_production_loc"], expected)
+                    self.assertEqual(payload["precommit_metrics"]["net_production_loc"], expected)
+                    self.assertIn("Commercial Pre-Silicon Progress", payload["markdown"])
+                    text_run = self._pr_table_cli(root)
+                    self.assertEqual(text_run.returncode, 0, text_run.stderr)
+                    self.assertEqual(text_run.stdout, payload["markdown"])
 
     def test_cli_conflicting_modes_exit_2(self):
         for argv in (

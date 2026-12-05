@@ -180,35 +180,37 @@ def validate_ledger(ledger: dict[str, Any]) -> list[str]:
     return errors
 
 
+class HistoryUnavailable(RuntimeError):
+    """The requested measurement has no trustworthy Git comparison."""
+
+
+def _git_output(repo_root: Path, *args: str) -> str:
+    try:
+        proc = subprocess.run(
+            ["git", *args], cwd=repo_root, capture_output=True,
+            text=True, errors="replace", check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or f"exit {exc.returncode}"
+        raise HistoryUnavailable(f"git {' '.join(args)}: {detail}") from exc
+    except (OSError, ValueError) as exc:
+        # Invalid JSON-decoded refs can be impossible to encode as an argv.
+        raise HistoryUnavailable(f"cannot run git: {exc}") from exc
+    return proc.stdout
+
+
 def git_changed_files(repo_root: Path, base_commit: str) -> list[str]:
-    proc = subprocess.run(
-        ["git", "diff", "--name-only", base_commit, "HEAD"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        return []
-    return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+    output = _git_output(repo_root, "diff", "--name-only", base_commit, "HEAD", "--")
+    return [ln.strip() for ln in output.splitlines() if ln.strip()]
 
 
 def git_net_substantive_loc(repo_root: Path, base_commit: str, rel_path: str) -> int:
     """Compute net added substantive lines for rel_path between base_commit and HEAD."""
     ext = Path(rel_path).suffix
-    proc = subprocess.run(
-        ["git", "diff", "-U0", base_commit, "HEAD", "--", rel_path],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        errors="replace",
-        check=False,
-    )
-    if proc.returncode != 0:
-        return 0
+    output = _git_output(repo_root, "diff", "-U0", base_commit, "HEAD", "--", rel_path)
     added = 0
     removed = 0
-    for line in proc.stdout.splitlines():
+    for line in output.splitlines():
         if line.startswith("+++") or line.startswith("---"):
             continue
         if line.startswith("+"):
@@ -221,8 +223,20 @@ def git_net_substantive_loc(repo_root: Path, base_commit: str, rel_path: str) ->
 
 
 def compute_program_metrics(repo_root: Path, ledger: dict[str, Any]) -> dict[str, Any]:
-    base_commit = ledger["base_commit"]
-    changed = git_changed_files(repo_root, base_commit)
+    base_commit = ledger.get("base_commit")
+    if not isinstance(base_commit, str) or not base_commit.strip():
+        raise HistoryUnavailable("ledger base_commit must name a Git commit")
+    try:
+        base_oid = _git_output(
+            repo_root, "rev-parse", "--verify", "--end-of-options", f"{base_commit}^{{commit}}"
+        ).strip()
+        _git_output(repo_root, "merge-base", "--is-ancestor", base_oid, "HEAD")
+    except HistoryUnavailable as exc:
+        raise HistoryUnavailable(
+            f"Cannot verify ADR-007 base {base_commit!r} as an ancestor of HEAD; "
+            f"use a checkout containing the required history. {exc}"
+        ) from exc
+    changed = git_changed_files(repo_root, base_oid)
 
     prod_by_bucket: dict[str, int] = {name: 0 for name, _ in PRODUCTION_BUCKETS}
     verification_loc = 0
@@ -235,7 +249,7 @@ def compute_program_metrics(repo_root: Path, ledger: dict[str, Any]) -> dict[str
         category = classify_path(rel)
         if category == "excluded":
             continue
-        delta = git_net_substantive_loc(repo_root, base_commit, rel)
+        delta = git_net_substantive_loc(repo_root, base_oid, rel)
         if category == "verification_test":
             verification_loc += delta
         else:
@@ -272,14 +286,18 @@ def main(argv: list[str] | None = None) -> int:
 
     ledger = json.loads(args.ledger.read_text(encoding="utf-8"))
     errors = validate_ledger(ledger)
-    metrics = compute_program_metrics(args.repo_root, ledger)
+    metrics = None
+    try:
+        metrics = compute_program_metrics(args.repo_root, ledger)
+    except HistoryUnavailable as exc:
+        errors.append(f"LOC measurement unavailable: {exc}")
 
-    if args.verify:
+    if args.verify and metrics is not None:
         if metrics["frozen_path_violations"]:
             errors.append(f"Frozen protected paths modified: {metrics['frozen_path_violations']}")
         if metrics["anti_bloat_warnings"]:
             errors.extend(metrics["anti_bloat_warnings"])
-    if args.require_500k and metrics["net_production_loc"] < metrics["target_min_production_loc"]:
+    if args.require_500k and metrics is not None and metrics["net_production_loc"] < metrics["target_min_production_loc"]:
         errors.append(
             f"net_production_loc ({metrics['net_production_loc']}) < "
             f"target_min_production_loc ({metrics['target_min_production_loc']})"
@@ -289,15 +307,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
-        print(
-            f"ADR-007 aigpu-b2 Program Tracker: "
-            f"{metrics['net_production_loc']:,} / {metrics['target_min_production_loc']:,} "
-            f"net non-test production LOC ({metrics['production_progress_pct']:.2f}%) | "
-            f"verification/test LOC: {metrics['net_verification_test_loc']:,}"
-        )
-        if errors:
-            for err in errors:
-                print(f"ERROR: {err}", file=sys.stderr)
+        if metrics is not None:
+            print(
+                f"ADR-007 aigpu-b2 Program Tracker: "
+                f"{metrics['net_production_loc']:,} / {metrics['target_min_production_loc']:,} "
+                f"net non-test production LOC ({metrics['production_progress_pct']:.2f}%) | "
+                f"verification/test LOC: {metrics['net_verification_test_loc']:,}"
+            )
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
     return 0 if not errors else 1
 
 

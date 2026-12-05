@@ -35,6 +35,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 | **Completed / In-Progress / Remaining Waves** | **`2` / `1` / `17`** | `20` (`Waves 13–32`) | [`docs/project/b2-commercial-master-plan.md`](docs/project/b2-commercial-master-plan.md) |
 | **Anti-bloat / Frozen-path / Clean-IP Violations** | **`0` / `0` / `0`** | `0` | `check_project.py`, `b2_program_tracker.py --verify` |
 
+**Committed LOC reporting:** The ADR-007 tracker and PR table now return an error instead of reporting zero when Git cannot verify the comparison history. A verified zero is still reported as zero. On this change, 28 targeted module tests and 26 real-Git CLI checks passed locally. This tooling change does not recalculate the snapshot above or qualify Wave 15.
+
 ---
 
 ### 1. What Has Been Completed and Merged to `master`
