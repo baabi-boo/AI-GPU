@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Opt-in ordinary two-die trace:** A [standalone planner and passive verifier](hw/dv/noc_coherence/sim/ordinary_result/README.md) keep this directed case separate from the seven unchanged default benches. The planner checked 130 pinned inputs without launching tools or writing a run, and 31 local host-only tests passed. The passive verifier accepted a 258-edge trace under the prospective v2 policy from a separate fresh local Verilator replay. The new wrapper has not run natively, and the historical 160-edge result remains rejected. This is not release or hardware qualification.
+
 **Warm admission and readiness test fixtures:** Only the designated synthetic tests now select pinned warm measurements for their temporary source trees. Current helpers, proofs and prerequisites retain their original identity, and a failed fixture load cannot fall back to a current-source copy. All 25 focused tests passed locally. The real current-source checks remain unchanged and still reject newer SimX sources against the frozen proof. This does not qualify the live source or pass hosted Governance.
 
 **Counter admission test fixtures:** The two counter admission test classes explicitly stage historical measured inputs in temporary synthetic trees, while keeping the current proof, helper and prerequisite identities intact. The default fixture and all real admission and readiness checks are unchanged. All 33 focused tests passed locally, including rejection controls. The unchanged current-source checks still reject SimX source drift. This is not fresh qualification or a hosted Governance pass.

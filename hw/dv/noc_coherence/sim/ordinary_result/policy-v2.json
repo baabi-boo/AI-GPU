@@ -1,0 +1,34 @@
+{
+  "arming_requirements": [
+    "review and record this policy digest before execution",
+    "materialize a new clean-only binary and immutable input manifest",
+    "record actual training and setup edges, bounded separately",
+    "record exact ordinary public pins and authentic stores pre-edge without modifying samples",
+    "verify full 512-bit final data and endpoint permissions separately from deadline checks",
+    "strictly match exactly two valid-not-ready edges and preserved accepted payload",
+    "verify every post-drain edge is quiet on link, core and memory inputs",
+    "no existing trace may be used as the prospective run"
+  ],
+  "limits": {
+    "final_grant_to_drain": 220,
+    "max_final_measured_edge": 2248,
+    "max_post_drain_quiet": 8,
+    "min_post_drain_quiet": 4,
+    "phase_to_final_grant": 600,
+    "setup_edges": 220,
+    "start_to_store_a": 600,
+    "store_a_to_store_b": 600,
+    "store_b_to_phase": 220,
+    "training_edges": 220
+  },
+  "prior_not_reclassified": {
+    "measurements": 258,
+    "model_plan_sha256": "cfc0aabeda06d16c6d98f6bad370a57ab4cb2abaf76ec7360c9b428e67ea285e",
+    "original_bound": 160,
+    "original_result": "rejected_deadline"
+  },
+  "prospective_limits_source_sha256": "be9d03d877ab13ab7f8aaea1f58246bac5254ddce0a9a5a31d2d3a40adfae16f",
+  "purpose": "future independent ordinary clean RTL observation, no retry or diagnostic stimulus",
+  "schema": 1,
+  "state": "proposal-not-armed"
+}

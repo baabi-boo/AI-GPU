@@ -1,0 +1,1341 @@
+{
+  "cpp_dependencies": {
+    "p2_golden_ref.d": [
+      "out/repo/hw/dv/noc_coherence/sim/p2_golden_ref.cpp",
+      "out/repo/hw/dv/noc_coherence/sim/p2_golden_ref.h"
+    ],
+    "tb_clean_native.d": [
+      "kit/include/verilated.h",
+      "kit/include/verilated_config.h",
+      "kit/include/verilated_funcs.h",
+      "kit/include/verilated_types.h",
+      "kit/include/verilatedos.h",
+      "out/component/bridge.hpp",
+      "out/component/ordinary_host_tick.hpp",
+      "out/component/ordinary_policy_v2.hpp",
+      "out/component/p2_dual_die_host_tick.hpp",
+      "out/component/prelude_observer.hpp",
+      "out/component/raw_trace.hpp",
+      "out/component/real_pins.hpp",
+      "out/component/scheduler.hpp",
+      "out/component/tb_clean_native.cpp",
+      "out/repo/hw/dv/noc_coherence/sim/p2_golden_ref.h",
+      "out/obj/VVX_p2_coherent_soc_top.h"
+    ],
+    "verilated.d": [
+      "kit/include/verilated.cpp",
+      "kit/include/verilated.h",
+      "kit/include/verilated_config.h",
+      "kit/include/verilated_funcs.h",
+      "kit/include/verilated_imp.h",
+      "kit/include/verilated_sym_props.h",
+      "kit/include/verilated_syms.h",
+      "kit/include/verilated_threads.h",
+      "kit/include/verilated_trace.h",
+      "kit/include/verilated_types.h",
+      "kit/include/verilatedos.h",
+      "kit/include/verilatedos_c.h"
+    ],
+    "verilated_threads.d": [
+      "kit/include/verilated.h",
+      "kit/include/verilated_config.h",
+      "kit/include/verilated_funcs.h",
+      "kit/include/verilated_threads.cpp",
+      "kit/include/verilated_threads.h",
+      "kit/include/verilated_types.h",
+      "kit/include/verilatedos.h"
+    ]
+  },
+  "include_dirs": [
+    "hw/rtl",
+    "hw/rtl/libs",
+    "hw/rtl/interfaces",
+    "hw/rtl/noc",
+    "hw/rtl/noc/router",
+    "hw/rtl/noc/fabric",
+    "hw/rtl/noc/qos_coll",
+    "hw/rtl/coherence",
+    "hw/rtl/coherence/l2_slc",
+    "hw/rtl/coherence/l2_ext",
+    "hw/rtl/coherence/dir",
+    "hw/rtl/coherence/dir_ext",
+    "hw/rtl/ucie",
+    "hw/rtl/ucie/link",
+    "hw/rtl/ucie/bridge",
+    "hw/rtl/ucie/adv",
+    "hw/dv/noc_coherence/sim"
+  ],
+  "make": {
+    "bytes": 278448,
+    "sha256": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7"
+  },
+  "min_phase_bytes": 536870912,
+  "min_start_bytes": 2147483648,
+  "ordinary_policy_sha256": "863c2b8bdca73e23c02e15fb31d2492ac8248e127350a3981ab0c17be2c8d4cb",
+  "phase_caps_s": {
+    "build": 240,
+    "frontend": 120,
+    "ordinary": 60
+  },
+  "policy_limits": {
+    "final_grant_to_drain": 220,
+    "max_final_measured_edge": 2248,
+    "max_post_drain_quiet": 8,
+    "min_post_drain_quiet": 4,
+    "phase_to_final_grant": 600,
+    "setup_edges": 220,
+    "start_to_store_a": 600,
+    "store_a_to_store_b": 600,
+    "store_b_to_phase": 220,
+    "training_edges": 220
+  },
+  "rtl_order": [
+    "hw/rtl/noc/VX_noc_pkg.sv",
+    "hw/rtl/coherence/VX_l2_moesi_pkg.sv",
+    "hw/rtl/ucie/VX_ucie_pkg.sv",
+    "hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv",
+    "hw/rtl/noc/router/VX_noc_input_vc_buf.sv",
+    "hw/rtl/noc/router/VX_noc_vc_state.sv",
+    "hw/rtl/noc/router/VX_noc_route_comp.sv",
+    "hw/rtl/noc/router/VX_noc_mcast_fork.sv",
+    "hw/rtl/noc/router/VX_noc_qos_arbiter.sv",
+    "hw/rtl/noc/router/VX_noc_vc_alloc.sv",
+    "hw/rtl/noc/router/VX_noc_sw_alloc.sv",
+    "hw/rtl/noc/router/VX_noc_xbar.sv",
+    "hw/rtl/noc/router/VX_noc_credit_ctrl.sv",
+    "hw/rtl/noc/router/VX_noc_escape_vc_ctrl.sv",
+    "hw/rtl/noc/router/VX_noc_flit_latch.sv",
+    "hw/rtl/noc/router/VX_noc_router_telemetry.sv",
+    "hw/rtl/noc/router/VX_noc_router_top.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_coll_tree_engine.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_adaptive_advisor.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_token_bucket.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_pkt_rob.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_age_matrix.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_congestion_ctrl.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_trace_capture.sv",
+    "hw/rtl/noc/qos_coll/VX_noc_adv_fabric_ext.sv",
+    "hw/rtl/noc/fabric/VX_noc_flit_ecc_enc.sv",
+    "hw/rtl/noc/fabric/VX_noc_flit_ecc_dec.sv",
+    "hw/rtl/noc/fabric/VX_noc_coh_bridge.sv",
+    "hw/rtl/noc/fabric/VX_noc_niu_tx.sv",
+    "hw/rtl/noc/fabric/VX_noc_niu_rx.sv",
+    "hw/rtl/noc/fabric/VX_noc_link_pipe.sv",
+    "hw/rtl/noc/fabric/VX_noc_deadlock_wdt.sv",
+    "hw/rtl/noc/fabric/VX_noc_perf_mon.sv",
+    "hw/rtl/noc/fabric/VX_noc_mesh_top.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_slice_hash_router.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_ecc_enc.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_ecc_dec.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_tag_array.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_data_bank.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_bank_arbiter.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_repl_policy.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_mshr_table.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_wb_buffer.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_ecc_scrubber.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_atomic_int_alu.sv",
+    "hw/rtl/coherence/l2_slc/VX_l2_slc_datapath_top.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_stride_prefetcher.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_line_codec.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_mig_way_ctrl.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_barrier_coll_seq.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_fp_kahan_reduce.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_victim_cache.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_ecc_hist_log.sv",
+    "hw/rtl/coherence/l2_ext/VX_l2_slc_adv_ext.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_coarse_dir_ovf.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_fair_prog_arb.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_spec_snoop_pred.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_dir_scrubber.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_proto_checker.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_d2d_dir_proxy_tbl.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_coh_latency_hist.sv",
+    "hw/rtl/coherence/dir_ext/VX_l2_dir_adv_ext.sv",
+    "hw/rtl/coherence/dir/VX_l2_dir_sram.sv",
+    "hw/rtl/coherence/dir/VX_l2_snoop_filter.sv",
+    "hw/rtl/coherence/dir/VX_l2_sharer_tracker.sv",
+    "hw/rtl/coherence/dir/VX_l2_coh_order_q.sv",
+    "hw/rtl/coherence/dir/VX_l2_moesi_fsm.sv",
+    "hw/rtl/coherence/dir/VX_l2_snp_gen.sv",
+    "hw/rtl/coherence/dir/VX_l2_ack_collector.sv",
+    "hw/rtl/coherence/dir/VX_l2_race_resolver.sv",
+    "hw/rtl/coherence/dir/VX_l2_dir_perf_mon.sv",
+    "hw/rtl/coherence/dir/VX_l2_coh_slice_top.sv",
+    "hw/rtl/coherence/dir/VX_l2_moesi_cluster_top.sv",
+    "hw/rtl/ucie/adv/VX_ucie_rs_fec_enc.sv",
+    "hw/rtl/ucie/adv/VX_ucie_rs_fec_dec.sv",
+    "hw/rtl/ucie/adv/VX_ucie_lane_repair.sv",
+    "hw/rtl/ucie/adv/VX_ucie_bw_shaper.sv",
+    "hw/rtl/ucie/adv/VX_ucie_flit_auth.sv",
+    "hw/rtl/ucie/adv/VX_ucie_d2d_ts_sync.sv",
+    "hw/rtl/ucie/adv/VX_ucie_link_diag_mon.sv",
+    "hw/rtl/ucie/adv/VX_ucie_adv_ext.sv",
+    "hw/rtl/ucie/link/VX_ucie_scrambler.sv",
+    "hw/rtl/ucie/link/VX_ucie_sb_ctrl.sv",
+    "hw/rtl/ucie/link/VX_ucie_ltssm_fsm.sv",
+    "hw/rtl/ucie/link/VX_ucie_credit_mgr.sv",
+    "hw/rtl/ucie/link/VX_ucie_fdi_adapter.sv",
+    "hw/rtl/ucie/link/VX_ucie_flit_framer.sv",
+    "hw/rtl/ucie/link/VX_ucie_flit_deframer.sv",
+    "hw/rtl/ucie/link/VX_ucie_crc_gen.sv",
+    "hw/rtl/ucie/link/VX_ucie_crc_chk.sv",
+    "hw/rtl/ucie/link/VX_ucie_replay_buf.sv",
+    "hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv",
+    "hw/rtl/ucie/link/VX_ucie_lane_deskew.sv",
+    "hw/rtl/ucie/link/VX_ucie_rdi_adapter.sv",
+    "hw/rtl/ucie/link/VX_ucie_d2d_top.sv",
+    "hw/rtl/ucie/bridge/VX_ucie_d2d_interleave.sv",
+    "hw/rtl/ucie/bridge/VX_ucie_home_proxy.sv",
+    "hw/rtl/ucie/bridge/VX_p2_noc_l2_ucie_adapter.sv",
+    "hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv"
+  ],
+  "schema": 1,
+  "sources": [
+    {
+      "bytes": 7279,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/bridge.hpp",
+      "role": "ordinary_header",
+      "sha256": "e626694dc12eba501d935a1e8477f251fb265830e7375312ed07617240f29c12",
+      "stage": "component/bridge.hpp"
+    },
+    {
+      "bytes": 2001,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/ordinary_host_tick.hpp",
+      "role": "ordinary_header",
+      "sha256": "253f1de5a66b044db066982f6fcf856318be27f14314b5c9a10a109eff712c14",
+      "stage": "component/ordinary_host_tick.hpp"
+    },
+    {
+      "bytes": 843,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/ordinary_policy_v2.hpp",
+      "role": "ordinary_header",
+      "sha256": "55c0d08290430efb0104feb26d8cb22a8114b02dbb80b4408d0d8e36541b7d3f",
+      "stage": "component/ordinary_policy_v2.hpp"
+    },
+    {
+      "bytes": 2271,
+      "origin": "repo/hw/dv/noc_coherence/sim/p2_dual_die_host_tick.hpp",
+      "role": "ordinary_header",
+      "sha256": "a594ff344332180a24a6c3e506ce99c649da791f09a9599c059c81b9a3c59c35",
+      "stage": "component/p2_dual_die_host_tick.hpp"
+    },
+    {
+      "bytes": 6612,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/prelude_observer.hpp",
+      "role": "ordinary_header",
+      "sha256": "31151e34f7aa5eb43daff842a0f023e6d8348c4e5b2b71d8031600fea8c7ceb8",
+      "stage": "component/prelude_observer.hpp"
+    },
+    {
+      "bytes": 5266,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/raw_trace.hpp",
+      "role": "ordinary_header",
+      "sha256": "9b6ce0e7a56f664ce9ae80de25a72279f003615dcd6d53322bcb0dcbe20841ac",
+      "stage": "component/raw_trace.hpp"
+    },
+    {
+      "bytes": 6935,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/real_pins.hpp",
+      "role": "ordinary_header",
+      "sha256": "3102ff430b3dec110e18af4190f93302f276f9821736229ec7ed8b89f09c56bc",
+      "stage": "component/real_pins.hpp"
+    },
+    {
+      "bytes": 8780,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/scheduler.hpp",
+      "role": "ordinary_header",
+      "sha256": "1796e79e176faf217285b470d9aa494bfffb8857b438c0ba95fc6daf9788573b",
+      "stage": "component/scheduler.hpp"
+    },
+    {
+      "bytes": 22975,
+      "origin": "repo/hw/dv/noc_coherence/sim/ordinary/tb_clean_native.cpp",
+      "role": "ordinary_cpp",
+      "sha256": "999283d1ba625f2be4f63a941e0658657d9ac1d4f386dc5de9ac4abcad125312",
+      "stage": "component/tb_clean_native.cpp"
+    },
+    {
+      "bytes": 37256,
+      "origin": "config/VX_config.vh",
+      "role": "explicit_config_header",
+      "sha256": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "stage": "config/VX_config.vh"
+    },
+    {
+      "bytes": 22924,
+      "origin": "config/VX_types.vh",
+      "role": "explicit_config_header",
+      "sha256": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120",
+      "stage": "config/VX_types.vh"
+    },
+    {
+      "bytes": 1744,
+      "origin": "config/vortex_opae.vh",
+      "role": "explicit_config_header",
+      "sha256": "c836cff4a5ce8448c382f1eed53aac7c1a1ff2d4e4b0508c5d4f6c03558d6218",
+      "stage": "config/vortex_opae.vh"
+    },
+    {
+      "bytes": 74063,
+      "origin": "repo/hw/dv/noc_coherence/sim/p2_golden_ref.cpp",
+      "role": "unchanged_host_golden",
+      "sha256": "8f9681ca24c22953e34689c75e6271665cea4cf390e7653ad58fd5558d546852",
+      "stage": "repo/hw/dv/noc_coherence/sim/p2_golden_ref.cpp"
+    },
+    {
+      "bytes": 22939,
+      "origin": "repo/hw/dv/noc_coherence/sim/p2_golden_ref.h",
+      "role": "unchanged_host_golden",
+      "sha256": "bdaad94d8386a7795659882f9b933439ac5a4e8bc598961027849bca5e28de22",
+      "stage": "repo/hw/dv/noc_coherence/sim/p2_golden_ref.h"
+    },
+    {
+      "bytes": 13064,
+      "origin": "repo/hw/rtl/VX_platform.vh",
+      "role": "tracked_header",
+      "sha256": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+      "stage": "repo/hw/rtl/VX_platform.vh"
+    },
+    {
+      "bytes": 2748,
+      "origin": "repo/hw/rtl/VX_scope.vh",
+      "role": "tracked_header",
+      "sha256": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+      "stage": "repo/hw/rtl/VX_scope.vh"
+    },
+    {
+      "bytes": 14388,
+      "origin": "repo/hw/rtl/coherence/VX_l2_moesi_pkg.sv",
+      "role": "explicit_rtl",
+      "sha256": "0f3b1e303e053d614233aa0e58970f72ab4bad884d9b6f30794f868b31c5eeae",
+      "stage": "repo/hw/rtl/coherence/VX_l2_moesi_pkg.sv"
+    },
+    {
+      "bytes": 14805,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_ack_collector.sv",
+      "role": "explicit_rtl",
+      "sha256": "e143e5342c006a7c1928d0aef92be7fcb893e565c45d190f42827da537649328",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_ack_collector.sv"
+    },
+    {
+      "bytes": 14230,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_coh_order_q.sv",
+      "role": "explicit_rtl",
+      "sha256": "97e8c7c621baafb5237fc0df4e3cca6b458a14d0148fa8c3043d2886cda2d113",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_coh_order_q.sv"
+    },
+    {
+      "bytes": 39870,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_coh_slice_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "52a2a348e4a9cef0bd80196d59649d11e8ed7442d755564e41c23c1264651d25",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_coh_slice_top.sv"
+    },
+    {
+      "bytes": 5789,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_dir_perf_mon.sv",
+      "role": "explicit_rtl",
+      "sha256": "2c8ce1859f1916d3390b1baf83f3edb9f29ca67a8d8a5da04f70be1639243021",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_dir_perf_mon.sv"
+    },
+    {
+      "bytes": 19908,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_dir_sram.sv",
+      "role": "explicit_rtl",
+      "sha256": "279a61e10f1c888074c6ac5f1c27aa047d1a098c1723de4e4674dc2ac7aad742",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_dir_sram.sv"
+    },
+    {
+      "bytes": 53069,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_moesi_cluster_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "de1c1c3002eec5557e229cc7e0b5752e533aa467f178e2f4792b48c4999d8aea",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_moesi_cluster_top.sv"
+    },
+    {
+      "bytes": 61578,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_moesi_fsm.sv",
+      "role": "explicit_rtl",
+      "sha256": "658f2ae60ee197bd543c45562947b8e5345e764f046f6a68607cabc5276fd974",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_moesi_fsm.sv"
+    },
+    {
+      "bytes": 15955,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_race_resolver.sv",
+      "role": "explicit_rtl",
+      "sha256": "d6c5eb2ed9e3b4addffbac64a3a7d1ad181ea07da0b928ab1ed14b209be48268",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_race_resolver.sv"
+    },
+    {
+      "bytes": 17876,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_sharer_tracker.sv",
+      "role": "explicit_rtl",
+      "sha256": "94c8587f1ef6297e98c1af873d626c5ba8cf92711bec610d8bb51dcc11e43ec1",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_sharer_tracker.sv"
+    },
+    {
+      "bytes": 15257,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_snoop_filter.sv",
+      "role": "explicit_rtl",
+      "sha256": "d049a39f1d93f47350909404f1109f8ebfac32aafb4898d9779cf5f06d8e9476",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_snoop_filter.sv"
+    },
+    {
+      "bytes": 7057,
+      "origin": "repo/hw/rtl/coherence/dir/VX_l2_snp_gen.sv",
+      "role": "explicit_rtl",
+      "sha256": "429ffdf524e9c94a099ae84cdeefa4a7276b2f4df6628c6ace05401a863d3f66",
+      "stage": "repo/hw/rtl/coherence/dir/VX_l2_snp_gen.sv"
+    },
+    {
+      "bytes": 27460,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_coarse_dir_ovf.sv",
+      "role": "explicit_rtl",
+      "sha256": "eb7eaae50365638ab6dab82c4fb3276dd0ccae072077be549d364d463b7916ce",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_coarse_dir_ovf.sv"
+    },
+    {
+      "bytes": 19194,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_coh_latency_hist.sv",
+      "role": "explicit_rtl",
+      "sha256": "7f8ddcb8be09b2913941f5d4135626f5c249e59f683f65d2c63faa5cac40b5c2",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_coh_latency_hist.sv"
+    },
+    {
+      "bytes": 18699,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_d2d_dir_proxy_tbl.sv",
+      "role": "explicit_rtl",
+      "sha256": "872eef4ba1b1cf39a79ba2f820ba3b40ae438ddccb5910cdb74ee7aabea410a3",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_d2d_dir_proxy_tbl.sv"
+    },
+    {
+      "bytes": 34970,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_dir_adv_ext.sv",
+      "role": "explicit_rtl",
+      "sha256": "c6510c464eef29ff6b2738c49581ecf806547562a962efb3289bc154cd0b7ed7",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_dir_adv_ext.sv"
+    },
+    {
+      "bytes": 19678,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_dir_scrubber.sv",
+      "role": "explicit_rtl",
+      "sha256": "36352db76744ef240593db5d68a344a1c89f506ac7dde98d808130fcc91d9efb",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_dir_scrubber.sv"
+    },
+    {
+      "bytes": 20065,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_fair_prog_arb.sv",
+      "role": "explicit_rtl",
+      "sha256": "7ae5400a2df0af5230936751aa69f2ccdc1be02d09253ddf6c8dd69cae173dd3",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_fair_prog_arb.sv"
+    },
+    {
+      "bytes": 25555,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_proto_checker.sv",
+      "role": "explicit_rtl",
+      "sha256": "cc279e632727d2157cc69d9da3a9bae0a141bdf07d9a3eaa9bf60c4629e4af6c",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_proto_checker.sv"
+    },
+    {
+      "bytes": 21396,
+      "origin": "repo/hw/rtl/coherence/dir_ext/VX_l2_spec_snoop_pred.sv",
+      "role": "explicit_rtl",
+      "sha256": "bf8b4321ff39b5eaa5e5068c002193de4b688f8c9f650ba40b1da4ef7a479aac",
+      "stage": "repo/hw/rtl/coherence/dir_ext/VX_l2_spec_snoop_pred.sv"
+    },
+    {
+      "bytes": 21855,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_barrier_coll_seq.sv",
+      "role": "explicit_rtl",
+      "sha256": "e966c53d87055de43fd381e79494415917cd0dabe08654c5040f7893575bc130",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_barrier_coll_seq.sv"
+    },
+    {
+      "bytes": 17086,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_ecc_hist_log.sv",
+      "role": "explicit_rtl",
+      "sha256": "524005521c71ba3e969a441f19d43bc691dc6d8a6c7941d31a9afb38b031714a",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_ecc_hist_log.sv"
+    },
+    {
+      "bytes": 22194,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_fp_kahan_reduce.sv",
+      "role": "explicit_rtl",
+      "sha256": "262070f6d36d7331161a5ac7037402347c7b5253c8459fa56e6762dedca3ddd1",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_fp_kahan_reduce.sv"
+    },
+    {
+      "bytes": 20828,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_line_codec.sv",
+      "role": "explicit_rtl",
+      "sha256": "53dfc1f658b52f9ca7f2c6f3970717c398a7eb1f84df5a0cf11cda38c300273b",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_line_codec.sv"
+    },
+    {
+      "bytes": 18696,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_mig_way_ctrl.sv",
+      "role": "explicit_rtl",
+      "sha256": "78e31d6c0a0110778388fd7a2729c03ac2b7dc00da1e6354144bdca7bcb33457",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_mig_way_ctrl.sv"
+    },
+    {
+      "bytes": 35143,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_slc_adv_ext.sv",
+      "role": "explicit_rtl",
+      "sha256": "7863ba1df4793984c6f39e9a7e931b41a8de0ea2d5e209df5eefee3fd5174f88",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_slc_adv_ext.sv"
+    },
+    {
+      "bytes": 27239,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_stride_prefetcher.sv",
+      "role": "explicit_rtl",
+      "sha256": "99b0852de5d528603f08bb5c374828101236627bad3f3656febcd8c76ad0caac",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_stride_prefetcher.sv"
+    },
+    {
+      "bytes": 20273,
+      "origin": "repo/hw/rtl/coherence/l2_ext/VX_l2_victim_cache.sv",
+      "role": "explicit_rtl",
+      "sha256": "aa0c9450692df8cd163d95f246c1097a3fcbb9437715ea4942ab41adc0c4514d",
+      "stage": "repo/hw/rtl/coherence/l2_ext/VX_l2_victim_cache.sv"
+    },
+    {
+      "bytes": 27913,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv",
+      "role": "explicit_rtl",
+      "sha256": "b2cdad983d77ba51cd2106427b22c801e84b9ff16e462dcc968f096150756d3b",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv"
+    },
+    {
+      "bytes": 12489,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_atomic_int_alu.sv",
+      "role": "explicit_rtl",
+      "sha256": "6be94a05d0a776241f0033a4661ac5ff93c2c1f74d1d07d2f61324d15c6a388c",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_atomic_int_alu.sv"
+    },
+    {
+      "bytes": 12415,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_bank_arbiter.sv",
+      "role": "explicit_rtl",
+      "sha256": "e2b1940f7a13b1824082cca4f025bf526687aecdc2ac779226073c6160508d06",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_bank_arbiter.sv"
+    },
+    {
+      "bytes": 8427,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_data_bank.sv",
+      "role": "explicit_rtl",
+      "sha256": "4487b78dcc3038752255c9145a8c2ea8fc28c63455a62f1937b8cba762c704ec",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_data_bank.sv"
+    },
+    {
+      "bytes": 11520,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_dec.sv",
+      "role": "explicit_rtl",
+      "sha256": "e300783dce05434a452d12dc61c87898db36c6dc03c71a89d3c0736bf34d43f7",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_dec.sv"
+    },
+    {
+      "bytes": 5589,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_enc.sv",
+      "role": "explicit_rtl",
+      "sha256": "5f42f827ca2283e42e7c508f5ee5f7ae949a3abbe291641718d943db48f3366a",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_enc.sv"
+    },
+    {
+      "bytes": 12246,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_scrubber.sv",
+      "role": "explicit_rtl",
+      "sha256": "d210359292cb55a656d065582e2f26aee9c3c9a88aa663eeb28a10104ade8cbc",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_scrubber.sv"
+    },
+    {
+      "bytes": 7142,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_mshr_table.sv",
+      "role": "explicit_rtl",
+      "sha256": "9d61ad97258211eccc0e97efbdf886c324b60774e266c7e1506dd14b655aecc9",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_mshr_table.sv"
+    },
+    {
+      "bytes": 10033,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_repl_policy.sv",
+      "role": "explicit_rtl",
+      "sha256": "cb78da30665484fec7e8f998d25606323b262664d917af0de29439ac446646ab",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_repl_policy.sv"
+    },
+    {
+      "bytes": 45212,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_slc_datapath_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "ea6ff46058d4e82cf23eaf5621631e7973eec15400bcea7c25b59305711b32cc",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_slc_datapath_top.sv"
+    },
+    {
+      "bytes": 10126,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_slice_hash_router.sv",
+      "role": "explicit_rtl",
+      "sha256": "fb1de4e5a3cce815138547d7d279df2bd61d60e96099d97adb8851cd14ffdd78",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_slice_hash_router.sv"
+    },
+    {
+      "bytes": 10865,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_tag_array.sv",
+      "role": "explicit_rtl",
+      "sha256": "9ecae233c3de6d7de18a25beedb7ba3c9f26d4f398ebda33afd60f781ea6c394",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_tag_array.sv"
+    },
+    {
+      "bytes": 6688,
+      "origin": "repo/hw/rtl/coherence/l2_slc/VX_l2_wb_buffer.sv",
+      "role": "explicit_rtl",
+      "sha256": "fca675cfb08c5f89e2afc52f1d17015be1c9f1598239b01b2a3d413db985da31",
+      "stage": "repo/hw/rtl/coherence/l2_slc/VX_l2_wb_buffer.sv"
+    },
+    {
+      "bytes": 1501,
+      "origin": "repo/hw/rtl/libs/VX_demux.sv",
+      "role": "implicit_rtl",
+      "sha256": "49a5e32d4b422d5b44dd9138394a850d9e2da05ae5eeb88b827345ba283cf8fc",
+      "stage": "repo/hw/rtl/libs/VX_demux.sv"
+    },
+    {
+      "bytes": 15664,
+      "origin": "repo/hw/rtl/libs/VX_dp_ram.sv",
+      "role": "implicit_rtl",
+      "sha256": "2708a65f9788390a1d6d52f14f5c80e5c12e24d6c2da0d5024df810b136e7c31",
+      "stage": "repo/hw/rtl/libs/VX_dp_ram.sv"
+    },
+    {
+      "bytes": 5224,
+      "origin": "repo/hw/rtl/libs/VX_fifo_queue.sv",
+      "role": "implicit_rtl",
+      "sha256": "40e572041434d04acefc5a4280d3a120d616d9ff13a6444bf0302807469bb217",
+      "stage": "repo/hw/rtl/libs/VX_fifo_queue.sv"
+    },
+    {
+      "bytes": 1984,
+      "origin": "repo/hw/rtl/libs/VX_find_first.sv",
+      "role": "implicit_rtl",
+      "sha256": "148dbbfbc0eba6b9bb53a3a6ef656556a90fb71b5630329b206bfbd132cdee90",
+      "stage": "repo/hw/rtl/libs/VX_find_first.sv"
+    },
+    {
+      "bytes": 1542,
+      "origin": "repo/hw/rtl/libs/VX_lzc.sv",
+      "role": "implicit_rtl",
+      "sha256": "a25a05951796e2877886d5ade96304a71d130539fba125376cc14594d1f9eed8",
+      "stage": "repo/hw/rtl/libs/VX_lzc.sv"
+    },
+    {
+      "bytes": 3878,
+      "origin": "repo/hw/rtl/libs/VX_onehot_encoder.sv",
+      "role": "implicit_rtl",
+      "sha256": "0a6126e4509848399439ce33e06c04ed9ca3a971b9a941a522e2056d4a7ecada",
+      "stage": "repo/hw/rtl/libs/VX_onehot_encoder.sv"
+    },
+    {
+      "bytes": 5520,
+      "origin": "repo/hw/rtl/libs/VX_onehot_mux.sv",
+      "role": "implicit_rtl",
+      "sha256": "d770e18f95bc6c87c99eba755ab49750ec439a2fc9d2e047daeb2ab5e91b7a97",
+      "stage": "repo/hw/rtl/libs/VX_onehot_mux.sv"
+    },
+    {
+      "bytes": 9386,
+      "origin": "repo/hw/rtl/libs/VX_pending_size.sv",
+      "role": "implicit_rtl",
+      "sha256": "9b39947b0b624bf6cb400ef45f421b50d5d7631aa73acd121c86afc9f164e143",
+      "stage": "repo/hw/rtl/libs/VX_pending_size.sv"
+    },
+    {
+      "bytes": 7884,
+      "origin": "repo/hw/rtl/libs/VX_popcount.sv",
+      "role": "implicit_rtl",
+      "sha256": "4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c",
+      "stage": "repo/hw/rtl/libs/VX_popcount.sv"
+    },
+    {
+      "bytes": 4973,
+      "origin": "repo/hw/rtl/libs/VX_priority_encoder.sv",
+      "role": "implicit_rtl",
+      "sha256": "f8bd9d4a4cb3b3ffaa39fe058d9ee083c50b80c38d607f64fc842977e53a576a",
+      "stage": "repo/hw/rtl/libs/VX_priority_encoder.sv"
+    },
+    {
+      "bytes": 18670,
+      "origin": "repo/hw/rtl/libs/VX_rr_arbiter.sv",
+      "role": "implicit_rtl",
+      "sha256": "f201d241be65f955bc565d28d6a2af588a2542f504031805ad0703b9ccd24c0f",
+      "stage": "repo/hw/rtl/libs/VX_rr_arbiter.sv"
+    },
+    {
+      "bytes": 2523,
+      "origin": "repo/hw/rtl/libs/VX_scan.sv",
+      "role": "implicit_rtl",
+      "sha256": "1bf0cc6d47c1053b829611be58d3f8eaadcd0622c701e2fae6cd4ae8d2770443",
+      "stage": "repo/hw/rtl/libs/VX_scan.sv"
+    },
+    {
+      "bytes": 18375,
+      "origin": "repo/hw/rtl/libs/VX_sp_ram.sv",
+      "role": "implicit_rtl",
+      "sha256": "2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad",
+      "stage": "repo/hw/rtl/libs/VX_sp_ram.sv"
+    },
+    {
+      "bytes": 12142,
+      "origin": "repo/hw/rtl/noc/VX_noc_pkg.sv",
+      "role": "explicit_rtl",
+      "sha256": "cff63bc554d2a11e93242e5d069880909dc67b23d8aa827bfe74a07df4150085",
+      "stage": "repo/hw/rtl/noc/VX_noc_pkg.sv"
+    },
+    {
+      "bytes": 31976,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_coh_bridge.sv",
+      "role": "explicit_rtl",
+      "sha256": "3e489a7a2548d6b393d18b70e5b605066b7199c584a5c30bd31ea9b44456dace",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_coh_bridge.sv"
+    },
+    {
+      "bytes": 8452,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_deadlock_wdt.sv",
+      "role": "explicit_rtl",
+      "sha256": "23278182191b0d10e21c9991254c5bd463d300da17c49f62ab1866d858b90429",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_deadlock_wdt.sv"
+    },
+    {
+      "bytes": 21693,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_flit_ecc_dec.sv",
+      "role": "explicit_rtl",
+      "sha256": "bcf9ee99e9398007c0c6b9bd2c34bdc3a416c8f95c3fbbcbe442b5af57be95f2",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_flit_ecc_dec.sv"
+    },
+    {
+      "bytes": 12175,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_flit_ecc_enc.sv",
+      "role": "explicit_rtl",
+      "sha256": "78a4dc528b654dcc08b6ac67ddcb972d45e6d62d6eafceb02a2e3dd77541414b",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_flit_ecc_enc.sv"
+    },
+    {
+      "bytes": 4593,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_link_pipe.sv",
+      "role": "explicit_rtl",
+      "sha256": "1a288c19447ca9cf31f7234aa06328364e7a954cf8974610dbed9d4bbb84223e",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_link_pipe.sv"
+    },
+    {
+      "bytes": 28145,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_mesh_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "39c9f6ef942635bef054b3720915a9045f700c45c77d34be9e484bfbc96d5d80",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_mesh_top.sv"
+    },
+    {
+      "bytes": 18075,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_niu_rx.sv",
+      "role": "explicit_rtl",
+      "sha256": "b6c9c6d088ebd9a3c965aa3aa1d941441fc1acacd19bf0110722ecb2441c00c1",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_niu_rx.sv"
+    },
+    {
+      "bytes": 13928,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_niu_tx.sv",
+      "role": "explicit_rtl",
+      "sha256": "de9cfd329e4758e215d9e90755898330ef445744fbab7845c69d28abc0376fe3",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_niu_tx.sv"
+    },
+    {
+      "bytes": 5895,
+      "origin": "repo/hw/rtl/noc/fabric/VX_noc_perf_mon.sv",
+      "role": "explicit_rtl",
+      "sha256": "6458276b7b5b3390004971f26b8d1cb8c84ad31f88c4882e49ca16c89d60865f",
+      "stage": "repo/hw/rtl/noc/fabric/VX_noc_perf_mon.sv"
+    },
+    {
+      "bytes": 22694,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_adaptive_advisor.sv",
+      "role": "explicit_rtl",
+      "sha256": "dd7c9f06303e890c673ed7a9ab2e2c7ccd545dc363ebcbcb17895418afd06bdf",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_adaptive_advisor.sv"
+    },
+    {
+      "bytes": 36005,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_adv_fabric_ext.sv",
+      "role": "explicit_rtl",
+      "sha256": "06dacf457ed68076883fb38b3a0e971a639a0988db1221a5ee64ca6a783bf927",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_adv_fabric_ext.sv"
+    },
+    {
+      "bytes": 15089,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_age_matrix.sv",
+      "role": "explicit_rtl",
+      "sha256": "4046270d9f519c2929e66c0a8a1d93a9b4efd53460f02bffdd8ec68f3e290f50",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_age_matrix.sv"
+    },
+    {
+      "bytes": 40881,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_coll_tree_engine.sv",
+      "role": "explicit_rtl",
+      "sha256": "be48cbb8bc57c365aad65cd8dd9668197396734949c04e3b6625a78f2166db6c",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_coll_tree_engine.sv"
+    },
+    {
+      "bytes": 18310,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_congestion_ctrl.sv",
+      "role": "explicit_rtl",
+      "sha256": "275575dbf684484b90bca6c18b902a02fb7a64933634b441c4d52a0be7d9b54b",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_congestion_ctrl.sv"
+    },
+    {
+      "bytes": 18540,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_pkt_rob.sv",
+      "role": "explicit_rtl",
+      "sha256": "38c9c19eff1ad6ce3bd54a67f69e2c0d7190f1c4f0cb3dad092ed12d4ab69467",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_pkt_rob.sv"
+    },
+    {
+      "bytes": 20719,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_token_bucket.sv",
+      "role": "explicit_rtl",
+      "sha256": "e165bffb6252e551be276c6bc1da69e7173b3cd33a9b1130490b62af0b1348e4",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_token_bucket.sv"
+    },
+    {
+      "bytes": 15397,
+      "origin": "repo/hw/rtl/noc/qos_coll/VX_noc_trace_capture.sv",
+      "role": "explicit_rtl",
+      "sha256": "daffd7a122deb225be9d51c15eb4f36a5e4b4eefd19de25c865c1bb0893959f1",
+      "stage": "repo/hw/rtl/noc/qos_coll/VX_noc_trace_capture.sv"
+    },
+    {
+      "bytes": 9884,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_credit_ctrl.sv",
+      "role": "explicit_rtl",
+      "sha256": "5374485096e509b36ed2d0b0378932392cba9399cdeccb271a85ec3052fb7466",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_credit_ctrl.sv"
+    },
+    {
+      "bytes": 7891,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_escape_vc_ctrl.sv",
+      "role": "explicit_rtl",
+      "sha256": "3416bf3b6cfcc47daac08d57e980f0585f887c23e6acde6d57932f4c24a5b69c",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_escape_vc_ctrl.sv"
+    },
+    {
+      "bytes": 6080,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_flit_latch.sv",
+      "role": "explicit_rtl",
+      "sha256": "4ba9324bc7acb1964131686e21a2918f2b2e95a464ca3b1cecfb7cace7997578",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_flit_latch.sv"
+    },
+    {
+      "bytes": 18081,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_input_vc_buf.sv",
+      "role": "explicit_rtl",
+      "sha256": "a0cf58b95eccbe8154399882f9cebb656c8d5683e9dd274a15d0016516ad8769",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_input_vc_buf.sv"
+    },
+    {
+      "bytes": 14375,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_mcast_fork.sv",
+      "role": "explicit_rtl",
+      "sha256": "214d60564b26e4c333e4061f305187a5f7ac007293041c6ffe8e3e702b4a891f",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_mcast_fork.sv"
+    },
+    {
+      "bytes": 9239,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_qos_arbiter.sv",
+      "role": "explicit_rtl",
+      "sha256": "6ba762af5a009e6405d8fc180afb447d66a03ca8bb4dabae680bdad199138893",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_qos_arbiter.sv"
+    },
+    {
+      "bytes": 12296,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_route_comp.sv",
+      "role": "explicit_rtl",
+      "sha256": "c6f1c36d76d7d0efc8150696d1ae7ff6259f0171ed49cbc436eba2a1831bf760",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_route_comp.sv"
+    },
+    {
+      "bytes": 5905,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_router_telemetry.sv",
+      "role": "explicit_rtl",
+      "sha256": "353d34a7eebb289f8b77c7cd4e310e40ef1deeee8e3d7f388d70b3041f9ac1f7",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_router_telemetry.sv"
+    },
+    {
+      "bytes": 32086,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_router_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "a1c1f616c32e5ac0c5e577a080b11b2a97503928a8e08c5c030e6ad15b850ee1",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_router_top.sv"
+    },
+    {
+      "bytes": 12080,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_sw_alloc.sv",
+      "role": "explicit_rtl",
+      "sha256": "49c45ce9e8e2ed90422d0c4593c06b91f3544fd319d46b4e78e2eaa54aa2e689",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_sw_alloc.sv"
+    },
+    {
+      "bytes": 12460,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_vc_alloc.sv",
+      "role": "explicit_rtl",
+      "sha256": "2661bd2384cb51363aefe06f6841d8e47b10ec3c1ae35467747ca49050e6b16e",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_vc_alloc.sv"
+    },
+    {
+      "bytes": 17832,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_vc_state.sv",
+      "role": "explicit_rtl",
+      "sha256": "e9e1230ae01a063c416989e7c8ba458a5a1f51724081d416343b0c99c37d1375",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_vc_state.sv"
+    },
+    {
+      "bytes": 7395,
+      "origin": "repo/hw/rtl/noc/router/VX_noc_xbar.sv",
+      "role": "explicit_rtl",
+      "sha256": "3915b6562595bf43a4aa648737378cc9a262d79b2df8ce66e24702de073948a3",
+      "stage": "repo/hw/rtl/noc/router/VX_noc_xbar.sv"
+    },
+    {
+      "bytes": 3744,
+      "origin": "repo/hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv",
+      "role": "explicit_rtl",
+      "sha256": "b5a51615856191ef68f54ca70f7e44f1dd46f94378e639d6cf8c6c4851d607a8",
+      "stage": "repo/hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv"
+    },
+    {
+      "bytes": 10860,
+      "origin": "repo/hw/rtl/ucie/VX_ucie_pkg.sv",
+      "role": "explicit_rtl",
+      "sha256": "5c32dcf08ec081547bb45e7f9c5d483928650f6498dde9d9413b8d94885458e9",
+      "stage": "repo/hw/rtl/ucie/VX_ucie_pkg.sv"
+    },
+    {
+      "bytes": 28045,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_adv_ext.sv",
+      "role": "explicit_rtl",
+      "sha256": "d4602b71add474d14113e59f3933309ddb14d87800f5677f954ec708565fafe0",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_adv_ext.sv"
+    },
+    {
+      "bytes": 19100,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_bw_shaper.sv",
+      "role": "explicit_rtl",
+      "sha256": "53aed7f5740cf2081e796929f657939187fddd23ec7b4413c78d9553a227ce3d",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_bw_shaper.sv"
+    },
+    {
+      "bytes": 18433,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_d2d_ts_sync.sv",
+      "role": "explicit_rtl",
+      "sha256": "b6f0f3cac8aabf258526d6948f2fe94f4c7d6be28813a638b7ea46903d534159",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_d2d_ts_sync.sv"
+    },
+    {
+      "bytes": 20505,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_flit_auth.sv",
+      "role": "explicit_rtl",
+      "sha256": "e6062118483848c883320ac2cd7a8e00eafe3df8828ea09a8992ee0da9648b92",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_flit_auth.sv"
+    },
+    {
+      "bytes": 18408,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_lane_repair.sv",
+      "role": "explicit_rtl",
+      "sha256": "563929fb4a1e6684e5860aca8795957f3b5031c216dfa6dcbc532a921b228ce7",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_lane_repair.sv"
+    },
+    {
+      "bytes": 18259,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_link_diag_mon.sv",
+      "role": "explicit_rtl",
+      "sha256": "638223330189f0a2c6721a1868794ba5f94b50ed2e6e40e16212b0deb932fd1f",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_link_diag_mon.sv"
+    },
+    {
+      "bytes": 32866,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_rs_fec_dec.sv",
+      "role": "explicit_rtl",
+      "sha256": "7dd4d603b5e74f27cb31badaeb68190a5a628be51ff5dea5688062a70c1efd6f",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_rs_fec_dec.sv"
+    },
+    {
+      "bytes": 24664,
+      "origin": "repo/hw/rtl/ucie/adv/VX_ucie_rs_fec_enc.sv",
+      "role": "explicit_rtl",
+      "sha256": "697e4d4033b36d94324cb784c56c547c347ade8bcc94c6cd298b2ac8e954b9b3",
+      "stage": "repo/hw/rtl/ucie/adv/VX_ucie_rs_fec_enc.sv"
+    },
+    {
+      "bytes": 14894,
+      "origin": "repo/hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "99c8242ce7402a56d1d1c5bd961753b5b4e51d80dd072234a02a881cc7a3f11b",
+      "stage": "repo/hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv"
+    },
+    {
+      "bytes": 24979,
+      "origin": "repo/hw/rtl/ucie/bridge/VX_p2_noc_l2_ucie_adapter.sv",
+      "role": "explicit_rtl",
+      "sha256": "acf2668067d41a755fa42e5c9f18ae07e08e9167410c1969249767102e39b463",
+      "stage": "repo/hw/rtl/ucie/bridge/VX_p2_noc_l2_ucie_adapter.sv"
+    },
+    {
+      "bytes": 4820,
+      "origin": "repo/hw/rtl/ucie/bridge/VX_ucie_d2d_interleave.sv",
+      "role": "explicit_rtl",
+      "sha256": "6be42353206914beaac883899ee27f434fac79664ed495af26ed41cb4e95e598",
+      "stage": "repo/hw/rtl/ucie/bridge/VX_ucie_d2d_interleave.sv"
+    },
+    {
+      "bytes": 28993,
+      "origin": "repo/hw/rtl/ucie/bridge/VX_ucie_home_proxy.sv",
+      "role": "explicit_rtl",
+      "sha256": "bb78552bf7e11632924b01e9c7111995fff1b2a77dd63ffc8dcbc21bd32f1e2e",
+      "stage": "repo/hw/rtl/ucie/bridge/VX_ucie_home_proxy.sv"
+    },
+    {
+      "bytes": 9397,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv",
+      "role": "explicit_rtl",
+      "sha256": "654cd86c9c399e85f3762b9184a2285743b3fd34987ef7c7ab4fc2f26cc6ecd5",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv"
+    },
+    {
+      "bytes": 6779,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_crc_chk.sv",
+      "role": "explicit_rtl",
+      "sha256": "901c78c1109a892b0b1168dcfe4622fcb10377f51813ef4dd504b7713994487e",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_crc_chk.sv"
+    },
+    {
+      "bytes": 6209,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_crc_gen.sv",
+      "role": "explicit_rtl",
+      "sha256": "a96a4fc2f3f2449cf2278d49d445153f9e73a4a1f1a9944fa12e9b176f5424bd",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_crc_gen.sv"
+    },
+    {
+      "bytes": 7190,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_credit_mgr.sv",
+      "role": "explicit_rtl",
+      "sha256": "e3b10905fef01caf1238123c2bc3cfb2badf64a28861855eebb9e09ebd7f7bb8",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_credit_mgr.sv"
+    },
+    {
+      "bytes": 36736,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_d2d_top.sv",
+      "role": "explicit_rtl",
+      "sha256": "8225a5760570d355c30a54951edede9abd9bfbb9744b4517f5fb07439a6d7fad",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_d2d_top.sv"
+    },
+    {
+      "bytes": 8303,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_fdi_adapter.sv",
+      "role": "explicit_rtl",
+      "sha256": "930a26ef043e1a780cbff7a099aa40ef0aa998174aacabae14cebaab35a21378",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_fdi_adapter.sv"
+    },
+    {
+      "bytes": 5537,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_flit_deframer.sv",
+      "role": "explicit_rtl",
+      "sha256": "07f95d0ad4795854a9239690b5a3345ad74a09934fdca23b219ef3ff66af6e2e",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_flit_deframer.sv"
+    },
+    {
+      "bytes": 10771,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_flit_framer.sv",
+      "role": "explicit_rtl",
+      "sha256": "05d735134420f23a342e57e14d880aab52d6b6cc7adb2b2991680bcd9abe330a",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_flit_framer.sv"
+    },
+    {
+      "bytes": 7418,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_lane_deskew.sv",
+      "role": "explicit_rtl",
+      "sha256": "228ef3c456a756bce7edc8f8454e1e628e6d288ebbc9d45f175611cd609d67be",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_lane_deskew.sv"
+    },
+    {
+      "bytes": 13649,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_ltssm_fsm.sv",
+      "role": "explicit_rtl",
+      "sha256": "1c497c7ea34da115cda1e6c64e6a951c257e3344ed04f271d30d03bda453c587",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_ltssm_fsm.sv"
+    },
+    {
+      "bytes": 10654,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_rdi_adapter.sv",
+      "role": "explicit_rtl",
+      "sha256": "06a48a3fbc7461910ac9a7c10fb4ca33d63ff0dd5e12f57c7c180c327da22b97",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_rdi_adapter.sv"
+    },
+    {
+      "bytes": 9288,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_replay_buf.sv",
+      "role": "explicit_rtl",
+      "sha256": "9c3cd8bc40ebccb01af03ad85620063ad39d09cfce8c6613ce59adbdf925bb74",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_replay_buf.sv"
+    },
+    {
+      "bytes": 6988,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_sb_ctrl.sv",
+      "role": "explicit_rtl",
+      "sha256": "cfe1730b5866e3c8da09d9c5c002e9b25d94d403534acd8c21d34629be93f7b1",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_sb_ctrl.sv"
+    },
+    {
+      "bytes": 3020,
+      "origin": "repo/hw/rtl/ucie/link/VX_ucie_scrambler.sv",
+      "role": "explicit_rtl",
+      "sha256": "f0d1145c262c01d5da7ee831e219cd5115c1c6efd9422c21aa9bb5f1a2c5ef31",
+      "stage": "repo/hw/rtl/ucie/link/VX_ucie_scrambler.sv"
+    },
+    {
+      "bytes": 404,
+      "origin": "repo/hw/unittest/verilator.vlt.in",
+      "role": "vlt",
+      "sha256": "fc877bfb369afbe82da6d6e6eeee6389d55a74d262da32bd1522d3c508a397a2",
+      "stage": "repo/hw/unittest/verilator.vlt.in"
+    }
+  ],
+  "toolchain_path_tools": {
+    "ar": {
+      "bytes": 52480,
+      "sha256": "f8fe09d485b40b1d47c534c96f5cbaaa9148e247aa0494c087104421f48ac5eb"
+    },
+    "as": {
+      "bytes": 795184,
+      "sha256": "07dd8551ea0aa065975e4dddb8e1bb7dc308d12d54eca22c3858db79467c7cb9"
+    },
+    "env": {
+      "bytes": 56144,
+      "sha256": "eb1c64bbc9908afcdf8cb48524f17112d8dd76a249f80dee2f01da14747b3b6e"
+    },
+    "g++": {
+      "bytes": 1166360,
+      "sha256": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d"
+    },
+    "ld": {
+      "bytes": 1861256,
+      "sha256": "d2766988b6a1b1d1518cdc09242e726d1f24e151e16410ada3092b11ffd9081b"
+    },
+    "perl": {
+      "bytes": 3935376,
+      "sha256": "b85210f03baeb859ee20b1324e59497f27f319eda9e2d3d1ecd163a79d884a7d"
+    },
+    "python3": {
+      "bytes": 6832784,
+      "sha256": "889c603f0d17cb54060951bcf4c4f9b8c9ebd9e52b392c70209bbb9755d797d9"
+    },
+    "sh": {
+      "bytes": 129736,
+      "sha256": "a6f559e00b69a4aa4d8cb607be18d9386c5aee55c509e2c075549dcf00e00fc7"
+    }
+  },
+  "top": "VX_p2_coherent_soc_top",
+  "vendor_files": {
+    "kit/bin/verilator_includer": {
+      "bytes": 1000,
+      "sha256": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40"
+    },
+    "kit/include/verilated.cpp": {
+      "bytes": 175665,
+      "sha256": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f"
+    },
+    "kit/include/verilated.h": {
+      "bytes": 50310,
+      "sha256": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5"
+    },
+    "kit/include/verilated.mk": {
+      "bytes": 13310,
+      "sha256": "cb5f4e411dccaea1123e96fd7994c6879c38c1b3b1fdc1346bb7ef527d8aef0f"
+    },
+    "kit/include/verilated_config.h": {
+      "bytes": 1214,
+      "sha256": "70022b780e3a096bb00de054014abce44651bf4d588c60b6994c82451c3742f6"
+    },
+    "kit/include/verilated_funcs.h": {
+      "bytes": 164989,
+      "sha256": "d5ded32979d550ffcd00dc12131a805999d8529ad6c45f2ae8b16b343d017f89"
+    },
+    "kit/include/verilated_imp.h": {
+      "bytes": 24789,
+      "sha256": "3a46a5c6bec8eb788e0d1f1519a7ee1c4589a65099082cfe615620b5e97cc28c"
+    },
+    "kit/include/verilated_std.sv": {
+      "bytes": 7968,
+      "sha256": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94"
+    },
+    "kit/include/verilated_std_waiver.vlt": {
+      "bytes": 3224,
+      "sha256": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "kit/include/verilated_sym_props.h": {
+      "bytes": 13980,
+      "sha256": "0a18ffd1dd35c31357afd88986d46a3aa0b471f6fd175e3f9da5303013552595"
+    },
+    "kit/include/verilated_syms.h": {
+      "bytes": 2706,
+      "sha256": "5d71fa961defff9ff63f495252e9def7b7a20559ceec25d70e6ba1941dc8b710"
+    },
+    "kit/include/verilated_threads.cpp": {
+      "bytes": 11082,
+      "sha256": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3"
+    },
+    "kit/include/verilated_threads.h": {
+      "bytes": 9029,
+      "sha256": "3246dad434cb75c92ac5b311cdb52b7d3314fa3f0ab6f1b3be7df0202ede6049"
+    },
+    "kit/include/verilated_trace.h": {
+      "bytes": 17373,
+      "sha256": "0763107ae6bce1e673ddb2dced2d0c86d60a5d5c59839187cfa2e15622d9eb0e"
+    },
+    "kit/include/verilated_types.h": {
+      "bytes": 89217,
+      "sha256": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e"
+    },
+    "kit/include/verilatedos.h": {
+      "bytes": 29472,
+      "sha256": "c84ffea20b12f0dab05260d4e64e1e7e8f99ba9eae4152ceb329c56e3590d1e7"
+    },
+    "kit/include/verilatedos_c.h": {
+      "bytes": 7507,
+      "sha256": "c837bb28411b7f767e4ab2d9f69ff3cf2a1e0f27bf1bf7d6a03447def77f066a"
+    },
+    "tool/verilator": {
+      "bytes": 32093,
+      "sha256": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "tool/verilator_bin": {
+      "bytes": 19505384,
+      "sha256": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586"
+    }
+  },
+  "verilator_sources": [
+    "kit/include/verilated_std.sv",
+    "kit/include/verilated_std_waiver.vlt",
+    "out/repo/hw/rtl/VX_platform.vh",
+    "out/repo/hw/rtl/VX_scope.vh",
+    "out/repo/hw/rtl/coherence/VX_l2_moesi_pkg.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_ack_collector.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_coh_order_q.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_coh_slice_top.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_dir_perf_mon.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_dir_sram.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_moesi_cluster_top.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_moesi_fsm.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_race_resolver.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_sharer_tracker.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_snoop_filter.sv",
+    "out/repo/hw/rtl/coherence/dir/VX_l2_snp_gen.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_coarse_dir_ovf.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_coh_latency_hist.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_d2d_dir_proxy_tbl.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_dir_adv_ext.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_dir_scrubber.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_fair_prog_arb.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_proto_checker.sv",
+    "out/repo/hw/rtl/coherence/dir_ext/VX_l2_spec_snoop_pred.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_barrier_coll_seq.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_ecc_hist_log.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_fp_kahan_reduce.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_line_codec.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_mig_way_ctrl.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_slc_adv_ext.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_stride_prefetcher.sv",
+    "out/repo/hw/rtl/coherence/l2_ext/VX_l2_victim_cache.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_atomic_int_alu.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_bank_arbiter.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_data_bank.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_dec.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_enc.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_ecc_scrubber.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_mshr_table.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_repl_policy.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_slc_datapath_top.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_slice_hash_router.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_tag_array.sv",
+    "out/repo/hw/rtl/coherence/l2_slc/VX_l2_wb_buffer.sv",
+    "out/repo/hw/rtl/libs/VX_demux.sv",
+    "out/repo/hw/rtl/libs/VX_dp_ram.sv",
+    "out/repo/hw/rtl/libs/VX_fifo_queue.sv",
+    "out/repo/hw/rtl/libs/VX_find_first.sv",
+    "out/repo/hw/rtl/libs/VX_lzc.sv",
+    "out/repo/hw/rtl/libs/VX_onehot_encoder.sv",
+    "out/repo/hw/rtl/libs/VX_onehot_mux.sv",
+    "out/repo/hw/rtl/libs/VX_pending_size.sv",
+    "out/repo/hw/rtl/libs/VX_popcount.sv",
+    "out/repo/hw/rtl/libs/VX_priority_encoder.sv",
+    "out/repo/hw/rtl/libs/VX_rr_arbiter.sv",
+    "out/repo/hw/rtl/libs/VX_scan.sv",
+    "out/repo/hw/rtl/libs/VX_sp_ram.sv",
+    "out/repo/hw/rtl/noc/VX_noc_pkg.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_coh_bridge.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_deadlock_wdt.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_flit_ecc_dec.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_flit_ecc_enc.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_link_pipe.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_mesh_top.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_niu_rx.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_niu_tx.sv",
+    "out/repo/hw/rtl/noc/fabric/VX_noc_perf_mon.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_adaptive_advisor.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_adv_fabric_ext.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_age_matrix.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_coll_tree_engine.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_congestion_ctrl.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_pkt_rob.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_token_bucket.sv",
+    "out/repo/hw/rtl/noc/qos_coll/VX_noc_trace_capture.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_credit_ctrl.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_escape_vc_ctrl.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_flit_latch.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_input_vc_buf.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_mcast_fork.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_qos_arbiter.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_route_comp.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_router_telemetry.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_router_top.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_sw_alloc.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_vc_alloc.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_vc_state.sv",
+    "out/repo/hw/rtl/noc/router/VX_noc_xbar.sv",
+    "out/repo/hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv",
+    "out/repo/hw/rtl/ucie/VX_ucie_pkg.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_adv_ext.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_bw_shaper.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_d2d_ts_sync.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_flit_auth.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_lane_repair.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_link_diag_mon.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_rs_fec_dec.sv",
+    "out/repo/hw/rtl/ucie/adv/VX_ucie_rs_fec_enc.sv",
+    "out/repo/hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv",
+    "out/repo/hw/rtl/ucie/bridge/VX_p2_noc_l2_ucie_adapter.sv",
+    "out/repo/hw/rtl/ucie/bridge/VX_ucie_d2d_interleave.sv",
+    "out/repo/hw/rtl/ucie/bridge/VX_ucie_home_proxy.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_crc_chk.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_crc_gen.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_credit_mgr.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_d2d_top.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_fdi_adapter.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_flit_deframer.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_flit_framer.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_lane_deskew.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_ltssm_fsm.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_rdi_adapter.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_replay_buf.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_sb_ctrl.sv",
+    "out/repo/hw/rtl/ucie/link/VX_ucie_scrambler.sv",
+    "out/repo/hw/unittest/verilator.vlt.in",
+    "tool/verilator_bin"
+  ]
+}
