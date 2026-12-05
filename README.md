@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Two-die framing update:** The NoC collective classifier now distinguishes a native single-flit tree request from an ordinary split coherent tensor request. An assertion-enabled Verilator 5.050 test of the classifier-only RTL change passed 150/150 dual-die stress checks at 4,018 cycles (the baseline failed the alert check, 149/150). A focused regression passed 20/20 versus 13/20 on the original classifier; genuine tree and multicast traffic and the timeout watchdog still work in the directed test. The stress bench footer does not independently prove SVA activation. Wave 15 qualification remains open, including formal and cache-upgrade cases.
+
 **Link regression update:** The wraparound stimulus now advances the actual wire sequence, injects one CRC fault, and checks sequence and acknowledgment progression during replay. A clean-generated local Verilator 5.050 build of the updated testbench passed 1,593/1,593 checks in 2,458 cycles: all 796 slots arrived exactly once, wire sequences 254/255/0/1 appeared twice each, acknowledgments crossed wrap while replay was active, and final replay occupancy was zero. No UCIe RTL changed. The table below is the earlier baseline replay; coherence, the dual-die alert, and complete integration/formal qualification remain open.
 
 Wave 15 remains **in progress**. A clean, out-of-tree Verilator 5.050 replay of the [PR #7 merge source](https://github.com/baabi-boo/AI-GPU/commit/456d6d42850ca5d3a49fddf5886e11bf4a2bb661) using the `aigpu-b2-tile` generated RV64 configuration produced these results:

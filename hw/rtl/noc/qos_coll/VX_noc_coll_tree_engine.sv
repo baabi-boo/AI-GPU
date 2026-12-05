@@ -619,8 +619,11 @@ module VX_noc_coll_tree_engine #(
     always_comb begin
         in_grp_id       = in_flit.hdr.pkt_id[GRP_W-1:0];
         in_src_node     = noc_coord_to_node_id(in_flit.hdr.src, MESH_X);
+        // Coherent tensor reductions carry a metadata HEAD and a data TAIL.
+        // Only the tree's single-flit format may implicitly open a group.
         in_is_coll      = in_flit.valid && (in_flit.hdr.vn == VN_REQ) &&
-                          ((in_flit.hdr.coh_op == NOC_COH_OP_W'(COH_REQ_TENSOR_RED)) ||
+                          (((in_flit.hdr.flit_type == FLIT_HEAD_TAIL) &&
+                            (in_flit.hdr.coh_op == NOC_COH_OP_W'(COH_REQ_TENSOR_RED))) ||
                            (in_flit.hdr.mcast_en && (grp_state_r[in_grp_id] != GRP_IDLE)));
         in_is_bcast_dn  = in_flit.hdr.pkt_id[7];
         in_is_valid_src = (int'(in_src_node) < NOC_MAX_NODES);
