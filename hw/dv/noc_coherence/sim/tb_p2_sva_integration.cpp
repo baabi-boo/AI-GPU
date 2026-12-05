@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <string_view>
 #include <vector>
 
 double sc_time_stamp() { return 0.0; }
@@ -130,13 +131,13 @@ class SvaWrapHarness {
 public:
     explicit SvaWrapHarness(VVX_p2_coh_sva_wrap* dut) : dut_(dut) {}
 
-    void reset() {
+    void reset(uint16_t watchdog_limit = 128) {
         dut_->reset = 1;
         dut_->die_id = 0;
         dut_->dual_die_en = 0;
         dut_->ucie_enable = 1;
         dut_->ucie_retrain_req = 0;
-        dut_->qos_cfg = pack_qos_cfg(1, 2, 4, 8, 16, 128, true);
+        dut_->qos_cfg = pack_qos_cfg(1, 2, 4, 8, 16, watchdog_limit, true);
         dut_->repl_policy = static_cast<uint8_t>(L2ReplPolicy::L2_REPL_PLRU);
         dut_->scrub_en = 1;
         dut_->core_snp_ready = 0xF;
@@ -246,6 +247,11 @@ public:
             }
         }
 
+        if (dut_->noc_deadlock_alert) {
+            std::fprintf(stderr, "[tb_p2_sva_integration] WATCHDOG_ALERT cycle=%llu\n",
+                         static_cast<unsigned long long>(cycles_ + 1));
+            std::fflush(stderr);
+        }
         dut_->clk = 1;
         dut_->eval();
         ++cycles_;
@@ -330,7 +336,17 @@ int main(int argc, char** argv) {
         }
     };
 
-    h.reset();
+    // This opt-in negative control uses only a top-level DUT input. Shortening
+    // the watchdog budget turns an ordinary bounded stall into a real RTL alarm.
+    bool watchdog_canary = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "+p2-sva-watchdog-canary") watchdog_canary = true;
+    }
+    if (watchdog_canary) {
+        std::fprintf(stderr, "[tb_p2_sva_integration] P2_SVA_CANARY_ARMED watchdog_limit=1\n");
+        std::fflush(stderr);
+    }
+    h.reset(watchdog_canary ? 1 : 128);
 
     // Wait for loopback UCIe link inside SVA wrapper to reach ACTIVE
     bool ucie_up = false;
