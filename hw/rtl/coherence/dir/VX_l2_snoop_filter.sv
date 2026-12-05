@@ -12,6 +12,9 @@ module VX_l2_snoop_filter #(
     input  logic                                   qry_valid,
     output logic                                   qry_ready,
     input  VX_l2_moesi_pkg::l2_coh_req_t           qry_req,
+    // Registered FSM request, from eval acceptance until its final directory write.
+    input  logic                                   fsm_busy,
+    input  logic [VX_l2_moesi_pkg::L2_PA_W-8:0]    fsm_line_tag,
     // Filter evaluation output to MOESI FSM
     output logic                                   eval_valid,
     input  logic                                   eval_ready,
@@ -135,8 +138,17 @@ module VX_l2_snoop_filter #(
 
     // Handshake gating between input query, SRAM lookup, and output eval register
     logic stage_accept;
+    logic same_line_pending;
+    // The order queue does not see a transient until PLAN_LOOKUP. In the gap,
+    // a second lookup would latch the first request's pre-commit sharer mask.
+    // Compare the full 128B line at every registered handoff; other lines can
+    // still pipeline, and the separate writeback race channel is unchanged.
+    assign same_line_pending =
+           (pend_valid_r && (pend_req_r.addr[L2_PA_W-1:7] == qry_req.addr[L2_PA_W-1:7]))
+        || (eval_valid_r && (eval_req_r.addr[L2_PA_W-1:7] == qry_req.addr[L2_PA_W-1:7]))
+        || (fsm_busy && (fsm_line_tag == qry_req.addr[L2_PA_W-1:7]));
     assign stage_accept     = (~eval_valid_r) || eval_ready;
-    assign qry_ready        = sram_lookup_ready && ((!pend_valid_r) || stage_accept);
+    assign qry_ready        = sram_lookup_ready && ((!pend_valid_r) || stage_accept) && !same_line_pending;
     assign sram_lookup_valid = qry_valid && qry_ready;
     assign sram_lookup_addr  = qry_req.addr;
     assign sram_rsp_ready    = stage_accept;
@@ -232,7 +244,10 @@ module VX_l2_snoop_filter #(
             comb_eff_entry.line_tag     = pend_req_r.addr[L2_PA_W-1:7];
             comb_eff_entry.sf_tracked   = 1'b1;
 
-            if (!is_evict_or_wb && (pend_req_r.op != COH_REQ_FLUSH_INV)) begin
+            // A clean upgrade miss never allocates, evicts or waits for capacity.
+            // Keep the existing allocation/error path for poison or uncorrectable ECC.
+            if (!is_evict_or_wb && (pend_req_r.op != COH_REQ_FLUSH_INV)
+                && ((pend_req_r.op != COH_REQ_UPGRADE) || pend_req_r.poison || sram_rsp_ecc_ue)) begin
                 comb_need_alloc = 1'b1;
                 if (sram_rsp_free_found) begin
                     comb_alloc_way     = sram_rsp_free_way;

@@ -25,6 +25,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Wave 15 replay checkpoint (2026-12-05 UTC)
 
+**Cache-coherence update:** A candidate fix prevents two lookups to the same coherence key from proceeding on stale directory state, and rejects an upgrade when the requester no longer holds the line. With that three-file RTL change, the unchanged MOESI bench passed 178/178 checks on a clean Verilator 5.050 build (344 cycles); the unpatched run passed 177/178 with two grants in the concurrent-upgrade case. This is a directed simulation result, not formal or complete cache-coherence qualification. Separately, the original P2 integration bench has now produced 64/64 checks at 1,218 cycles after its fresh build resumed; assertion activation has not been separately witnessed.
+
 **Link regression update:** The wraparound stimulus now advances the actual wire sequence, injects one CRC fault, and checks sequence and acknowledgment progression during replay. A clean-generated local Verilator 5.050 build of the updated testbench passed 1,593/1,593 checks in 2,458 cycles: all 796 slots arrived exactly once, wire sequences 254/255/0/1 appeared twice each, acknowledgments crossed wrap while replay was active, and final replay occupancy was zero. No UCIe RTL changed. The table below is the earlier baseline replay; coherence, the dual-die alert, and complete integration/formal qualification remain open.
 
 Wave 15 remains **in progress**. A clean, out-of-tree Verilator 5.050 replay of the [PR #7 merge source](https://github.com/baabi-boo/AI-GPU/commit/456d6d42850ca5d3a49fddf5886e11bf4a2bb661) using the `aigpu-b2-tile` generated RV64 configuration produced these results:

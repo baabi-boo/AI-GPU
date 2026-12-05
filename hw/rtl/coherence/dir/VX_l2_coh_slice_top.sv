@@ -106,6 +106,9 @@ module VX_l2_coh_slice_top #(
         .retired_txns_out    (ord_retired_txns)
     );
 
+    // The registered active request also closes the filter's lookup-to-commit hazard.
+    logic                  race_fsm_busy;
+    l2_coh_req_t           race_fsm_active_req;
     // Snoop filter <-> MOESI FSM
     logic                  sf_eval_valid;
     logic                  sf_eval_ready;
@@ -152,6 +155,8 @@ module VX_l2_coh_slice_top #(
         .qry_valid                  (ord_issue_valid),
         .qry_ready                  (ord_issue_ready),
         .qry_req                    (ord_issue_req),
+        .fsm_busy                   (race_fsm_busy),
+        .fsm_line_tag               (race_fsm_active_req.addr[L2_PA_W-1:7]),
         .eval_valid                 (sf_eval_valid),
         .eval_ready                 (sf_eval_ready),
         .eval_req                   (sf_eval_req),
@@ -355,9 +360,7 @@ module VX_l2_coh_slice_top #(
     );
 
     // Race resolver <-> MOESI FSM & Ordering Queue
-    logic                      race_fsm_busy;
     logic [L2_TXN_ID_W-1:0]    race_fsm_txn_id;
-    l2_coh_req_t               race_fsm_active_req;
     moesi_dir_state_e          race_fsm_dir_state;
     logic [L2_NODE_ID_W-1:0]   race_fsm_owner_node;
     logic [L2_MAX_SHARERS-1:0] race_fsm_snoop_pend_mask;

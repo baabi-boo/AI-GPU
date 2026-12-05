@@ -276,6 +276,18 @@ module VX_l2_moesi_fsm #(
     logic                       perf_ecc_ue_r;
     logic                       perf_poison_seen_r;
 
+    // An upgrade carries no data: only a requester that still has its copy
+    // may take write permission. In O, both owner and clean sharers qualify.
+    function automatic logic upgrade_entitled(
+        input l2_dir_entry_t ent,
+        input logic [L2_NODE_ID_W-1:0] src
+    );
+        return ent.valid && (int'(src) < L2_MAX_SHARERS)
+            && ent.sharer_vec[src[$clog2(L2_MAX_SHARERS)-1:0]]
+            && ((ent.state == DIR_ST_S) || (ent.state == DIR_ST_O)
+                || ((ent.state == DIR_ST_E) && (ent.owner_node == src)));
+    endfunction
+
     function automatic logic is_wb_or_evict_op(
         input coh_req_op_e op
     );
@@ -739,7 +751,13 @@ module VX_l2_moesi_fsm #(
                             perf_ecc_ue_r <= 1'b1;
                         end
 
-                        if (eval_need_alloc && eval_need_back_inv) begin
+                        if ((eval_req.op == COH_REQ_UPGRADE) && !upgrade_entitled(eval_dir_entry, eval_req.src_node)
+                            && !(eval_req.poison || eval_ecc_ue || eval_dir_entry.poison)) begin
+                            // Reply before planning: no invalidation, allocation or directory commit.
+                            // The existing response register retains the request identity on backpressure.
+                            race_nack_r <= 1'b1;
+                            stage_r     <= FSM_SEND_RSP;
+                        end else if (eval_need_alloc && eval_need_back_inv) begin
                             // Evicting an active snoop-filter entry: back-invalidate its sharers first
                             ord_alloc_valid_r <= 1'b1;
                             ord_alloc_addr_r  <= eval_victim_addr;
