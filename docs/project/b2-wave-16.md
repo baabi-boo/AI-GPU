@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`e97931b`](https://github.com/baabi-boo/AI-GPU/commit/e97931b2d5526e688cae9ab46ad874f00905dd22):
-82,036 production lines and 67,545 separate verification lines. The earlier
+[`99def4e`](https://github.com/baabi-boo/AI-GPU/commit/99def4e1b5a0faa02f11dd27801c876bb5c07999):
+82,201 production lines and 68,548 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1025,6 +1025,17 @@ format. The [receipt](evidence/b2-wave-16/w16-axi-codeword.json) records **3,622
 and **7,290 logical-symbol checks** for matched reads, masked
 writes, differential faults, and the held real completion path. The
 results do not cover a coherent or physical memory deployment.
+
+## W16-DE-ZLIB: checksummed framing for raw DEFLATE
+
+The [opt-in envelope](../../hw/rtl/de/ZLIB_ENVELOPE.md) qualifies one
+dictionary-free 32 KiB zlib member with independent libz checks and
+normal raw error propagation. It does not replace the raw ABI or
+support gzip, Bitcomp, concatenated members or stock runtime routing.
+
+The [receipt](evidence/b2-wave-16/w16-de-zlib.json) records **123,390 checks in 16,602 cycles**,
+including driven ready/valid stalls between the testbench and RTL.
+This is not hardware timing or a full mapped netlist.
 
 ## Coherent SoC boundary
 
