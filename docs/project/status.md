@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`952999e`](https://github.com/baabi-boo/AI-GPU/commit/952999ed90cf911a800d8b9ab528ba0f2cab235f)
-counts **86,974 / 500,000 production lines** (17.39%) and **99,047 separate verification lines**.
+The local verified program snapshot at [`9daea0c`](https://github.com/baabi-boo/AI-GPU/commit/9daea0c000c5addad4201df90ac0c7f9b7f6682a)
+counts **86,974 / 500,000 production lines** (17.39%) and **99,395 separate verification lines**.
+The [guarded scrub synthesis check](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-synthesis.json) mapped the exact
+foreground permit port and bounded patrol, at default and narrow
+settings. All four generic maps passed the structural checks with
+no latches or unresolved cells. The patrol map includes its real
+permit-port child; the guard and PHY remain outside the maps.
+This added verification, not production lines or device evidence.
 The [bounded HBM scrub patrol](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-patrol.json) passed 2,239 checks.
 An accepted pause or stop did not cancel actual repair debt; an
 independent AXI read completed while one repair acknowledgment

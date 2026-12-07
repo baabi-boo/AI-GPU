@@ -1417,6 +1417,16 @@ unused armed permit. Separate attempt and invalid-scope terminations and an
 uncorrectable media result after a clean prefix are modeled.
 No periodic default policy or stock/coherent integration changes.
 
+## W16-HBM3E-GUARDED-SCRUB-SYNTHESIS: generic control mapping
+
+The [opt-in synthesis target](../../hw/rtl/hbm3e/GUARDED_SCRUB_SYNTHESIS.md) maps the exact tested
+foreground permit port alone and as the real child of the bounded
+patrol. The [receipt](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-synthesis.json) records four maps at default and
+narrow settings, with pinned Yosys, Slang and the explicit generic
+ABC flow. It preserves native simulation as separate evidence.
+No library-specific timing, controller/PHY mapping, default route
+or physical claim changes the wave status.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

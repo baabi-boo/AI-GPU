@@ -1,0 +1,365 @@
+{
+  "adr": "ADR-007",
+  "baseline": "4334f5b21c6e8e6ac2cdc22910455b6b24723f92",
+  "cases": {
+    "patrol-default": {
+      "check_problems": 0,
+      "elaboration": {
+        "foreground_module": "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port",
+        "modules": [
+          "VX_hbm3e_guarded_scrub_patrol",
+          "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port"
+        ],
+        "top": "VX_hbm3e_guarded_scrub_patrol"
+      },
+      "mapped_and_elaborated_identical_in_separate_run": {
+        "elaborated.json": true,
+        "mapped.json": true
+      },
+      "mapping": {
+        "blackbox_modules": 0,
+        "by_module": {
+          "VX_hbm3e_guarded_scrub_patrol": {
+            "cell_types": {
+              "$_ANDNOT_": 54,
+              "$_AND_": 633,
+              "$_MUX_": 110,
+              "$_NAND_": 264,
+              "$_NOR_": 161,
+              "$_NOT_": 81,
+              "$_ORNOT_": 60,
+              "$_OR_": 70,
+              "$_SDFFE_PP0P_": 251,
+              "$_SDFF_PP0_": 51,
+              "$_XNOR_": 139,
+              "$_XOR_": 176,
+              "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port": 1
+            },
+            "combinational": 1748,
+            "flip_flops": 302,
+            "generic_cell_count": 2050
+          },
+          "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port": {
+            "cell_types": {
+              "$_ANDNOT_": 13,
+              "$_AND_": 307,
+              "$_DFF_P_": 4,
+              "$_MUX_": 2,
+              "$_NAND_": 16,
+              "$_NOR_": 279,
+              "$_NOT_": 5,
+              "$_ORNOT_": 4,
+              "$_OR_": 11,
+              "$_SDFFE_PP0P_": 124,
+              "$_SDFFE_PP1P_": 1,
+              "$_SDFF_PP0_": 1,
+              "$_XNOR_": 3,
+              "$_XOR_": 45
+            },
+            "combinational": 685,
+            "flip_flops": 130,
+            "generic_cell_count": 815
+          }
+        },
+        "flip_flops": 432,
+        "foreground_module": "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port",
+        "generic_cell_count": 2865,
+        "latches": 0,
+        "top": "VX_hbm3e_guarded_scrub_patrol",
+        "unresolved_or_non_generic_cells": 0
+      },
+      "observed_abc": {
+        "generic_library_loads": 21,
+        "scripts_executed": 21,
+        "scripts_started": 21
+      },
+      "output_sha256": {
+        "abc-combinational.script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated.json": "6f6c71e2c71fe678562b6c38204a32d96cde45cfac0eda4f5c112cedec61616e",
+        "flow.ys": "6bf0ef8c3534056cebcf7fdcde8291a634d0a4273951f9d9daaf18bd13138797",
+        "mapped.json": "c91ebc5579838b1a0540d8ab3e227733e0049c5f3992d474b97d90991917b160",
+        "mapping.log": "97a4e3e2f817885b173a6f28a3c7e90632a4f029fc70732f023a73427ce0896d"
+      },
+      "parameters": {
+        "ADDR_BITS": 25,
+        "CLIENT_TAG_BITS": 8,
+        "TAG_BITS": 8,
+        "foreground_TICKET_BITS": 8
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv"
+      ]
+    },
+    "patrol-narrow": {
+      "check_problems": 0,
+      "elaboration": {
+        "foreground_module": "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port",
+        "modules": [
+          "VX_hbm3e_guarded_scrub_patrol",
+          "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port"
+        ],
+        "top": "VX_hbm3e_guarded_scrub_patrol"
+      },
+      "mapped_and_elaborated_identical_in_separate_run": {
+        "elaborated.json": true,
+        "mapped.json": true
+      },
+      "mapping": {
+        "blackbox_modules": 0,
+        "by_module": {
+          "VX_hbm3e_guarded_scrub_patrol": {
+            "cell_types": {
+              "$_ANDNOT_": 39,
+              "$_AND_": 422,
+              "$_MUX_": 103,
+              "$_NAND_": 257,
+              "$_NOR_": 98,
+              "$_NOT_": 54,
+              "$_ORNOT_": 49,
+              "$_OR_": 75,
+              "$_SDFFE_PP0P_": 149,
+              "$_SDFF_PP0_": 51,
+              "$_XNOR_": 82,
+              "$_XOR_": 122,
+              "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port": 1
+            },
+            "combinational": 1301,
+            "flip_flops": 200,
+            "generic_cell_count": 1501
+          },
+          "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port": {
+            "cell_types": {
+              "$_ANDNOT_": 15,
+              "$_AND_": 324,
+              "$_DFF_P_": 4,
+              "$_MUX_": 4,
+              "$_NAND_": 21,
+              "$_NOR_": 272,
+              "$_NOT_": 5,
+              "$_ORNOT_": 4,
+              "$_OR_": 14,
+              "$_SDFFE_PP0P_": 58,
+              "$_SDFFE_PP1P_": 1,
+              "$_SDFF_PP0_": 1,
+              "$_XNOR_": 6,
+              "$_XOR_": 12
+            },
+            "combinational": 677,
+            "flip_flops": 64,
+            "generic_cell_count": 741
+          }
+        },
+        "flip_flops": 264,
+        "foreground_module": "VX_hbm3e_guarded_scrub_port$VX_hbm3e_guarded_scrub_patrol.u_scrub_port",
+        "generic_cell_count": 2242,
+        "latches": 0,
+        "top": "VX_hbm3e_guarded_scrub_patrol",
+        "unresolved_or_non_generic_cells": 0
+      },
+      "observed_abc": {
+        "generic_library_loads": 21,
+        "scripts_executed": 21,
+        "scripts_started": 21
+      },
+      "output_sha256": {
+        "abc-combinational.script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated.json": "9a2c35b8c123bffe2bf86acfb68974778894656004802993f4cb77fe908655c1",
+        "flow.ys": "432135f412cc1f68a64a2eb029da719207050a9b8c3a65f68a2b5bfed27186bb",
+        "mapped.json": "1ea0a5a16348ce228c7aa595505ee97ab31904e50c07a29b4132718288ca0e13",
+        "mapping.log": "0d9351fb8402fef770b0b0d1cc67b3c3a8fd1b8cbd9ede3ccfd44df5c9a51dcf"
+      },
+      "parameters": {
+        "ADDR_BITS": 1,
+        "CLIENT_TAG_BITS": 2,
+        "TAG_BITS": 2,
+        "foreground_TICKET_BITS": 8
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv"
+      ]
+    },
+    "permit-default": {
+      "check_problems": 0,
+      "elaboration": {
+        "foreground_module": "VX_hbm3e_guarded_scrub_port",
+        "modules": [
+          "VX_hbm3e_guarded_scrub_port"
+        ],
+        "top": "VX_hbm3e_guarded_scrub_port"
+      },
+      "mapped_and_elaborated_identical_in_separate_run": {
+        "elaborated.json": true,
+        "mapped.json": true
+      },
+      "mapping": {
+        "blackbox_modules": 0,
+        "by_module": {
+          "VX_hbm3e_guarded_scrub_port": {
+            "cell_types": {
+              "$_ANDNOT_": 13,
+              "$_AND_": 307,
+              "$_DFF_P_": 4,
+              "$_MUX_": 2,
+              "$_NAND_": 16,
+              "$_NOR_": 279,
+              "$_NOT_": 5,
+              "$_ORNOT_": 4,
+              "$_OR_": 11,
+              "$_SDFFE_PP0P_": 124,
+              "$_SDFFE_PP1P_": 1,
+              "$_SDFF_PP0_": 1,
+              "$_XNOR_": 3,
+              "$_XOR_": 45
+            },
+            "combinational": 685,
+            "flip_flops": 130,
+            "generic_cell_count": 815
+          }
+        },
+        "flip_flops": 130,
+        "foreground_module": "VX_hbm3e_guarded_scrub_port",
+        "generic_cell_count": 815,
+        "latches": 0,
+        "top": "VX_hbm3e_guarded_scrub_port",
+        "unresolved_or_non_generic_cells": 0
+      },
+      "observed_abc": {
+        "generic_library_loads": 9,
+        "scripts_executed": 9,
+        "scripts_started": 9
+      },
+      "output_sha256": {
+        "abc-combinational.script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated.json": "472268643c416229c1ec1066387654deea2df06868d35e420ba425359780d248",
+        "flow.ys": "10cdebc114128975ea03f81a425a94250ddd9693e3ba40d32e461287ece4ba10",
+        "mapped.json": "95979fbbd7e91325a31f2a349f18acb8204bdbb0a26a1fcb711b6a91abfa28c5",
+        "mapping.log": "72149b00644cbe5dc027240d36fa087354a364846fdd92cb515d90c483f7a6b5"
+      },
+      "parameters": {
+        "ADDR_BITS": 25,
+        "CLIENT_TAG_BITS": 8,
+        "TAG_BITS": 8,
+        "TICKET_BITS": 8
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv"
+      ]
+    },
+    "permit-narrow": {
+      "check_problems": 0,
+      "elaboration": {
+        "foreground_module": "VX_hbm3e_guarded_scrub_port",
+        "modules": [
+          "VX_hbm3e_guarded_scrub_port"
+        ],
+        "top": "VX_hbm3e_guarded_scrub_port"
+      },
+      "mapped_and_elaborated_identical_in_separate_run": {
+        "elaborated.json": true,
+        "mapped.json": true
+      },
+      "mapping": {
+        "blackbox_modules": 0,
+        "by_module": {
+          "VX_hbm3e_guarded_scrub_port": {
+            "cell_types": {
+              "$_ANDNOT_": 15,
+              "$_AND_": 321,
+              "$_DFF_P_": 4,
+              "$_MUX_": 4,
+              "$_NAND_": 21,
+              "$_NOR_": 269,
+              "$_NOT_": 5,
+              "$_ORNOT_": 4,
+              "$_OR_": 14,
+              "$_SDFFE_PP0P_": 46,
+              "$_SDFFE_PP1P_": 1,
+              "$_SDFF_PP0_": 1,
+              "$_XNOR_": 6,
+              "$_XOR_": 6
+            },
+            "combinational": 665,
+            "flip_flops": 52,
+            "generic_cell_count": 717
+          }
+        },
+        "flip_flops": 52,
+        "foreground_module": "VX_hbm3e_guarded_scrub_port",
+        "generic_cell_count": 717,
+        "latches": 0,
+        "top": "VX_hbm3e_guarded_scrub_port",
+        "unresolved_or_non_generic_cells": 0
+      },
+      "observed_abc": {
+        "generic_library_loads": 9,
+        "scripts_executed": 9,
+        "scripts_started": 9
+      },
+      "output_sha256": {
+        "abc-combinational.script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated.json": "9134ccb923ea31a26079bbd4b0b4e1bffd078539c15c376fa6b0b2b39438f79d",
+        "flow.ys": "ed87ec7586ccf7fcfbf92f95d80c045bb8356b149769bc2f13dd36d9b0420c7f",
+        "mapped.json": "68366b81b45c36c348cf847e916d4acaf0a442c86dc2638b8074db7e8762a511",
+        "mapping.log": "b1265d86d9b6b87b111db5686b1365e840cdb44e2a18c798fa6d32fe29376b2a"
+      },
+      "parameters": {
+        "ADDR_BITS": 1,
+        "CLIENT_TAG_BITS": 2,
+        "TAG_BITS": 2,
+        "TICKET_BITS": 2
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv"
+      ]
+    }
+  },
+  "checkpoint": "W16-HBM3E-GUARDED-SCRUB-SYNTHESIS",
+  "default_route": false,
+  "evidence_level": "rtl_verified",
+  "formal": false,
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "guard_or_phy_mapping": false,
+  "hosted_governance_verified": false,
+  "independent_local_source_projection_summary_sha256": "7e1ecc7a29de4cc970f35df9bc04131fb45f3d378a58db974e947d08092aae8b",
+  "makefile_in_sha256": "64eccf361e0390025118b8636543cf76c6a9f2e4c9a9e3b603264f3763518f5a",
+  "named_source": {
+    "revision": "9daea0c000c5addad4201df90ac0c7f9b7f6682a",
+    "summary_sha256": "5ec579f63c73044cb09c42595ebf0d5858feb0b6aeb46cd531983a064254e177",
+    "tree": "cc284737bf9f2e409c4c7c5ceb792d59d7e9e130"
+  },
+  "runner_sha256": "697ef532d865bb466c1093f376dfe91ab9a5dd167054119da1624f71c7434d26",
+  "schema_version": 1,
+  "scope": {
+    "formal": false,
+    "generic_technology_only": true,
+    "memory_controller_or_phy_mapping": false,
+    "models": [
+      "VX_hbm3e_guarded_scrub_port",
+      "VX_hbm3e_guarded_scrub_patrol"
+    ],
+    "typed_guard_is_external": true
+  },
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5"
+  },
+  "target": "make wave16-hbm3e-scrub-synthesis",
+  "technology_library": false,
+  "timing_or_power": false,
+  "tool_sha256": {
+    "bin/yosys": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+    "bin/yosys-abc": "9a47b87ed0f705246d61b289669c5540a42f31203da2c7971e35baed9fdfb4cf",
+    "lib/ld-linux-x86-64.so.2": "c5e80a563850d6ab5c2f2482e4202d9c1b71fbf44854b8c399e63527202c64e1",
+    "libexec/yosys": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+    "libexec/yosys-abc": "6438c9642b5d1e4423f8a8e933518cc9937292e12e4f32654c0370d8cf3b5ea7",
+    "share/yosys/plugins/slang.so": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+    "share/yosys/techmap.v": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847"
+  },
+  "verification_only_no_production_source_change": true,
+  "yosys_version": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang clang++ 21.1.8)",
+  "yosys_version_log_sha256": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91"
+}
