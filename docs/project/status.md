@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`6b37bf6`](https://github.com/baabi-boo/AI-GPU/commit/6b37bf627f9d947de022804f1de71813f98c9ae3)
-counts **80,172 / 500,000 production lines** (16.03%) and **53,170 separate verification lines**.
+The verified program snapshot at [`91e1aab`](https://github.com/baabi-boo/AI-GPU/commit/91e1aab276a5d01e5338b4d601fb7b10e49032fb)
+counts **80,487 / 500,000 production lines** (16.10%) and **54,841 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -109,6 +109,11 @@ through the publisher, guard with modeled PHY, B reader, compact prefetch
 and real FEDP. It checked eight actual group returns, including a corrected
 finite tile; three reader errors and one poisoned reply bypassed arithmetic.
 No default or physical qualification follows.
+
+The [AF4S multi-K32 reducer](evidence/b2-wave-16/w16-af4s-mxfp4-k-tile-reduce.json) passed 100,482 checks.
+It returns the running rounded FP32 value after the final K tile only. The
+six directed cases cover true memory failure, range and A-source failures,
+two separate A-echo errors, and clean completion under the same lease.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`6b37bf6`](https://github.com/baabi-boo/AI-GPU/commit/6b37bf627f9d947de022804f1de71813f98c9ae3):
-80,172 production lines and 53,170 separate verification lines. The earlier
+[`91e1aab`](https://github.com/baabi-boo/AI-GPU/commit/91e1aab276a5d01e5338b4d601fb7b10e49032fb):
+80,487 production lines and 54,841 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -868,6 +868,32 @@ The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-tile-execute.json) pins all nam
 inherited arithmetic warning headers per lint/translation phase. A and C
 are explicit fixtures, and the PHY is modeled; there is no stock-kernel,
 fused K32, replay, physical or hosted-governance claim.
+
+## W16-AF4S-MXFP4-K-TILE-REDUCE: one column across K32 blocks
+
+The [reducer](../../hw/rtl/tcu/v2/AF4S_MXFP4_K_TILE_REDUCE.md) holds the
+true lease through terminal consumption and pulls one independently
+tagged A tile only after the prior accepted child result. It uses a single
+unchanged tile-execute bridge and stores the rounded FP32 result for
+the next K block; it adds no A/B tile buffer.
+
+The focused simulation passed **100,482 checks in 8,710 cycles**.
+The 1,382-byte host-generated publication exercised 45 actual modeled
+reader transfers and 16 FEDP issue/return pairs across two real runs.
+The three-tile success returns FP32 -8 with sticky inexact (a hypothetical
+single rounding would be -4). A genuine K2 modeled PHY error credits only
+K1 and never offers K3. Overflow, A-source failure, and early/foreign A
+echo tests do not start arithmetic. Correction and FP flags remain separate.
+
+```sh
+make wave16-af4s-mxfp4-k-tile-reduce W16_VERILATOR=/path/to/verilator
+```
+
+The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-k-tile-reduce.json) pins all sources, the 342 exact inherited arithmetic
+warning headers in each lint/translation phase, and two compiled negative
+controls. This is a controlled single-column pre-silicon model, not an
+eight-column scheduler, stock execution, replay recovery, or physical
+qualification.
 
 ## Coherent SoC boundary
 
