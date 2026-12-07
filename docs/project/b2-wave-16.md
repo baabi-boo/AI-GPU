@@ -1346,6 +1346,18 @@ a matched first-store error, and a matched C-read error never
 start the second pass. No stock/default, coherent, rollback, or
 physical claim is made.
 
+## W16-HBM3E-GUARD-OWNER-HANDOFF: drain one explicit sharing boundary
+
+The [opt-in owner mux](../../hw/rtl/hbm3e/GUARDED_OWNER_HANDOFF.md) keeps a captured WRITE
+and its response with the original requester. The [receipt](evidence/b2-wave-16/w16-hbm3e-guard-owner-handoff.json)
+records **3,672 checks in 244 cycles**, two actual handoffs, and a
+same-tag/same-beat read after the first handoff. Both acceptance of
+the original mux response and acceptance of the held switch result
+are required; neither the physical completion nor an outer AXI B
+response alone serves as a switch. An unrelated guard client
+continues, and the reverse switch drains a real matched write error.
+This is not a global drain, device result, or stock routing change.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

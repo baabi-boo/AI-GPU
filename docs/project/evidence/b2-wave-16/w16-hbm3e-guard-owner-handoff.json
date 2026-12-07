@@ -1,0 +1,209 @@
+{
+  "adr": "ADR-007",
+  "baseline": "340bc00e582aac8dff91f13819df40329b5f3477",
+  "checkpoint": "W16-HBM3E-GUARD-OWNER-HANDOFF",
+  "counts": {
+    "ar": 3,
+    "aw": 2,
+    "b": 2,
+    "b_hold": 78,
+    "checks": 3672,
+    "cycles": 244,
+    "error_ack_hold": 15,
+    "front_req0": 2,
+    "front_req1": 2,
+    "front_req2": 1,
+    "front_rsp0": 2,
+    "front_rsp1": 2,
+    "front_rsp2": 1,
+    "guard_req0": 4,
+    "guard_req1": 1,
+    "guard_rsp0": 4,
+    "guard_rsp1": 1,
+    "identical_tag_beat": 1,
+    "lane0": 4,
+    "lane1": 3,
+    "model_commits": 1,
+    "native_req": 7,
+    "native_rsp": 7,
+    "new_r_while_old_b": 2,
+    "old_error_hold": 11,
+    "old_owner_hold": 11,
+    "original_owner_accepts": 2,
+    "peer_before_old_ack": 1,
+    "phy_errors": 1,
+    "phy_reads": 5,
+    "phy_returns": 7,
+    "phy_writes": 2,
+    "r": 3,
+    "r_hold": 20,
+    "switch_commands": 2,
+    "switch_hold": 20,
+    "switch_receipts": 2,
+    "switch_while_new_offer": 2,
+    "w": 2,
+    "write_ack_hold": 47
+  },
+  "direct_source": {
+    "revision": "2f545e41250df2484a9324862e0795c0cbc2c86d",
+    "simulate_log_sha256": "0c5cc0bdd8a7463968036132abf025036c6685e60fa28bdc64ce130d97924ef7",
+    "tree": "2c53a0fcdafaf3be463d91c1babbd71099350394"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_fixture": {
+    "decoded_good_result_sha256": "af1d00c070f8a06d406510bda28e0e75b8a2617e6b1ee007cbba9f01f6149af7",
+    "first_success_and_later_readback": {
+      "axi_8b_lane": 6,
+      "axi_address": "0x5123b2b0",
+      "bank": 5,
+      "column": 37,
+      "native_beat": "0x1448eca",
+      "phy_channel": 0,
+      "planned_strobe": "00a5000000000000",
+      "row": "0x5123"
+    },
+    "independent_codeword_corpus_sha256": "13ffa5d985c288a396888d83a6e5f6165583c16d799cd11ebce72b2006d55e24",
+    "independent_codewords_sha256": {
+      "a_after_success": "7456b448f1d3a159cc5c41acbf4960794b039c18f4fd5a2a57b3de490d01c8b4",
+      "a_initial": "f022a2d8ddc4a9c0b0863f8c68cc4f6750c77b900116c6cf5afca679c44a5418",
+      "error_target_before": "5d089737b13d69595cba63b99ab7891d4f7a75973fa02c3013bd1a3eae05f8f0",
+      "error_target_intended_write_only": "5d94bad0eb2468b33e64346eb6b282c938074c47dc97b9f83b530129690144e7",
+      "peer_independent": "5d83c8c1b69a0fda23e8fd4385d861c92f4164f44ef546110cf952d7d6e78888"
+    },
+    "independent_peer_high_read": {
+      "axi_8b_lane": 7,
+      "axi_address": "0x7ffffff8",
+      "bank": 7,
+      "column": 63,
+      "native_beat": "0x1ffffff",
+      "phy_channel": 1,
+      "planned_strobe": "0000000000000000",
+      "row": "0x7fff"
+    },
+    "intentional_failed_address_is_not_read_after_error": true,
+    "planned_clean_switches": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "reverse_error_no_post_read": {
+      "axi_8b_lane": 7,
+      "axi_address": "0x5123b378",
+      "bank": 5,
+      "column": 38,
+      "native_beat": "0x1448ecd",
+      "phy_channel": 1,
+      "planned_strobe": "5300000000000000",
+      "row": "0x5123"
+    }
+  },
+  "makefile_in_sha256": "98977f765ec9af85d22f243d13acca8ced264a5988f6cf7a03d7484b0ed541b5",
+  "named_source": {
+    "revision": "f599ff383f46f11d14e69b6d2dd06c36906f16b2",
+    "summary_sha256": "13822c3d9e13ebc4565aab391b02ee07af7ea6d1cbde342771cba7cda57b0753",
+    "tree": "b026f4163d3fec152bc3910c4bbfa53ac625e7a7"
+  },
+  "negative_controls": {
+    "change_owner_before_switch_receipt_accepts": {
+      "changed_behavior": "Change the effective owner when creating the held switch receipt rather than on its acceptance.",
+      "compile_log_sha256": "b44d8c036ac90fa598f090da93ea92fd2a2ec91fd46fdd783aca606626599556",
+      "cycle": 96,
+      "exit_code": 1,
+      "lint_log_sha256": "157d8328db98eac094f63b951e58d4005611b62d63e910f57bcf48e5e7757413",
+      "oracle": "mux active owner changed without the exact accepted switch receipt",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "6f333541836a3fd39f0041d7be835c54fc5ad364e1bc7272a39e3d202d5b458f",
+      "simulate_log_sha256": "5ca6d135306e91935b185c2442d3ce03390bc34c88c01e170b75ec444d5c44b6",
+      "translate_log_sha256": "e72c9ede92b1f9bb053aac609de37f8062d5e9afbd0333593261ba1099aba47c"
+    },
+    "switch_before_original_owner_consumes": {
+      "changed_behavior": "Allow the switch receipt at the real stored guard result instead of after its original owner's actual consumption.",
+      "compile_log_sha256": "35342a7be0bbf1d87a2a79899ccacde53975b76e7a98e1531776704f5bba1459",
+      "cycle": 84,
+      "exit_code": 1,
+      "lint_log_sha256": "9b5c049b3d55f7c64468cbfe9ad3efa5dfb16c835f41c1bc189052410f9db273",
+      "oracle": "switch receipt offered before actual old mux response consumption or with wrong identity",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "34db806c8abb3e42c5835bb8278a6d04c3a67944b8307c06f4a662c562e6cf81",
+      "simulate_log_sha256": "2948c26930a633fde1844459251a15ad1262997bb12f24223cce31c421869411",
+      "translate_log_sha256": "40737ee4ff5c14bf7371f84e539b2c1a2f77dbe3f25fa47bc2e44e25fe00c25e"
+    }
+  },
+  "schema_version": 1,
+  "scope": "opt-in explicit handoff of one real guarded HBM client between two actual narrow AXI requesters; separate guarded peer and modeled PHY; no global drain, background maintenance, rollback, or hardware claim",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_guard_owner_handoff.py": "e4623a040a8da1d7486b8289c807f8a72c95f456620b6fe94f53a7fa7ede59bc",
+    "hw/dv/hbm_de/tb_hbm3e_guard_owner_handoff.cpp": "32c6f3e965e321b74d47542528948ea76750a4b6cf85dd9d0950c4c6e32f7d93",
+    "hw/dv/hbm_de/tb_hbm3e_guard_owner_handoff_top.sv": "70fbfa9a61b887a2415c15ef9d66ce367fe956219c0fe439eb7f91fd379fc1b9",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_owner_mux.sv": "3cf0682c1159b3618ce50645c353e71f558fe237b9e1b208e7e752729b0928d8",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-hbm3e-guard-owner-handoff",
+  "tested_cases": {
+    "explicit_old_mux_response_hold": true,
+    "held_switch_receipt": true,
+    "independent_other_guard_client": true,
+    "malformed_guard_traffic_injected": false,
+    "pre_guard_escrow_stall_isolated_case": false,
+    "separate_outer_axi_b_hold": true,
+    "separate_runtime_same_owner_fence": false,
+    "switch0to1_same_local_tag_and_same_beat": true,
+    "switch1to0_matched_old_write_error": true
+  },
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "78a150e4e4e8ffeaec5848881884f71a247163b76b8b31e4b78c158745119dad",
+    "classes_sha256": "0aa4b2554350564b4560cb2bbe77e06cd0e56c48a90794af11cf352bf36b5c81",
+    "rejected_parser_controls": 50,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11012612096,
+      "last_sampled_available_bytes": 11007320064,
+      "minimum_sampled_available_bytes": 11007320064,
+      "peak_sampled_artifact_bytes": 5292032,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_guard_owner_handoff.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_guard_owner_handoff_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_hbm3e_guard_owner_handoff_top.sv": "70fbfa9a61b887a2415c15ef9d66ce367fe956219c0fe439eb7f91fd379fc1b9",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_owner_mux.sv": "3cf0682c1159b3618ce50645c353e71f558fe237b9e1b208e7e752729b0928d8",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "fa3ea3800900ee0758ccfad4596d309633b1b683189dd3eae0cd3f1fdeb80edb",
+    "verilator_version": "5.050"
+  }
+}

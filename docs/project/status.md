@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d8000a7`](https://github.com/baabi-boo/AI-GPU/commit/d8000a7cb95f8bcec1ab9c6cae29b86aa73db769)
-counts **85,279 / 500,000 production lines** (17.06%) and **90,500 separate verification lines**.
+The local verified program snapshot at [`f599ff3`](https://github.com/baabi-boo/AI-GPU/commit/f599ff383f46f11d14e69b6d2dd06c36906f16b2)
+counts **85,490 / 500,000 production lines** (17.10%) and **91,722 separate verification lines**.
+The [explicit HBM guard handoff](evidence/b2-wave-16/w16-hbm3e-guard-owner-handoff.json) passed 3,672
+checks. The new requester could not enter until the original owner
+accepted its real result and the switch receipt was accepted, even
+with a repeated local tag and address. Independent guarded traffic
+continued during the wait. The reverse handoff drained a real
+matched write error without a rollback claim.
 The [guarded FP32 feedback path](evidence/b2-wave-16/w16-mxfp4-guarded-c-feedback.json) passed 29,611
 checks. One real MXFP4 reduction stored its selected values. A
 matching guarded read returned those bytes as the second pass's
