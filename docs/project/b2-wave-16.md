@@ -582,6 +582,36 @@ This does not alter the stock/default path, authorize parallel access
 to the mapped banks, close Wave 16, or establish architectural barrier,
 host memory visibility, rollback, or hardware behavior.
 
+## W16-DXA-ZLIB-CTA-SERVICE: guarded zlib bytes to true bank commits
+
+The [opt-in zlib service](../../hw/rtl/dxa/v2/ZLIB_CTA_SERVICE.md) packs
+decoded bytes into exact masked rows and sends each row to selected
+physical CTA endpoints. Counts advance on genuine bridge commits
+backed by real stock ready/valid grants, not output offers.
+The independent guarded source terminal controls the integrity status.
+No stock command or codec ID is introduced or reinterpreted.
+
+The asserted simulation passed **19,073 checks in 2,006 cycles**.
+Two readable members with independently encoded PHY words used
+different destination regions. For each, the test withheld the real
+Adler-only return until all eight selected bank grants had committed
+96 bytes to each selected CTA and the bytes were observed at stock
+LSU ports. The good member succeeded. The readable bad Adler member
+reported typed failure with the same full real counts. Separate
+invalid destination and source-window cases did not arm or grant a
+bank write. The
+[source-bound receipt](evidence/b2-wave-16/w16-dxa-zlib-cta-service.json)
+records the per-case counts and two separate compiled causal controls.
+
+```sh
+make -j1 wave16-dxa-zlib-cta-service W16_VERILATOR=/path/to/verilator
+```
+
+This directed fixture runs real RTL with a modeled PHY and stored zlib
+members. It does not verify a sink write-error response, all zlib
+forms, a new stock/default path, rollback, or physical hardware.
+Wave 16 stays open.
+
 ## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
 
 The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
