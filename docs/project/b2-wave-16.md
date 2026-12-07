@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`45efe97`](https://github.com/baabi-boo/AI-GPU/commit/45efe973d1c6e700cac763bf516d3f2bca10976c):
-89,577 production lines and 113,130 separate verification lines. The earlier
+[`d919641`](https://github.com/baabi-boo/AI-GPU/commit/d9196419ed3a203fdcccf409a8712f93a61f00ef):
+89,968 production lines and 114,800 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1545,6 +1545,15 @@ A separate guarded port read back the stored codeword after host success;
 the rejected CRC frame launched no write, and the actual write error
 earned zero credit. The [design](../../hw/rtl/de/GZIP_READAHEAD_STORE.md)
 sets the local grant, acknowledgment and ownership boundaries. Wave 16 remains open.
+
+## W16-DXA-GZIP-READAHEAD-CTA-IMPORT: real stock local-memory delivery
+
+The [gzip-to-CTA import path](evidence/b2-wave-16/w16-dxa-gzip-readahead-cta-import.json) passed
+30,989 checks. A real guarded writeback receipt starts the fixed
+CTA transfer. A true downstream read error preserves the 64-byte
+HBM commit and reports actual CTA credits of 8, 0 and 8 bytes.
+A later successful job delivers 64, 0 and 64 bytes. The [design](../../hw/rtl/dxa/v2/GZIP_READAHEAD_CTA_IMPORT.md)
+describes the lease and independent credits. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

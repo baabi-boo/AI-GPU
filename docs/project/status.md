@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`45efe97`](https://github.com/baabi-boo/AI-GPU/commit/45efe973d1c6e700cac763bf516d3f2bca10976c)
-counts **89,577 / 500,000 production lines** (17.92%) and **113,130 separate verification lines**.
+The local verified program snapshot at [`d919641`](https://github.com/baabi-boo/AI-GPU/commit/d9196419ed3a203fdcccf409a8712f93a61f00ef)
+counts **89,968 / 500,000 production lines** (17.99%) and **114,800 separate verification lines**.
+The [gzip-to-CTA import path](evidence/b2-wave-16/w16-dxa-gzip-readahead-cta-import.json) passed
+30,989 checks. A real guarded writeback receipt starts the fixed
+CTA transfer. A true downstream read error preserves the 64-byte
+HBM commit and reports actual CTA credits of 8, 0 and 8 bytes.
+A later successful job delivers 64, 0 and 64 bytes.
 The [guarded gzip writeback path](evidence/b2-wave-16/w16-de-gzip-readahead-store.json) passed 13,897 checks.
 It credits 64 bytes only after the matching clean write acknowledgment.
 A separate guarded port read back the stored codeword after host success;
