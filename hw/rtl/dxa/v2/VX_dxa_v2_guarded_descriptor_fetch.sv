@@ -94,7 +94,7 @@ module VX_dxa_v2_guarded_descriptor_fetch #(
                      BAD_SPAN = 3'd4,
                      PROTOCOL = 3'd5;
 
-    if (ADDR_WIDTH < 31 || ADDR_WIDTH > 48 || DIM_WIDTH < 1 || DIM_WIDTH > 16
+    if (ADDR_WIDTH < 32 || ADDR_WIDTH > 48 || DIM_WIDTH < 1 || DIM_WIDTH > 16
         || LMEM_ADDR_WIDTH < 7 || LMEM_ADDR_WIDTH > 30 || LMEM_ENDPOINT_ROWS < 2
         || LMEM_ENDPOINT_ROWS > (1 << (LMEM_ADDR_WIDTH - 5))
         || (NUM_CTA != 1 && NUM_CTA != 3 && NUM_CTA != 8) || TAG_WIDTH < 1
