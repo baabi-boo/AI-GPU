@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`ecb8a37`](https://github.com/baabi-boo/AI-GPU/commit/ecb8a37933324d8fb100a7bf3d23678a94b4fbf8)
-counts **81,882 / 500,000 production lines** (16.38%) and **66,240 separate verification lines**.
+The verified program snapshot at [`e97931b`](https://github.com/baabi-boo/AI-GPU/commit/e97931b2d5526e688cae9ab46ad874f00905dd22)
+counts **82,036 / 500,000 production lines** (16.41%) and **67,545 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -142,6 +142,11 @@ The opt-in [guarded DXA-to-CTA service](evidence/b2-wave-16/w16-dxa-guarded-cta-
 for four real RTL transfer cases with a modeled PHY. It binds one
 command through banked local memory and through each CTA's independent
 completion. A separate wrong-echo test proves the genuine READ remains owed.
+
+The opt-in [AXI codeword path](evidence/b2-wave-16/w16-axi-codeword.json) verifies a one-time format declaration
+and the real masked write and read path in two separately provisioned formats.
+The modeled fault patterns distinguish SECDED and logical-symbol behavior;
+this is not physical Chipkill or validation of stored format by inspection.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

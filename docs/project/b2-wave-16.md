@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`ecb8a37`](https://github.com/baabi-boo/AI-GPU/commit/ecb8a37933324d8fb100a7bf3d23678a94b4fbf8):
-81,882 production lines and 66,240 separate verification lines. The earlier
+[`e97931b`](https://github.com/baabi-boo/AI-GPU/commit/e97931b2d5526e688cae9ab46ad874f00905dd22):
+82,036 production lines and 67,545 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1015,6 +1015,16 @@ mode ran **1,341 checks** and still required the genuine read.
 The [receipt](evidence/b2-wave-16/w16-dxa-guarded-cta-service.json) binds the native model, retained data and the
 negative controls. This does not qualify stock barriers, cache coherence,
 a physical PHY, or rollback of accepted partial writes.
+
+## W16-AXI-CODEWORD: static-format guarded memory
+
+The [opt-in top](../../hw/rtl/hbm3e/AXI_CODEWORD_TOP.md) binds one
+exclusive guarded AXI client to the modeled two-lane codeword backend.
+It admits requests only after a matching declaration of the static
+format. The [receipt](evidence/b2-wave-16/w16-axi-codeword.json) records **3,622 SECDED checks**
+and **7,290 logical-symbol checks** for matched reads, masked
+writes, differential faults, and the held real completion path. The
+results do not cover a coherent or physical memory deployment.
 
 ## Coherent SoC boundary
 
