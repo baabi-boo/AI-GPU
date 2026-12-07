@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`724edf9`](https://github.com/baabi-boo/AI-GPU/commit/724edf97b4151e1db9511a8a0faf9b3603a1dd20)
-counts **79,120 / 500,000 production lines** (15.82%) and **44,009 separate verification lines**.
+The verified program snapshot at [`b5e18e2`](https://github.com/baabi-boo/AI-GPU/commit/b5e18e2ac8c5342bcc9d2ea99de5c987860f7058)
+counts **79,120 / 500,000 production lines** (15.82%) and **45,736 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -24,7 +24,11 @@ The [opt-in DXA/TMA checkpoint](evidence/b2-wave-16/w16-dxa.json) passed 21,568 
 the legacy ISA path or guarantee rollback on transfer failure. The separate
 [banked LMEM endpoint checkpoint](evidence/b2-wave-16/w16-dxa-cta-lmem.json) passed 75,142
 checks using a modeled source and three unchanged stock LMEM instances. It verifies selected
-bank write strobes and actual LSU readback, not a combined native HBM-to-LMEM path. The
+bank write strobes and actual LSU readback. The separate
+[combined HBM-to-LMEM test](evidence/b2-wave-16/w16-dxa-hbm-cta-lmem.json)
+passed 64,093 checks through the actual guard/controller, bridge and stock LMEMs,
+with nine modeled PHY returns, 18 true bank writes and 770 LSU readbacks.
+The transfer does not establish consumer barrier release. The
 [shared native beat guard](evidence/b2-wave-16/w16-guard.json) passed 8,793 standalone and
 2,578 composed simulation checks, plus a bounded proof (31 steps, four reached covers,
 three deliberate RTL mutations rejected). The separate
@@ -71,8 +75,10 @@ does not qualify mapped synthesis, physical memory, or stock-kernel execution.
 
 The [opt-in multi-shape AF4S checkpoint](evidence/b2-wave-16/w16-af4s-b-publish-multishape.json)
 passed 65,045 checks at the modeled guard-client interface. The two fixed-shape
-default regressions reproduced their previous transcripts exactly; only the
-default configuration was exercised through the real guard RTL.
+default regressions reproduced their previous transcripts exactly. The separate
+[guarded multi-shape test](evidence/b2-wave-16/w16-af4s-b-publish-multishape-guarded.json)
+now covers one positive opt-in N24/K160 job through real guard/controller RTL and
+modeled PHY: 46,447 checks, 703 matched PHY returns and 2,520 exact plane bytes.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

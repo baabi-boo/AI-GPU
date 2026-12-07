@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`724edf9`](https://github.com/baabi-boo/AI-GPU/commit/724edf97b4151e1db9511a8a0faf9b3603a1dd20):
-79,120 production lines and 44,009 separate verification lines. The earlier
+[`b5e18e2`](https://github.com/baabi-boo/AI-GPU/commit/b5e18e2ac8c5342bcc9d2ea99de5c987860f7058):
+79,120 production lines and 45,736 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -195,6 +195,20 @@ writes; a consumer must not use the tile as complete unless terminal status
 is successful. The endpoint alone does not isolate temporary bytes, roll
 back a failed transfer, or implement the coherent SoC adapter, actual CTA
 barrier delivery, Bitcomp or physical PHY support.
+
+## W16-DXA-HBM-CTA-LMEM: combined modeled-PHY transfer
+
+The [combined test](evidence/b2-wave-16/w16-dxa-hbm-cta-lmem.json) connects the
+unchanged native HBM guard/controller to the existing CTA bridge and three
+stock banked LMEMs. Two commands (direct and raw Snappy) passed **64,093 checks**,
+including nine modeled PHY read returns, 18 actual DMA writes/bank strobes/
+commits, 56 selected bytes and 770 real LSU readbacks. Two reads while the
+first commit was held checked causality. This verifies the scoped composition,
+not a stock kernel, consumer barrier, rollback, coherent SoC or physical PHY.
+
+```sh
+make wave16-dxa-hbm-cta-lmem W16_VERILATOR=/path/to/verilator
+```
 
 ## W16-DXA-CTA-LMEM: direct banked destination checkpoint
 
@@ -685,9 +699,18 @@ make wave16-af4s-b-publish-multishape W16_VERILATOR=/path/to/verilator
 ```
 
 The [evidence](evidence/b2-wave-16/w16-af4s-b-publish-multishape.json) keeps
-these scopes separate: the new mode was not run through the real guard, and
-neither scope establishes stock kernel execution, physical memory behavior,
-or rollback.
+the earlier modeled-client and fixed-default scopes separate. The later
+[guarded multi-shape test](evidence/b2-wave-16/w16-af4s-b-publish-multishape-guarded.json)
+passed **46,447 checks** on one positive opt-in N24/K160 job through unchanged
+real guard, scheduler, controller and SECDED RTL connected to dual modeled PHY.
+It verified 448 matching guard terminals, 703 modeled PHY returns, 2,520 exact
+plane bytes, two held plane fences and the held metadata acknowledgment.
+The fixed-shape default remains unchanged. This is not maximum-shape coverage
+through the guard, an injected-fault proof, stock kernel, or physical PHY.
+
+```sh
+make wave16-af4s-b-publish-multishape-guarded W16_VERILATOR=/path/to/verilator
+```
 
 ## Coherent SoC boundary
 
