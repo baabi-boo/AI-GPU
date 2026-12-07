@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`563c8e9`](https://github.com/baabi-boo/AI-GPU/commit/563c8e9d8d87be0c49d17e1c083e8615378fa502)
-counts **86,675 / 500,000 production lines** (17.34%) and **97,821 separate verification lines**.
+The local verified program snapshot at [`952999e`](https://github.com/baabi-boo/AI-GPU/commit/952999ed90cf911a800d8b9ab528ba0f2cab235f)
+counts **86,974 / 500,000 production lines** (17.39%) and **99,047 separate verification lines**.
+The [bounded HBM scrub patrol](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-patrol.json) passed 2,239 checks.
+An accepted pause or stop did not cancel actual repair debt; an
+independent AXI read completed while one repair acknowledgment
+waited. A deadline revoked an unused real permit without issuing
+to memory. An actual uncorrectable read stopped at its first
+unconfirmed address without a rewrite. The cycle limit constrains
+new work, not how long an already-issued repair may take.
 The [one-use foreground HBM scrub permit](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-port.json) passed 2,265
 checks. Bad tickets, wrong or unaligned addresses and a spent permit
 never reached the guard. An ordinary read of the repaired beat

@@ -1406,6 +1406,17 @@ at caller receipt acceptance. A different-beat AXI peer also makes
 progress while the actual repair acknowledgment waits. Neither
 background scheduling nor default stock/coherent integration changes.
 
+## W16-HBM3E-GUARDED-SCRUB-PATROL: bounded explicit repair patrol
+
+The [opt-in patrol](../../hw/rtl/hbm3e/GUARDED_SCRUB_PATROL.md) uses the unchanged single-use
+permit port for each real scrub command. The [receipt](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-patrol.json)
+records **2,239 checks in 270 cycles**. It distinguishes pause,
+foreground yield, quiet pacing and stop from real owed native
+completion. Exact deadline equality triggers revocation of an
+unused armed permit. Separate attempt and invalid-scope terminations and an
+uncorrectable media result after a clean prefix are modeled.
+No periodic default policy or stock/coherent integration changes.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

@@ -1,0 +1,311 @@
+{
+  "adr": "ADR-007",
+  "baseline": "8d74f9085dca334353cd1dca75d2acefc9271b89",
+  "checkpoint": "W16-HBM3E-GUARDED-SCRUB-PATROL",
+  "counts": {
+    "attempt": 1,
+    "axi_ar": 1,
+    "axi_hold": 5,
+    "axi_r": 1,
+    "busy_yield": 8,
+    "checks": 2239,
+    "cmd": 6,
+    "commits": 2,
+    "cycles": 270,
+    "done": 1,
+    "guard_req0": 6,
+    "guard_req1": 1,
+    "guard_rsp0": 6,
+    "guard_rsp1": 1,
+    "invalid": 1,
+    "lane0": 6,
+    "lane1": 3,
+    "media": 1,
+    "native_correct": 2,
+    "native_error": 1,
+    "native_req": 9,
+    "native_rsp": 9,
+    "pause_after_pay": 5,
+    "pauses": 1,
+    "peer_before_ack": 1,
+    "permit": 7,
+    "phy_error": 0,
+    "phy_reads": 7,
+    "phy_returns": 9,
+    "phy_writes": 2,
+    "port_result": 6,
+    "repair_hold": 40,
+    "residual_gap": 3,
+    "result_hold": 33,
+    "results": 6,
+    "resumes": 1,
+    "revoke": 1,
+    "runs": 6,
+    "stop_repair_hold": 10,
+    "stopped": 1,
+    "stops": 2,
+    "time": 1,
+    "ue_priority_hold": 6
+  },
+  "direct_source": {
+    "revision": "f04782dbcea9dde09b4e109974cb75c5cac41cd1",
+    "simulate_log_sha256": "d12ad098c79d290e2d77d9f33938bb34c80091e95d718459a5a1cd32bb1cc6e6",
+    "tree": "86db0e06d2fa39f86710b2efd7d8480dffa7116d"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_physical_geometry": {
+    "cases": [
+      {
+        "bank": 5,
+        "beat": "0x1448eca",
+        "byte_address": "0x5123b280",
+        "case": "main_correctable",
+        "column": 37,
+        "expected_physical_commands": [
+          "READ",
+          "WRITE"
+        ],
+        "lane": 0,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ecb",
+        "byte_address": "0x5123b2c0",
+        "case": "main_clean",
+        "column": 37,
+        "expected_physical_commands": [
+          "READ"
+        ],
+        "lane": 1,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ecd",
+        "byte_address": "0x5123b340",
+        "case": "ordinary_peer",
+        "column": 38,
+        "expected_physical_commands": [
+          "READ"
+        ],
+        "lane": 1,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ece",
+        "byte_address": "0x5123b380",
+        "case": "stop_after_repair",
+        "column": 39,
+        "expected_physical_commands": [
+          "READ",
+          "WRITE"
+        ],
+        "lane": 0,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ecf",
+        "byte_address": "0x5123b3c0",
+        "case": "after_stop",
+        "column": 39,
+        "expected_physical_commands": [],
+        "lane": 1,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ed0",
+        "byte_address": "0x5123b400",
+        "case": "expired_unused_permit",
+        "column": 40,
+        "expected_physical_commands": [],
+        "lane": 0,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ed2",
+        "byte_address": "0x5123b480",
+        "case": "first_attempt_only",
+        "column": 41,
+        "expected_physical_commands": [
+          "READ"
+        ],
+        "lane": 0,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ed6",
+        "byte_address": "0x5123b580",
+        "case": "media_clean_prefix",
+        "column": 43,
+        "expected_physical_commands": [
+          "READ"
+        ],
+        "lane": 0,
+        "row": 20771
+      },
+      {
+        "bank": 5,
+        "beat": "0x1448ed7",
+        "byte_address": "0x5123b5c0",
+        "case": "true_uncorrectable",
+        "column": 43,
+        "expected_physical_commands": [
+          "READ"
+        ],
+        "lane": 1,
+        "row": 20771
+      }
+    ],
+    "command_counts": {
+      "READ": 7,
+      "WRITE": 2
+    },
+    "lane_counts": [
+      6,
+      3
+    ],
+    "scope": "independent address geometry and expected commands, not runtime"
+  },
+  "makefile_in_sha256": "6790e1fe4e5621e21c2e73c35512a443d7a844846cb0096ec750be9a68a5181e",
+  "named_source": {
+    "revision": "952999ed90cf911a800d8b9ab528ba0f2cab235f",
+    "summary_sha256": "2ee74e17499fb6f4cc13a5cbc56e1a07c36243d0faa67e6112399ff035db9f37",
+    "tree": "81d025fad0c1ec6c4816cf1de01a6ab4c8f920ff"
+  },
+  "negative_controls": {
+    "drop_owed_stop_on_success": {
+      "compile_log_sha256": "010d828a4874187daee3a9823e4fa9ca0c406f9245d1d7ce05ad497aff21f9f6",
+      "cycle": 167,
+      "exit_code": 1,
+      "lint_log_sha256": "acc2f277b8f1c6a69322933150753ab3658f857cc1788fb7d79cf723a5ed5f92",
+      "observed_prefix": "/ native, PHY 6/6",
+      "oracle": "stop-owns-repair: new actual reservation escaped pause/stop, min gap, foreground busy or deadline",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "dacfab1be4cb8bca1d288e6dc0257b5de689649814baf0e2a3516187b8d59cc8",
+      "simulate_log_sha256": "831a67cbd864f16ac216b9d65e6bc656afdb8d0cb66e7267b2b641da4731eb82",
+      "translate_log_sha256": "a0d0b3fef6515351f910be8a939d41ca0fae9f88e6e676c0eb6d6dc043821aee"
+    },
+    "expire_only_after_equality": {
+      "compile_log_sha256": "ad8f224c3277315090c5105462ec8468f71d0c726d5a97e44a7df7815dfcd4e5",
+      "cycle": 178,
+      "exit_code": 1,
+      "lint_log_sha256": "ad92ca0fc2879ea4c009658d93599d49a4c4ef40ba67f172b2f766998eb13e93",
+      "observed_prefix": "/ native, PHY 6/6",
+      "oracle": "timer-revokes-unused: expired armed permit leaked an actual unoffered command/guard VALID",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "1e1c9b4ec7b674fb02da6fe87a8f9ea5086c11cb1ca4d56dcb2925cdf56e770c",
+      "simulate_log_sha256": "9273e2fb4718b3d1932aee7888fbafe4d34aaddb3ebdc484290b4ff1c63783e7",
+      "translate_log_sha256": "65f117daaebb2a7dd52a24082e64812d68c69fc6173aab3de1e19e7b40fb37a9"
+    },
+    "ignore_foreground_after_gap": {
+      "compile_log_sha256": "a633cbad6aa193b135f34119949be7dba0d8f9b8a7f735faec4a5c78903ced4f",
+      "cycle": 92,
+      "exit_code": 1,
+      "lint_log_sha256": "1825234272bc791a9a678d001dd48824f92e7dc4ee402bdf407682a6ba4f3b28",
+      "observed_prefix": "/ native, PHY 3/3",
+      "oracle": "paused-ce-clean: new actual reservation escaped pause/stop, min gap, foreground busy or deadline",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "7ce9c8584eaa99ae42b3490a06576d9f23d630ad275f5978d00085ab18489d64",
+      "simulate_log_sha256": "1213b415f5ebf3a3ffa16213aaf47ae39528ae82f9d07ac1dae80310cb09eabb",
+      "translate_log_sha256": "5ceb2410238e640527c28d3534f6488ba5ede00404e9e7ee1cdf81286d3f481e"
+    },
+    "skip_configured_quiet_gap": {
+      "compile_log_sha256": "9bcf3d74c221b66fc898c0959cb164c3e49c53552fa84547c2171352cab7f061",
+      "cycle": 76,
+      "exit_code": 1,
+      "lint_log_sha256": "1170b529197ba5ac114c4686023aa2d95aa9b13a5663cd88036280f49f897e9b",
+      "observed_prefix": "/ native, PHY 3/3",
+      "oracle": "paused-ce-clean: PAUSE did not remain in force or repair/gap was not real",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "a910aa33749c1f3731827c8eaafa910d5096f4dc93def9681cb21aa843c608af",
+      "simulate_log_sha256": "2c19d05cc26463c4054cc3be6b0605dc07caca2396d67969f56b1c7808059b7b",
+      "translate_log_sha256": "c368026f01f624c9bd771f635a3c794b0be2648d112a93bbbdfd22397a8c1ed5"
+    }
+  },
+  "schema_version": 1,
+  "scope": "opt-in finite cycle/attempt-bounded patrol through genuine P34 permits and SECDED guard, real AXI peer and modeled PHY; no stock/default route, maintenance policy, physical or global authorization claim",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_guarded_scrub_patrol.py": "1ee33c8496686001293a6224f820fff1afc7e896ec7f46cdcf9741c97332890e",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_scrub_patrol.cpp": "1973f01dd786adb55c6f873e8e6e7f2fed8c186d4d0aed946967b2af4c8d8247",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_scrub_patrol_top.sv": "b61ff95f1a7740b1ce98a23b20bc09a3abd908c904a2ca804f7f90f627725faf",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-hbm3e-guarded-scrub-patrol",
+  "tested_cases": {
+    "actual_ordinary_peer_read_before_ack": true,
+    "attempt_cap": true,
+    "foreground_yield_after_gap_exhausted": true,
+    "global_authorization": false,
+    "hard_completion_limit": false,
+    "invalid_range_no_media": true,
+    "native_uncorrectable_error_over_latched_stop_no_rewrite": true,
+    "pause_remains_owed_through_real_repair_ack": true,
+    "periodic_or_default_policy": false,
+    "physical_aperture_last_beat_runtime": false,
+    "resume_and_positive_quiet_gap": true,
+    "stop_drains_real_repair_without_next_beat": true,
+    "time_expiry_revokes_real_unused_permit_before_cmd": true
+  },
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "3e15c5adfc255556b47ca82f11eddb64615bf7ce4174a87c3aaaf0e4cc27813a",
+    "classes_sha256": "524a4f02812a7496161cd3271ebda741c5fd7e2164b68ade369fc6bc64be196d",
+    "rejected_parser_controls": 53,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11022118912,
+      "last_sampled_available_bytes": 11017506816,
+      "minimum_sampled_available_bytes": 11017506816,
+      "peak_sampled_artifact_bytes": 4612096,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_guarded_scrub_patrol.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_guarded_scrub_patrol_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_hbm3e_guarded_scrub_patrol_top.sv": "b61ff95f1a7740b1ce98a23b20bc09a3abd908c904a2ca804f7f90f627725faf",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "a8504d915a54ffd6ca4bf43ea0ca1c908efa0c6aa463c093c31e41123a604898",
+    "verilator_version": "5.050"
+  }
+}
