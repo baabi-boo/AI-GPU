@@ -1,9 +1,10 @@
-# Wave 17 preparation: event ownership and two modeled queues
+# Wave 17 preparation: event ownership, two modeled queues, and local address geometry
 
-These checkpoints verify optional event-ownership and two-queue logic.
+These checkpoints verify optional event-ownership, two-queue logic and
+an independent combinational local address decoder.
 **Wave 16 remains `in_progress`, and Wave 17 remains `not_started`** in the
 [program ledger](b2_program_ledger.json). The default GPU and stock command
-processor do not instantiate either optional module.
+processor do not instantiate these optional modules.
 
 ## Optional event owner
 
@@ -72,13 +73,42 @@ separately records a generic pin-wrapper map and two compiled wrong-route
 tests rejected by the scoreboard. Those are supplemental checks, not
 part of the named target or the whole-wave SoC or formal gate.
 
+## Optional CP-local aperture geometry
+
+The [standalone decoder](../../hw/dv/cp_b2/QUEUE_APERTURE.md) checks a full
+16-bit CP-local byte address against an 8 KiB zero-based aperture. It
+preserves the low global and queue block geometry and places the four
+additional geometric queue blocks, IDs 60–63, at `0x1000–0x10ff`. Word
+hits require four-byte alignment. Addresses outside the 8 KiB window
+cannot alias the low map. Geometry does not define which aligned
+register words inside a mapped block are implemented.
+
+The asserted simulation passed **284,826 checks** covering every one of
+the 65,536 local byte addresses, including 64 aligned words for the
+four additional blocks. The bench separately made 4,096 real AXI-Lite
+reads from the unchanged stock register bank using 60 reference queue
+blocks to cover the entire old window. That elaboration is for
+comparison only, not a stock configuration change. Generic Yosys
+mapping and structural checks covered just the new decoder.
+
+```sh
+make wave17-cp-queue-aperture W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+From an out-of-tree configured build, the target retains receipts under
+`W17_CP_QUEUE_APERTURE_OUT`. The
+[source-bound evidence](evidence/b2-wave-17/w17-cp-queue-aperture.json)
+also records separate compiled negatives for a clipped extent, unaligned
+global hit and high-bit alias. The optional decoder does not change the
+4 KiB default window, allocate queues, or attach a bus or runtime.
+
 ## Still open
 
 Use only ordinary `EVENT_SIGNAL`, configured aligned rings and independent
 event/completion storage regions, and hold bases until both modeled
 completion writes finish. The busy bit and sequence register are not
 proof of drain or shared memory visibility. Only coordinated top-level
-reset is in scope, not queue-local MMIO reset or rollback. Neither
-checkpoint verifies `EVENT_WAIT` liveness, bus error/status propagation,
+reset is in scope, not queue-local MMIO reset or rollback. These
+checkpoints do not verify `EVENT_WAIT` liveness, bus error/status propagation,
 a device MMIO aperture, 64 queues, persistent CTA dispatch, runtime
 changes, MIG, PCIe/IOMMU, a coherent SoC, or physical integration.

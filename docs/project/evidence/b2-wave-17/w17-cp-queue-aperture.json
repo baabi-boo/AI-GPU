@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W17",
+  "checkpoint": "W17-CP-QUEUE-APERTURE",
+  "checkpoint_kind": "preparatory",
+  "wave_status": "not_started",
+  "prior_wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "ac0d366aaf06aabb1ab75cfbd6a1e904afa05875",
+  "native_target": "make wave17-cp-queue-aperture",
+  "scope": "Unbound combinational CP-local geometry for an 8 KiB aperture from a full 16-bit byte address. No active queue enablement or default aperture changes.",
+  "source_sha256": {
+    "hw/rtl/cp_b2/VX_cp_b2_queue_aperture.sv": "da9d1b96d5dfb320cc0be3e6c7f7889ac22d31d69a2dabdf545ccb59bde67cb0",
+    "hw/dv/cp_b2/tb_cp_b2_queue_aperture.sv": "fcea818425881b206070fd29a53f0ad07280c80ceae545d7da56addeeef86831",
+    "hw/dv/cp_b2/test_cp_b2_queue_aperture.cpp": "d5ce5f44402891871baad8a92289cd212e56514fb65870651963c883a7c72544",
+    "hw/dv/cp_b2/test_cp_b2_queue_aperture.py": "753697169ea5fb48a6056b12bdf73696077c653a75fdc1b6b6ae7e3a55a75783",
+    "hw/dv/cp_b2/QUEUE_APERTURE.md": "00062df3c22b6fa79cedc0ca93fbb0ae1acfe8e1842247256577b31f8465e938",
+    "hw/rtl/cp/VX_cp_axil_regfile.sv": "329692f1057b9e62e3f714290a79e012cf0c00e0bc006e1ea6979d854667e8c3",
+    "hw/rtl/cp/VX_cp_axil_s_if.sv": "54a57d2203801818c3d5651457c40bb939944a8922d32ac652d6203c8ea5fc3d",
+    "hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+    "hw/rtl/afu/common/VX_afu_axil_demux.sv": "514476d064c65e4c5283c31f05d279f59179cff339ce7dac7e548b1cc5a42e57",
+    "hw/rtl/afu/common/VX_afu_wrap.sv": "310869020d10bbceae796b556f82b9741982ed6001907a5a55e01e10d8d93915",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008"
+  },
+  "unchanged_parent_sha256": {
+    "hw/rtl/cp/VX_cp_axil_regfile.sv": "329692f1057b9e62e3f714290a79e012cf0c00e0bc006e1ea6979d854667e8c3",
+    "hw/rtl/cp/VX_cp_axil_s_if.sv": "54a57d2203801818c3d5651457c40bb939944a8922d32ac652d6203c8ea5fc3d",
+    "hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+    "hw/rtl/afu/common/VX_afu_axil_demux.sv": "514476d064c65e4c5283c31f05d279f59179cff339ce7dac7e548b1cc5a42e57",
+    "hw/rtl/afu/common/VX_afu_wrap.sv": "310869020d10bbceae796b556f82b9741982ed6001907a5a55e01e10d8d93915",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "docs/project/b2_program_ledger.json": "430a335748fa43364066ad678173114aea87a1771850546312cd1fc875d2a8b2"
+  },
+  "legacy_stock_comparison_reference": "5ef8fb8954a13473b75cb1f2f2471de1291d6415",
+  "legacy_stock_comparison_sha256": {
+    "hw/rtl/cp/VX_cp_axil_regfile.sv": "329692f1057b9e62e3f714290a79e012cf0c00e0bc006e1ea6979d854667e8c3",
+    "hw/rtl/cp/VX_cp_axil_s_if.sv": "54a57d2203801818c3d5651457c40bb939944a8922d32ac652d6203c8ea5fc3d",
+    "hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+    "hw/rtl/afu/common/VX_afu_axil_demux.sv": "514476d064c65e4c5283c31f05d279f59179cff339ce7dac7e548b1cc5a42e57",
+    "hw/rtl/afu/common/VX_afu_wrap.sv": "310869020d10bbceae796b556f82b9741982ed6001907a5a55e01e10d8d93915"
+  },
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "560b6d6b71e2ff5c1ead59e2c17d6ffad386e3b7bbd7a82d9f421a820e340d28",
+    "generated_makefile_sha256": "bbbba5d40039503ff5896a3dde3185d6624fe7172334052a915b0c7af9b621ca",
+    "summary_sha256": "cd4be58a95979990fcd8e8389eddcfc402d6e44df5864b0dce534d08f9bf62fb",
+    "run_log_sha256": "260f808364ab0b1b961c75c6fcdbbb7092e0b0d355ef6fc8e01bbb1cbbdefc6b",
+    "source_and_tool_inputs_from_actual_verilator_manifest_sha256": {
+      "generated/VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "generated/VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120",
+      "source/hw/dv/cp_b2/tb_cp_b2_queue_aperture.sv": "fcea818425881b206070fd29a53f0ad07280c80ceae545d7da56addeeef86831",
+      "source/hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+      "source/hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+      "source/hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+      "source/hw/rtl/cp/VX_cp_axil_regfile.sv": "329692f1057b9e62e3f714290a79e012cf0c00e0bc006e1ea6979d854667e8c3",
+      "source/hw/rtl/cp/VX_cp_axil_s_if.sv": "54a57d2203801818c3d5651457c40bb939944a8922d32ac652d6203c8ea5fc3d",
+      "source/hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+      "source/hw/rtl/cp_b2/VX_cp_b2_queue_aperture.sv": "da9d1b96d5dfb320cc0be3e6c7f7889ac22d31d69a2dabdf545ccb59bde67cb0",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "d9054c287926dc5c136b02ab9c392b0b51654b7e6245675ad115c5bfad40ff6f",
+    "generated_header_sha256": {
+      "VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120"
+    },
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "configure.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lint.log": "38a42d3b39d0b486b5b5cdef05185a92eb9761eef7bcd976a432cad93b4ed716",
+      "build.log": "a893e283eda471399033719889b0b7776ace310fc3474fdecd1717037fcf5554",
+      "test.log": "d09d6187a238bf3c5bbb9cdcf84400f5275ca390afb0ad6eebc88e517951ae6a",
+      "synthesis.log": "1104c1e19a36c3099c698e75c274b0ba4bd5def98cf938d4d6050cb1193e2259"
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "read_verilog -sv"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "verilator_flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "lint_diagnostics": 0,
+    "binary_sha256": "93b32ec7d5d1000b8e8b23094dba04e7c7224e063d6a066f2c5a50d752c77bd4",
+    "counts": {
+      "checks": 284826,
+      "addresses": 65536,
+      "in_aperture": 8192,
+      "outside": 57344,
+      "unaligned": 49152,
+      "global_hits": 16,
+      "queue_hits": 1024,
+      "extension_hits": 64,
+      "stock_reads": 4096,
+      "stock_hits": 976,
+      "stock_qid_reads": 60,
+      "stock_dcr_reads": 60
+    },
+    "scope": "Exhaustive comparator at every 16-bit local byte address. The unchanged stock register bank is elaborated with 60 blocks solely to compare the old first 4 KiB address and read behavior, not to enable queues."
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "structural_problems": 0,
+    "generic_cells": 32,
+    "scope": "Combinational aperture decoder only, not legacy register bank, wrapper or physical implementation."
+  },
+  "separate_developer_checks": {
+    "included_in_configured_target": false,
+    "negative_summary_sha256": "020da01ee2534473008142e671f9e94447a9d24b46639844bad3653d82ce9d27",
+    "variants": {
+      "legacy_only_extent": {
+        "outcome": "expected_failure",
+        "exit_code": 1,
+        "witness_byte_address": "0x1000",
+        "diagnostic": "wrong register window hit",
+        "mutated_path": "hw/rtl/cp_b2/VX_cp_b2_queue_aperture.sv",
+        "mutated_source_sha256": "a64f997d879c21746ddcc5c04477bb5c7554090d3d94a59d5c898c218d72401b",
+        "binary_sha256": "3bab4321dc552afeb2ed731cc2763c0915b88aa3f63f98240c7a441196f8022f",
+        "test_log_sha256": "44f70a087502362deb192c679e78351ef8118fb9242aa15107e55db9bccc3435",
+        "build_log_sha256": "efe690ec512a40601f3735e4cc88a754a5a58cc6487416d7713c91d0dab2d2af",
+        "verilator_manifest_sha256": "a886ce01fc0a28d02bb242b1c667f993131f91fe26c277eb2cdc5482d3f55a78"
+      },
+      "unaligned_global": {
+        "outcome": "expected_failure",
+        "exit_code": 1,
+        "witness_byte_address": "0x0001",
+        "diagnostic": "wrong register window hit",
+        "mutated_path": "hw/rtl/cp_b2/VX_cp_b2_queue_aperture.sv",
+        "mutated_source_sha256": "b74b8662acc9ad3034232c4193e9eb0515fb053d5e62c6954666373fe0cf73d7",
+        "binary_sha256": "9937834ea5b3ae4fedb94ccfa553716f3929457b5f21ce52738f92e2a2d20e0e",
+        "test_log_sha256": "0df8c4ea98d7f58d441fc3c55de822a2363856d79ee34efbf012bb1a764894ad",
+        "build_log_sha256": "6b81205e2a4057a200d428d2040b09c63699ea48411760f4ab8f02a3d8892ed7",
+        "verilator_manifest_sha256": "4495fbad225e1aa8631b495413a0fe4fc93d2a8c35176ecb50dc278b817a8984"
+      },
+      "truncated_local_input": {
+        "outcome": "expected_failure",
+        "exit_code": 1,
+        "witness_byte_address": "0x2000",
+        "diagnostic": "wrong 8 KiB aperture membership",
+        "mutated_path": "hw/dv/cp_b2/tb_cp_b2_queue_aperture.sv",
+        "mutated_source_sha256": "6640ae55976a4e2e9ca5f94d1ea6d600b10646ef1262ca13055e3c1912826c36",
+        "binary_sha256": "1c3683b8def883644947dea910bb4a5afe936ed17ae1af606a704b9224b79312",
+        "test_log_sha256": "52c892d8cc45d775f6f871453c63c35057f2f3384eba5d3e22247c97d626c7df",
+        "build_log_sha256": "193b097637bee3ca004d88a9c829ad5a07ece2f5e272f71bf845fe15c35e478f",
+        "verilator_manifest_sha256": "07329e89ee3e7aae9e4b7377319880dc7d6c34d69a2d4eac6a3a4ac74d807e69"
+      }
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_owner_summary_sha256": "ef7d97c381a6a651a6ce1b78ff917e667a9aedbd734d4cff23eed02c4fe83781",
+    "configured_binary_equals_owner": true,
+    "scope": "Exact geometry, legacy source identity, exhaustive no-alias range and AXI-Lite comparison. Release provenance also verified compiled negative manifests and replayed all three retained binaries to confirm the exact failure diagnostics."
+  },
+  "remaining_scope": [
+    "No stock window widening, changed register semantics, high-queue activation, AXI or transport binding. Geometry is not an allocation or execution capability.",
+    "No stock CP/default SoC, integrated 64 queues, high-pair execution, runtime, MIG, PCIe/IOMMU or physical device.",
+    "No whole-wave formal or integration sign-off."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

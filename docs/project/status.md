@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`920ca5b`](https://github.com/baabi-boo/AI-GPU/commit/920ca5bbdb43c2e90594fe035ef0c9185209be3f)
-counts **78,155 / 500,000 production lines** (15.63%) and **38,785 separate verification lines**.
+The verified program snapshot at [`ac0d366`](https://github.com/baabi-boo/AI-GPU/commit/ac0d366aaf06aabb1ab75cfbd6a1e904afa05875)
+counts **78,273 / 500,000 production lines** (15.65%) and **39,379 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -53,8 +53,11 @@ modeled AXI write acknowledgments, not request selection. The separate
 [two-queue dry run](evidence/b2-wave-17/w17-cp-signal-queues.json) passed 1,883 checks
 from the stock doorbell register interface through both command rings, eight modeled
 event acknowledgments and 16 completion acknowledgments for ordinary `EVENT_SIGNAL`.
-The stock command processor and default build are unchanged. Wave 17 remains
-`not_started`: neither checkpoint verifies a full CP, SoC or the wave's formal gates.
+The [CP-local aperture geometry](evidence/b2-wave-17/w17-cp-queue-aperture.json) passed
+284,826 checks with an exhaustive 16-bit address sweep and an unchanged stock-register
+read comparison. The new decoder is unbound; it does not enable 64 queues or widen stock
+MMIO. The default build is unchanged, and Wave 17 remains `not_started`. The
+checkpoints do not verify a full CP, SoC or the wave's formal gates.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and
