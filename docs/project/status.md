@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-CODEWORD-PORT snapshot at [`dcb49e7`](https://github.com/baabi-boo/AI-GPU/commit/dcb49e7c5b16db04f7cb0138d80af57788be9035)
-counts **77,775 / 500,000 production lines** (15.55%) and **36,978 separate verification lines**.
+The verified program snapshot at [`5ef8fb8`](https://github.com/baabi-boo/AI-GPU/commit/5ef8fb8954a13473b75cb1f2f2471de1291d6415)
+counts **77,873 / 500,000 production lines** (15.57%) and **37,509 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -27,8 +27,10 @@ integration and Bitcomp remain outside these checkpoints. The
 checks. The [standalone tagged codeword port](evidence/b2-wave-16/w16-codeword-port.json)
 passed 25,341 checks and three generic mapped synthesis jobs across its verified static
 configurations. It selects SECDED by default and symbol ECC only at explicit 512-bit
-elaboration. Neither this port nor symbol ECC is wired into the native controller; they
-make no physical Chipkill or DRAM mapping claim. The
+elaboration. The [opt-in single-channel model](evidence/b2-wave-16/w16-codeword-channel.json)
+passed 5,528 checks and two generic synthesis jobs with the actual scheduler and codeword
+port against modeled encoded storage. The native controller and default paths remain
+unchanged. This is not physical PHY, device mapping, or Chipkill qualification. The
 [AF4S checkpoint](evidence/b2-wave-16/w16-af4s.json) adds a project-specific weight-block
 container, C++ producer and standalone RTL decoder. The separate
 [AF4S plane-store checkpoint](evidence/b2-wave-16/w16-af4s-plane.json) passed 234,250

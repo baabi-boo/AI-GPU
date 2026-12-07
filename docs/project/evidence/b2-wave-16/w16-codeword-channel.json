@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-CODEWORD-CHANNEL",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "5ef8fb8954a13473b75cb1f2f2471de1291d6415",
+  "native_target": "make wave16-codeword-channel",
+  "scope": "Optional serialized 512-bit pseudo-channel, existing scheduler plus tagged codeword port with separately statically provisioned modeled storage. No stock/default controller or physical interface change.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_channel.cpp": "70560d1027e106929bd7ab0c1a3448b3feefb87b05d9c1fff86839da8c06985e",
+    "hw/rtl/hbm3e/CODEWORD_CHANNEL.md": "944ccf8d49039a4dbe7b3f249f5fcd2ff84141ec29decbae7c11a23bb972d6ac",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_hbm3e_codeword_channel.py": "b1fdb9ee74f52581414a1b6c7f0cf1d9bf477eb545cf3ad2d45bc0da7c0d36dc"
+  },
+  "unchanged_parent_sha256": {
+    "docs/project/b2_program_ledger.json": "430a335748fa43364066ad678173114aea87a1771850546312cd1fc875d2a8b2",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699"
+  },
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "0d91a491d821c434c668190d9f5b9b6629070aebfa2f8eb0ad09bf041d96acf6",
+    "generated_makefile_sha256": "f3c3d21335b1d72775c70662d338d17565de09bbf8cefa823be96685ebebc246",
+    "summary_sha256": "a116bc9c8af29228b2973f38690d4110ba88122cdac2917a8eff968f2e9569c0",
+    "run_log_sha256": "c8d62e0b59bc735b460e616f155b801eb37b680a653aabb6713233b7d690511d",
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "lint_default_secded.log": "f3fba4ff3b17c43705ee4831d1273336fe6392927cf765f66749b1ae582fb64f",
+      "build_default_secded.log": "fbbc215a57c48d3b4620d6caa4e38870cb0b004a2e98467e93b5bdd5713f8bb3",
+      "simulate_default_secded.log": "11765c86054ce20ae80829a1f2c9982ca072dc514f9296adff4e1e7265a3312d",
+      "synthesize_default_secded.log": "d3ea6168d9504a662f6035c1aa5a21b3db209d58706fcb44f406cf944b29fb76",
+      "lint_explicit_symbol.log": "8ebb208ae9551ebc1ff72a63003051a72cbc247819c44af14062c7d9ac23a2b7",
+      "build_explicit_symbol.log": "576f6601682082bd08446a511cd17a689e9e7c70232bacbbd5a70029b513c8d2",
+      "simulate_explicit_symbol.log": "f6b75fa18132dd3789ae589581d9f260ae5797fc8230f75d67942813bb87e6f6",
+      "synthesize_explicit_symbol.log": "ee151d10d8d0a125df8e92c7e26160a6ba115e81d4ffba4e0ac231889fde4562",
+      "build_early_write_retirement.log": "1b88113e42a92d302e7d0033be966ae79695d525a454c95d7d57266e53370fa0",
+      "build_premature_echo_accept.log": "6c8b94c5d65a5f54c7627a95c964a962358ab5bdbe2bf8f1f1d43cac4a997cc7",
+      "simulate_early_write_retirement.log": "3006aa9ef9ce9930b8b71eef719a4b7b4db40722d8395c87bd6914767c272786",
+      "simulate_premature_echo_accept.log": "818e2a70c61a65a6ed1c227e90fd5d62eb4fa0d2854e30692778ad92fa175366"
+    },
+    "selected_verilator_inputs": {
+      "default_secded": {
+        "verilator_manifest_sha256": "e1e2eb3c1d303c2ba58d48daa78a482875e6b82fdef663342f9713dfa9ea81f5",
+        "source_and_tool_input_sha256": {
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+          "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+          "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        }
+      },
+      "explicit_symbol": {
+        "verilator_manifest_sha256": "0107d83f8e0ab62a04795ceb51f72860b127281fad1edbf902cebab462528f47",
+        "source_and_tool_input_sha256": {
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+          "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+          "source/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        }
+      }
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "read_slang"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "checks": 5528,
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "verilator_flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "totals_across_separate_formats": {
+      "requests": 32,
+      "responses": 30,
+      "write_acks": 10,
+      "stored_beats": 8,
+      "reset_cancels": 2
+    },
+    "cases": {
+      "default_secded": {
+        "counts": {
+          "format": 0,
+          "checks": 2480,
+          "requests": 16,
+          "responses": 15,
+          "reads": 9,
+          "writes": 5,
+          "read_acks": 8,
+          "write_acks": 5,
+          "stored_beats": 4,
+          "corrected": 1,
+          "failed": 7,
+          "command_holds": 406,
+          "response_holds": 71,
+          "blocked_offers": 11,
+          "withheld_acks": 46,
+          "same_cycle": 3,
+          "bad_echoes": 4,
+          "refreshes": 19,
+          "reset_cancels": 1,
+          "cycles": 1189
+        },
+        "binary_sha256": "e405162364898df7cac9a6037d114df7d7f85326483f659e6017d43f85e1fdc6",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "generic_mapped_synthesis": "pass"
+      },
+      "explicit_symbol": {
+        "counts": {
+          "format": 1,
+          "checks": 3048,
+          "requests": 16,
+          "responses": 15,
+          "reads": 9,
+          "writes": 5,
+          "read_acks": 8,
+          "write_acks": 5,
+          "stored_beats": 4,
+          "corrected": 1,
+          "failed": 7,
+          "command_holds": 406,
+          "response_holds": 71,
+          "blocked_offers": 11,
+          "withheld_acks": 46,
+          "same_cycle": 3,
+          "bad_echoes": 4,
+          "refreshes": 30,
+          "reset_cancels": 1,
+          "cycles": 1693
+        },
+        "binary_sha256": "af4f96b621e92be81b0a390bd5eac936ab64873e2fdd99a9325c34381d916fed",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "generic_mapped_synthesis": "pass"
+      }
+    },
+    "scope": "Preloaded literal and issued golden encoded bytes, transfers through separate modeled backing stores, terminal acknowledgments, repaired/uncorrectable and transport responses, verified stalls/refresh/fault cases. A failed counter is a directed expected host error; a modeled commit is not physical or system visibility."
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "configurations": [
+      "default_secded",
+      "explicit_symbol"
+    ],
+    "structural_problems": 0,
+    "scope": "Single pseudo-channel wrapper, scheduler and tagged codeword port with the chosen codec leaf, generic cells only. No controller/PHY/PPA."
+  },
+  "negative_controls": {
+    "rejected_result_parser_controls": 8,
+    "live": {
+      "early_write_retirement": {
+        "outcome": "expected_failure",
+        "cycle": 84,
+        "returncode": 1,
+        "expected_detail": "command handshake was not separated from acknowledgment",
+        "rtl_sha256": "6a1cc21f5335f588945bd79490da19b0b1268d05c32bb974dca6f76542724efd",
+        "binary_sha256": "bcabdca96fec22be8644b4e7275f3b53512a7b13468b132276c695cbad4420a2",
+        "log_sha256": "3006aa9ef9ce9930b8b71eef719a4b7b4db40722d8395c87bd6914767c272786"
+      },
+      "premature_echo_accept": {
+        "outcome": "expected_failure",
+        "cycle": 236,
+        "returncode": 1,
+        "expected_detail": "unexpected media completion did not set sticky diagnostics",
+        "rtl_sha256": "a8b07d35a58073fd1bbf1f751a86930fb9a443a7ab363bb3e23f15e0f0a16b2b",
+        "binary_sha256": "4e6ee7021acb9d71f2443686d0ac5666855de14665e3e858de330a5dbc96ebeb",
+        "log_sha256": "818e2a70c61a65a6ed1c227e90fd5d62eb4fa0d2854e30692778ad92fa175366"
+      }
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_additions_patch_sha256": "717a4d499ed0f2567bee006a4e819984412a16a7c20efe7499997f98be63aade",
+    "reviewed_owner_summary_sha256": "f14e7909f827e17097a25d134701d5f9135ae46ab80b38fa58ff53bc529fdeda",
+    "scope": "Exact add-only implementation, selected-leaf model paths and two actual negatives; independent SECDED/RS golden media bytes. Configured input hashes, counts and exact negative diagnostics repeat the owner result; the two builds have separately recorded binary hashes."
+  },
+  "remaining_scope": [
+    "No runtime format selection, automatic interpretation or conversion; exact externally provisioned format is a precondition.",
+    "No native controller/guard/AXI/default SoC integration, physical PHY, DRAM-device map or Chipkill qualification.",
+    "Sink must provide exact terminal returns, prevent stale returns across 8-bit token reuse and coordinate reset/flush. No timeout, memory rollback, throughput or physical measurement."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

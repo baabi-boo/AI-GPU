@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-MXFP4-B-LAYOUT](https://github.com/baabi-boo/AI-GPU/commit/f2b451bb3f16c3125a73a40ffb60c299a408b7b2):
-77,655 production lines and 36,554 separate verification lines. Wave 16 adds
+Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
+[`5ef8fb8`](https://github.com/baabi-boo/AI-GPU/commit/5ef8fb8954a13473b75cb1f2f2471de1291d6415):
+77,873 production lines and 37,509 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -298,6 +298,39 @@ slang-enabled Yosys. The target retains a fresh receipt under
 published leaf only. Native controller, guard and AXI defaults are unchanged.
 There is no controller attachment, PHY, physical Chipkill, or device
 qualification in this checkpoint.
+
+## W16-CODEWORD-CHANNEL: opt-in modeled encoded storage
+
+The [single pseudo-channel](../../hw/rtl/hbm3e/CODEWORD_CHANNEL.md) composes the
+existing scheduler and tagged codeword port for one full 512-bit host beat
+at a time. The external sink owns the 576-bit encoded storage. Default SECDED
+and explicit symbol ECC use different, statically provisioned media layouts;
+the channel does not detect or convert them. A write succeeds only on the
+matching terminal acknowledgment for an accepted data command. A read
+decodes the bytes returned by the sink and never implicitly rewrites them.
+
+Two strict assertion-enabled simulations passed **5,528 checks**: 2,480
+with default SECDED and 3,048 with the explicit symbol codec. Across the two
+separate simulations, the test saw 30 host results, ten write acknowledgments,
+eight modeled commits and two coordinated reset cancellations. It verifies
+literal media bytes, actual modeled write/readback, delayed and same-edge
+acknowledgments, transport and decode errors, output backpressure, and
+refresh service and overdue behavior. Two out-of-tree RTL mutations failed
+their named early-write and premature-echo checks. Generic mapped synthesis
+and structural checks covered this composition separately in both formats.
+See the [source-bound evidence](evidence/b2-wave-16/w16-codeword-channel.json).
+
+```sh
+make wave16-codeword-channel W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build. Evidence is retained under
+`W16_CODEWORD_CHANNEL_OUT`. The model assumes an exclusive, already
+provisioned sink, no stale returns when the 8-bit token can be reused, and
+coordinated reset and flush. There is no timeout or memory rollback
+guarantee and no wiring into the existing multichannel controller, guard,
+AXI or default GPU. This is not a physical PHY, memory-device, Chipkill,
+timing or throughput qualification.
 
 ## W16-AXI-GUARDED: opt-in byte-masked writes
 

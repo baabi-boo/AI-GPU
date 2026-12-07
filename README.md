@@ -23,15 +23,15 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (W16-CODEWORD-PORT source `dcb49e7`)
+### Cumulative Verified Progress Snapshot (CP event-owner preparatory checkpoint `5ef8fb8`)
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`77,775`** (`15.55%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`77,873`** (`15.57%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,812` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(Pillars 1–3 SystemVerilog RTL)* | `68,631` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2}/` |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `68,729` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`36,978`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`37,509`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Anti-bloat / Frozen-path / Clean-IP Violations** | **`0` / `0` / `0`** | `0` | `check_project.py`, `b2_program_tracker.py --verify` |
 
@@ -111,8 +111,11 @@ passed independent checks (`make wave16-symbol-ecc`;
 codeword port passed 25,341 checks over default SECDED-512, explicit symbol-512 and
 SECDED-128 (`make wave16-codeword-port`;
 [evidence](docs/project/evidence/b2-wave-16/w16-codeword-port.json)). The two codeword
-formats are not interchangeable. Neither the port nor symbol ECC changes the existing
-native controller or qualifies physical Chipkill. The project-specific AF4S
+formats are not interchangeable. The optional single-channel model connects the scheduler
+and codeword port to modeled encoded storage and passed 5,528 checks with separate SECDED
+and symbol configurations (`make wave16-codeword-channel`;
+[evidence](docs/project/evidence/b2-wave-16/w16-codeword-channel.json)). It does not change
+the native controller or qualify a physical PHY or device. The project-specific AF4S
 C++ producer and standalone RTL decoder passed byte-exact tests on pre-quantized MXFP4
 weights (`make wave16-af4s`; [evidence](docs/project/evidence/b2-wave-16/w16-af4s.json)).
 The opt-in AF4S plane store now verifies actual CLI frames into modeled private
@@ -129,9 +132,9 @@ That compares buffer bytes on the CPU, not stock kernel execution.
 **Wave 17 preparation only:** the [optional two-client event owner](docs/project/b2-wave-17-preparation.md)
 passed 10,029 checks against the unchanged stock event unit with a modeled AXI partner
 (`make wave17-cp-event-owner`). No stock command-processor wiring or wave status changed.
-The LOC snapshot is pinned to W16-CODEWORD-PORT.
+The LOC snapshot is pinned to the independently verified CP event-owner checkpoint.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `422,225` Net Production LOC Remaining at W16-CODEWORD-PORT)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `422,127` Net Production LOC Remaining at `5ef8fb8`)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|
