@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-DXA-CTA-READ-GATE-FORMAL",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "b5a7de6e3af4039cd85ff9a57dcfbabf34292d0f",
+  "harness_source": "f8930034ca3431a06aa26e4cf3703219f33eb7f0",
+  "native_target": "make -j1 wave16-dxa-cta-read-gate-formal",
+  "scope": "Bounded ownership and read-interface proof of the unchanged opt-in CTA read gate, not physical LMEM or the default pipeline.",
+  "depth": 32,
+  "geometry": {
+    "cta_counts": [
+      1,
+      3
+    ],
+    "job_tag_bits": 2,
+    "lsu_tag_bits": 8,
+    "lmem_address_bits": 6,
+    "count_bits": 7,
+    "endpoint_rows": 2
+  },
+  "proof": {
+    "engine": "yosys-smtbmc",
+    "solver": "bitwuzla",
+    "presat": true,
+    "assertion_cells": 106,
+    "assumption_cells": 10,
+    "smt2_assertions": 106,
+    "smt2_assumptions": 10,
+    "checked_step_range": [
+      0,
+      32
+    ],
+    "checked_step_count": 33,
+    "rtlil_sha256": "e26173020d70eaa5ba3779a88c01511bab4dfbe9a69044b5f4cd053f6b3c076d",
+    "smt2_sha256": "fd9e15ce8a570bda91bffaa984d8d81a13a803c0b1597c8bf3273f69bc882d54"
+  },
+  "covers": {
+    "cover_sparse_reverse": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_foreign_request": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_held_data_release": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_preflight_cancel_reuse": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_full_count_failure": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_malformed_echo_debt": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_out_of_bounds": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_quarantine": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    },
+    "cover_single_cta": {
+      "method": "negated_final",
+      "step": 32,
+      "observed_bit": 1
+    }
+  },
+  "coverage_notes": {
+    "cover_sparse_reverse": "a CTA2 word retires while CTA0 waits for its own receipt; then CTA0 retires, reusing the LSU token across distinct ports",
+    "cover_foreign_request": "wrong job tag receives a local rejection, then the same selected port legally reads on the live lease",
+    "cover_held_data_release": "nonzero real response holds across multiple samples; consume it before accepted matching release",
+    "cover_preflight_cancel_reuse": "accepted no-arm preflight cancels a waiting read, then genuine new same-tag job reads; not stale replay protection",
+    "cover_full_count_failure": "typed transfer failure with full reported counts and DE status5/codec2 cancels the read without stock access",
+    "cover_malformed_echo_debt": "while a read is owed, both wrong-mask and wrong-tag echoes drain; afterward trusted exact echo settles zero data and protocol status",
+    "cover_out_of_bounds": "valid lease base48/quota16 plus offset32 gives widened absolute80 and is refused",
+    "cover_quarantine": "inconsistent accepted owned aggregate yields local protocol result and keeps the gate closed when a new launch is offered",
+    "cover_single_cta": "separate one CTA instance retires nonzero data from last real word and releases"
+  },
+  "tool_sha256": {
+    "yosys_launcher": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+    "yosys_backend": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+    "slang_plugin": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+    "smtbmc_launcher": "1eaa8457ba53f48df9c7023f2eac3a40022ddb005401a6214f25b7be364b6b08",
+    "smtbmc_backend": "c6936cc0ffcfabc9eeef4a7158844e5908d72805f2d988fb5501898f55462692",
+    "bitwuzla_solver": "c431fcbda03829b2e06955be1b52186de2fcbd40415e86abad4704fb994bf40a",
+    "smtbmc_smtio": "f8d67fd1626fbdf611aa4f34885206d0336aa7ef5193bc84d6926f0f515e0d88",
+    "smtbmc_ywio": "537d38a17af01d67c4ff4c5e6fb88f01b4dad7d0f9f6cb5cd13e2429036d5cfb"
+  },
+  "configured_header_sha256": {
+    "VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+    "VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120"
+  },
+  "yosys": {
+    "version": "0.71+211",
+    "git_revision": "bc7e35f27"
+  },
+  "rejected_parser_controls": 19,
+  "outcome": "pass",
+  "source_sha256": {
+    "Makefile.in": "135a8c9d89fda3d7cf6b735be74ac909a6cd68b1b374f9baf33ce81f2ff9e0a0",
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_gpu_pkg.sv": "b6e26da12236279ca4c3a3b158df149045ad3b4cb93ea5facb21f1a4e019d202",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/dxa/v2/VX_dxa_v2_cta_lmem_read_gate.sv": "aea195934e06f95f422ba2f1837f5ff599e680c627bb7dc276b3de2a39afd11c",
+    "hw/rtl/mem/VX_lsu_mem_if.sv": "01eaa6e81585645921ba88317e905abe3a79bd2b8028ef577fecfe8f66c5b8c8",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42",
+    "hw/dv/hbm_de/formal_dxa_v2_cta_lmem_read_gate.sv": "69a1210c4febee7815867c53983fefdcdb5f4c118ccc0014c9759734d2c7bdc5",
+    "hw/dv/hbm_de/run_dxa_v2_cta_lmem_read_gate_formal.py": "0654ba53a91595b5c82dfda6f8b8e36919b21f99b1046138fb5bd6576d0db118"
+  },
+  "native_raw_sha256": {
+    "yosys.version": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+    "configure": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "baseline.elaborate": "13f5ec726dae697bc2d6c0de2edda072a22206c8b7b1c9c9a56ee8621b38fb3f",
+    "baseline.smt2": "bc60363ac814cadfb8ad6a7f935c40157f02cd17af0881fedde1055c8f9204fd",
+    "baseline.bmc": "cff958ba1742162762c743a50902be0222d38b24425770c3ffefe1932f867c49",
+    "cover_sparse_reverse": "87dfbba61b619bbfac67f64f9b834b01a39cdb4b5e601711a9408c13cd3df43b",
+    "cover_foreign_request": "dd49d8a2bd8e2a569cbf794aad9c80210cfdcdf59ccd718fb691689364fb9507",
+    "cover_held_data_release": "ceb977db4dce5552d1112ec75f7bd7ba8c3a9058f1264f202396e05362f864f3",
+    "cover_preflight_cancel_reuse": "aa689190fbf30569e764e094f9ab7cf373257bcfdb4adcede9def224b1bad814",
+    "cover_full_count_failure": "19534f6316e351a70fa4427ca79c14e7afcee5b0fd7e4e71c1b09c94f7b792aa",
+    "cover_malformed_echo_debt": "c604bcb766d5e0299638cf56677750c051434d96f0efba956511bab213a13e59",
+    "cover_out_of_bounds": "ce213ec3d9bc5dd23983580f1c0ad3df63eaff1ed5dac744d52ff88cb5df513a",
+    "cover_quarantine": "e3df8e1a28b51eee04b4d3e2b623c69bd2164c34c83548baac3e67303031f487",
+    "cover_single_cta": "04fba9c18e87335486141e042913f626de06d8747614e27365ea398f98ef227a"
+  },
+  "named_summary_sha256": "f3b0232304cb3b5b7e42e1257984f6e7a96be8a514b745cce5a94d87a8024de8",
+  "separate_causal_controls": {
+    "narrow_absolute_before_span": {
+      "scope": "Separate copied production RTL only; unchanged harness and bounded solver.",
+      "changed_rtl_sha256": "ecda1802f8b5c4bf9225b062dc4e0da3a997654dd4c15bed0952d19533e9de2c",
+      "mutation_sha256": "d115620950356f5a8ebdb1ad033fe5fe0c938f4fcf9713b3ebae109d43ab90b5",
+      "smtbmc_log_sha256": "bcdac27d142dca4b7d71534c1850906dfbd6be5b4747012463744a0deaaea93b",
+      "counterexample_vcd_sha256": "a50afa04def03d47a6020302c740014ae0346c94323604dc77e45149f018c2a1",
+      "outcome": "counterexample",
+      "exit_code": 1,
+      "failed_at_step": 5,
+      "assertion_source": "hw/dv/hbm_de/formal_dxa_v2_cta_lmem_read_gate.sv:372.17-372.104"
+    },
+    "ignore_raw_scalar_mask": {
+      "scope": "Separate copied production RTL only; unchanged harness and bounded solver.",
+      "changed_rtl_sha256": "ef08894b71c250951cb8d4a664d8eb45681fc3d3d6ad8a65cdd3b1d954c00dc4",
+      "mutation_sha256": "37d478366e416af809291f1989acb5bcfe181fe8d59c4b859f5a99b78b485385",
+      "smtbmc_log_sha256": "4ca27d047ebf69f2b09ea477f9f5b33b9e5e1c92178cb3011d377af298042f9c",
+      "counterexample_vcd_sha256": "63c2b1e6ab32b9dcb098d6c46d5393500596101002ee1c1ff7fbfd0eea6cae2b",
+      "outcome": "counterexample",
+      "exit_code": 1,
+      "failed_at_step": 7,
+      "assertion_source": "hw/dv/hbm_de/formal_dxa_v2_cta_lmem_read_gate.sv:371.17-371.83"
+    }
+  },
+  "limits": [
+    "The proof uses two reduced geometries (one and three CTAs with 64 byte addressable local space), one startup reset, and ordinary external producer hold assumptions. No fairness or liveness claim.",
+    "The launch is an actual joined transfer. Intended external mapping and dispatched typed events remain the caller contract.",
+    "The named proof uses only independent harness checks; DUT simulation SVAs are not part of this formal result.",
+    "Each cover is a separate existential witness. Neither malformed readiness failure nor the abstract full-count transfer rule is proof of a physical response or memory write.",
+    "No stock barrier, physical timing, all parameter widths, uncoordinated reset recovery, replay protection or wave closeout."
+  ]
+}

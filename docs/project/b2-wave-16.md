@@ -533,6 +533,27 @@ an architectural barrier, isolation, a default path, coherent
 integration, replay protection, rollback, host visibility, or physical
 hardware. Neither wave's status changes.
 
+## W16-DXA-CTA-READ-GATE-FORMAL: bounded ownership and non-vacuity
+
+The [read gate proof](../../hw/rtl/dxa/v2/CTA_LMEM_READ_GATE_FORMAL.md)
+exercises the unchanged production leaf with the real LSU interface in
+independent one- and three-CTA configurations and a reduced 64-byte
+address window. Yosys/Slang and Bitwuzla checked **106 assertions** at
+every bounded step 0 through 32 with **10 producer hold assumptions**.
+A separate SAT query found a concrete witness for each of nine directed
+reachability outcomes without assuming the desired outcome. The
+[source-bound receipt](evidence/b2-wave-16/w16-dxa-cta-read-gate-formal.json)
+also records separate failures of copied RTL that narrows the address
+too soon or ignores the exact raw scalar mask.
+
+The proof checks local ownership, address/debt accounting, backpressure,
+typed no-arm cancellation, rejected transfer and malformed echoes, and
+release ordering in the reduced model. It does not run the actual codec
+or a memory endpoint; the independent integration test exercises real codec
+and bank RTL under a modeled PHY.
+This does not qualify liveness, all parameter widths, a stock barrier,
+exact-tag replay, hardware or uncoordinated reset.
+
 ## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
 
 The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
