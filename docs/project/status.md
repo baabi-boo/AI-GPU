@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`ad15a11`](https://github.com/baabi-boo/AI-GPU/commit/ad15a11c039f3b4ed892f569c7fff12d275e4e9d)
-counts **90,896 / 500,000 production lines** (18.18%) and **119,194 separate verification lines**.
+The local verified program snapshot at [`a23766b`](https://github.com/baabi-boo/AI-GPU/commit/a23766b02259cb0c5526f723fc4062d3d921aec0)
+counts **91,343 / 500,000 production lines** (18.27%) and **121,230 separate verification lines**.
+The [guarded RV64 CTA service](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-service.json) passed 17,369 checks.
+The stock program gets a typed result from the real guarded
+transfer rather than a test result provider. A matched modeled
+media error left one four-byte bank write and the kernel did
+not read LMEM. The clean job delivered both words.
 The [private RV64 CTA mailbox](evidence/b2-wave-16/w16-dxa-rv64-cta-mailbox.json) passed 11,548 checks.
 Two stock launches of the same RV64 program used ordinary loads
 and stores to consume typed test results. The successful program read

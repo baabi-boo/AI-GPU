@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`ad15a11`](https://github.com/baabi-boo/AI-GPU/commit/ad15a11c039f3b4ed892f569c7fff12d275e4e9d):
-90,896 production lines and 119,194 separate verification lines. The earlier
+[`a23766b`](https://github.com/baabi-boo/AI-GPU/commit/a23766b02259cb0c5526f723fc4062d3d921aec0):
+91,343 production lines and 121,230 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1580,6 +1580,15 @@ and stores to consume typed test results. The successful program read
 stock local memory; the failure case did not. An accepted
 program ACK did not release the lease until the old core drained. The [design](../../hw/rtl/dxa/v2/RV64_CTA_MAILBOX.md)
 sets the private binder, lease and fixture-only provider scope. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-CTA-SERVICE: real guarded provider for the stock core
+
+The [guarded RV64 CTA service](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-service.json) passed 17,369 checks.
+The stock program gets a typed result from the real guarded
+transfer rather than a test result provider. A matched modeled
+media error left one four-byte bank write and the kernel did
+not read LMEM. The clean job delivered both words. The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_CTA_SERVICE.md)
+sets the private admission and retained-lease boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
