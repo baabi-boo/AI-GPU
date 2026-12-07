@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`1cefecf`](https://github.com/baabi-boo/AI-GPU/commit/1cefecf43b8a044ac39fb764a833dd9da4f28a49):
-81,657 production lines and 64,434 separate verification lines. The earlier
+[`ecb8a37`](https://github.com/baabi-boo/AI-GPU/commit/ecb8a37933324d8fb100a7bf3d23678a94b4fbf8):
+81,882 production lines and 66,240 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1002,6 +1002,19 @@ error. It is not a change to production modules or the stock SoC.
 
 The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-result-axi-readback.json) records **152,305 checks in 8,661 cycles**
 and binds the exact sources and compiled controls.
+
+## W16-DXA-GUARDED-CTA-SERVICE: owned delivery to banked LMEM
+
+The [service](../../hw/rtl/dxa/v2/GUARDED_CTA_SERVICE.md) binds one guarded
+read owner to the banked CTA DMA ports and each typed terminal. The actual
+modeled test passed **64,732 checks in 5,047 cycles**: rank-five sparse
+multicast, raw Snappy, a genuine modeled read fault, and a real out-of-range
+row rejection before physical DMA. The separate synthetic wrong-echo
+mode ran **1,341 checks** and still required the genuine read.
+
+The [receipt](evidence/b2-wave-16/w16-dxa-guarded-cta-service.json) binds the native model, retained data and the
+negative controls. This does not qualify stock barriers, cache coherence,
+a physical PHY, or rollback of accepted partial writes.
 
 ## Coherent SoC boundary
 
