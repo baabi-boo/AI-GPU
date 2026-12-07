@@ -636,6 +636,35 @@ This is a modeled matching source read error in one frame shape and a
 fresh recovery; it is not a bank-write error, rollback, default path,
 arbitrary recovery guarantee or physical qualification.
 
+## W16-DXA-ZLIB-CTA-READ-SERVICE: checked integrity to authorized CTA reads
+
+The [opt-in composition](../../hw/rtl/dxa/v2/ZLIB_CTA_READ_SERVICE.md)
+unifies the published zlib CTA writer and typed read gate under a
+common real admission edge. The read gate receives only their actual
+accepted CTA and aggregate records. Source byte counts, integrity
+sideband values and offered results do not authorize a read.
+
+The asserted model passed **26,028 checks in 1,971 cycles**. A genuine
+checksum-only READ is held until real bank writes and independent stock
+fixture reads show the bytes are present. The readable bad checksum
+then cancels both gated reads with zero block-0 offers. A no-arm
+source-window failure cancels only on its aggregate acceptance.
+A separate good frame permits two actual aligned, tagged stock LSU
+reads, including one while the peer CTA event is held. Release waits
+for the actual stock result and ownership debt, not an arbitrary delay.
+The [source-bound receipt](evidence/b2-wave-16/w16-dxa-zlib-cta-read-service.json)
+records separate compiled controls for false CTA success at the gate
+and premature preflight cancellation.
+
+```sh
+make -j1 wave16-dxa-zlib-cta-read-service W16_VERILATOR=/path/to/verilator
+```
+
+This checks only the gated stock-port contract against real bank RTL
+and a modeled PHY. Independent fixture reads are visible by design;
+there is no global memory isolation, crypto authentication, rollback,
+stock barrier, default-path change or physical qualification.
+
 ## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
 
 The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
