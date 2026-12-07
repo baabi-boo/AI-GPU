@@ -648,6 +648,18 @@ wave16-de-zlib:
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_zlib.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
+# Opt-in fixed-header gzip member over the existing raw DEFLATE decoder.
+.PHONY: wave16-de-gzip
+W16_DE_GZIP_OUT ?= $(CURDIR)/wave16-de-gzip
+wave16-de-gzip:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_DE_GZIP_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_DE_GZIP_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_gzip.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
 # Opt-in zlib source through the actual dual-channel guarded memory path.
 W16_DE_ZLIB_GUARDED_SOURCE_OUT ?= $(CURDIR)/wave16-de-zlib-guarded-source
 wave16-de-zlib-guarded-source:
