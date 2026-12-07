@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`07f0bfe`](https://github.com/baabi-boo/AI-GPU/commit/07f0bfe2b58932b3ef7122a8e31425af8c38e8e2):
-80,756 production lines and 56,491 separate verification lines. The earlier
+[`e80eda3`](https://github.com/baabi-boo/AI-GPU/commit/e80eda325dd54b78938f49e499d1e1d87d1706cd):
+81,002 production lines and 58,330 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -920,6 +920,31 @@ The [source-bound receipt](evidence/b2-wave-16/w16-af4s-mxfp4-masked-tile-execut
 342 arithmetic warning headers in both lint and translation. A and C
 are fixtures, the PHY is modeled, and the counts are not hardware latency
 or bandwidth measurements. No stock or default binding is changed.
+
+## W16-AF4S-MXFP4-K-TILE-REDUCE-GUARDED-A: real tagged A reads
+
+The [A source](../../hw/rtl/tcu/v2/AF4S_MXFP4_GUARDED_A_SOURCE.md)
+reads one guarded beat for an authorized A record and selects a checked,
+aligned half. The unchanged B publisher/reader use guard clients 0–5;
+the A source uses the seventh, client 6, read-only. The existing scalar K
+reducer consumes the real echoed result, not a fixture-generating responder.
+
+The focused simulation passed **117,490 checks in 8,621 cycles**. Six
+accepted A reads and responses [3,3] joined the 36 B reader responses [17,19]
+across three executions. A true K2 A-memory error returns a one-tile prefix
+and cannot issue K2 B or K3 A. A separate valid-ECC padding error never
+reaches B arithmetic. The three-tile retry returns the same exact FP32
+trajectory, with a corrected A event and no B correction. Across the suite
+all 16 actual FEDP pairs and 256 raw operand bytes are checked.
+
+```sh
+make wave16-af4s-mxfp4-k-tile-reduce-guarded-a W16_VERILATOR=/path/to/verilator
+```
+
+The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-k-tile-reduce-guarded-a.json) pins all inputs, the 342 inherited arithmetic headers
+in each lint/translation phase, and two causal compiled controls. Standalone
+A-leaf generic synthesis reports no structural errors; there is no claim
+about full system synthesis, physical timing or stock/device integration.
 
 ## Coherent SoC boundary
 
