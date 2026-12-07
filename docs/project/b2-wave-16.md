@@ -612,6 +612,30 @@ members. It does not verify a sink write-error response, all zlib
 forms, a new stock/default path, rollback, or physical hardware.
 Wave 16 stays open.
 
+## W16-DXA-ZLIB-CTA-MEDIA-FAULT: durable prefix and fresh recovery
+
+The [media-error test](../../hw/rtl/dxa/v2/ZLIB_CTA_MEDIA_FAULT.md)
+holds the actually accepted mid-frame physical READ. Independent stock
+LSU reads verify the earlier committed rows and the untouched incomplete
+row before returning a genuine matching media error. The source terminal
+reports 64 provisional bytes; typed CTA and aggregate completions keep
+the actual 36/0/36 durable counts and error. A fresh queued job completes
+without a shared reset and commits a full 96/0/96.
+
+The named asserted model passed **16,596 checks in 1,642 cycles**.
+The [source-bound receipt](evidence/b2-wave-16/w16-dxa-zlib-cta-media-fault.json)
+records the separate compiled control that substitutes provisional
+bytes for committed bytes. The production RTL and test wrapper from
+the preceding checkpoint are unchanged.
+
+```sh
+make -j1 wave16-dxa-zlib-cta-media-fault W16_VERILATOR=/path/to/verilator
+```
+
+This is a modeled matching source read error in one frame shape and a
+fresh recovery; it is not a bank-write error, rollback, default path,
+arbitrary recovery guarantee or physical qualification.
+
 ## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
 
 The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
