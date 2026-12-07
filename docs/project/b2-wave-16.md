@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`91e1aab`](https://github.com/baabi-boo/AI-GPU/commit/91e1aab276a5d01e5338b4d601fb7b10e49032fb):
-80,487 production lines and 54,841 separate verification lines. The earlier
+[`07f0bfe`](https://github.com/baabi-boo/AI-GPU/commit/07f0bfe2b58932b3ef7122a8e31425af8c38e8e2):
+80,756 production lines and 56,491 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -894,6 +894,32 @@ warning headers in each lint/translation phase, and two compiled negative
 controls. This is a controlled single-column pre-silicon model, not an
 eight-column scheduler, stock execution, replay recovery, or physical
 qualification.
+
+## W16-AF4S-MXFP4-MASKED-TILE-EXECUTE: one B tile across selected columns
+
+The [masked owner](../../hw/rtl/tcu/v2/AF4S_MXFP4_MASKED_TILE_EXECUTE.md)
+feeds one matching B reply to the unchanged prefetch and holds that
+entry until the last selected serial issue. One unchanged serial
+accumulator returns the columns in order; the public vector is held
+until accepted. It has per-column FP32 and flags and a separate tile
+correction indication.
+
+The focused simulator passed **107,286 checks in 9,852 cycles**. One
+full-mask command used 9 actual modeled reader transfers. The same
+eight columns submitted to the same model as eight one-hot requests
+used 72. All 32 intermediate FEDP results/flags and all eight final
+columns agree. The sparse mask used 9 transfers and 16 group results,
+including a selected corrected B lane. The matched final-read error
+used 9 transfers and no arithmetic; zero mask made no reader request.
+
+```sh
+make wave16-af4s-mxfp4-masked-tile-execute W16_VERILATOR=/path/to/verilator
+```
+
+The [source-bound receipt](evidence/b2-wave-16/w16-af4s-mxfp4-masked-tile-execute.json) pins sources and the exact inherited
+342 arithmetic warning headers in both lint and translation. A and C
+are fixtures, the PHY is modeled, and the counts are not hardware latency
+or bandwidth measurements. No stock or default binding is changed.
 
 ## Coherent SoC boundary
 
