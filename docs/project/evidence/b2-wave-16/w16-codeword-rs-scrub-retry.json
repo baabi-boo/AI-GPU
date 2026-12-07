@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-CODEWORD-RS-SCRUB-RETRY",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "f13fb765482457c16daad5b7cdbddb8b7f99b4c6",
+  "direct_test_source": "551073387d82002fefe5a54bfa636ed0e813d99d",
+  "native_target": "make -j1 wave16-codeword-rs-scrub-retry",
+  "scope": "finite client-requested RS failed WRITE and explicit same-beat retry on the published guard, with passive native ownership and matched modeled PHY witnesses; no background walker, default path, physical reliability, or rollback claim",
+  "ecc_format": 1,
+  "guard_clients": 3,
+  "modeled_phy_channels": 2,
+  "assertion_flags": [
+    "--assert",
+    "-DASSERTIONS"
+  ],
+  "assertions_enabled": true,
+  "verilator_version": "5.050",
+  "frozen_dependency_sha256": "84eb6bd1312b03ed3407e18afe7d4980196247693d5cff9adc3b3ec60476f9c8",
+  "verilator_input_sha256": {
+    "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "source/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "source/hw/dv/hbm_de/tb_hbm3e_codeword_guarded_rs_scrub_retry_top.sv": "959ef20e846329ffb5ce7d469c14735331060e2f56788efd3f2ad1c8cb23e477",
+    "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+    "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+    "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+  },
+  "verilator_manifest_sha256": "755e9a07b47b5a58cc60251c53092bdbcfcf6d6b3a75eb12827dba38a414f055",
+  "classes_sha256": "2d689e86600b8d2005b754d79dcb3c7ce0472fb29104446e7adef763d52b5da8",
+  "tool_launcher_sha256": {
+    "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+    "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+    "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d"
+  },
+  "binary_sha256": "46e54e7f2b51373757b898cf1a19011babd5ca3167392f71559b422e8eee59a5",
+  "counts": {
+    "checks": 3817,
+    "cycles": 473,
+    "format": 1,
+    "accepted": 4,
+    "retired": 4,
+    "scrub_requests": 2,
+    "foreground_requests": 2,
+    "native_requests": 6,
+    "native_returns": 6,
+    "native_reads": 4,
+    "native_writes": 2,
+    "native_corrected_reads": 3,
+    "native_write_errors": 1,
+    "phy_reads": 4,
+    "phy_writes": 2,
+    "phy_returns": 6,
+    "phy_write_errors": 1,
+    "lane0": 6,
+    "lane1": 0,
+    "model_commits": 1,
+    "failed_scrub": 1,
+    "corrected_read": 1,
+    "corrected_retry": 1,
+    "clean_read": 1,
+    "queued_before_old_ack": 1,
+    "queued_before_retry_ack": 1,
+    "old_read_hold": 9,
+    "failed_write_hold": 16,
+    "retry_write_hold": 9,
+    "failed_response_hold": 100,
+    "quiet_without_retry": 8,
+    "read_after_native_fail": 1,
+    "read_after_native_retry": 1
+  },
+  "result_stdout_sha256": "ac3660d80d1b5308e6271ebcb74b684ff8746e5f53fd9ec2977d583b42b5192a",
+  "rejected_parser_controls": 43,
+  "outcome": "pass",
+  "source_sha256": {
+    "Makefile.in": "ef4861eb5c60e336c1dfd0124e403cac8f9f7bd86175b13658c0b98e0d718470",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_guarded_rs_scrub_retry_top.sv": "959ef20e846329ffb5ce7d469c14735331060e2f56788efd3f2ad1c8cb23e477",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_guarded_rs_scrub_retry.cpp": "b6d0ee5ba9d9de0dd0084f5ac01f9abe05a80c753f3f6e3803959b980c8409a8",
+    "hw/dv/hbm_de/run_hbm3e_codeword_guarded_rs_scrub_retry.py": "f53c97c2ec178464b3b0b2b47fb596e197c627dcf6d4751e714c7af2a35dd1ba"
+  },
+  "native_raw_sha256": {
+    "verilator.version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+    "lint": "ce5bacfc115d7e773eb6870c0c1006fe332846565aea389c4660b0e2868823f3",
+    "translate": "50f85ed76d142547968a5e80c67ff0175c46fc966dcba0d64e8d4a3d668d56b4",
+    "compile": "02066644de4a028916dfd0bab5fd7fcee8fbe0960f9c9ad3893a28a7767a316f",
+    "simulate": "ac3660d80d1b5308e6271ebcb74b684ff8746e5f53fd9ec2977d583b42b5192a"
+  },
+  "native_summary_sha256": "49dc007eeae1cf3d64804fabd5f8b2f4fcd838e8cedd952122263909531a2946",
+  "modeled_media_fixture": {
+    "beat": "0x1448eca",
+    "lane": 0,
+    "data_64_sha256": "9a56930e20664ad6e1c88f985f6ce4cf008b02f0f5e355f6ca8a1bf253faa1fb",
+    "persistently_corrupt_72_sha256": "d55f0a4fed10cec2e18865ae039392ab9cfffe904f81f74c428297d40509c851",
+    "exact_final_repair_72_sha256": "833ac1012737d07252365e240a0f143a23907bdf77bd2b24c4d68f5a3bf22c23"
+  },
+  "causal_controls": {
+    "scope": "Two separate strict builds with one private RTL mutation each; not part of the named target or parser checks.",
+    "controls": {
+      "mask_matched_write_error": {
+        "changed_rtl_sha256": "90805d3c0761251614bf596a654d9e05d89e330834e696b603641defec74817e",
+        "mutation_sha256": "9d386b80e4af51cff6c6812cebb7e8e0d9c124e3b10cb41cc0adc36df8298298",
+        "compile_sha256": "d6e9a816f3e4a2725bee551db562f1bc107194298b49eb104a391e5632cc2827",
+        "simulate_sha256": "08543df6e041260a68ee75b1b06fe54e27bac434ef1b782b31b6c6bcc6861757",
+        "exit_code": 1,
+        "first_failed_check": "matched failed physical repair WRITE lost its native error or kept a correction credit",
+        "cycle": 158,
+        "native_requests_returns": [
+          2,
+          1
+        ],
+        "phy_commands_returns": [
+          2,
+          2
+        ]
+      },
+      "release_guard_on_repair_write_issue": {
+        "changed_rtl_sha256": "636d66fc960764e549df820947a2a9a1059c27df51fefd7184cd4203831ebc50",
+        "mutation_sha256": "34fdb71d3a7510395d215b9550434af12ba4c1e73bc0a721237e80aaccb0fd60",
+        "compile_sha256": "2621ad27e737a1cbc736ec216a0640e4255775c8d75564f5442fbf8a6f6b2e84",
+        "simulate_sha256": "6a83fd6add24aaf55a84192c944c9088c6a21b38d42355cd9cbb1c182b25feac",
+        "exit_code": 1,
+        "first_failed_check": "younger same-beat native READ offered before matched failed repair WRITE retirement",
+        "cycle": 104,
+        "native_requests_returns": [
+          2,
+          1
+        ],
+        "phy_commands_returns": [
+          1,
+          1
+        ]
+      }
+    }
+  },
+  "limits": [
+    "Actual observed native offers and acknowledged transfers plus a modeled PHY on one data lane and address. Other lanes/addresses and arbitrary interleavings are not qualified.",
+    "One explicit retry: no automatic retry in the bounded quiet period, not a liveness or general retry guarantee.",
+    "A failed modeled write did not commit to the fixture; no physical rollback, write atomicity, timing, device or Chipkill qualification.",
+    "No background scrub or default path; no new production RTL or Wave 16 closeout."
+  ]
+}

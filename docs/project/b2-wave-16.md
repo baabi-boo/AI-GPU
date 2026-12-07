@@ -559,6 +559,30 @@ This is one finite manual repair, not a background scrub walker,
 default-path qualification, real device coverage, Chipkill, or
 hardware rollback. Wave 16 remains open.
 
+## W16-CODEWORD-RS-SCRUB-RETRY: matching repair write failure and explicit recovery
+
+The new [directed retry test](../../hw/rtl/hbm3e/RS_SCRUB_RETRY.md)
+retains the existing codeword guard and observes its true native
+boundary passively. A held, matching modeled repair WRITE error retires
+as a native error and a typed client failure without correction credit.
+The younger same-beat request cannot offer its native read before that
+native retirement, even if blocked by the single-channel serializer.
+After the error the model still holds the original corrupt codeword,
+so the younger read needs correction. A fresh, explicit SCRUB and its
+matching successful WRITE acknowledgment store the exact repaired
+codeword; the final same-beat read does not need correction.
+
+The asserted simulation passed **3,817 checks in 473 cycles**, with
+six native requests and returns and six modeled PHY data commands, a single
+write error, and one modeled store. The [source-bound receipt](evidence/b2-wave-16/w16-codeword-rs-scrub-retry.json)
+records the skip-error and early-release controls separately. Nothing
+here infers physical rollback, a background walker, default-path
+operation, generalized device coverage, or hardware timing.
+
+```sh
+make -j1 wave16-codeword-rs-scrub-retry W16_VERILATOR=/path/to/verilator
+```
+
 ## W16-AXI-GUARDED: opt-in byte-masked writes
 
 The [optional AXI wrapper](../../hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv) extends
