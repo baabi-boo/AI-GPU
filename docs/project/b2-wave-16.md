@@ -1358,6 +1358,19 @@ response alone serves as a switch. An unrelated guard client
 continues, and the reverse switch drains a real matched write error.
 This is not a global drain, device result, or stock routing change.
 
+## W16-HBM3E-GUARDED-WINDOW: trusted per-client address and permission grants
+
+The [opt-in window port](../../hw/rtl/hbm3e/GUARDED_WINDOW_PORT.md) starts closed and authorizes
+the entire naturally aligned 64-byte guard beat. The [receipt](evidence/b2-wave-16/w16-hbm3e-guarded-window.json)
+records **5,160 checks in 268 cycles**. The fixture exercises adjacent
+read/write and read-only grants, exact end exclusion, actual masked
+write/readback, an independent peer, and the highest legal physical
+beat below the exclusive aperture. Accepted typed configuration
+receipts commit grants or revoke them on invalid bounds. A pending
+configuration waits for the prior native result to be accepted;
+the separate AXI B need not be accepted. Stock routing, the wider
+coherence boundary and platform qualification remain unchanged.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

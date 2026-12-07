@@ -1,0 +1,273 @@
+{
+  "adr": "ADR-007",
+  "baseline": "8376411609188d8c22724e4cff2bb7e110372afa",
+  "checkpoint": "W16-HBM3E-GUARDED-WINDOW",
+  "counts": {
+    "ar": 7,
+    "aw": 2,
+    "b": 2,
+    "b_hold": 64,
+    "cfg_bad_window": 2,
+    "cfg_commands": 8,
+    "cfg_held_with_ar": 33,
+    "cfg_hold": 49,
+    "cfg_installed": 5,
+    "cfg_results": 8,
+    "cfg_revoked": 1,
+    "cfg_wait_phy": 48,
+    "cfg_wait_previous": 13,
+    "checks": 5160,
+    "cycles": 268,
+    "denied_closed": 3,
+    "denied_outside": 1,
+    "denied_permission": 1,
+    "front_req0": 7,
+    "front_req1": 2,
+    "front_rsp0": 7,
+    "front_rsp1": 2,
+    "guard_req0": 3,
+    "guard_req1": 1,
+    "guard_rsp0": 3,
+    "guard_rsp1": 1,
+    "lane0": 3,
+    "lane1": 2,
+    "model_commits": 1,
+    "native_req": 5,
+    "native_rsp": 5,
+    "old_response_hold": 12,
+    "peer_before_a": 1,
+    "phy_reads": 4,
+    "phy_returns": 5,
+    "phy_writes": 1,
+    "r": 7,
+    "r_hold": 35,
+    "read_while_b": 1,
+    "w": 2
+  },
+  "direct_source": {
+    "revision": "aaf052ea8ca556f043283d1181f2378288e82a3b",
+    "simulate_log_sha256": "6413ee6cf475f60435a6d06f764bf4f10015127ad089aa913e02d7c3ff8da64a",
+    "tree": "68e9262575dec501f4ea178856b3f0cc000e182f"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_fixture": {
+    "A_RW": [
+      "0x5123b240",
+      "0x5123b2c0"
+    ],
+    "A_last_word": {
+      "axi_lane": 7,
+      "bank": 5,
+      "beat": "0x1448eca",
+      "byte_address": "0x5123b2b8",
+      "col": 37,
+      "modeled_channel": 0,
+      "native_interval": [
+        "0x5123b280",
+        "0x5123b2c0"
+      ],
+      "row": "0x5123"
+    },
+    "A_last_word_nonzero_strobe": "a500000000000000",
+    "A_selected_byte_positions": [
+      56,
+      58,
+      61,
+      63
+    ],
+    "B_RO": [
+      "0x5123b2c0",
+      "0x5123b300"
+    ],
+    "B_first_word_A_not_authorized": {
+      "axi_lane": 0,
+      "bank": 5,
+      "beat": "0x1448ecb",
+      "byte_address": "0x5123b2c0",
+      "col": 37,
+      "modeled_channel": 1,
+      "native_interval": [
+        "0x5123b2c0",
+        "0x5123b300"
+      ],
+      "row": "0x5123"
+    },
+    "invalid_grants": [
+      [
+        "0x7fffffc0",
+        "0x80000040"
+      ],
+      [
+        "0xffffffc0",
+        "0x00000000"
+      ]
+    ],
+    "maximum_aperture_one_beat": [
+      "0x7fffffc0",
+      "0x80000000"
+    ],
+    "maximum_legal_word": {
+      "axi_lane": 7,
+      "bank": 7,
+      "beat": "0x1ffffff",
+      "byte_address": "0x7ffffff8",
+      "col": 63,
+      "modeled_channel": 1,
+      "native_interval": [
+        "0x7fffffc0",
+        "0x80000000"
+      ],
+      "row": "0x7fff"
+    },
+    "notes": "Trusted per-port grant math and fixture geometry only, not an observed runtime or global isolation."
+  },
+  "makefile_in_sha256": "89ccf62fcae8bcd575fe465c2c8b7d27620a3a937875906cf318e7a36f1eda85",
+  "named_source": {
+    "revision": "e44c6edaedb81c78aed670a5adf7fd5146f8e175",
+    "summary_sha256": "215fce6e3a0869d5ea49dde60e0a16e0c1bf6f54df7e716e8d7731226783a322",
+    "tree": "836e9e5644835778f54e090af8a3d152aea56bdb"
+  },
+  "negative_controls": {
+    "allow_write_in_read_only_grant": {
+      "accepted_config_native_phy_counts": [
+        2,
+        0,
+        0
+      ],
+      "compile_log_sha256": "2de046a8d51ef40e42859a414bb2784c2ad1eaec098e194d00744d2c6c069a41",
+      "cycle": 26,
+      "exit_code": 1,
+      "lint_log_sha256": "4ae6f1b10ac801d5661941ee697d6f7f6ade14e5e4a454d6cc8a3b0e7c757d42",
+      "oracle": "locally denied request presented forbidden downstream guard VALID",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "63f1a6353237ae24ba4c240ae2c566f43af94e00b385e53e9de3c11106a08c07",
+      "simulate_log_sha256": "fdd28c1c9865886b1e563ee30349758395e28fe3d940d8111b3648c03d9ff471",
+      "translate_log_sha256": "52c9f679a47495b7fb20d1d68becad1096218749643480727940f561843cbfe1"
+    },
+    "commit_held_cfg_before_consuming": {
+      "accepted_config_native_phy_counts": [
+        0,
+        0,
+        0
+      ],
+      "compile_log_sha256": "5b6b3a523aa34f0be32dbded84daa8ea88f3ffaf617785a7450a2222daf90c32",
+      "cycle": 2,
+      "exit_code": 1,
+      "lint_log_sha256": "08a4fb0eb516806e2edd1a0785422b007097df50635c516b8c99282629ab5a67",
+      "oracle": "held typed config receipt withdrew",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "570b40122f632c87db4a5ff6a0c2b6820137a11b829998ca2239044823eddd3b",
+      "simulate_log_sha256": "9e1079cb0fab63d36f91c0974cc1ee16ce49c51cad37ba2f6e9e5d92c8774667",
+      "translate_log_sha256": "c2329943545a4e2b4014944d43c0f08088f00a2b3ae0f3818910e680665b5c48"
+    },
+    "keep_old_grant_on_invalid_configuration": {
+      "accepted_config_native_phy_counts": [
+        6,
+        5,
+        5
+      ],
+      "compile_log_sha256": "1ea5d4666855852385568d49a062737b25992b2463973b2f4a0435589520f334",
+      "cycle": 235,
+      "exit_code": 1,
+      "lint_log_sha256": "451188077e38a2c022082b9ef57d9364ab44a722347da1dccdfb64cf21da6fc7",
+      "oracle": "committed grant changed before actual config receipt acceptance",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "76da2ee7d2bd89d8ab8f6384f784d331c6c4d3fd8de3c93ac564c1d9417c1c58",
+      "simulate_log_sha256": "82289509bfad99aa25d58de53a2a187cefa01c0615f919c99cf8ea273afa402b",
+      "translate_log_sha256": "029ab5cddf302a8bdeaa984e93b249c8ec4fef12dd854405616caa01ab72e9f0"
+    },
+    "permit_one_beat_above_grant": {
+      "accepted_config_native_phy_counts": [
+        2,
+        0,
+        0
+      ],
+      "compile_log_sha256": "08205f1860874ab49db139ab75c7fd580e4b51d5f40828dfc73a3a6bcbcd1184",
+      "cycle": 15,
+      "exit_code": 1,
+      "lint_log_sha256": "fb6d47fad37d7ed5712e42f8d3f4fa9e9507c2b6ab144b036a31f65e3784b95a",
+      "oracle": "locally denied request presented forbidden downstream guard VALID",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "83d5c3deaf657de3130c5a26f3de9434ca8bc92fc033d253aba5a0e80a56090a",
+      "simulate_log_sha256": "5e9e086261f0623b60346164b880af955a111cf16a284c9b3d368a9052507f2b",
+      "translate_log_sha256": "5894fe615f1e589d1b0c712b75390cf801706802d24b0a45e1b9826e4b498eca"
+    }
+  },
+  "schema_version": 1,
+  "scope": "opt-in trusted per-client whole-beat read/write windows for narrow AXI over real guarded HBM; independent adjacent grants and modeled PHY; no global isolation, upstream AXI drain, hardware or rollback claim",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_guarded_window.py": "7923b0c7ff777ba451eadf5b5e75b1d6a0350bf257f025235ac0e7c5733b2a4d",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_window.cpp": "2ef31044e514ec95cff2601a3bbd2b4cb7da742c077645fd7c3cf5becd88abfd",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_window_top.sv": "1ffb4b31aeac2d9a02be5e099365c483e31144847aae7647e2b8971bb22356c5",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-hbm3e-guarded-window",
+  "tested_cases": {
+    "adjacent_read_write_and_read_only_grants": true,
+    "bad_permissions": false,
+    "closed_reset": true,
+    "global_isolation": false,
+    "held_configuration_acceptance_after_old_native_result": true,
+    "independent_peer": true,
+    "invalid_configuration_revocation": true,
+    "malformed_read_strobes": false,
+    "real_media_error": false,
+    "replay_rejection": false,
+    "terminal_physical_beat": true,
+    "true_masked_write_and_readback": true,
+    "upstream_axi_queue_drain": false,
+    "write_only_grant": false
+  },
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "60545f577a417f6eb520f75406c01e6a9b58c9372fa0e31de78376032d72d11f",
+    "classes_sha256": "1d1bad197af009c54fd2b002135e81b7c6268b9f3be27608cf2579b2f5d2d35e",
+    "rejected_parser_controls": 50,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11009662976,
+      "last_sampled_available_bytes": 11004502016,
+      "minimum_sampled_available_bytes": 11004502016,
+      "peak_sampled_artifact_bytes": 5160960,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_guarded_window.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_guarded_window_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_hbm3e_guarded_window_top.sv": "1ffb4b31aeac2d9a02be5e099365c483e31144847aae7647e2b8971bb22356c5",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "51ecb26a4c0478a673cad2cc4d3c0659adad25ed8e17dd1ff8cb109b9be37153",
+    "verilator_version": "5.050"
+  }
+}

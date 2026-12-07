@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`f599ff3`](https://github.com/baabi-boo/AI-GPU/commit/f599ff383f46f11d14e69b6d2dd06c36906f16b2)
-counts **85,490 / 500,000 production lines** (17.10%) and **91,722 separate verification lines**.
+The local verified program snapshot at [`e44c6ed`](https://github.com/baabi-boo/AI-GPU/commit/e44c6edaedb81c78aed670a5adf7fd5146f8e175)
+counts **85,731 / 500,000 production lines** (17.15%) and **93,001 separate verification lines**.
+The [per-port HBM address windows](evidence/b2-wave-16/w16-hbm3e-guarded-window.json) passed 5,160 checks.
+Closed, out-of-range and read-only write requests emitted no guard
+VALID. A narrowed grant did not become active until its held
+configuration receipt was accepted; a configuration offer waited
+through the old native request and its held result, independently
+of the outer AXI B. This is not a global fence or an upstream AXI
+queue drain.
 The [explicit HBM guard handoff](evidence/b2-wave-16/w16-hbm3e-guard-owner-handoff.json) passed 3,672
 checks. The new requester could not enter until the original owner
 accepted its real result and the switch receipt was accepted, even
