@@ -7,6 +7,7 @@ include config.mk
 .PHONY: wave16-af4s-mxfp4-k-tile-reduce
 .PHONY: wave16-af4s-mxfp4-k-tile-reduce-guarded-a
 .PHONY: wave16-af4s-mxfp4-masked-tile-execute
+.PHONY: wave16-af4s-mxfp4-guarded-mask-k-reduce
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
 
 all: third_party hardware software tests
@@ -284,6 +285,17 @@ wave16-af4s-mxfp4-masked-tile-execute:
 		"$(VORTEX_HOME)" "$(W16_AF4S_MXFP4_MASKED_EXECUTE_OUT)"); \
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_masked_tile_execute.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+# Opt-in guarded A and masked AF4S B across consecutive K32 tiles.
+W16_AF4S_MXFP4_GUARDED_MASK_K_REDUCE_OUT ?= $(CURDIR)/wave16-af4s-mxfp4-guarded-mask-k-reduce
+wave16-af4s-mxfp4-guarded-mask-k-reduce:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_AF4S_MXFP4_GUARDED_MASK_K_REDUCE_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_AF4S_MXFP4_GUARDED_MASK_K_REDUCE_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_guarded_mask_k_reduce.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
 # Preparatory leaf and stock event-unit test only; not full Wave 17 qualification.
