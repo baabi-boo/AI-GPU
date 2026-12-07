@@ -1320,6 +1320,19 @@ describes the acknowledged write and joined launch, not the arithmetic
 result. Separate overlap, checksum, and failed WRITE cases do not
 launch. No stock/default, coherent, rollback, or physical claim.
 
+## W16-DE-MXFP4-ZLIB-A4-COMMIT: two matching acknowledgments before K128
+
+The [opt-in four-row publisher](../../hw/rtl/de/MXFP4_ZLIB_A4_COMMIT.md) checks all 128
+decoded bytes and each native padding tail before it offers either
+full guard write. The [receipt](evidence/b2-wave-16/w16-de-mxfp4-zlib-a4-commit.json) records **82,097 checks in
+7,640 cycles**, four real A-record reads from the acknowledged encoded
+backing, 36 B reads, 16 real arithmetic groups, and one exact finite
+output. A true matched upper write failure produces a 64-byte
+acknowledged prefix, not a usable operand or a rollback guarantee.
+A readable normal-checksum frame with a last-row padding error issues
+no write. The wider allocation keeper is in DV, not the A publisher,
+and there is no stock/default or physical claim.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

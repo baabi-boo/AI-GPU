@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`7db9053`](https://github.com/baabi-boo/AI-GPU/commit/7db905394e6b32a00c3bdde3fa1e6cf465850d52)
-counts **84,682 / 500,000 production lines** (16.94%) and **86,730 separate verification lines**.
+The local verified program snapshot at [`8788743`](https://github.com/baabi-boo/AI-GPU/commit/87887434489bd0425b3c862b59753723fb448feb)
+counts **84,968 / 500,000 production lines** (16.99%) and **88,640 separate verification lines**.
+The [four-row MXFP4 A publisher](evidence/b2-wave-16/w16-de-mxfp4-zlib-a4-commit.json) passed 82,097
+checks. Both guarded writes had to acknowledge before the actual
+K128 compute path launched. A real error on the second write
+retained exactly 64 acknowledged bytes and authorized no compute,
+while a valid-checksum frame with bad native padding issued no
+write. All 16 tested groups and the selected output matched the host
+oracle. The PHY is modeled.
 The [validated zlib-to-MXFP4 import](evidence/b2-wave-16/w16-de-mxfp4-zlib-a-import.json) passed 42,393
 checks. The existing compute path read the two native A rows from
 the actual acknowledged write, then matched all 24 arithmetic groups
