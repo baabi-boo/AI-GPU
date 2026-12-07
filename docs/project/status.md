@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-AF4S-NATIVE snapshot at [`f43971c`](https://github.com/baabi-boo/AI-GPU/commit/f43971c48ab73f46263d77bcc6bf5ee89018934c)
-counts **77,595 / 500,000 production lines** (15.52%) and **36,268 separate verification lines**.
+The verified W16-MXFP4-B-LAYOUT snapshot at [`f2b451b`](https://github.com/baabi-boo/AI-GPU/commit/f2b451bb3f16c3125a73a40ffb60c299a408b7b2)
+counts **77,655 / 500,000 production lines** (15.53%) and **36,554 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -24,8 +24,11 @@ checks against the actual guarded native RTL with simulated PHY. Its published d
 AXI sibling is unchanged. The coherent SoC adapter, physical HBM, actual CTA/barrier
 integration and Bitcomp remain outside these checkpoints. The
 [standalone symbol ECC checkpoint](evidence/b2-wave-16/w16-symbol-ecc.json) passed 2,772,378
-checks. The separate logical codec is not wired into the native controller and makes no
-physical Chipkill or DRAM mapping claim. The
+checks. The [standalone tagged codeword port](evidence/b2-wave-16/w16-codeword-port.json)
+passed 25,341 checks and three generic mapped synthesis jobs across its verified static
+configurations. It selects SECDED by default and symbol ECC only at explicit 512-bit
+elaboration. Neither this port nor symbol ECC is wired into the native controller; they
+make no physical Chipkill or DRAM mapping claim. The
 [AF4S checkpoint](evidence/b2-wave-16/w16-af4s.json) adds a project-specific weight-block
 container, C++ producer and standalone RTL decoder. The separate
 [AF4S plane-store checkpoint](evidence/b2-wave-16/w16-af4s-plane.json) passed 234,250

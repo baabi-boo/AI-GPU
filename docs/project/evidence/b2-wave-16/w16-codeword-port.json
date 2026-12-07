@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-CODEWORD-PORT",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "f2b451bb3f16c3125a73a40ffb60c299a408b7b2",
+  "native_target": "make wave16-codeword-port",
+  "scope": "Standalone one-transaction logical codec wrapper. Default static SECDED and explicit 512-bit logical symbol ECC are incompatible storage formats. No change to the existing controller or any memory service binding.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_port.cpp": "860c9179c314b76ba98b2c8738060e63151f3552dab76d478be32abf87cbbe1a",
+    "hw/rtl/hbm3e/CODEWORD_PORT.md": "676e6a05dca3fa81cb034336603c9ab946fc11e994535108bb5a2c8498413f39",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_hbm3e_codeword_port.py": "1ab5bf1e47050ad79d0b74d0a93e46f75f180e324f76a5ab5e42ff60e37253d5"
+  },
+  "byte_identical_parent_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8"
+  },
+  "configured_run": {
+    "profile": "aigpu-b2-tile",
+    "xlen": 64,
+    "configure_os_override": "ubuntu/focal",
+    "configure_os_override_scope": "Supported configure selector; does not assert the host operating system or install a runtime.",
+    "makefile_template_sha256": "374f0c142f2f5fb560014b4f7f7cabe8abd5167e9511961629970383d435a0b3",
+    "generated_makefile_sha256": "a32aa4449f6359b02e3011bf043d3f59c732dd0cf841e596b5fb403062a80135",
+    "generated_config_sha256": "ced2a70105954ac1c86334b4dbdd8249cf4da2560b6480901f5ad21a3deaeb97",
+    "summary_sha256": "49ef651caac70fa09c83983aaee0a5b607fd2a7f5b948fd630d478290157313c",
+    "run_log_sha256": "6f8a9c0f5c630c321c0e59c05b57cab2e3953168d4a42ca4e750d779251d8cb1",
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "lint_default_512.log": "b2f3dd52c55c9a526828d86b96e4152116cca74d3d974e8b42fb83bcb93cc9f3",
+      "build_default_512.log": "c9218a89e96ff86bf6c93c7bdc02788ff2c436b58c4d9a2a44896dcec59d3c50",
+      "simulate_default_512.log": "4de9ff454747be110954d99e400caa34498823ae44394ff6d30c8d7e4d41cfc7",
+      "mapped_synth_default_512.log": "9f939d9f1a39b2d63d0d23537d1279a1b8d7800cdc1ea093d965c2dc314cb914",
+      "lint_symbol_512.log": "54221c36092109877fd471921aa8d6da2b97611838a787b2e8c196b9fa846599",
+      "build_symbol_512.log": "07e8f76f53110d3a42ee9321cad90a6681fbbb5502459b67b1ed503d2debadbc",
+      "simulate_symbol_512.log": "723a9ae538fdafb1a8771501a470d4feffefa76f2177a817af9a5b183658769b",
+      "mapped_synth_symbol_512.log": "1b670bf311f7199d1083b5382d12636c1d47fa3ed982bd29009fc8cfdfdec5ca",
+      "lint_secded_128.log": "5bf802739b789f9b77f32ba335d0c106111fdef132088adfa1733932512c3b9f",
+      "build_secded_128.log": "c631402b33b88ee5f5b6a60f37c1c383566de305ea25601eed0484dbd39467b1",
+      "simulate_secded_128.log": "f16e7fbc559f4919c635141ebace344f0b351d3a348ba3456be106eeef0df93f",
+      "mapped_synth_secded_128.log": "c40efa5291e4a4516f28a978253c2967eb36b82b2fa1061d7e0826174a85366a",
+      "reserved_format.log": "d715bd006ada6f4ef26812f2232f944242d7207d5c85a84c009969285af140fa",
+      "symbol_wrong_width.log": "cf16a51fd0ade25ea7a2140e71a2532cc974dd0edd5ce05c936d6715048c0189",
+      "build_retag_unaccepted.log": "bcf16de9bfdee24fbfeeaabb16d9f7188301e32180c437963f8f40a420a82b86",
+      "simulate_retag_unaccepted.log": "bd8ba37e6621f2241b9a68e492ffb712fdc580f4bcdd04a52f11b453a1aa400a"
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "read_slang"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "checks": 25341,
+    "assertions_enabled": true,
+    "verilator_flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "scope": "Three exact lint + asserted simulation cases; only the wrapper and its selected codec leaf. The failed counters count the directed expected decode rejections.",
+    "cases": {
+      "default_512": {
+        "counts": {
+          "format": 0,
+          "data_bits": 512,
+          "checks": 14031,
+          "encodes": 6,
+          "decodes": 588,
+          "corrected": 578,
+          "failed": 1,
+          "held_cycles": 1517,
+          "blocked_offers": 13,
+          "reset_aborts": 2,
+          "cycles": 2871
+        },
+        "binary_sha256": "23e08f0f449ec7a82b5abeb4fb4813b10731b3f33af3219df6353f44569b35fa",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "generic_mapped_synthesis": "pass"
+      },
+      "symbol_512": {
+        "counts": {
+          "format": 1,
+          "data_bits": 512,
+          "checks": 7219,
+          "encodes": 6,
+          "decodes": 84,
+          "corrected": 74,
+          "failed": 1,
+          "held_cycles": 257,
+          "blocked_offers": 119,
+          "reset_aborts": 2,
+          "cycles": 5382
+        },
+        "binary_sha256": "8771ea69e21aca2b89546e4eddf11263cfb26dcc2eaa54cbd89ccd435bc876b8",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "generic_mapped_synthesis": "pass"
+      },
+      "secded_128": {
+        "counts": {
+          "format": 0,
+          "data_bits": 128,
+          "checks": 4091,
+          "encodes": 6,
+          "decodes": 156,
+          "corrected": 146,
+          "failed": 1,
+          "held_cycles": 437,
+          "blocked_offers": 13,
+          "reset_aborts": 2,
+          "cycles": 927
+        },
+        "binary_sha256": "b0147c8d63ed2447870d7d78a1b374e10f5701d2d4e332299918950c22cbe0ed",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "generic_mapped_synthesis": "pass"
+      }
+    }
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "configurations": [
+      "default_512",
+      "symbol_512",
+      "secded_128"
+    ],
+    "structural_problems": 0,
+    "scope": "Selected logical codec and wrapper only, Yosys synth and check -assert. No area, timing, performance or physical claim."
+  },
+  "unsupported_static_configurations": {
+    "outcome": "pass",
+    "proof": "Combinational Yosys SAT with assertions disabled: storage_format=3, req_ready=0, rsp_valid=0.",
+    "cases": {
+      "reserved_format": {
+        "ecc_format": 2,
+        "data_bits": 512
+      },
+      "symbol_wrong_width": {
+        "ecc_format": 1,
+        "data_bits": 128
+      }
+    }
+  },
+  "negative_controls": {
+    "rejected_result_parser_controls": 7,
+    "retag_unaccepted": {
+      "outcome": "expected_failure",
+      "cycle": 5042,
+      "name": "retag_unaccepted",
+      "expected_detail": "result lost accepted tag or direction",
+      "returncode": 1,
+      "rtl_sha256": "388477c70f75753f7827f4ddfda5bcfbb3aa9758cf3592d0cbaf123becb05ffd",
+      "binary_sha256": "a3deec8a5c7f925a5c030d190cca8a88d5f09104b95fa0a2af11c7eb3d53fd86",
+      "log_sha256": "bd8ba37e6621f2241b9a68e492ffb712fdc580f4bcdd04a52f11b453a1aa400a"
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_owner_summary_sha256": "61ac396787237a303eaf57a7f355e378660633a36ae1d774316c8f5e705ae93a",
+    "scope": "Exact seven inputs and three selected-leaf binaries; independent reconstruction of four literal codewords, two fail-closed static configurations and exact rejection of the live retag mutation. Three positive configured binaries are byte-identical to the independently reviewed owner execution."
+  },
+  "remaining_scope": [
+    "No codeword autodetection, conversion, format change while active, or migration; an owning region must establish the format before use.",
+    "No scheduler, memory controller, PHY, AXI or SoC attachment, and no physical or device-level Chipkill claim.",
+    "Coordinated codec reset is not memory rollback; corrected codewords are candidates, not committed writes."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

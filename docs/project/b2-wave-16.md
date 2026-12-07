@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-AF4S-NATIVE](https://github.com/baabi-boo/AI-GPU/commit/f43971c48ab73f46263d77bcc6bf5ee89018934c):
-77,595 production lines and 36,268 separate verification lines. Wave 16 adds
+[W16-MXFP4-B-LAYOUT](https://github.com/baabi-boo/AI-GPU/commit/f2b451bb3f16c3125a73a40ffb60c299a408b7b2):
+77,655 production lines and 36,554 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -261,6 +261,43 @@ Run from an out-of-tree configured build. Pinned Verilator lint and assertion
 tests leave a fresh receipt under `W16_SYMBOL_OUT`. There is no control-pipeline
 or controller integration, physical DRAM map, Chipkill qualification, PPA or
 silicon implication in this checkpoint.
+
+## W16-CODEWORD-PORT: standalone static ECC format selection
+
+The [tagged codeword port](../../hw/rtl/hbm3e/CODEWORD_PORT.md) accepts one
+unretired codec request. Default `ECC_FORMAT=0` selects SECDED. A separate
+elaboration with `ECC_FORMAT=1` and 512-bit data selects the logical symbol
+codec. Even at equal codeword width these formats are not interchangeable.
+The reported storage format is a static identifier, not on-media metadata
+or a detector. The owner of a memory region must establish the format before
+opening stored data; there is no migration or warm switching here.
+
+| Asserted test configuration | Passed checks | Generic mapped Yosys |
+| --- | ---: | --- |
+| Default SECDED, 512 bits | 14,031 | Pass |
+| Explicit symbol, 512 bits | 7,219 | Pass |
+| SECDED, 128 bits | 4,091 | Pass |
+
+The directed scoreboard checks literal codewords, encode and decode behavior,
+correction and rejection, and tag/data stability with stalled responses.
+Coordinated reset cancels unfinished codec work, not memory writes. Two
+small combinational SAT checks prove that a reserved format and symbol
+mode with 128-bit data hold request readiness and response validity low
+while reporting the reserved storage format (with assertions disabled).
+An out-of-tree RTL mutant using an unaccepted request tag fails the
+directed association check. See the
+[source-bound evidence](evidence/b2-wave-16/w16-codeword-port.json).
+
+```sh
+make wave16-codeword-port W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build with pinned Verilator and
+slang-enabled Yosys. The target retains a fresh receipt under
+`W16_CODEWORD_PORT_OUT`. The generic map is for the wrapper and selected
+published leaf only. Native controller, guard and AXI defaults are unchanged.
+There is no controller attachment, PHY, physical Chipkill, or device
+qualification in this checkpoint.
 
 ## W16-AXI-GUARDED: opt-in byte-masked writes
 
