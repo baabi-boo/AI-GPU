@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`0997ef1`](https://github.com/baabi-boo/AI-GPU/commit/0997ef12bda6400e6d819cdb6ca79fa5ea2b472f)
-counts **81,657 / 500,000 production lines** (16.33%) and **62,587 separate verification lines**.
+The verified program snapshot at [`1cefecf`](https://github.com/baabi-boo/AI-GPU/commit/1cefecf43b8a044ac39fb764a833dd9da4f28a49)
+counts **81,657 / 500,000 production lines** (16.33%) and **64,434 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -133,6 +133,10 @@ Two distinct K2 transport faults terminate with one credited tile.
 The [guarded result store](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-result-store.json) passed 181,808 checks.
 It verified two actual merged write attempts and a separately failed
 read-before-write, under an explicit leased destination window.
+
+The [independent AXI result readback](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-result-axi-readback.json) passed 152,305 checks.
+A separate client read the selected results and preserved bytes through
+the modeled memory path, and returned an error for a matching read fault.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

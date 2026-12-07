@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`0997ef1`](https://github.com/baabi-boo/AI-GPU/commit/0997ef12bda6400e6d819cdb6ca79fa5ea2b472f):
-81,657 production lines and 62,587 separate verification lines. The earlier
+[`1cefecf`](https://github.com/baabi-boo/AI-GPU/commit/1cefecf43b8a044ac39fb764a833dd9da4f28a49):
+81,657 production lines and 64,434 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -991,6 +991,17 @@ make wave16-af4s-mxfp4-guarded-result-store W16_VERILATOR=/path/to/verilator
 
 The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-result-store.json) binds exact inputs and the two adversarial controls.
 These results do not claim device timing, rollback, or stock DMA support.
+
+## W16-AF4S-MXFP4-GUARDED-RESULT-AXI-READBACK: independent consumer
+
+The [readback test](../../hw/rtl/tcu/v2/AF4S_MXFP4_GUARDED_RESULT_AXI_READBACK.md)
+uses client 8 of the same modeled guard to read a real compute-produced
+FP32 beat. It verifies the overlap during the p7 write, another read
+after the true store receipt and lease release, and a separate read
+error. It is not a change to production modules or the stock SoC.
+
+The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-result-axi-readback.json) records **152,305 checks in 8,661 cycles**
+and binds the exact sources and compiled controls.
 
 ## Coherent SoC boundary
 
