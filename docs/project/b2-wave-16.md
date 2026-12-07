@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`d919641`](https://github.com/baabi-boo/AI-GPU/commit/d9196419ed3a203fdcccf409a8712f93a61f00ef):
-89,968 production lines and 114,800 separate verification lines. The earlier
+[`c63c240`](https://github.com/baabi-boo/AI-GPU/commit/c63c240dd4252076b5e235b5befc5b1e9e76e008):
+90,462 production lines and 116,504 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1554,6 +1554,15 @@ CTA transfer. A true downstream read error preserves the 64-byte
 HBM commit and reports actual CTA credits of 8, 0 and 8 bytes.
 A later successful job delivers 64, 0 and 64 bytes. The [design](../../hw/rtl/dxa/v2/GZIP_READAHEAD_CTA_IMPORT.md)
 describes the lease and independent credits. Wave 16 remains open.
+
+## W16-DXA-GZIP-READAHEAD-TENSOR-IMPORT: a verified beat with a rank-five view
+
+The [committed-beat tensor import](evidence/b2-wave-16/w16-dxa-gzip-readahead-tensor-import.json) passed 16,657 checks.
+Real metadata selects rank-five im2col and SW32 for the
+acknowledged 64-byte HBM beat. The two selected CTAs each
+received 48 bytes, including out-of-bounds fill. A wider
+descriptor span was rejected despite a larger write grant. The [design](../../hw/rtl/dxa/v2/GZIP_READAHEAD_TENSOR_IMPORT.md)
+describes the programmed extent, proof and recipient boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

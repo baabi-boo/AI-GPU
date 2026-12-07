@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d919641`](https://github.com/baabi-boo/AI-GPU/commit/d9196419ed3a203fdcccf409a8712f93a61f00ef)
-counts **89,968 / 500,000 production lines** (17.99%) and **114,800 separate verification lines**.
+The local verified program snapshot at [`c63c240`](https://github.com/baabi-boo/AI-GPU/commit/c63c240dd4252076b5e235b5befc5b1e9e76e008)
+counts **90,462 / 500,000 production lines** (18.09%) and **116,504 separate verification lines**.
+The [committed-beat tensor import](evidence/b2-wave-16/w16-dxa-gzip-readahead-tensor-import.json) passed 16,657 checks.
+Real metadata selects rank-five im2col and SW32 for the
+acknowledged 64-byte HBM beat. The two selected CTAs each
+received 48 bytes, including out-of-bounds fill. A wider
+descriptor span was rejected despite a larger write grant.
 The [gzip-to-CTA import path](evidence/b2-wave-16/w16-dxa-gzip-readahead-cta-import.json) passed
 30,989 checks. A real guarded writeback receipt starts the fixed
 CTA transfer. A true downstream read error preserves the 64-byte
