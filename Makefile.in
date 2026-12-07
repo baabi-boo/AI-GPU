@@ -590,6 +590,19 @@ wave16-hbm3e-guarded-scrub-patrol:
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_guarded_scrub_patrol.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_GUARDED_SCRUB_PATROL_MAKE)"
 
+# Opt-in generic map for actual scrub control, not device synthesis.
+.PHONY: wave16-hbm3e-scrub-synthesis
+W16_HBM3E_SCRUB_SYNTHESIS_OUT ?= $(CURDIR)/wave16-hbm3e-scrub-synthesis
+W16_HBM3E_SCRUB_ABC ?= $(dir $(W16_YOSYS))yosys-abc
+wave16-hbm3e-scrub-synthesis:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_SCRUB_SYNTHESIS_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_SCRUB_SYNTHESIS_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_guarded_scrub_synthesis.py" \
+		--out-dir "$$evidence" --yosys "$(W16_YOSYS)" --slang-plugin "$(W16_SLANG_PLUGIN)" --abc "$(W16_HBM3E_SCRUB_ABC)"
+
 W16_DXA_DEFLATE_HUFFMAN_OUT ?= $(CURDIR)/wave16-dxa-deflate-huffman
 wave16-dxa-deflate-huffman:
 	@set -eu; \
