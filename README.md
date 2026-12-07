@@ -23,17 +23,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (guarded zlib record commit source `96afddf`)
+### Cumulative Verified Progress Snapshot (guarded scalar AXI source `1f1006a`)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`84,026`** (`16.81%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`84,324`** (`16.86%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(SystemVerilog RTL)* | `74,873` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `75,171` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`83,729`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`84,827`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -303,6 +303,13 @@ checks: a bad checksum never writes, a clean guarded write is read
 back independently, and a matched media write error earns no success
 credit. The PHY is modeled and the stock/default path is unchanged.
 
+The [aligned 64-bit AXI bridge](docs/project/evidence/b2-wave-16/w16-hbm3e-axi-scalar.json) passed 1,634
+checks with the real HBM guard and a modeled PHY. Its masked write
+preserves neighboring bytes, and reads return data to its original
+bus lane. The tests cover the last legal word, rejection of an
+address above the aperture, exact malformed three-beat drain, and
+real matched read/write failures. The full-width adapter is unchanged.
+
 **Wave 17 preparation only:** the [optional two-client event owner](docs/project/b2-wave-17-preparation.md)
 passed 10,029 checks against the unchanged stock event unit with a modeled AXI partner
 (`make wave17-cp-event-owner`). The separate [two-queue `EVENT_SIGNAL` dry run](docs/project/evidence/b2-wave-17/w17-cp-signal-queues.json)
@@ -323,13 +330,13 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is pinned to the guarded zlib record commit checkpoint; it is not a hosted governance result.
+The LOC snapshot is pinned to the guarded scalar AXI checkpoint; it is not a hosted governance result.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does
 not establish current-source P06 qualification or a green hosted run.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `415,974` Net Production LOC Remaining at `96afddf`)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `415,676` Net Production LOC Remaining at `1f1006a`)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|

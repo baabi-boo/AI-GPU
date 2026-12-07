@@ -1,0 +1,204 @@
+{
+  "adr": "ADR-007",
+  "checkpoint": "W16-HBM3E-AXI-SCALAR",
+  "counts": {
+    "aperture_alias": 1,
+    "ar": 6,
+    "aw": 5,
+    "b": 5,
+    "b_hold": 46,
+    "checks": 1634,
+    "cycles": 261,
+    "early_w_hold": 10,
+    "guard_req": 5,
+    "guard_rsp": 5,
+    "lane0": 3,
+    "lane1": 4,
+    "malformed_aw": 1,
+    "malformed_r": 3,
+    "malformed_rlast": 1,
+    "malformed_w": 3,
+    "model_commits": 1,
+    "native_req": 7,
+    "native_rsp": 7,
+    "off_lane": 1,
+    "phy_errors": 2,
+    "phy_reads": 5,
+    "phy_returns": 7,
+    "phy_writes": 2,
+    "premature_wlast": 1,
+    "r": 8,
+    "r_hold": 41,
+    "read_while_b_held": 1,
+    "unaligned": 1,
+    "w": 7,
+    "w_before_aw": 1,
+    "write_ack_hold": 18,
+    "zero": 1
+  },
+  "direct_source": {
+    "revision": "eaaefdc8af9e2132aa72983bfdf7de0deb90ce3d",
+    "simulate_log_sha256": "43967f77ad3cc4ebfd882fabfc9549ddac3479f6e8427110ddc5d105698a4ab7",
+    "tree": "36d8fe2c48072bc359d35d9bd36b3279e5e16410"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_fixture": {
+    "independent_codeword_corpus_sha256": "790ca33bafe08a340c040d23c2271d153f4669f482b7507ebf5bf4130b1864eb",
+    "independent_codeword_sha256": {
+      "modified_a": "7456b448f1d3a159cc5c41acbf4960794b039c18f4fd5a2a57b3de490d01c8b4",
+      "orig_a": "f022a2d8ddc4a9c0b0863f8c68cc4f6750c77b900116c6cf5afca679c44a5418",
+      "orig_b": "5d83c8c1b69a0fda23e8fd4385d861c92f4164f44ef546110cf952d7d6e78888",
+      "would_be_modified_b": "293f8c3f555cbedf6a69f0db57aff363af9b52b41536a4ebf87f99e767d70bad"
+    },
+    "mask_a": "00a5000000000000",
+    "mask_a_set_byte_indices": [
+      48,
+      50,
+      53,
+      55
+    ],
+    "notes": "Computed from frozen controller channel/column/bank/row bit slices; no simulation claim.",
+    "original_and_expected_little_endian": {
+      "a_narrow_modified": "de2ab4bc05c8976f",
+      "b_narrow_unchanged": "a285684b2e11f4d7"
+    },
+    "out_of_aperture_alias": "0xd123b2b0",
+    "word_a": {
+      "address": "0x5123b2b0",
+      "axi_lane": 6,
+      "exclusive_end": "0x5123b2b8",
+      "guard_beat": "0x1448eca",
+      "phy_bank": 5,
+      "phy_channel": 0,
+      "phy_column": 37,
+      "phy_row": "0x5123"
+    },
+    "word_b": {
+      "address": "0x7ffffff8",
+      "axi_lane": 7,
+      "exclusive_end": "0x80000000",
+      "guard_beat": "0x1ffffff",
+      "phy_bank": 7,
+      "phy_channel": 1,
+      "phy_column": 63,
+      "phy_row": "0x7fff"
+    }
+  },
+  "makefile_in_sha256": "c74a00a621e4581806c9dd1d65fc31ab1af0efa1f8f676136de823dd6fefafd3",
+  "named_source": {
+    "revision": "1f1006a6a6fe08bc48414fe9342efdf63983136e",
+    "summary_sha256": "7a745a59a588e0f5c3ddab3ab56aed8d5c5e1302ec6085e312d2f95075d08aa3",
+    "tree": "05952186d0433c82a5ec08c68230be7bff524c74"
+  },
+  "negative_controls": {
+    "ignore_matched_axi_write_error": {
+      "changed_behavior": "Keep matched WRITE identity but omit the real media error from the returned B status.",
+      "compile_log_sha256": "bd7137e6c38e7d2e3024683997a94c957bf4eefa489125247670ed903e6480eb",
+      "cycle": 245,
+      "exit_code": 1,
+      "lint_log_sha256": "374d0655fcaa98b27b29c2e608557f3a59eb1a0fe992f987b43e2515f047cffa",
+      "observed_context": "W=matched media WRITE error R=idle / guard, native, PHY 5/7/7",
+      "oracle": "B held wrong original ID or exact local/media status",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "3ec7563050dc41d60092ff9d986f7ef4144ed71f1b24aa460e222631e73bdbb0",
+      "simulate_log_sha256": "27bb281e5a45b5787738a3d828d75adda52c645d0c6385364ad912ee72a0d473",
+      "translate_log_sha256": "9ed2ed7808f58a72b4c12824fabeeb6eefb7f1314398f33313a13f540cc7524c"
+    },
+    "permit_out_of_aperture_alias": {
+      "changed_behavior": "Allow byte spans above the real 31-bit endpoint while keeping the 25-bit guard beat key.",
+      "compile_log_sha256": "b3294acbf33e435739dcd20760272a12070732e5a67d7f7421b21212d7b1edcb",
+      "cycle": 147,
+      "exit_code": 1,
+      "lint_log_sha256": "ddff8f5f4fcd6e67913aa909ce0abf64c4891acd904e829add8f747213e7a70f",
+      "observed_context": "W=idle R=out-of-range alias must not truncate / guard, native, PHY 3/4/4",
+      "oracle": "guard received wrong beat/direction or nonadmitted action consumed tag",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "4eee58c4a8a090fd88bdb3e0d992a8cc8d83f15d11a5dc4ce5fbb1f3bf93712e",
+      "simulate_log_sha256": "93c6410d4fd0208dcdc6b89c050e677594e652a48bf2c54c015cd322a0c1b004",
+      "translate_log_sha256": "b12f9ae5bfffe88239fa61507b1058955fc5e5f2185fab96222ec3fc64fdb9e7"
+    },
+    "reject_drain_early_wlast": {
+      "changed_behavior": "Treat real early WLAST as the end of an already rejected multi-beat write.",
+      "compile_log_sha256": "4c5886ee75bfd7f781ee780ef26f6577f37ad445198dc48927debc5098a1403b",
+      "cycle": 153,
+      "exit_code": 1,
+      "lint_log_sha256": "3b80d8721637474c55c51bdfba099f23a0871cb3aa88ff7241af7fca4db22610",
+      "observed_context": "W=unsupported three-W burst with early WLAST R=idle / guard, native, PHY 3/4/4",
+      "oracle": "B appeared before the actual declared AW/W debt had drained",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "6449e8c0ebfc476a2cdf7400bc16f3fb2756d3b73f4146a6b16f237e16aca802",
+      "simulate_log_sha256": "3bd6f71a94b0295e749e01747b1b882850c9d53192e4ea5ede60c3cafc389c0e",
+      "translate_log_sha256": "cc241620d7526fba72a445d3f2dd8410307e107706427ccd1c4de16b1cb3179c"
+    }
+  },
+  "schema_version": 1,
+  "scope": "opt-in single aligned size-3 narrow AXI access to one real full-width guard and modeled SECDED PHY; no default integration, overall AXI compliance, coherent visibility guarantee, rollback, or physical qualification",
+  "silicon_measured": false,
+  "source_baseline": "af4a810b555e3e938d41079cbeaf6af8ec65d32a",
+  "source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_axi_scalar.py": "d284f81513ec64607dd1e93dddffade121c08b645cf62b9c14978b387a4fe6d3",
+    "hw/dv/hbm_de/tb_hbm3e_axi_scalar.cpp": "d700c101f0f01faeb8ef995c88af87fe4d5a37ed77539f8fc04e56dfffb61dbf",
+    "hw/dv/hbm_de/tb_hbm3e_axi_scalar_top.sv": "64edf75cf1ba7d488af6a2e4fa87cf32ded18bd67a446ca88d6e47c1f919c12d",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "standalone_lint_only": {
+    "narrow_geometry_sha256": "edf51f6f1125e8f0d443596f2af94074da5a01a1c99198e64d85c304fa037856",
+    "narrow_parameters": {
+      "AXI_ADDR_BITS": 32,
+      "AXI_ID_BITS": 4,
+      "GUARD_ADDR_BITS": 12,
+      "GUARD_TAG_BITS": 5
+    },
+    "standard_geometry_sha256": "9b2fc4cbcdb5ccb5fcd857ae7fd450c5faa247f02b75e0d7dbcbed3d76d715da"
+  },
+  "target": "make wave16-hbm3e-axi-scalar",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "627c9bf7998032db2fed15e362af7dfa0d79d8265fc9e5db87ea384d074cbb07",
+    "classes_sha256": "76815b7fa7d9b42548c34815df69d38d8b36766b11004bef5140fbf5a8bd8d9e",
+    "rejected_parser_controls": 43,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11011215360,
+      "last_sampled_available_bytes": 11007078400,
+      "minimum_sampled_available_bytes": 11007078400,
+      "peak_sampled_artifact_bytes": 4128768,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_axi_scalar.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_axi_scalar_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_hbm3e_axi_scalar_top.sv": "64edf75cf1ba7d488af6a2e4fa87cf32ded18bd67a446ca88d6e47c1f919c12d",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "9400b63d9e126bf084fecd2622f8a5dbde268ddf065a986c0023e70f2cd8548b",
+    "verilator_version": "5.050"
+  }
+}

@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`96afddf`](https://github.com/baabi-boo/AI-GPU/commit/96afddf185816edce267a85c4b68e60adc2dd25e)
-counts **84,026 / 500,000 production lines** (16.81%) and **83,729 separate verification lines**.
+The local verified program snapshot at [`1f1006a`](https://github.com/baabi-boo/AI-GPU/commit/1f1006a6a6fe08bc48414fe9342efdf63983136e)
+counts **84,324 / 500,000 production lines** (16.86%) and **84,827 separate verification lines**.
+The [aligned 64-bit AXI bridge](evidence/b2-wave-16/w16-hbm3e-axi-scalar.json) passed 1,634
+checks with the real HBM guard and a modeled PHY. Its masked write
+preserves neighboring bytes, and reads return data to its original
+bus lane. The tests cover the last legal word, rejection of an
+address above the aperture, exact malformed three-beat drain, and
+real matched read/write failures. The full-width adapter is unchanged.
 The [guarded zlib record writer](evidence/b2-wave-16/w16-de-zlib-guarded-record-commit.json) stages 64 bytes
 before offering any destination write. Its directed suite passed 8,281
 checks: a bad checksum never writes, a clean guarded write is read

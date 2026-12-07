@@ -1295,6 +1295,19 @@ independently. A separately matched modeled media write error gets
 no success credit and carries no rollback guarantee. This does not
 change default or coherent routing, or make a physical claim.
 
+## W16-HBM3E-AXI-SCALAR: aligned eight-byte operations on the existing guard
+
+The [opt-in scalar bridge](../../hw/rtl/hbm3e/AXI_SCALAR_GUARDED.md) uses size-3 AXI
+transactions on the 512-bit data bus without changing the full-beat
+adapter. The [receipt](evidence/b2-wave-16/w16-hbm3e-axi-scalar.json) records **1,634 checks in 261 cycles**:
+a real partial write changes only four bytes and its masked readback
+preserves the original bus lane; an address with the same low bits
+above the aperture reaches no media. One locally rejected write
+continues to drain after early WLAST, and a separate rejected read
+returns exactly its three error beats. Two matched modeled media
+errors remain errors. This does not establish general AXI compliance,
+coherence, physical timing, or rollback.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
