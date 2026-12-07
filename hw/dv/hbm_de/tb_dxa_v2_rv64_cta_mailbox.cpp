@@ -1,0 +1,584 @@
+// SPDX-License-Identifier: Apache-2.0
+// Real RV64 execution over a private mailbox and stock LMEM. The typed
+// result provider in this test is bounded explicitly: neither a DXA engine
+// nor HBM is instantiated or emulated on the CPU-side test boundary.
+#include "Vtb_dxa_v2_rv64_cta_mailbox_top.h"
+#include <verilated.h>
+
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
+namespace {
+using Word=std::uint32_t;
+using Quad=std::uint64_t;
+using Row=std::array<Quad,4>;
+constexpr Quad pc=0x20000, exit_pc=pc+92;
+constexpr Quad mailbox=0x9000, claim_addr=mailbox, seq_addr=mailbox+32;
+constexpr Quad status_addr=mailbox+64, ack_addr=mailbox+96, version_addr=mailbox+128;
+constexpr Quad sink_addr=0x9100, stock_lmem_base=0x1fffc0000ULL;
+constexpr unsigned watchdog=18000, wait_limit=4500, hold=9;
+
+constexpr std::array<Word,27> image{{
+    0x340022f3u,0x00009337u,0x08033383u,0x00100413u,0x04839863u,
+    0xcd002473u,0x04041463u,0xcdf024f3u,0x00533023u,0x02033383u,
+    0xfe539ee3u,0x04033503u,0x02055593u,0x00059c63u,0x00800393u,
+    0x02751263u,0x0004b603u,0x10c33023u,0x0080006fu,0x10a33023u,
+    0x00128393u,0x06733023u,0x06533023u,0x0000000bu,0xfff00613u,
+    0x10c33023u,0x0000000bu,
+}};
+// Independent architectural outputs, not taken from the returned core buses.
+constexpr Quad good=0x5da9f317c8214e68ULL;
+constexpr Quad low4=0x90ec357b;
+constexpr Quad error_word=(Quad(3)<<32)|4;
+constexpr Row seed{{0xa124ea986132c5f3ULL,0x7c103d6aeb2a9752ULL,
+                    0x6821bcbf7842915aULL,0xe14063201da8957eULL}};
+constexpr Row good_input{{good,0x0606060606060606ULL,0x1717171717171717ULL,0x2828282828282828ULL}};
+constexpr Row error_input{{0xd07fb5a090ec357bULL,0x4545454545454545ULL,
+                           0x5656565656565656ULL,0x6767676767676767ULL}};
+constexpr Row final_row{{(good&0xffffffff00000000ULL)|low4,seed[1],seed[2],seed[3]}};
+static_assert(image[23]==11u && error_word==0x0000000300000004ULL
+              && final_row[0]==0x5da9f31790ec357bULL);
+
+template <typename Wide>
+Row unpack(const Wide& x) {
+    Row r{};
+    for (unsigned i=0;i<4;++i) r[i]=Quad(x[2*i])|(Quad(x[2*i+1])<<32);
+    return r;
+}
+template <typename Wide>
+void pack(Wide& x,const Row& r) {
+    for (unsigned i=0;i<4;++i) {x[2*i]=Word(r[i]); x[2*i+1]=Word(r[i]>>32);}
+}
+
+struct Job {
+    Word seq;
+    unsigned status,bytes;
+    Quad expected_output;
+    unsigned admitted=0,claim_write=0,claimed=0,posted=0;
+    unsigned wrong_ack=0,right_ack=0,acked=0,released=0,output=0;
+    unsigned version=0,empty_polls=0,data_seq=0,data_status=0;
+    unsigned local_requests=0,local_returns=0,exit_returns=0;
+    unsigned i_reads=0,i_returns=0,prefix_write=0,busy_clocks=0;
+    unsigned held_claim=0,held_ack=0,held_exit_after_ack=0,held_posted=0,held_sink=0;
+    std::array<unsigned,image.size()> pc_hits{};
+    bool allow_exit=false;
+};
+enum Kind { Version, EmptySeq, PostedSeq, PostedStatus };
+struct IRead {unsigned owner,due; Quad addr,tag; Word data;};
+struct DRead {unsigned owner,lane; Quad guard_tag,source_tag,value; Kind kind;};
+struct Dma {
+    bool write;
+    unsigned tag,strb;
+    Row payload;
+};
+
+class Bench {
+    Vtb_dxa_v2_rv64_cta_mailbox_top d;
+    std::array<Job,2> jobs{{{0x101,0,8,good},{0x203,3,4,error_word}}};
+    std::optional<IRead> i_pending;
+    std::optional<DRead> d_pending;
+    std::optional<Quad> local_tag;
+    std::optional<Dma> dma_offer;
+    std::optional<unsigned> dma_rtag;
+    unsigned checks=0,cycles=0,starts=0,binds=0,releases=0,dcr_stages=0;
+    unsigned i_requests=0,i_responses=0,i_stall=0,d_reads=0,d_returns=0,d_writes=0;
+    unsigned dma_writes=0,dma_reads=0,dma_returns=0,bank_writes=0,bank_reads=0;
+    unsigned selected_bank_writes=0,early_result_holds=0,queued_launch_hold=0,post_release_quiet=0;
+    unsigned external_stores=0,next_start_cycle=0,first_release_cycle=0;
+    int owner=-1;
+    bool diagnosed=false,held_i_request=false;
+    Quad held_i_addr=0,held_i_tag=0;
+
+    void need(bool ok,const char* why) {
+        ++checks;
+        if (!ok) throw std::runtime_error(std::string(why)+" at cycle "+std::to_string(cycles)
+            +" (start="+std::to_string(starts)+", bind="+std::to_string(binds)
+            +", I="+std::to_string(i_requests)+"/"+std::to_string(i_responses)
+            +", D="+std::to_string(d_reads)+"/"+std::to_string(d_returns)+")");
+    }
+    template <typename Predicate> void until(Predicate&& p,const char* why) {
+        for (unsigned n=0;n<wait_limit&&!p();++n) tick();
+        need(p(),why);
+    }
+    unsigned lane_of(unsigned mask) {
+        need(mask!=0&&(mask&(mask-1))==0,"real core D transfer was missing or not one-hot");
+        unsigned lane=0;
+        while ((mask>>lane)!=1) ++lane;
+        need(lane<d.d_ports,"real core D transfer had no existing stock port");
+        return lane;
+    }
+    unsigned image_index(Quad addr) {
+        need(addr>=pc&&addr<pc+128&&((addr-pc)&3)==0,"actual stock instruction fetch outside approved ROM");
+        return unsigned((addr-pc)/4);
+    }
+    Word instruction(Quad addr) {
+        const unsigned i=image_index(addr);
+        // Aligned fetch padding is NOP, never a fake exit or result.
+        return i<image.size() ? image[i] : 0x00000013u;
+    }
+    void drive_i() {
+        d.i_req_ready=!i_pending&&cycles%5!=1;
+        d.i_rsp_valid=0; d.i_rsp_data=0; d.i_rsp_tag=0;
+        if (!i_pending) return;
+        const auto& r=*i_pending;
+        if (cycles<r.due||(r.addr==exit_pc&&!jobs[r.owner].allow_exit)) return;
+        d.i_rsp_valid=1; d.i_rsp_tag=r.tag; d.i_rsp_data=r.data;
+    }
+    void instructions(Job* j) {
+        need(bool(d.i_req_fire)==bool(d.i_req_valid&&d.i_req_ready)
+            &&bool(d.i_rsp_fire)==bool(d.i_rsp_valid&&d.i_rsp_ready),
+             "instruction ledger isn't at the true core AXI-free cache boundary");
+        if (held_i_request)
+            need(d.i_req_valid&&d.i_req_addr==held_i_addr&&d.i_req_tag==held_i_tag,
+                "actual stock instruction request changed under independently held READY");
+        held_i_request=d.i_req_valid&&!d.i_req_ready;
+        if (held_i_request) {held_i_addr=d.i_req_addr; held_i_tag=d.i_req_tag; ++i_stall;}
+        if (d.i_req_valid) {
+            need(j&&!d.i_req_write&&d.i_req_strb==15&&d.i_req_attr==0&&(d.i_req_tag&1)==0,
+                "actual I offer not plain stock instruction read for the accepted owner");
+            static_cast<void>(image_index(d.i_req_addr));
+        }
+        if (d.i_req_fire) {
+            need(j&&!i_pending,"unexpected parallel or unbound instruction request");
+            i_pending=IRead{unsigned(owner),cycles+3,d.i_req_addr,d.i_req_tag,instruction(d.i_req_addr)};
+            ++j->i_reads; ++i_requests;
+        }
+        if (d.i_rsp_fire) {
+            need(j&&i_pending&&i_pending->owner==unsigned(owner)&&i_pending->tag==d.i_rsp_tag
+                &&i_pending->data==d.i_rsp_data&&instruction(i_pending->addr)==d.i_rsp_data,
+                "actual instruction RESPONSE did not echo the original owning tag and immutable program word");
+            const unsigned i=image_index(i_pending->addr);
+            if (i<image.size()) ++j->pc_hits[i];
+            if (i_pending->addr==exit_pc) {
+                need(j->acked&&j->allow_exit&&++j->exit_returns==1,
+                    "exit instruction reached the actual stock core before accepting the true provider ACK");
+            }
+            i_pending.reset(); ++j->i_returns; ++i_responses;
+        }
+    }
+
+    void data_bus(Job* j) {
+        need(bool(d.d_req_fire)==bool(d.d_req_valid&&d.d_req_ready)
+            &&bool(d.d_rsp_fire)==bool(d.d_rsp_valid&&d.d_rsp_ready),
+            "D transfer not taken from actual interface fires");
+        need(bool(d.d_req_fire)==bool(d.d_core_req_fire)
+            &&bool(d.d_rsp_fire)==bool(d.d_core_rsp_fire)
+            &&!((d.d_core_req_fire)&~(d.d_core_req_valid)),
+            "D adapter did not preserve true core request/return edges");
+        if (d.d_req_valid) {
+            need(j&&d.d_req_strb==0xff&&(d.d_req_attr&0xf)==2
+                &&((d.d_req_addr==sink_addr&&d.d_req_write&&!d.d_is_mailbox)
+                  || (d.d_is_mailbox&&(d.d_req_addr==claim_addr||d.d_req_addr==seq_addr
+                     ||d.d_req_addr==status_addr||d.d_req_addr==ack_addr||d.d_req_addr==version_addr))),
+                "true stock D offer outside the private uncached LD/SD cells and explicit passive sink");
+            if (d.d_req_addr==sink_addr&&!d.sink_ready) {
+                need(!d.d_req_fire&&!d.sink_fire&&unpack(d.d_req_data)[0]==j->expected_output,
+                    "held actual output SD changed or transferred without sink READY");
+                ++j->held_sink;
+            }
+        }
+        if (d.d_rsp_valid) {
+            need(j&&d_pending&&d_pending->owner==unsigned(owner)&&d_pending->guard_tag==d.d_rsp_tag
+                &&unpack(d.d_rsp_data)==Row{d_pending->value,0,0,0},
+                "real tagged mailbox D response changed or did not match independent addressed reference");
+            if (!d.d_return_allow) {
+                need(!d.d_rsp_fire&&!d.d_core_rsp_fire&&!d.ack_valid&&d_pending->kind==PostedSeq
+                    &&!j->data_seq&&!d.result_seq_seen,
+                    "held posted sequence response was consumed early or earned seen credit");
+                ++j->held_posted;
+            }
+        }
+        if (d.d_rsp_fire) {
+            need(d_pending&&j,"true tagged data read response lacked actual read debt");
+            const auto x=*d_pending;
+            const unsigned lane=lane_of(d.d_core_rsp_fire);
+            need(lane==x.lane&&d.d_core_rsp_tag[lane]==x.source_tag,
+                "actual D return did not preserve original cache channel/tag across the true arbiter");
+            if (x.kind==Version) ++j->version;
+            else if (x.kind==EmptySeq) ++j->empty_polls;
+            else if (x.kind==PostedSeq) ++j->data_seq;
+            else ++j->data_status;
+            d_pending.reset(); ++d_returns;
+        }
+        if (!d.d_req_fire) {
+            need(!d.mailbox_bus_fire&&!d.sink_fire&&!d.cpu_claim&&!d.cpu_ack,
+                "a private/visible posted store was inferred without a real bus acceptance");
+            return;
+        }
+        need(j,"data acceptance without a true resident CTA");
+        const unsigned lane=lane_of(d.d_core_req_fire);
+        const Quad tag=d.d_core_req_tag[lane];
+        need(d.d_req_tag==((tag<<d.d_select_bits)|lane)&&(tag&1)==0,
+            "actual D request lost its original tag, route or normal non-flush identity");
+        need(bool(d.mailbox_bus_fire)==bool(d.d_is_mailbox)&&bool(d.sink_fire)!=bool(d.d_is_mailbox),
+            "accepted actual D request not exclusively routed to mailbox or passive sink");
+        const Quad a=d.d_req_addr;
+        if (!d.d_req_write) {
+            need(d.d_is_mailbox&&!d_pending&&!d.cpu_claim&&!d.cpu_ack,
+                "non-mailbox read, additional D read debt or false CPU action");
+            Kind k=Version;
+            Quad data=1;
+            if (a==version_addr) need(!j->version&&!j->claim_write,"ABI_VERSION not the first genuine firmware LD");
+            else if (a==seq_addr) {
+                need(j->claim_write==1&&!j->data_status,"real result poll outside correct owner state");
+                k=j->posted ? PostedSeq : EmptySeq;
+                data=j->posted ? j->seq : 0;
+            } else {
+                need(a==status_addr&&j->posted&&j->data_seq==1&&!j->data_status,
+                    "real firmware status read arrived before accepting exact result sequence data");
+                k=PostedStatus; data=(Quad(j->status)<<32)|j->bytes;
+            }
+            d_pending=DRead{unsigned(owner),lane,d.d_req_tag,tag,data,k}; ++d_reads;
+            return;
+        }
+
+        ++d_writes;
+        const Quad value=unpack(d.d_req_data)[0];
+        if (a==claim_addr) {
+            need(j->version==1&&!j->claim_write&&value==j->seq&&d.cpu_claim&&!d.cpu_ack,
+                "owned CLAIM was not actual MSCRATCH sequence written by stock RV64 SD");
+            ++j->claim_write;
+        } else if (a==sink_addr) {
+            need(j->posted&&j->data_seq==1&&j->data_status==1&&!j->output
+                &&value==j->expected_output&&!d.cpu_claim&&!d.cpu_ack
+                &&(j->status==0 ? (j->local_requests==1&&j->local_returns==1)
+                                : (!j->local_requests&&!j->local_returns)),
+                "actual firmware sink value disagrees with LMEM success vs typed failure branch");
+            ++j->output; ++external_stores;
+        } else {
+            need(a==ack_addr&&j->output==1&&j->data_seq==1&&j->data_status==1
+                &&d.result_seq_seen&&d.result_status_seen&&!d.cpu_claim&&!d.ack_valid,
+                "actual core ACK SD was early or did not follow the two accepted typed LD returns");
+            if (!j->wrong_ack) {
+                need(value==Quad(j->seq)+1&&!d.cpu_ack,
+                    "wrong real CPU sequence ACK unexpectedly satisfied outstanding mailbox debt");
+                ++j->wrong_ack; diagnosed=true;
+            } else {
+                need(value==j->seq&&!j->right_ack&&d.cpu_ack,
+                    "later real matching CPU ACK did not satisfy its owning sequence");
+                ++j->right_ack;
+            }
+        }
+    }
+
+    void local_bus(Job* j) {
+        if (d.local_req_valid) {
+            constexpr unsigned stock_base_word_low=(stock_lmem_base>>3)&0xffff;
+            need(j&&j->status==0&&j->posted&&j->data_status==1&&j->prefix_write==1
+                &&!j->local_requests&&!d.local_req_write&&d.local_req_mask==1
+                &&d.local_req_word[0]==stock_base_word_low&&d.local_req_strb[0]==0xff,
+                "unexpected stock LMEM LSU offer: failure must not read, success must use only CTA0 base and lane0");
+            if (d.local_req_ready) {local_tag=d.local_req_tag; ++j->local_requests;}
+        }
+        if (d.local_rsp_valid) {
+            need(j&&j->status==0&&j->local_requests==1&&!j->local_returns&&local_tag
+                &&d.local_rsp_tag==*local_tag&&d.local_rsp_mask==1&&d.local_rsp_data[0]==good,
+                "actual stock LMEM LSU result lacked original tag/lane or exact DMA payload");
+            if (d.local_rsp_ready) {local_tag.reset(); ++j->local_returns;}
+        }
+    }
+
+    void dma_bus(Job* j) {
+        need(bool(d.bank_fire)==bool(d.dma_valid&&d.dma_ready),
+            "DXA LMEM request acceptance was not on the same actual stock bank edge");
+        if (d.bank_fire) {
+            need(dma_offer&&d.bank_row==0&&bool(d.bank_write)==dma_offer->write,
+                 "actual stock LMEM bank consumed an unowned or misrouted DMA row");
+            const auto x=*dma_offer;
+            if (x.write) {
+                unsigned mask=0;
+                for (unsigned b=0;b<4;++b) mask|=unsigned(((x.strb>>(8*b))&255)!=0)<<b;
+                need(d.bank_wmask==mask&&d.bank_strb==x.strb&&unpack(d.bank_data)==x.payload,
+                    "actual SRAM bank enables, byte strobes or payload differed from trusted model write");
+                if (j) {
+                    need(j->claim_write==1&&!j->posted&&!j->prefix_write
+                        &&x.strb==(j->status==0 ? 0xffu : 0x0fu)
+                        &&x.payload==(j->status==0 ? good_input : error_input),
+                        "fixture bank payload not completed under exact prior CTA before posting the typed result");
+                    ++j->prefix_write;
+                } else need(!starts&&x.strb==0xffffffffu&&x.payload==seed,
+                             "only initial independent DMA seed may write outside an owned run");
+                ++dma_writes; ++bank_writes;
+                for (unsigned b=0;b<4;++b) if ((mask>>b)&1u) ++selected_bank_writes;
+            } else {
+                need(!j&&releases==2&&!d.bank_wmask&&!dma_rtag,
+                    "independent final stock LMEM readback before ownership drain or fake SRAM write");
+                dma_rtag=x.tag; ++dma_reads; ++bank_reads;
+            }
+            dma_offer.reset();
+        } else need(!d.bank_wmask,"unexpected actual SRAM write outside stock test DMA");
+        if (d.dma_rsp_valid) {
+            need(!j&&releases==2&&dma_rtag&&d.dma_rsp_tag==*dma_rtag&&unpack(d.dma_rsp_data)==final_row,
+                "real tagged stock SRAM readback did not retain exactly low4 error prefix, prior high4 and other bank sentinels");
+            if (d.dma_rsp_ready) {dma_rtag.reset(); ++dma_returns;}
+        }
+    }
+
+    void job_edges(Job* j) {
+        if (d.claim_valid) {
+            need(j&&j->claim_write==1&&!j->claimed&&d.claim_seq==j->seq&&!d.result_ready,
+                "genuine held claim did not originate from the accepted firmware CLAIM store");
+            if (!d.claim_ready) ++j->held_claim;
+        }
+        if (d.result_ready)
+            need(j&&j->claimed==1&&!j->posted,"typed test provider was readied before real claim acceptance");
+        if (d.result_valid&&!d.result_ready) {
+            need(j&&d.claim_valid&&!j->claimed&&j->prefix_write==1&&!j->posted,
+                "expected actual provider offer withheld behind outstanding real claim");
+            if (!d.claim_ready) ++early_result_holds;
+        }
+        if (d.ack_valid) {
+            need(j&&j->wrong_ack==1&&j->right_ack==1&&!j->acked&&d.ack_seq==j->seq
+                &&d.ack_status==j->status&&d.ack_bytes==j->bytes,
+                "ACK appeared for wrong sequence or held typed result identity changed");
+            if (!d.ack_ready) ++j->held_ack;
+        }
+        need(bool(d.claim_fire)==bool(d.claim_valid&&d.claim_ready)
+            &&bool(d.result_fire)==bool(d.result_ready&&d.result_valid)
+            &&bool(d.ack_fire)==bool(d.ack_ready&&d.ack_valid),"unexpected fake mailbox transfer");
+        if (d.claim_fire) {need(j&&j->claim_write==1&&!j->claimed,"duplicated real provider claim"); ++j->claimed;}
+        if (d.result_fire) {
+            need(j&&j->claimed==1&&!j->posted&&j->prefix_write==1
+                &&d.result_seq==j->seq&&d.result_status==j->status&&d.result_bytes==j->bytes,
+                "fixture typed terminal accepted without actual claim and stock bank work for same sequence");
+            ++j->posted;
+        }
+        if (d.ack_fire) {
+            need(j&&j->right_ack==1&&!j->acked&&!d.owner_drained&&!d.release_fire
+                &&d.core_busy&&i_pending&&i_pending->addr==exit_pc,
+                "test did not accept correct ACK while real old stock instruction debt was still genuinely held");
+            ++j->acked;
+        }
+        if (j&&j->acked&&!j->allow_exit) {
+            need(i_pending&&i_pending->addr==exit_pc&&d.core_busy&&!d.i_rsp_fire
+                &&!d.owner_drained&&!d.release_fire&&!d.launch_start_fire&&!d.core_launch_fire,
+                "ACK alone released lease/refilled before actual final stock instruction and execution drain");
+            ++j->held_exit_after_ack;
+        }
+        if (d.owner_drained) {
+            need(j&&j->busy_clocks&&!d.core_busy&&!d.lsu_busy&&!d.kmu_busy
+                &&!i_pending&&!d_pending&&!local_tag&&!d.i_req_valid&&!d.d_req_valid
+                &&!d.d_rsp_valid&&!d.local_req_valid&&!d.local_rsp_valid,
+                "binder called owner drained despite independent real old CPU/LSU/cache debt");
+        }
+        if (d.release_fire) {
+            need(j&&j->acked==1&&j->exit_returns==1&&d.owner_drained&&!j->released
+                &&!d.launch_start_fire&&!d.core_launch_fire&&!d.kmu_valid,
+                "real owner release did not require stock execution drain, or refilled on the same edge");
+            ++j->released; ++releases;
+            if (releases==1) first_release_cycle=cycles;
+            owner=-1;
+        }
+    }
+
+    void tick() {
+        need(cycles<watchdog,"global bounded actual RV64 test watchdog");
+        d.clk=0;
+        drive_i();
+        d.eval();
+        const bool started=d.launch_start_fire;
+        if (!d.reset) {
+            Job* const j=owner>=0 ? &jobs[unsigned(owner)] : nullptr;
+            need(!d.dcr_rsp_valid&&!d.dxa_req_valid&&!d.gbar_req_valid,
+                "fixture accidentally invoked an unmodeled DCR response, stock DXA engine, or global barrier");
+            need(bool(d.protocol_fault)==diagnosed,
+                "sticky protocol fault was absent after wrong sequence or spuriously present beforehand");
+            need(bool(d.i_debt)==bool(i_pending)&&bool(d.d_debt)==bool(d_pending),
+                "trusted binder debt did not match actual independent accepted I/D scoreboards");
+            need(bool(d.lease_active)==bool(j)&&d.lease_seq==(j ? j->seq : 0),
+                "live lease identity changed other than actual bind/release");
+            if (j) {
+                need(!d.launch_ready&&!started,
+                    "new command accepted before old actual ACK and drain/release");
+                need(bool(d.result_seq_seen)==bool(j->data_seq)&&bool(d.result_status_seen)==bool(j->data_status),
+                    "result seen witnesses were not the actual accepted returned words");
+                if (d.core_busy) ++j->busy_clocks;
+                if (d.launch_valid) ++queued_launch_hold;
+            } else need(!d.claim_valid&&!d.result_ready&&!d.ack_valid&&!d.owner_drained,
+                       "unowned CPU-side mailbox presentation");
+            if (started) {
+                need(!j&&starts==binds&&starts<jobs.size()&&d.launch_seq==jobs[starts].seq
+                    &&!d.kmu_valid&&!d.core_busy&&!d.lsu_busy&&!d.kmu_busy
+                    &&(starts==0 || (releases==1&&cycles>first_release_cycle)),
+                    "new stock start not serialization-safe or didn't read correct queued port");
+                if (starts==1) next_start_cycle=cycles;
+                ++starts;
+            }
+            need(bool(d.core_launch_fire)==bool(d.bind_fire),
+                "mailbox bind was not the exact true stock KMU/Core launch acceptance");
+            if (d.core_launch_fire) {
+                need(!j&&!started&&binds<jobs.size()&&starts==binds+1
+                    &&d.kmu_valid&&d.kmu_single&&d.kmu_eop&&d.kmu_pc==pc&&d.kmu_entry==pc
+                    &&d.kmu_param==jobs[binds].seq&&d.kmu_lmem_size==0x4000&&d.kmu_context==binds+1,
+                    "actual accepted stock KMU geometry/DCR record/owner differs from programmed configuration");
+                owner=int(binds); ++jobs[binds].admitted; ++binds;
+            }
+            instructions(j);
+            data_bus(j);             // Read values sample pre-edge provider state.
+            local_bus(j);
+            dma_bus(j);
+            job_edges(j);
+        }
+        d.clk=1; d.eval(); ++cycles;
+        if (started) d.launch_valid=0;
+    }
+
+    void dcr(unsigned a,Word value) {
+        d.dcr_valid=1; d.dcr_addr=a; d.dcr_data=value;
+        tick(); ++dcr_stages; d.dcr_valid=0;
+    }
+    void program_seq(Word seq) {
+        dcr(0x014,seq); dcr(0x015,0);
+    }
+    void program() {
+        dcr(0x010,Word(pc)); dcr(0x011,0); dcr(0x012,Word(pc)); dcr(0x013,0);
+        program_seq(jobs[0].seq);
+        for (unsigned a=0x016;a<=0x01b;++a) dcr(a,1);
+        dcr(0x01c,0x4000); dcr(0x01d,1);
+        dcr(0x01e,4); dcr(0x01f,0); dcr(0x020,0);
+        for (unsigned a=0x021;a<=0x023;++a) dcr(a,1);
+        tick(); tick(); // settle stock registered cluster size/footprint before start
+    }
+    void drive_dma(bool w,unsigned tag,unsigned strb,const Row& r) {
+        need(!dma_offer&&!dma_rtag,"driver tried to replace a live real DMA transaction");
+        dma_offer=Dma{w,tag,strb,r};
+        d.dma_valid=1; d.dma_write=w; d.dma_row=0; d.dma_tag=tag;
+        d.dma_strb=strb; pack(d.dma_data,r);
+        until([&] {return !dma_offer;},"actual direct stock LMEM DMA bank acceptance missing");
+        d.dma_valid=0;
+    }
+    void offer_launch(unsigned j) {
+        need(!d.launch_valid,"driver tried to replace queued trusted start");
+        d.launch_seq=jobs[j].seq; d.launch_valid=1;
+    }
+
+    void run_job(unsigned id) {
+        auto& j=jobs[id];
+        d.sink_ready=0;
+        until([&] {return j.admitted==1;},"stock KMU did not dispatch real single CTA with matching mailbox bind");
+        until([&] {return j.claim_write==1&&j.empty_polls>0&&d.claim_valid;},
+            "actual firmware did not claim and poll unposted result while claim held");
+        drive_dma(true,1,j.status ? 0x0f : 0xff,j.status ? error_input : good_input);
+        d.result_seq=j.seq; d.result_status=j.status; d.result_bytes=j.bytes; d.result_valid=1;
+        for (unsigned n=0;n<hold;++n) tick();
+        need(j.prefix_write==1&&!j.posted&&!j.claimed&&d.claim_valid&&!d.result_ready,
+            "server offered explicit typed input too late or old claim didn't really stall it");
+
+        d.claim_ready=1;
+        until([&] {return j.claimed==1;},"actual held provider claim didn't accept");
+        d.claim_ready=0;
+        until([&] {return j.posted==1;},"actual typed test provider response didn't accept");
+        d.result_valid=0;
+        until([&] {return d_pending&&d_pending->kind==PostedSeq;},
+            "actual stock LSU never requested result-bearing sequence word");
+        d.d_return_allow=0;
+        for (unsigned n=0;n<hold;++n) tick();
+        need(j.held_posted>=hold&&j.data_seq==0&&d.d_rsp_valid&&!d.d_rsp_ready,
+            "result-bearing actual D response was not held at the real interface");
+        d.d_return_allow=1;
+        until([&] {return d.d_req_valid&&d.d_req_addr==sink_addr;},
+            "proper success/failure firmware branch did not make actual posted output store");
+        for (unsigned n=0;n<hold;++n) tick();
+        need(!j.output&&j.held_sink>=hold,"actual posted output store was not held before sink acceptance");
+        d.sink_ready=1;
+
+        until([&] {return d.ack_valid&&i_pending&&i_pending->addr==exit_pc;},
+            "true right ACK and separately owed real stock exit fetch didn't arrive");
+        if (id==0) {
+            program_seq(jobs[1].seq); // future DCR staging doesn't admit old/new KMU work
+            offer_launch(1);         // keep offered stable across old receipt and instruction debt
+        }
+        for (unsigned n=0;n<hold;++n) tick();
+        need(j.output==1&&j.wrong_ack==1&&j.right_ack==1&&!j.acked&&j.held_ack>=hold
+            &&d.lease_active&&!d.owner_drained&&i_pending&&i_pending->addr==exit_pc,
+            "correct real provider ACK and independent physical instruction debt weren't both held");
+        d.ack_ready=1;
+        until([&] {return j.acked==1;},"true correct provider ACK did not accept");
+        d.ack_ready=0;
+        for (unsigned n=0;n<hold;++n) tick();
+        need(!j.released&&j.held_exit_after_ack>=hold&&!j.exit_returns&&d.lease_active,
+            "real host ACK alone discharged still-resident stock execution");
+        j.allow_exit=true;
+        until([&] {return j.released==1;},"actual final instruction, core/LSU drain and separate lease release missing");
+        need(j.exit_returns==1&&j.admitted==1&&j.version==1&&j.empty_polls>0
+            &&j.data_seq==1&&j.data_status==1&&j.output==1&&j.i_reads==j.i_returns
+            &&j.i_reads>=(j.status==0 ? 23u : 19u)&&j.pc_hits[0]&&j.pc_hits[2]&&j.pc_hits[8]&&j.pc_hits[9]
+            &&j.pc_hits[11]&&j.pc_hits[21]&&j.pc_hits[22]&&j.pc_hits[23]
+            &&(j.status==0 ? j.local_requests==1&&j.local_returns==1
+                            : j.local_requests==0&&j.local_returns==0),
+             "independent retired-I/LSU/owned CPU sequence totals and real firmware paths disagree");
+    }
+
+public:
+    void run() {
+        d.clk=0; d.reset=1;
+        d.dcr_valid=0; d.dcr_addr=0; d.dcr_data=0; d.launch_valid=0; d.launch_seq=0;
+        d.claim_ready=0; d.result_valid=0; d.result_seq=0; d.result_status=0; d.result_bytes=0; d.ack_ready=0;
+        d.i_req_ready=0; d.i_rsp_valid=0; d.i_rsp_tag=0; d.i_rsp_data=0;
+        d.d_return_allow=1; d.sink_ready=0; d.dma_valid=0; d.dma_write=0; d.dma_rsp_ready=0;
+        d.dma_row=0; d.dma_tag=0; d.dma_strb=0; pack(d.dma_data,Row{});
+        for (unsigned n=0;n<6;++n) tick();
+        d.reset=0; tick();
+        need(d.d_ports>=1&&d.d_ports<=8&&(1u<<d.d_select_bits)>=d.d_ports
+            &&(d.d_word_bytes==8||d.d_word_bytes==16||d.d_word_bytes==32),
+            "not the intended stock data-cache/LMEM tag geometry");
+        drive_dma(true,0,0xffffffffu,seed);
+        program();
+        offer_launch(0);
+        run_job(0);
+        run_job(1);
+
+        drive_dma(false,2,0,Row{});
+        until([&] {return bool(d.dma_rsp_valid);},"true stock DMA verification readback never appeared");
+        for (unsigned n=0;n<hold;++n) tick();
+        d.dma_rsp_ready=1;
+        until([&] {return dma_returns==1;},"true tag-matched held DMA verification result never accepted");
+        d.dma_rsp_ready=0;
+        for (unsigned n=0;n<hold;++n) {
+            tick();
+            need(!d.lease_active&&!d.core_busy&&!d.lsu_busy&&!d.kmu_busy&&!d.kmu_valid
+                &&!d.i_req_valid&&!d.d_req_valid&&!d.i_rsp_valid&&!d.d_rsp_valid
+                &&!d.dma_rsp_valid&&!d.bank_fire&&!d.claim_valid&&!d.ack_valid,
+                "unexpected CPU/cache/LMEM side effect after exact second owned release");
+            ++post_release_quiet;
+        }
+        need(starts==2&&binds==2&&releases==2&&dcr_stages==22
+            &&i_requests==i_responses&&i_stall>0&&d_reads==d_returns
+            &&d_reads==6+jobs[0].empty_polls+jobs[1].empty_polls&&d_writes==8
+            &&dma_writes==3&&dma_reads==1&&dma_returns==1
+            &&bank_writes==3&&bank_reads==1&&selected_bank_writes==6&&external_stores==2
+            &&early_result_holds>=2*hold&&queued_launch_hold>=2*hold
+            &&next_start_cycle>first_release_cycle&&diagnosed&&post_release_quiet==hold,
+            "fixed two-owner real transactor counts/order did not close exactly");
+
+        d.final();
+        std::cout<<"PASS dxa_v2_rv64_cta_mailbox checks="<<checks<<" cycles="<<cycles
+            <<" dcr_stages="<<dcr_stages<<" starts="<<starts<<" binds="<<binds<<" releases="<<releases
+            <<" d_ports="<<unsigned(d.d_ports)<<" d_word_bytes="<<unsigned(d.d_word_bytes)
+            <<" i_reads="<<i_requests<<" i_returns="<<i_responses<<" i_stalls="<<i_stall
+            <<" d_reads="<<d_reads<<" d_returns="<<d_returns<<" d_writes="<<d_writes
+            <<" dma_writes="<<dma_writes<<" dma_reads="<<dma_reads<<" dma_returns="<<dma_returns
+            <<" bank_writes="<<bank_writes<<" bank_reads="<<bank_reads
+            <<" bank_selects="<<selected_bank_writes<<" external_stores="<<external_stores
+            <<" good_local_reads="<<jobs[0].local_requests<<" bad_local_reads="<<jobs[1].local_requests
+            <<" old_polls="<<jobs[0].empty_polls<<" new_polls="<<jobs[1].empty_polls
+            <<" wrong_ack="<<jobs[0].wrong_ack+jobs[1].wrong_ack
+            <<" accepted_ack="<<jobs[0].acked+jobs[1].acked
+            <<" held_typed_d="<<jobs[0].held_posted+jobs[1].held_posted
+            <<" held_old_exit_after_ack="<<jobs[0].held_exit_after_ack
+            <<" held_new_exit_after_ack="<<jobs[1].held_exit_after_ack
+            <<" early_result_holds="<<early_result_holds<<" queued_launch_hold="<<queued_launch_hold
+            <<" quiet="<<post_release_quiet<<'\n';
+    }
+};
+} // namespace
+
+int main(int argc,char** argv) {
+    Verilated::commandArgs(argc,argv);
+    try { Bench b; b.run(); return 0; }
+    catch (const std::exception& e) { std::cerr<<"test_dxa_v2_rv64_cta_mailbox: "<<e.what()<<'\n'; return 1; }
+}
