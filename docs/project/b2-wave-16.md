@@ -1270,6 +1270,19 @@ followed by a successful extra physical read. It causes the raw
 size failure and typed CTA failure even after every required banked
 write has committed. This checkpoint is verification only.
 
+## W16-DXA-ZLIB-CTA-HUFFMAN: full commits do not authorize an invalid wrapped frame
+
+The [directed test](../../hw/rtl/dxa/v2/ZLIB_CTA_HUFFMAN.md) runs unchanged opt-in zlib and CTA
+read RTL, real stock banks and a modeled PHY. The [receipt](evidence/b2-wave-16/w16-dxa-zlib-cta-huffman.json)
+records **42,107 checks in 3,253 cycles**. It holds the true media
+response carrying one extra whole raw byte until all four writes and
+independent stock-bank readbacks finish. The unchanged, correct Adler
+trailer cannot rescue that frame: the typed transfer still fails with
+nested raw size error, and no request reaches the gated stock LSU.
+Valid fixed and warm-recovery dynamic members authorize four actual
+gated reads across the two selected CTAs. This adds verification only;
+it does not change stock routing or make the written memory private.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
