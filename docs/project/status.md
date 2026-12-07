@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`a1077a0`](https://github.com/baabi-boo/AI-GPU/commit/a1077a0513d75dc3813b0e54fd7a7c1fd03feb45)
-counts **87,525 / 500,000 production lines** (17.50%) and **102,349 separate verification lines**.
+The local verified program snapshot at [`8fb4b17`](https://github.com/baabi-boo/AI-GPU/commit/8fb4b17d91c2fa387049b7807707e6c4b91c3322)
+counts **87,946 / 500,000 production lines** (17.59%) and **104,199 separate verification lines**.
+The [guarded DXA service](evidence/b2-wave-16/w16-dxa-guarded-descriptor-service.json) passed 15,364 checks in 889 cycles.
+One trusted submission stays owned across metadata publication,
+the true CTA aggregate if a child accepted, and the final held
+host result. The modeled HBM fixture checked both receipt orders, 14 real stock
+bank writes and a genuine media failure that preserved the committed
+prefix. Publication alone cannot release that lease.
 The [guarded gzip record](evidence/b2-wave-16/w16-de-gzip-guarded-record-commit.json) passed 21,359 checks. It stages
 one 64-byte record privately, rejects separate late CRC32 and ISIZE
 failures without a destination write, and credits bytes only after

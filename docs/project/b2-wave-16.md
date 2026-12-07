@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a1077a0`](https://github.com/baabi-boo/AI-GPU/commit/a1077a0513d75dc3813b0e54fd7a7c1fd03feb45):
-87,525 production lines and 102,349 separate verification lines. The earlier
+[`8fb4b17`](https://github.com/baabi-boo/AI-GPU/commit/8fb4b17d91c2fa387049b7807707e6c4b91c3322):
+87,946 production lines and 104,199 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1456,6 +1456,17 @@ the matching clean write acknowledgment. A separate guard client
 read back the committed record from modeled memory. The [design](../../hw/rtl/de/GZIP_GUARDED_RECORD_COMMIT.md)
 sets the explicit grant and ownership limits. This is a modeled,
 opt-in path and does not qualify the full wave.
+
+## W16-DXA-GUARDED-DESCRIPTOR-SERVICE: owned transport to the real aggregate
+
+The [guarded DXA service](evidence/b2-wave-16/w16-dxa-guarded-descriptor-service.json) passed 15,364 checks in 889 cycles.
+One trusted submission stays owned across metadata publication,
+the true CTA aggregate if a child accepted, and the final held
+host result. The modeled HBM fixture checked both receipt orders, 14 real stock
+bank writes and a genuine media failure that preserved the committed
+prefix. Publication alone cannot release that lease. The [design](../../hw/rtl/dxa/v2/GUARDED_DESCRIPTOR_SERVICE.md)
+explains the separate acknowledgments and externally held grants.
+This remains opt-in modeled verification, not completion of Wave 16.
 
 ## Coherent SoC boundary
 
