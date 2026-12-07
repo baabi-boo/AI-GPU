@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-DXA](https://github.com/baabi-boo/AI-GPU/commit/a44e416cec5279ccf51ee97179b7a00456bf78b9):
-75,950 production lines and 32,034 separate verification lines. Wave 16 adds
+[W16-GUARD](https://github.com/baabi-boo/AI-GPU/commit/4b946d7692eebf822ceb248d6ba2898959217576):
+76,373 production lines and 33,094 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -229,6 +229,38 @@ Run from an out-of-tree configured build with pinned Verilator and
 slang-enabled Yosys. The command retains fresh evidence under `W16_GUARD_OUT`.
 No background scrub walker, masked AXI extension, P2 coherent adapter, or
 physical timing/PHY certification is included.
+
+## W16-SYMBOL-ECC: standalone logical codec
+
+[`VX_hbm3e_symbol_ecc`](../../hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv) encodes one
+64-byte data beat as two alternating systematic RS(36,32) byte interleaves.
+The 576-bit code stores the 64 data bytes first and eight interleaved parity
+bytes afterward. The wire width matches the existing SECDED path, but the
+format does not; current controller and guard continue using SECDED.
+
+Correction mode can repair one erroneous byte symbol per interleave. When
+neither interleave has more than three faults, two or three in either
+interleave cause rejection rather than a single-symbol correction.
+Detection-only mode detects one through four faults per interleave. A
+rejected decode returns an error with neither useful output data nor a
+rewrite codeword. These logical conditions do not determine what an actual
+memory-device fault does without a tested physical lane map.
+
+The independent polynomial/noise scoreboard passed **2,772,378 checks**,
+including 18,360 single-symbol fault cases and 1,296 two-interleave location
+pairs. It admitted 22,016 jobs; two were deliberately canceled by reset.
+A temporary RTL mutation dropping the fourth syndrome must fail its specific
+false-alias negative check. Yosys generic mapped synthesis and structural
+checks passed for the leaf only. See the [source-bound evidence](evidence/b2-wave-16/w16-symbol-ecc.json).
+
+```sh
+make wave16-symbol-ecc W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build. Pinned Verilator lint and assertion
+tests leave a fresh receipt under `W16_SYMBOL_OUT`. There is no control-pipeline
+or controller integration, physical DRAM map, Chipkill qualification, PPA or
+silicon implication in this checkpoint.
 
 ## Coherent SoC boundary
 

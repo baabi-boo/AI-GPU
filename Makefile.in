@@ -1,6 +1,6 @@
 include config.mk
 
-.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard
+.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard wave16-symbol-ecc
 
 all: third_party hardware software tests
 
@@ -56,6 +56,12 @@ wave16-guard:
 	@set -eu; mkdir -p "$(W16_GUARD_OUT)"; evidence=$$(mktemp -d "$(W16_GUARD_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_w16_guard.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)"
+
+W16_SYMBOL_OUT ?= $(CURDIR)/wave16-symbol-ecc
+wave16-symbol-ecc:
+	@set -eu; mkdir -p "$(W16_SYMBOL_OUT)"; evidence=$$(mktemp -d "$(W16_SYMBOL_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_symbol_ecc.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)" --negative
 
 clean:
 	$(MAKE) -C sw clean

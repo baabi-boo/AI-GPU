@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-SYMBOL-ECC",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "4b946d7692eebf822ceb248d6ba2898959217576",
+  "native_target": "make wave16-symbol-ecc",
+  "scope": "Standalone synchronous logical symbol ECC codec; one codeword transaction at a time. Not the existing native SECDED controller's encoding or a physical memory-device mapping.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/tb_hbm3e_symbol_ecc.cpp": "1a24d45f981a084f3e9b5bcc9f46cee4b7b3ba5a24906f445c1de57a9f85f55a",
+    "hw/dv/hbm_de/run_hbm3e_symbol_ecc.py": "4cf632ed35c552ecd30d09141938a8a72ea3e132769aa104834ea867d0473fa2"
+  },
+  "format": {
+    "data_bits": 512,
+    "encoded_bits": 576,
+    "interleaves": 2,
+    "code": "systematic shortened RS(36,32) per interleave",
+    "field": "GF(256), polynomial 0x11d, primitive element 0x02",
+    "verified_code_distance": 5
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "yosys_frontend": "native read_verilog -sv"
+  },
+  "counts": {
+    "checks": 2772378,
+    "jobs": 22016,
+    "golden_data_beats": 64,
+    "exhaustive_single_symbols": 18360,
+    "two_interleave_locations": 1296,
+    "multisyms_rejected": 1445,
+    "detect_only_rejected": 720,
+    "response_backpressure_cycles": 15720,
+    "max_latency": 73,
+    "cycles": 1297313,
+    "completed_jobs": 22014,
+    "reset_cancellations": 2
+  },
+  "simulation": {
+    "outcome": "pass",
+    "assertions_enabled": true,
+    "binary_sha256": "10cf625d4e613153b5192125eb3d9978cfd98db8ebd1c72ebb64cce94db7317e",
+    "raw_log_sha256": "fa1795288a65ddb07d8aa48e752cec1cd24f5a0106883aa18dd533ef9d493650"
+  },
+  "lint": {
+    "outcome": "pass",
+    "flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "raw_log_sha256": "36be98cc77a235537c7dbe38f025fa5940a394d379ac2c7a379f423b90965eb3"
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "scope": "Standalone logical codec only, generic Yosys mapping; no PPA or controller composition",
+    "check_problems": 0,
+    "raw_log_sha256": "436ce30ec896f7fb8474b83906a8fb099f4be971418a426dd2ab34c88a39d9e1"
+  },
+  "negative_controls": {
+    "s4_ignored": {
+      "verdict": "EXPECTED_FAILURE",
+      "source_sha256": "ec493cae8eb89cd51725385b5272df3111e6a2dff60054f4f96225e768cc8d0c",
+      "binary_sha256": "1eb04357ae9871e4dae45847131f504c2e22bac2e9775a4e04a7d07e698f944f",
+      "outcome": "expected_failure",
+      "job": 21109,
+      "return_code": 1,
+      "raw_log_sha256": "3121f21afc89534eec90ba114488ca395d5ce41fba1cb15892125d83ce6a90de"
+    },
+    "rejected_counter_controls": [
+      "contradictory_extra",
+      "dropped_overlap_cases",
+      "duplicate",
+      "generic_check_failure",
+      "generic_sva_failure",
+      "impossible_cycle_delta",
+      "impossible_totals",
+      "invalid_fraction",
+      "malformed_extra",
+      "missing",
+      "other_target"
+    ],
+    "rejected_mutation_report_controls": [
+      "did_not_fail",
+      "extra_diagnostic",
+      "wrong_job",
+      "wrong_status"
+    ]
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact RTL/scoreboard; independent finite-field, locator and parity-matrix validation, byte-exact oracle and the true S4 false-single-alias negative. Fresh configured runner verifies the final counter and negative-report guards."
+  },
+  "remaining_scope": [
+    "No ECC pipeline selection or attachment to the native controller; its SECDED format remains separate",
+    "No physical memory-device map or Chipkill, hardware performance, or foundry qualification",
+    "No guarantee outside the stated per-interleave fault envelopes"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

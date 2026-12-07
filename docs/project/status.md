@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-DXA snapshot at [`a44e416`](https://github.com/baabi-boo/AI-GPU/commit/a44e416cec5279ccf51ee97179b7a00456bf78b9)
-counts **75,950 / 500,000 production lines** (15.19%) and **32,034 separate verification lines**.
+The verified W16-GUARD snapshot at [`4b946d7`](https://github.com/baabi-boo/AI-GPU/commit/4b946d7692eebf822ceb248d6ba2898959217576)
+counts **76,373 / 500,000 production lines** (15.27%) and **33,094 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -19,7 +19,10 @@ the legacy ISA path or guarantee rollback on transfer failure. The
 [shared native beat guard](evidence/b2-wave-16/w16-guard.json) passed 8,793 standalone and
 2,578 composed simulation checks, plus a bounded proof (31 steps, four reached covers,
 three deliberate RTL mutations rejected). Masked AXI, the coherent SoC adapter, physical
-HBM, actual CTA/barrier integration and Bitcomp are outside this checkpoint.
+HBM, actual CTA/barrier integration and Bitcomp are outside this checkpoint. The
+[standalone symbol ECC checkpoint](evidence/b2-wave-16/w16-symbol-ecc.json) passed 2,772,378
+checks. The separate logical codec is not wired into the native controller and makes no
+physical Chipkill or DRAM mapping claim.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and
