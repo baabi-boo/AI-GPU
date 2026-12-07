@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`24f39d4`](https://github.com/baabi-boo/AI-GPU/commit/24f39d430fc0fd9eb6f58ac13ea6b8dde98ef18f):
-89,297 production lines and 111,699 separate verification lines. The earlier
+[`45efe97`](https://github.com/baabi-boo/AI-GPU/commit/45efe973d1c6e700cac763bf516d3f2bca10976c):
+89,577 production lines and 113,130 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1536,6 +1536,15 @@ receipts. The fixture separates CRC, size and source failures
 and exercises both receipt orders. No destination write occurs. The [design](../../hw/rtl/de/GZIP_READAHEAD_RECORD.md)
 sets the accepted-receipt and private reset boundaries. Wave 16
 remains open; this does not qualify physical hardware.
+
+## W16-DE-GZIP-READAHEAD-STORE: guarded write and independent readback
+
+The [guarded gzip writeback path](evidence/b2-wave-16/w16-de-gzip-readahead-store.json) passed 13,897 checks.
+It credits 64 bytes only after the matching clean write acknowledgment.
+A separate guarded port read back the stored codeword after host success;
+the rejected CRC frame launched no write, and the actual write error
+earned zero credit. The [design](../../hw/rtl/de/GZIP_READAHEAD_STORE.md)
+sets the local grant, acknowledgment and ownership boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`24f39d4`](https://github.com/baabi-boo/AI-GPU/commit/24f39d430fc0fd9eb6f58ac13ea6b8dde98ef18f)
-counts **89,297 / 500,000 production lines** (17.86%) and **111,699 separate verification lines**.
+The local verified program snapshot at [`45efe97`](https://github.com/baabi-boo/AI-GPU/commit/45efe973d1c6e700cac763bf516d3f2bca10976c)
+counts **89,577 / 500,000 production lines** (17.92%) and **113,130 separate verification lines**.
+The [guarded gzip writeback path](evidence/b2-wave-16/w16-de-gzip-readahead-store.json) passed 13,897 checks.
+It credits 64 bytes only after the matching clean write acknowledgment.
+A separate guarded port read back the stored codeword after host success;
+the rejected CRC frame launched no write, and the actual write error
+earned zero credit.
 The [checked read-ahead gzip path](evidence/b2-wave-16/w16-de-gzip-readahead-record.json) passed 30,852
 checks. It exposes a 64-byte record only after both real success
 receipts. The fixture separates CRC, size and source failures
