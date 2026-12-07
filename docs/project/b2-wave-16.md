@@ -554,6 +554,34 @@ and bank RTL under a modeled PHY.
 This does not qualify liveness, all parameter widths, a stock barrier,
 exact-tag replay, hardware or uncoordinated reset.
 
+## W16-DXA-CTA-READ-SERVICE: reusable guarded transfer and consumer
+
+The [opt-in production service](../../hw/rtl/dxa/v2/GUARDED_CTA_READ_SERVICE.md)
+binds the unchanged guarded DXA transfer and CTA read gate. A common
+command acceptance starts both. The service observes actual accepted
+CTA and aggregate completions internally, with each consumer's ready
+signal independent. The intended integrator connects each indexed DMA
+and LSU port to its same exclusively assigned bank instance. A DMA
+transfer must acknowledge the actual bank write.
+
+The unchanged C++ scoreboard passed **39,163 checks in 2,722 cycles**
+against this newly elaborated production composition and real stock
+bank RTL with a modeled PHY. It repeats the earlier directed test
+scenarios; matching those results is not exhaustive equivalence. Two
+separately built controls exposed accepting a command at only one
+child and treating a held completion offer as accepted. The
+[source-bound receipt](evidence/b2-wave-16/w16-dxa-cta-read-service.json)
+pins the new HDL top and source set separately from the reused C++
+class name.
+
+```sh
+make -j1 wave16-dxa-cta-read-service W16_VERILATOR=/path/to/verilator
+```
+
+This does not alter the stock/default path, authorize parallel access
+to the mapped banks, close Wave 16, or establish architectural barrier,
+host memory visibility, rollback, or hardware behavior.
+
 ## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
 
 The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
