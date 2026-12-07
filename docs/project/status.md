@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`23b6e1c`](https://github.com/baabi-boo/AI-GPU/commit/23b6e1c7e33bd5110c80d9368eba0ec1a2a966d6)
-counts **78,052 / 500,000 production lines** (15.61%) and **38,143 separate verification lines**.
+The verified program snapshot at [`920ca5b`](https://github.com/baabi-boo/AI-GPU/commit/920ca5bbdb43c2e90594fe035ef0c9185209be3f)
+counts **78,155 / 500,000 production lines** (15.63%) and **38,785 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -29,8 +29,11 @@ passed 25,341 checks and three generic mapped synthesis jobs across its verified
 configurations. It selects SECDED by default and symbol ECC only at explicit 512-bit
 elaboration. The [opt-in single-channel model](evidence/b2-wave-16/w16-codeword-channel.json)
 passed 5,528 checks and two generic synthesis jobs with the actual scheduler and codeword
-port against modeled encoded storage. The native controller and default paths remain
-unchanged. This is not physical PHY, device mapping, or Chipkill qualification. The
+port against modeled encoded storage. The separate
+[two-channel array](evidence/b2-wave-16/w16-codeword-array.json) passed 1,336 checks and
+two generic mapped synthesis runs for its address routing, live tag ownership and response
+selection against two modeled stores. The native controller and default paths remain
+unchanged. These checks do not qualify a physical PHY, device mapping, or Chipkill. The
 [AF4S checkpoint](evidence/b2-wave-16/w16-af4s.json) adds a project-specific weight-block
 container, C++ producer and standalone RTL decoder. The separate
 [AF4S plane-store checkpoint](evidence/b2-wave-16/w16-af4s-plane.json) passed 234,250

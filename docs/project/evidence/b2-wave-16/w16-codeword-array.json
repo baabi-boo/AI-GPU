@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-CODEWORD-ARRAY",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "920ca5bbdb43c2e90594fe035ef0c9185209be3f",
+  "native_target": "make wave16-codeword-array",
+  "scope": "Two opt-in one-outstanding 512-bit codeword channels and separate modeled encoded stores, same statically provisioned format per run. No default native controller or physical PHY replacement.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_array.cpp": "82b5071d0905e585ccce37ae307f14c83d9453437363a95bb28e3afed4339f2e",
+    "hw/rtl/hbm3e/CODEWORD_ARRAY.md": "9c9bb22f4bb27b191bb587be3c703037da43dc36f6e1a64a08e4d22a686dfbe6",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_hbm3e_codeword_array.py": "a83715f95a7b59475eae77766470ba0239c501aece57cd726e4814c434a3f77a"
+  },
+  "unchanged_parent_sha256": {
+    "docs/project/b2_program_ledger.json": "430a335748fa43364066ad678173114aea87a1771850546312cd1fc875d2a8b2",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699"
+  },
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "b187575e332f109e58d0c3cab53fa2bd7bf12bb0712aa15e7f5e57e8da765db1",
+    "generated_makefile_sha256": "92bf0f53fb3587cc0824f36c4341f1bf9323091445a16738cf98a02685a0981e",
+    "summary_sha256": "25fb1a07c46a341d24a247d072015781dfc89c3f221dfaf1c75a66e735d5a67a",
+    "run_log_sha256": "76f5ea17fb4e5f38056cab109425cbbeb8b6b6d777d05a3d7ac7ef68b464253c",
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "lint_default_secded.log": "40d9ea0e683b2122f8ca41ab11b8b2b0581bdc3cffd439d5109574c31399be29",
+      "build_default_secded.log": "1b142561fd34d9d37941eec925bbe216831bdba5622e543a5f3b9a12aa54e8f6",
+      "simulate_default_secded.log": "d9caab7c86356cd877bd6d8e31dca5b9ffd99f0d1da215fa5fa406b9fa20d91d",
+      "synthesize_default_secded.log": "ca8cd2b1c0708cec5bd275789acdf5b023c5bf9c8df69995630831494f6671c9",
+      "lint_explicit_symbol.log": "43745184c95fc5b2cc9c03bd41287b861b273a9ca4ff8bb10b27f9223e0c26f4",
+      "build_explicit_symbol.log": "61347203d19035c8c4c4fe69e736114667f600e20731f3cc72a00ab3774dfbd0",
+      "simulate_explicit_symbol.log": "d2970c01b12908f77f1b8ab84cd3eebe56fa5330d4eda84ba9f576b3833b1017",
+      "synthesize_explicit_symbol.log": "15e224fb8f47f8948d71d7da939dad13167ce43bb8de7c1f39e83bae791e4dac",
+      "build_fixed_priority.log": "4b2506a1be6eadabdbad468cc70c09bf4740a1dfbfb39a8a3a2eab22d15f1e6d",
+      "build_late_preference_preempts.log": "26d4b210c20e07225b04ae6a6227db9ecf4298fe7ec748dfdf2465c01ff3f518",
+      "build_admit_duplicate.log": "fd0737876cf4a244f75c53c18fbba80ac00d1283a2a1549fd649dffe4da4701a",
+      "simulate_fixed_priority.log": "e495493252cae0fea88d067cbac3e1d23b2a990d2dd8615b2fb37c9d3f368a6c",
+      "simulate_late_preference_preempts.log": "f6fa76d7ccd6860d5e11587e359f1393cc57ef8ddbd5cff354bfb8782fc3840a",
+      "simulate_admit_duplicate.log": "82ed15f5aac341a6b17837de1cc227441e1e2b7e2ed28573580cdfb98039f90f"
+    },
+    "selected_verilator_inputs": {
+      "default_secded": {
+        "verilator_manifest_sha256": "a092eeb98e645789734b35dac71f5d725f183f28c73d027286653c414f8b0f15",
+        "source_and_tool_input_sha256": {
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+          "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+          "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        }
+      },
+      "explicit_symbol": {
+        "verilator_manifest_sha256": "d24034bacec963b625dfb1e2a313da32e8c12d99fd23f650ee590ef41b6aa390",
+        "source_and_tool_input_sha256": {
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+          "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+          "source/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        }
+      }
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "read_slang"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "checks": 1336,
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "verilator_flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "totals_across_separate_formats": {
+      "requests": 30,
+      "responses": 26,
+      "reset_cancels": 4,
+      "commits_0": 2,
+      "commits_1": 2
+    },
+    "cases": {
+      "default_secded": {
+        "counts": {
+          "format": 0,
+          "checks": 619,
+          "requests": 15,
+          "responses": 13,
+          "reset_cancels": 2,
+          "reads_0": 6,
+          "reads_1": 7,
+          "commits_0": 1,
+          "commits_1": 1,
+          "corrected": 1,
+          "failed": 1,
+          "cmd_holds_0": 37,
+          "result_holds": 72,
+          "duplicate_blocked": 13,
+          "peer_progress": 1,
+          "collisions": 2,
+          "dual_replies": 4,
+          "priority_0": 2,
+          "priority_1": 1,
+          "refresh_0": 14,
+          "refresh_1": 14,
+          "cycles": 679
+        },
+        "binary_sha256": "bcb2f093df67fdd5106fead8186bcd1d75a0a382ed82caf94e597c7c12951cc7",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "generic_mapped_synthesis": "pass"
+      },
+      "explicit_symbol": {
+        "counts": {
+          "format": 1,
+          "checks": 717,
+          "requests": 15,
+          "responses": 13,
+          "reset_cancels": 2,
+          "reads_0": 6,
+          "reads_1": 7,
+          "commits_0": 1,
+          "commits_1": 1,
+          "corrected": 1,
+          "failed": 1,
+          "cmd_holds_0": 107,
+          "result_holds": 72,
+          "duplicate_blocked": 13,
+          "peer_progress": 1,
+          "collisions": 2,
+          "dual_replies": 4,
+          "priority_0": 2,
+          "priority_1": 1,
+          "refresh_0": 21,
+          "refresh_1": 21,
+          "cycles": 1056
+        },
+        "binary_sha256": "4096f97dc95a97199e6663d3bad0f55c774b1b2a63d8fb3439d68225f1795b34",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "generic_mapped_synthesis": "pass"
+      }
+    },
+    "scope": "Actual scheduler, channel and codec RTL; literal preloaded media and modeled write/readback, shared host tag reservations, rotating response selection and independent lane acknowledgments. Failed fields count directed expected host errors. Model commits do not establish device visibility."
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "configurations": {
+      "default_secded": {
+        "generic_cells": 39066
+      },
+      "explicit_symbol": {
+        "generic_cells": 34280
+      }
+    },
+    "structural_problems": 0,
+    "scope": "Generic mapped array plus its selected format children; not physical area, timing, native controller or PHY."
+  },
+  "negative_controls": {
+    "rejected_result_parser_controls": 8,
+    "live": {
+      "fixed_priority": {
+        "outcome": "expected_failure",
+        "cycle": 116,
+        "returncode": 1,
+        "expected_detail": "round-robin priority did not rotate on tied completions",
+        "rtl_sha256": "5307a6575e41e1d3bfe52aba02ab8d4a419bae3589ee400ba30c9c5cdb619673",
+        "binary_sha256": "93a42a13ddbef8843722fbda5daea8840bff401e2ca031b0fe4964f3f12af765",
+        "log_sha256": "e495493252cae0fea88d067cbac3e1d23b2a990d2dd8615b2fb37c9d3f368a6c"
+      },
+      "late_preference_preempts": {
+        "outcome": "expected_failure",
+        "cycle": 91,
+        "returncode": 1,
+        "expected_detail": "host result lost lane/tag or direction",
+        "rtl_sha256": "a6b6d5bb1b7030f698e333863359a63244e5632cff01433ad8031ccaa0c7e88b",
+        "binary_sha256": "0b4903d09a3295817290927b78be33c4ca02557d9e57484fab7b560464b2f9d8",
+        "log_sha256": "f6fa76d7ccd6860d5e11587e359f1393cc57ef8ddbd5cff354bfb8782fc3840a"
+      },
+      "admit_duplicate": {
+        "outcome": "expected_failure",
+        "cycle": 149,
+        "returncode": 1,
+        "expected_detail": "duplicate live host tag accepted on free peer lane",
+        "rtl_sha256": "beed35e8e3b6d192062e96822250e8167707d7d6eee5ba07f9c9ca7e197c73ec",
+        "binary_sha256": "bdea2b8078b9595276a79d92aa84a6ac3be1950b7f9d25687ad1aa53c447cbed",
+        "log_sha256": "82ed15f5aac341a6b17837de1cc227441e1e2b7e2ed28573580cdfb98039f90f"
+      }
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_additions_patch_sha256": "6b1e8015a9813f006c98892eeb296cb8d886b3f984b196b01e55e55da8d9c4ec",
+    "reviewed_owner_summary_sha256": "42dc9b208600ea7b9ff4a3c483961beb6f13fbe190e35ad886f7e190e135a32d",
+    "reviewed_owner_manifest_sha256": "51c16b86418e84f145fc6453e33d6b0b4644e6407ac28ff6e5f4dc2af21daa2c",
+    "scope": "Exact add-only RTL/bench/runner, independent literal SECDED and RS media bytes and retained checker binaries. Fresh configured receipts replicate input sets, counters and identical negative diagnostics."
+  },
+  "remaining_scope": [
+    "One accepted operation per modeled lane; conforming local matching returns, no stale response after token reuse and coordinated reset/flush assumed.",
+    "No dynamic format/byte sub-beats, cross-channel ordering/coherence, runtime binding, AXI/guard/native controller replacement, actual PHY or Chipkill.",
+    "No write rollback, arbitrary-liveness, real throughput/timing, firmware or hardware qualification."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`5ef8fb8`](https://github.com/baabi-boo/AI-GPU/commit/5ef8fb8954a13473b75cb1f2f2471de1291d6415):
-77,873 production lines and 37,509 separate verification lines. Wave 16 adds
+[`920ca5b`](https://github.com/baabi-boo/AI-GPU/commit/920ca5bbdb43c2e90594fe035ef0c9185209be3f):
+78,155 production lines and 38,785 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -331,6 +331,42 @@ coordinated reset and flush. There is no timeout or memory rollback
 guarantee and no wiring into the existing multichannel controller, guard,
 AXI or default GPU. This is not a physical PHY, memory-device, Chipkill,
 timing or throughput qualification.
+
+## W16-CODEWORD-ARRAY: two opt-in modeled channels
+
+The [two-channel array](../../hw/rtl/hbm3e/CODEWORD_ARRAY.md) routes the low bit
+of the 25-bit native beat address to two independent full-beat codeword
+channels. Each channel can hold one accepted operation. Its 8-bit media
+token is local to that lane. By contrast, a host tag must be unique across
+both channels until the host accepts the response; even an idle peer
+cannot accept a duplicate live tag. Simultaneous results use rotating
+priority, and a stalled result keeps its selection and all response fields
+until accepted.
+
+The validation uses separately provisioned modeled stores and actual
+encoded write/readback data. It passed **1,336 asserted checks**:
+619 with default SECDED and 717 with explicit symbol ECC, one static
+format for both lanes in each test. The two runs observed 26 host responses,
+four modeled write commits and four coordinated reset cancellations.
+It also covers peer progress with a stalled command, same-valued tokens
+on separate lanes, tied results, held-response stability, distinct correction/error
+status and per-lane refresh. Three live out-of-tree mutations were
+rejected for fixed priority, switching a held response and a duplicate
+tag admission. The array composition passed generic mapped Yosys synthesis
+and structural checks in both configurations. See the
+[source-bound evidence](evidence/b2-wave-16/w16-codeword-array.json).
+
+```sh
+make wave16-codeword-array W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+The out-of-tree target retains receipts under `W16_CODEWORD_ARRAY_OUT`.
+It requires lane-local matching terminal acknowledgments and coordinated
+reset/flush; media contents do not reset or roll back. The modeled formats
+are not interchangeable, and there is no dynamic detection, media
+migration, cross-channel coherence, guard or AXI integration. The
+existing native controller and default GPU are unchanged. This is not a
+drop-in PHY, physical Chipkill, timing, or throughput qualification.
 
 ## W16-AXI-GUARDED: opt-in byte-masked writes
 
