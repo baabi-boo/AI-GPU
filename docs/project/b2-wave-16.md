@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-NATIVE](https://github.com/baabi-boo/AI-GPU/commit/a8c15815bceb7b12f7bafd98e0f44d6f7ea4b022):
-74,467 production lines and 29,664 separate verification lines. Wave 16 adds
+[W16-AXI](https://github.com/baabi-boo/AI-GPU/commit/f9a79ecbe17b81fedd4a141a09fe7a79ba9088ef):
+74,719 production lines and 30,700 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -154,6 +154,42 @@ simulation cases and generic mapped Yosys synthesis with `check -assert`
 of the **standalone default bridge**, not the combined RTL. Each run records
 fresh evidence under `W16_AXI_OUT`. This is not full AXI4 conformance,
 coherent SoC integration or physical HBM qualification.
+
+## W16-DXA: opt-in tensor endpoint with modeled memory endpoints
+
+The [DXA/TMA v2 RTL endpoint](../../hw/rtl/dxa/v2/README.md) walks 1–5D
+descriptors, applies im2col or optional destination swizzling, and multicasts
+elements to selected CTA endpoint IDs. Barrier arm precedes memory traffic;
+only an identified destination commit advances its byte count. The integrated
+bench composes actual controller, SECDED, codec and DXA RTL with modeled PHY
+and CTA bank endpoints. It checks unaligned and crossing reads, ECC state,
+backpressure, sparse fanout, wrong-endpoint/error commits, and raw LZ4,
+Snappy and stored DEFLATE. Snappy's overlap-copy witness crosses an HBM beat
+boundary and a CTA row boundary, with independently decoded reference bytes.
+
+| Verification target | Passed checks | Commands |
+| --- | ---: | ---: |
+| Standalone DXA and codec | 21,568 | 98 |
+| Native HBM and DXA/codec with modeled CTA endpoints | 105,809 | 11 |
+
+These simulation profiles use 32-bit source addresses, 4 KiB per CTA local
+address space, five modeled CTA endpoints, and a smaller 512-byte DE history.
+Yosys maps the default **engine** to generic gates and separately checks the
+integrated test top while retaining inferred memories. The latter does not
+qualify combined logic mapping, throughput or PPA. See the
+[source-bound evidence](evidence/b2-wave-16/w16-dxa.json).
+
+```sh
+make wave16-dxa W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build in a checkout containing the legacy
+baseline commit. The test leaves the existing DXA and ISA path unchanged and
+retains fresh evidence under `W16_DXA_OUT`. An error may leave partial CTA
+writes; a consumer must not use the tile as complete unless terminal status
+is successful. The endpoint alone does not isolate temporary bytes, roll
+back a failed transfer, or implement the coherent SoC adapter, actual CTA
+barrier delivery, Bitcomp or physical PHY support.
 
 ## Coherent SoC boundary
 

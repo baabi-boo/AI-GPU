@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-DXA",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Opt-in DXA/TMA v2, standalone and actual native HBM/controller/codec composition with modeled PHY and CTA memory-commit endpoints",
+  "source_baseline": "f9a79ecbe17b81fedd4a141a09fe7a79ba9088ef",
+  "native_target": "make wave16-dxa",
+  "source_sha256": {
+    "hw/dv/hbm_de/run_dxa_v2.py": "97f3de5ce251a69a16a60267878b19407c6d225fc8d682edcf2dadcdbe956590",
+    "hw/dv/hbm_de/tb_dxa_v2.cpp": "9d3b63ac8a68ae19221e2c3b988b5fc7b5b20e3232d7094e32a819d409ed34f7",
+    "hw/dv/hbm_de/tb_dxa_v2_assertion_smoke.sv": "7588d40ba52848917262954d9ef6abda414239a885d1252f1d75f3e3b06bc909",
+    "hw/dv/hbm_de/tb_dxa_v2_hbm.cpp": "291d54094c2bab78424a024420e435019bae497b98aaea5d08558dd534ca2282",
+    "hw/dv/hbm_de/tb_dxa_v2_hbm_top.sv": "32092df64086bcfd0443edd2a44418b352d83decb650aa14365ebebf04857f22",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/rtl/dxa/v2/README.md": "ce1addc987b2dd9922ad0d79903f10c1c212895e9e0dd01b2382f32a340964de",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_engine.sv": "27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm.sv": "cc21e157c0c99894977e0e04f958e1c66e1492e68bc84eaf67524167c31ca457",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/dxa/v2/VX_dxa_v2_lmem_store.sv": "b50fa7afce2d1d033f7cb0e86efd390fc011272158467e20e715733ecb96afb8",
+    "hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv": "ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_top.sv": "f2a2929b79a3c500653e96c25841783cbfa39201690ea9e601b64a0bd0333f05",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "legacy_abi": {
+    "baseline": "f6665aa09ee85f4e31a434849461cedc3ca4fdcd",
+    "verified_unchanged_paths": 40,
+    "sha256_of_sorted_compact_path_digest_json": "81fa2b46314f9f332a94c63276d78fb21b8428a3beeab5921833c17c8139cd3d"
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "yosys_frontend": "slang"
+  },
+  "simulation_geometry": {
+    "source_address_bits": 32,
+    "lmem_address_bits": 12,
+    "cta_endpoints": 5,
+    "de_history_bytes": 512,
+    "native_hbm_beat_bits": 512
+  },
+  "targets": {
+    "standalone": {
+      "outcome": "pass",
+      "checks": 21568,
+      "cases": 98,
+      "assertions_enabled": true,
+      "binary_sha256": "174ac864a4f05987d7cba058037cc27e58819fe1194dca89984a6bf1dd7d3c9c",
+      "observed_sva_failures": 0,
+      "raw_log_sha256": {
+        "dxa.plain_lint.log": "b1731f04ae77aeab366ad1340a5d1fde2c9cc4a951b997ece7d9f9e7245d4d36",
+        "dxa.lint.log": "a6ccf27ef66a3be2d81cf67d484ed72a55ed6c559346f6db2920eba6ce17b1ab",
+        "dxa.build.log": "d16f4c6fc0e58741dfb7ceba87fbb94260616764ce3759824f1cb43a833c92ae",
+        "dxa.sim.log": "9f64ae7aa7e8ecd461d19fd07d431c07efd53e49d833a74a2370aa7eeda7f267"
+      }
+    },
+    "native_hbm_and_cta": {
+      "outcome": "pass",
+      "checks": 105809,
+      "cases": 11,
+      "assertions_enabled": true,
+      "binary_sha256": "3aaceac9e96644b58e09e422c9758f0733732fabd5a98d7ffa19729359253c6e",
+      "observed_sva_failures": 0,
+      "raw_log_sha256": {
+        "native_hbm.plain_lint.log": "17813b0255b66863064f4d2233ccd6aea9e5fac53467ddaf3ddd9cdb5859c187",
+        "native_hbm.lint.log": "52e902691cc9ec371cf1c0efd8ce8c2262dede4c98da54aebe936c2923a57906",
+        "native_hbm.build.log": "dd37083473fa8c7c78ddc3fb9c1dbc362a87c81dfcfdf5634b6f29ae0bc36543",
+        "native_hbm.sim.log": "8b22261688de2ab5821b9718073faf688a329e2258e83da072708c0c833b3fc0"
+      }
+    }
+  },
+  "total_checks": 127377,
+  "total_commands": 109,
+  "lint": {
+    "outcome": "pass",
+    "variants": [
+      "-Wall",
+      "-Wall --assert -DASSERTIONS"
+    ],
+    "suppressions": []
+  },
+  "standalone_engine_generic_mapping": {
+    "outcome": "pass",
+    "scope": "Default VX_dxa_v2_engine only: generic Yosys synth -noabc and check -assert",
+    "raw_log_sha256": "3246a002db4d96895b7d91231a5ef13d9cf192c34f3d4addb035dc6b67cd653c"
+  },
+  "integrated_structure": {
+    "outcome": "pass",
+    "scope": "RTL test composition: elaboration, processes, memory inference/collection, check -assert; no combined logic mapping or physical inference",
+    "raw_log_sha256": "1601b7df0199eeacf73972b0ab153a434999dce69e39051b8b57956a910f68d1"
+  },
+  "assertion_hold": {
+    "original": {
+      "outcome": "pass",
+      "binary_sha256": "ed1d08863b5e1d6792c94410657bf1b61a455807137ff67ff673267625516ebf",
+      "rtl_sha256": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56"
+    },
+    "payload_flip": {
+      "outcome": "expected_assertion_failure",
+      "binary_sha256": "bad357250d7b2f09484037794e5fee408ef89bcea1951ff823e9e0bb6b3acabc",
+      "rtl_sha256": "9e6f4bae8a35ffbdf289f46db1cd0c4d58deffaa37793c756e09052bef8d1556"
+    },
+    "scope": "Held read response; baseline retires after a six-cycle stall and temporary payload mutation fails the actual SVA",
+    "raw_log_sha256": {
+      "assert_original.build.log": "9bca20402fa49d0c8076ac121ca79f5fe32ba50415dd726b3d21fdbdc68e4d06",
+      "assert_original.sim.log": "50805fb676aee5781fc76d2fbff6b2fa533065b53674c771b0d904d8ec2d7388",
+      "assert_payload_flip.build.log": "4d4de865a6bf51d5dea4f514b288bc8fc4087268210a2c10e8b63bf5705c946c",
+      "assert_payload_flip.sim.log": "9c83547c78c3623770ce536efa3779211ac2bb13826a24721de133de5ce65d30"
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact RTL/driver inputs, staged read and commit counts, bounded partial side-effect contract, unchanged legacy paths, active assertion and modeled endpoint evidence. Native Snappy witness externally decoded against libsnappy."
+  },
+  "remaining_scope": [
+    "Legacy ISA and actual SoC/CTA/barrier binding; no coherent arbitration or real PHY in this checkpoint",
+    "Destination isolation and transactional rollback are not supplied; failed commands may have partial writes and must not be consumed as a complete tile",
+    "Wider performance and physical validation, Bitcomp, and outstanding full-wave gates"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
