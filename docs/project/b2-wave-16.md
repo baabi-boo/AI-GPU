@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`619a3fe`](https://github.com/baabi-boo/AI-GPU/commit/619a3fe684d51aecfcfb099a203c9c42854c582a):
-82,460 production lines and 69,923 separate verification lines. The earlier
+[`a70f964`](https://github.com/baabi-boo/AI-GPU/commit/a70f964bbcb43122ba3dd7bafed6723ff21b0a9e):
+82,460 production lines and 71,220 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1046,6 +1046,16 @@ reader, feeder, and zlib wrapper. The [receipt](evidence/b2-wave-16/w16-de-zlib-
 checksum failure, and malformed header are separate cases. Held output
 is honored before private decoder reset, and successful subsequent
 reuse does not reset the shared guard or assert rollback.
+
+## W16-DXA-DEFLATE-HUFFMAN: real banked data and final size
+
+The [directed test](../../hw/rtl/dxa/v2/GUARDED_CTA_DEFLATE_HUFFMAN.md)
+adds fixed and dynamic raw mode-2 streams through the previously
+released guarded DXA path. The [receipt](evidence/b2-wave-16/w16-dxa-deflate-huffman.json) records **46,398
+checks in 4,546 cycles**. One correctly decoded payload is
+followed by a successful extra physical read. It causes the raw
+size failure and typed CTA failure even after every required banked
+write has committed. This checkpoint is verification only.
 
 ## Coherent SoC boundary
 
