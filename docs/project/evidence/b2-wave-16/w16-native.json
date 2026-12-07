@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-NATIVE",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Default-geometry native full-beat controller RTL composed from the HBM scheduler and SECDED, using two simulated PHY command and return domains",
+  "source_baseline": "27cbbed91f53c3a0bc818782893ef9384b15dc58",
+  "native_target": "make wave16-native",
+  "source_identity": "SHA-256 fingerprints for all six runner, RTL and test paths, checked before and after the configured run. Log digests identify this run.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/dv/hbm_de/tb_hbm3e_controller.cpp": "699354d725e5497d15d905edaa462a785378434f12e44dec69051bba5091f5b6",
+    "hw/dv/hbm_de/run_w16_native.py": "ea0e3c37cba1529caeee0fd5aa76bc114e65bee85afbd7cf69119626709323cf",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8"
+  },
+  "geometry": {
+    "channels": 2,
+    "banks_per_channel": 8,
+    "slots_per_channel": 8,
+    "data_bits": 512,
+    "beat_address_bits": 25
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "yosys_frontend": "slang"
+  },
+  "checks": {
+    "checks": 16502,
+    "native_completions": 337,
+    "cas_ch0": 163,
+    "cas_ch1": 174,
+    "reset_cancellations": 2
+  },
+  "counter_rejection_controls": [
+    "contradictory",
+    "duplicate",
+    "missing",
+    "truncated",
+    "unexpected_counter",
+    "wrong_target",
+    "zero"
+  ],
+  "steps": {
+    "lint": {
+      "outcome": "pass",
+      "verilator_flags": [
+        "-Wall",
+        "--assert",
+        "-DASSERTIONS"
+      ],
+      "raw_log_sha256": "645f628831dc60cfb998ab42bd4a8a32a14999ce7324ee0c32a930d65b49bc63"
+    },
+    "build": {
+      "outcome": "pass",
+      "binary_sha256": "f85df9985fdd2728231fc36f03e2049429439acd08f5fea2eddc8c9d6b9adefc",
+      "raw_log_sha256": "8ad089255ef9dc69ca7dca969bca12ce8c70210e024271d8ddfc1d432d5cbf13"
+    },
+    "simulate": {
+      "outcome": "pass",
+      "simulator_assertions_enabled": true,
+      "observed_sva_failures": 0,
+      "assertion_scope": "Controller and scheduler SVAs plus independent C++ PHY and native response scoreboard",
+      "raw_log_sha256": "faec402e14457d25b67bf8d601843cccd00924d15ae919a0f567ac12b676b831"
+    },
+    "generic_mapped_synthesis": {
+      "outcome": "pass",
+      "scope": "Yosys generic synth and logic mapping at default parameters, followed by check -assert; no cell-library mapping, timing, area, power or physical PHY inference",
+      "check_problems": 0,
+      "raw_log_sha256": "f80a3a9fc2e36c88f35f8a6d4eae375aa6e55c508da73238cc897b16f8162e6d"
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact native controller V3, W16-A leaves and native testbench; independent tag/completion, channel faults, ECC error and reset review for the modeled native boundary"
+  },
+  "remaining_scope": [
+    "P2 coherent SoC adapter and slice-local tag/address/partition/poison routing",
+    "AXI protocol behavior and byte-strobe or partial-beat support",
+    "Chipkill, background scrub, end-to-end HBM/DE/DXA/TMA and all remaining complete-wave gates",
+    "Physical PHY, timing closure, performance, FPGA, silicon and foundry qualification"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

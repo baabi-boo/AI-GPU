@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-A](https://github.com/baabi-boo/AI-GPU/commit/237c109b022b3b787a82229f42d9956b81700ace):
-73,311 production lines and 28,379 separate verification lines. Wave 16 adds
+[W16-DE](https://github.com/baabi-boo/AI-GPU/commit/27cbbed91f53c3a0bc818782893ef9384b15dc58):
+74,181 production lines and 29,114 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -35,8 +35,8 @@ provides the Slang plugin. This named build target creates a new evidence
 directory per run and leaves the default legacy GPU build unchanged. It
 fails on a failed process, a simulator warning or error, an invalid test
 counter record, or an input changing during the run. It doesn't mark the
-wave complete. The integrated controller and DXA/TMA tests remain separate
-from the standalone checkpoints.
+wave complete. The native controller and DXA/TMA are separate test scopes
+from the standalone leaves.
 
 ## W16-DE: standalone raw decompression checkpoint
 
@@ -71,7 +71,52 @@ target. The test is isolated from HBM and 5D DXA/TMA. Decoded bytes can stream
 before the final response; a downstream destination must not treat them as
 committed on a decode failure.
 
-## Native memory boundary
+## W16-NATIVE: full-beat controller with a modeled PHY
+
+[`VX_hbm3e_controller`](../../hw/rtl/hbm3e/VX_hbm3e_controller.sv) composes
+the scheduler and SECDED lanes. Its default profile has two independently
+scheduled channels, eight banks and eight outstanding slots per channel,
+and 512-bit full-beat transfers. The native host address is a 25-bit beat
+index, not a byte address; from the least-significant bits it selects
+channel, column, bank, then row. The host tag must be unique across both
+channels until the host accepts the response. Read and write operations can
+complete out of request order; the response echoes the tag and direction.
+
+A request handshake saves the transaction, not its result. Data commands
+need one matching return on the same PHY channel before healthy requests
+can retire. Row management and refresh commands do not need a data return.
+A newly admitted request on a faulted channel instead returns a tagged
+error without issuing a new data command. Host and PHY payloads are held
+stable under backpressure. A detected uncorrectable read or PHY error
+reports an error, zero read data and no correction flag. Each read codeword
+uses SECDED, not Chipkill. The controller has no byte-mask or read-modify-write
+interface.
+
+The PHY adapter must return each accepted data token once, eventually, on
+the original channel. Tokens use a finite generation counter; an arbitrary
+late duplicate matching a reused token after wrap is outside the contract.
+Reset cancels outstanding requests, and the PHY must flush old returns and
+reset command state with the controller. Physical memory ordering and
+rollback after writes are not implied by the modeled return sequence.
+
+The default-profile bench passed **16,502 checks**, including **337 tagged
+native completions** and **two coordinated-reset cancellations**. Directed
+and seeded cases covered independent channel and response stalls, return
+timing and reordering, stale-token rejection, refresh fault isolation, and
+SECDED correction and failure reporting. Native completions and accepted
+column commands are counted separately. See the [source-bound evidence](evidence/b2-wave-16/w16-native.json).
+
+```sh
+make wave16-native W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+From a configured out-of-tree build, this target runs pinned Verilator 5.050
+with assertions and strict lint, and slang-enabled Yosys generic mapped
+synthesis with `check -assert`. A new evidence directory is created per run
+under `W16_NATIVE_OUT`. This does not qualify any physical PHY, AXI, P2 fabric
+adapter, byte-strobe path, or end-to-end DXA/TMA.
+
+## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
 exposes one backing-memory request and response interface per L2 slice. The
@@ -91,11 +136,10 @@ downstream path before a response can be returned. A poisoned or uncorrectable
 read must not be reported as a successful data return. Partial writes must
 preserve unselected bytes and coordinate with scrubbing.
 
-Those are integration requirements, not claims that a completed adapter or
-physical HBM PHY is present. The current scheduler works within one
-pseudo-channel command domain. Its initial contract is device timing,
-backpressure and request selection, not AXI data transport or measured memory
-performance. SECDED is distinct from a deployed Chipkill mode.
+Those are requirements for the P2-to-HBM adapter, not features verified by
+the native controller bench. Each scheduler instance covers one command
+domain. Modeled channel independence is not AXI data transport, physical HBM
+timing, measured memory performance, or a deployed Chipkill mode.
 
 ## Verification sequence
 

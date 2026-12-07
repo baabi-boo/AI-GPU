@@ -23,15 +23,15 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (W16-A source `237c109`)
+### Cumulative Verified Progress Snapshot (W16-DE source `27cbbed`)
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`73,311`** (`14.66%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`74,181`** (`14.84%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,812` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(Pillars 1–3 SystemVerilog RTL to W16-A)* | `64,499` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e}/` |
+| — `rtl_silicon` *(Pillars 1–3 SystemVerilog RTL to W16-DE)* | `65,369` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `0` *(Waves 19–31)* | `365,000` | Scheduled in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`28,379`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de}/`, `ci/project/test_b2_*.py` |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`29,114`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de}/`, `ci/project/test_b2_*.py` |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Anti-bloat / Frozen-path / Clean-IP Violations** | **`0` / `0` / `0`** | `0` | `check_project.py`, `b2_program_tracker.py --verify` |
 
@@ -91,11 +91,13 @@ The standalone HBM scheduler and SECDED checkpoint passed 92,826 checks across t
 (`make wave16-a`; [evidence](docs/project/evidence/b2-wave-16/w16-a.json)). The standalone
 decompression checkpoint passed 221 raw LZ4, Snappy and DEFLATE jobs, including 35 expected
 rejections (`make wave16-de`; [evidence](docs/project/evidence/b2-wave-16/w16-de.json)).
-This does not qualify Bitcomp or a complete memory path. The next milestone is a native
-request through the HBM data-return path; AXI and integrated decompression/5D DXA/TMA
-require separate verification. The LOC snapshot above is pinned to W16-A, not the DE checkpoint.
+The two-channel native HBM controller passed 16,502 checks with a simulated PHY and a
+generic mapped Yosys synthesis check (`make wave16-native`;
+[evidence](docs/project/evidence/b2-wave-16/w16-native.json)). AXI, the coherent SoC adapter,
+integrated 5D DXA/TMA and Bitcomp remain outside these checkpoints. The LOC snapshot above
+is pinned to W16-DE, not the native checkpoint.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `426,689` Net Production LOC Remaining at W16-A)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `425,819` Net Production LOC Remaining at W16-DE)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|
