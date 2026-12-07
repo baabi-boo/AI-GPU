@@ -1,0 +1,181 @@
+{
+  "adr": "ADR-007",
+  "baseline": "84842c891f3b4127a75ddb04e050a667b77e1e88",
+  "checkpoint": "W16-HBM3E-AXI-WINDOW-PAIR-APERTURE",
+  "counts": {
+    "ar0": 2,
+    "ar1": 3,
+    "aw1": 1,
+    "b1": 1,
+    "cfg_hold": 115,
+    "cfg_results": 7,
+    "checks": 3521,
+    "configs": 7,
+    "conflict_hold": 67,
+    "conflict_reads": 3,
+    "conflicts": 2,
+    "cycles": 201,
+    "g0_req": 2,
+    "g0_rsp": 2,
+    "g1_req": 4,
+    "g1_rsp": 4,
+    "lane0": 1,
+    "lane1": 6,
+    "model_commits": 1,
+    "native_req": 7,
+    "native_rsp": 7,
+    "p31_0_cfg": 3,
+    "p31_1_cfg": 2,
+    "phy_rd": 6,
+    "phy_rsp": 7,
+    "phy_wr": 1,
+    "port0_cfg": 3,
+    "port1_cfg": 2,
+    "queued_writer_fence": 27,
+    "r0": 2,
+    "r1": 3,
+    "r_hold": 32,
+    "revoke_read_hold": 8,
+    "revoke_receipt_hold": 8,
+    "ro_dual_ar": 1,
+    "w1": 1,
+    "write_ack_hold": 8
+  },
+  "direct_source": {
+    "commit": "d1342ef597f825c02a7664337ac30de77dd5027c",
+    "raw_result_sha256": "c7fbd3900759d29f7321d8e3db994bcfe7075c18d1ea6655663ea239525d691c",
+    "tree": "ff8de751bb22215d5d7da31801a401e717a6ad2f"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "frozen_scorer_reused": true,
+  "hosted_governance_verified": false,
+  "limits": {
+    "default_soc": false,
+    "exhaustive_port_cross_lane": false,
+    "global_isolation": false,
+    "new_workload_claimed": false,
+    "physical_device": false,
+    "rollback": false
+  },
+  "makefile_in_sha256": "d3e9bbf0239db0ae1484cac47892077f02f6278bf71587bf591e0ff608d96ac3",
+  "named_source": {
+    "commit": "ab697cfcc846e2777d755d6e552bed4948586199",
+    "summary_sha256": "d8596196dcae75f939aae718da5bca65c6744f4b0b1e2e3527265b3a2d3a5f89",
+    "tree": "c7ac3438ab994c73d233bac1c0ffb12cc9edd998"
+  },
+  "negative_controls": {
+    "cross_axi_read_addresses": {
+      "compile_log_sha256": "085f1254408ebca8914d4b52afe5a3ee934ad240f92e290ac49a97d919b7e7de",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "07249a1afb87d597e7190cb3be6a18e21d23c7352b732b4902fa6dacf3e8257f",
+      "observation": "tb_hbm3e_axi_window_pair_cfg: wrong real P42 accepted P31 window result at cycle 28",
+      "simulate_log_sha256": "a01f0f6812f046222e7455b5f78ad89ff422a8d9666a2acf3c3c3a394970f23a",
+      "source_variant_sha256": "9c159e43b8ce61a24b55f6cbe80e980ed8a509bfed7c1dddacd312439b7203e8",
+      "translate_log_sha256": "2154683d421be16dec4bf252e93b5226649f57bc4797f46521f5e4881dd8c250",
+      "witness_scope": "The checker caught the wrong scoped P31 window result, not a successful crossed-address read."
+    },
+    "cross_axi_read_payloads": {
+      "compile_log_sha256": "13b5cbf5c3318c5ae10955c2e3fb4dace6d009e9846a99ac5a40ff666b65ec6a",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "c06d3e097b9d44e32298a12af70aabde0fc5754f855423f0c7f6394c8c430bf1",
+      "observation": "tb_hbm3e_axi_window_pair_cfg: guarded AXI read recipient, data, RESP or LAST differs at cycle 49",
+      "simulate_log_sha256": "38ae457a907e2dd48c14b6a1cd4cd5af0c8137a241cc3bfc45d7f60d991691a7",
+      "source_variant_sha256": "0eff216854de8cac1d446a6fe21c6f3838bdb2635f89ebe7a36f7d016e6b7bae",
+      "translate_log_sha256": "0e193208bbb79f2459587db5ca9ab1dd174e6b1cb46a7bdb20007c00ca80a22c",
+      "witness_scope": "The checker observed wrong data on the read path before it would count the transfer; no mistaken host acceptance is claimed."
+    },
+    "cross_configuration_destination": {
+      "compile_log_sha256": "6b170362d3495f1b2ccadedf934dc470be70b2961084e9e9346ea16c1d9fdaea",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "1e04a556abc55f5380b91db810f48b04f6f5a260132c72d7c089381c815e6f54",
+      "observation": "tb_hbm3e_axi_window_pair_cfg: wrong actual P42 new-address admission during this control lease at cycle 2",
+      "simulate_log_sha256": "85518bf3bf818a8fadb110227aea68b68de7965d5d24a3c669bf996d55fd8295",
+      "source_variant_sha256": "c3db3485aefbdf56bfb46222d90735e9e183ddbb9b53d596c484b7d25203eec8",
+      "translate_log_sha256": "77c29a3fcf205bda4b6d7ecf553d976397c1007ec3cec8bc0210209d59353568",
+      "witness_scope": "The checker saw the wrong local port admission condition; no erroneous external grant completion is claimed."
+    },
+    "wrong_axi_write_mask": {
+      "compile_log_sha256": "2cbba45b3695a883600174a9a3a2a1cb226152eb3d1aaa4b5006784486164ade",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "f64403af6499dbe96e7221ad5b7f8d7ad7eeecfe9626f32be13d2894ef601697",
+      "observation": "tb_hbm3e_axi_window_pair_cfg: unexpected actual guard offer, physical alias, or lost byte enables at cycle 152",
+      "simulate_log_sha256": "da1a9e5d311f82cb47c7f393211c44b31a01cc710ab0074e3da560b88819edda",
+      "source_variant_sha256": "8d18e258dff4fe200f98d0c79398c445270bfcf976c4d7e3f4870f0334d4d02f",
+      "translate_log_sha256": "a8a26f230739b59bdffb9201c3df314cf0faa1bde5076bf09e1c05732fac0c11",
+      "witness_scope": "The checker caught the wrong byte enables on the genuine guard offer before the sampling edge; it does not establish a wrong memory write."
+    }
+  },
+  "observed": {
+    "both_modeled_channels_covered": true,
+    "new_production_instance_drives_the_actual_modeled_phy_path": true,
+    "old_workload_raw_result_exactly_reproduced": true
+  },
+  "schema_version": 1,
+  "scope": "opt-in production two-AXI HBM aperture; frozen P43 scoreboard through actual production integration/modeled PHY; no default, global protection, rollback, device or exhaustive routing qualification",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/axi_window_pair_aperture/tb_hbm3e_axi_window_pair_cfg_top.sv": "370495b2832eaa0ace71775ecf309c022033457c8f47923859424a7cea44b4cf",
+    "hw/dv/hbm_de/run_hbm3e_axi_window_pair_aperture.py": "955e42ddb3a7fa1c2df1f5899d3b61cdc1a0b87f9bfb66e69333e5d22e6ba108",
+    "hw/dv/hbm_de/tb_hbm3e_axi_window_pair_cfg.cpp": "431837d9955c6acedeb16612fbe40481a1a6b64e8b56f2e1bd2327f5a672f1f2",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv": "48b35dd56cb67ee4fc81f8db5017df39dfda904fddc3d945cbb6067cccccb96d",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_cfg.sv": "df14f100eba64702085c4214f61e9550001dea20e0954538fa223e3110214d8d",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_top.sv": "24be874a70628cfd70666677bf72e7eb2dbe32ebe9ab10d79a45f58be3e06b28",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-hbm3e-axi-window-pair-aperture",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "fbdb732dee93fa1236b669f11a28f8dc435629f6d0e3c14b2fa093d188bc2416",
+    "classes_sha256": "b231d0cefc21e0dfeeeba2b9c2d4e27b4324f99d7abd51f12671f095cc37584a",
+    "rejected_parser_controls": 47,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11012317184,
+      "last_sampled_available_bytes": 11006529536,
+      "minimum_sampled_available_bytes": 11006529536,
+      "peak_sampled_artifact_bytes": 5787648,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_axi_window_pair_cfg.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_axi_window_pair_cfg_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/axi_window_pair_aperture/tb_hbm3e_axi_window_pair_cfg_top.sv": "370495b2832eaa0ace71775ecf309c022033457c8f47923859424a7cea44b4cf",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv": "48b35dd56cb67ee4fc81f8db5017df39dfda904fddc3d945cbb6067cccccb96d",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_cfg.sv": "df14f100eba64702085c4214f61e9550001dea20e0954538fa223e3110214d8d",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_top.sv": "24be874a70628cfd70666677bf72e7eb2dbe32ebe9ab10d79a45f58be3e06b28",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "958aa8f8227e3c2fa36e0a14a9ab2cb0be5323e601eadf13c24da71cf249e365",
+    "verilator_version": "5.050"
+  }
+}

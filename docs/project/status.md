@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d44bcb0`](https://github.com/baabi-boo/AI-GPU/commit/d44bcb0d122bd00a3aa37b717680469a063ae535)
-counts **88,396 / 500,000 production lines** (17.68%) and **106,788 separate verification lines**.
+The local verified program snapshot at [`ab697cf`](https://github.com/baabi-boo/AI-GPU/commit/ab697cfcc846e2777d755d6e552bed4948586199)
+counts **88,573 / 500,000 production lines** (17.71%) and **107,417 separate verification lines**.
+The [production two-port AXI aperture](evidence/b2-wave-16/w16-hbm3e-axi-window-pair-aperture.json) reproduced
+the existing 3,521-check workload through one actual RTL instance.
+It joins the two window drains and the grant coordinator to the
+shared guard and existing modeled PHY. It is opt-in and does not
+switch the stock SoC memory path.
 The [two-client AXI window coordinator](evidence/b2-wave-16/w16-hbm3e-axi-window-pair-cfg.json) passed
 3,521 checks. It preserves existing grants on writable overlap,
 allows concurrent reads under overlapping read-only grants, and

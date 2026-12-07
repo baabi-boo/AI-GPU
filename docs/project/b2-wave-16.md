@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`d44bcb0`](https://github.com/baabi-boo/AI-GPU/commit/d44bcb0d122bd00a3aa37b717680469a063ae535):
-88,396 production lines and 106,788 separate verification lines. The earlier
+[`ab697cf`](https://github.com/baabi-boo/AI-GPU/commit/ab697cfcc846e2777d755d6e552bed4948586199):
+88,573 production lines and 107,417 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1488,6 +1488,15 @@ waits for the real revocation receipt before authorizing the
 queued writer. The accepted write was read back from modeled memory. The [design](../../hw/rtl/hbm3e/AXI_WINDOW_PAIR_CFG.md)
 limits this result to two configured clients of the same modeled
 guard. It does not close Wave 16.
+
+## W16-HBM3E-AXI-WINDOW-PAIR-APERTURE: production composition
+
+The [production two-port AXI aperture](evidence/b2-wave-16/w16-hbm3e-axi-window-pair-aperture.json) reproduced
+the existing 3,521-check workload through one actual RTL instance.
+It joins the two window drains and the grant coordinator to the
+shared guard and existing modeled PHY. It is opt-in and does not
+switch the stock SoC memory path. The [design](../../hw/rtl/hbm3e/AXI_WINDOW_PAIR_APERTURE.md)
+sets the opt-in boundary and lane coverage limits. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
