@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`ab697cf`](https://github.com/baabi-boo/AI-GPU/commit/ab697cfcc846e2777d755d6e552bed4948586199):
-88,573 production lines and 107,417 separate verification lines. The earlier
+[`055eb7f`](https://github.com/baabi-boo/AI-GPU/commit/055eb7f32654364d6b0bcebd4765a3da87ffda21):
+88,573 production lines and 107,958 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1497,6 +1497,16 @@ It joins the two window drains and the grant coordinator to the
 shared guard and existing modeled PHY. It is opt-in and does not
 switch the stock SoC memory path. The [design](../../hw/rtl/hbm3e/AXI_WINDOW_PAIR_APERTURE.md)
 sets the opt-in boundary and lane coverage limits. Wave 16 remains open.
+
+## W16-HBM3E-AXI-WINDOW-SYNTHESIS: four generic maps
+
+The [AXI window synthesis check](evidence/b2-wave-16/w16-hbm3e-axi-window-synthesis.json) reproduced four
+generic maps: default and narrow profiles of the real AXI drain
+hierarchy and of the standalone two-window controller. Both runs
+matched all four path-normalized design and flow fingerprints.
+This adds verification, not production lines or physical results. The [design](../../hw/rtl/hbm3e/AXI_WINDOW_SYNTHESIS.md)
+separates the mapped hierarchy from the controller-only cases.
+Wave 16 remains open.
 
 ## Coherent SoC boundary
 

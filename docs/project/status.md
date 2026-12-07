@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`ab697cf`](https://github.com/baabi-boo/AI-GPU/commit/ab697cfcc846e2777d755d6e552bed4948586199)
-counts **88,573 / 500,000 production lines** (17.71%) and **107,417 separate verification lines**.
+The local verified program snapshot at [`055eb7f`](https://github.com/baabi-boo/AI-GPU/commit/055eb7f32654364d6b0bcebd4765a3da87ffda21)
+counts **88,573 / 500,000 production lines** (17.71%) and **107,958 separate verification lines**.
+The [AXI window synthesis check](evidence/b2-wave-16/w16-hbm3e-axi-window-synthesis.json) reproduced four
+generic maps: default and narrow profiles of the real AXI drain
+hierarchy and of the standalone two-window controller. Both runs
+matched all four path-normalized design and flow fingerprints.
+This adds verification, not production lines or physical results.
 The [production two-port AXI aperture](evidence/b2-wave-16/w16-hbm3e-axi-window-pair-aperture.json) reproduced
 the existing 3,521-check workload through one actual RTL instance.
 It joins the two window drains and the grant coordinator to the

@@ -1,0 +1,256 @@
+{
+  "adr": "ADR-007",
+  "baseline": "1a1efd06fa8cfe5ae7442ca40809efe44b2ab164",
+  "cases": {
+    "drain-default": {
+      "boundaries": {
+        "direct_external_guard_pins": 14,
+        "direct_native_seam_pins": 13,
+        "direct_outer_AXI_non_gates": 25,
+        "direct_outer_B_R_pins": 10,
+        "distinct_AXI_handshake_pins": 6,
+        "private_config_pins": 12,
+        "topology": "drain -> u_axi -> u_bridge; drain -> u_window"
+      },
+      "direct_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "d428e4c23b3e35546d54f46096412edc7b169a0f29a500e1229758edbaf6cf52",
+        "flow": "4155fade64242e06f1cb5b29106ada28ea9d5af83ef4bbb007252d4bb2916c30",
+        "mapped": "a704098132a156f6a491e46aa43d20a6928fae44e313201dd4efec2a6380cefa",
+        "mapping_log": "6d42592a8e85143a93972cf96a233d2ebe4e628ee09280a804aa4ebf4c136e6a"
+      },
+      "elaborated_and_mapped_logical_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "ee002ce39bf926fdf3e5dca5b8ecf717feca80e09ec57ca88e9ac3f137a92bfd",
+        "flow": "576a315e1ed41e7ba84a5a609433a6481c1be9e6d3ceed80b8136b04875be054",
+        "mapped": "73cb4201e4950be0947915310d17366e66c3df480c45ef99a0c51acab3b15b2a"
+      },
+      "generic_cells": 9388,
+      "mapping_checks": {
+        "bound_source_scripts": 33,
+        "check_problems": 0,
+        "executed": 33,
+        "generic_library_loads": 33,
+        "reintegrations": 33,
+        "starts": 33
+      },
+      "named_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "d428e4c23b3e35546d54f46096412edc7b169a0f29a500e1229758edbaf6cf52",
+        "flow": "327717099dae89c90b1042131c7cd2550b8ffe17b26853e5c45a21abf28a05ea",
+        "mapped": "a704098132a156f6a491e46aa43d20a6928fae44e313201dd4efec2a6380cefa",
+        "mapping_log": "eaa647da3621d501469c0c1fa943e2965865699e3152db47c6cdfda7565ea9b7"
+      },
+      "one_bit_flip_flops": 3108,
+      "parameters": {
+        "AXI_ADDR_BITS": 48,
+        "AXI_ID_BITS": 8,
+        "CFG_TAG_BITS": 8,
+        "GUARD_ADDR_BITS": 25,
+        "GUARD_TAG_BITS": 8
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_axi.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv"
+      ],
+      "top": "VX_hbm3e_axi_guarded_window_drain"
+    },
+    "drain-narrow": {
+      "boundaries": {
+        "direct_external_guard_pins": 14,
+        "direct_native_seam_pins": 13,
+        "direct_outer_AXI_non_gates": 25,
+        "direct_outer_B_R_pins": 10,
+        "distinct_AXI_handshake_pins": 6,
+        "private_config_pins": 12,
+        "topology": "drain -> u_axi -> u_bridge; drain -> u_window"
+      },
+      "direct_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "eb26193bfcfc2609e379d1add8fdda7a9bcc969be11bcc7d28748caddfeeec90",
+        "flow": "119ee759a98cb1c183eff2f06107a4b700593d3034e75379f83ae690df5d38a6",
+        "mapped": "bfa4a973f1beffec93512e15cd30d1f10bd41873b4af16afb47520a3d59eb316",
+        "mapping_log": "95969bc96f4dd85b45155f1a258c0387c4283e340851425f260e4ba9d3e9982d"
+      },
+      "elaborated_and_mapped_logical_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "f5534b8f230ba88f8db8ef9e10de752b715ab687fe52af61944a0bb60273e912",
+        "flow": "d89ada81889c1370e8278e76207ed650273d762ce680b8f24120afa1a382a1c8",
+        "mapped": "df210072372633f2ca9d7d3375f7658e7b4dc8acb4ebab6c7bd4fee0202329b3"
+      },
+      "generic_cells": 8368,
+      "mapping_checks": {
+        "bound_source_scripts": 33,
+        "check_problems": 0,
+        "executed": 33,
+        "generic_library_loads": 33,
+        "reintegrations": 33,
+        "starts": 33
+      },
+      "named_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "eb26193bfcfc2609e379d1add8fdda7a9bcc969be11bcc7d28748caddfeeec90",
+        "flow": "ebb64ad43edd2ad217de1773de204ab3fd62c7048ce852ae129e498c7fe88ae2",
+        "mapped": "bfa4a973f1beffec93512e15cd30d1f10bd41873b4af16afb47520a3d59eb316",
+        "mapping_log": "ea52162f5d11897768c9f46a5baae00bc7fafab7028a3c37e155b83ad9753d7d"
+      },
+      "one_bit_flip_flops": 2901,
+      "parameters": {
+        "AXI_ADDR_BITS": 32,
+        "AXI_ID_BITS": 4,
+        "CFG_TAG_BITS": 3,
+        "GUARD_ADDR_BITS": 6,
+        "GUARD_TAG_BITS": 7
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_axi.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv"
+      ],
+      "top": "VX_hbm3e_axi_guarded_window_drain"
+    },
+    "pair-default": {
+      "boundaries": {
+        "topology": "standalone control; both P42 config buses external"
+      },
+      "direct_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "0a6cde65185aab409d66b8a6161750076b1b1572a4a2b74b9a210dc3b3e68df7",
+        "flow": "2a0d9306b42601e61e8df916d7f87e60decac343fa5fa372d8c8c9fa0d55d343",
+        "mapped": "94028a3c6fc3997b52e1c4bcf79c635ddb2cc9bc3ccf11bb28d352425df1626e",
+        "mapping_log": "0c5f2a412b5feaf6a234a1faa5fd82c2589d8812a94319d705bfe627a6210f71"
+      },
+      "elaborated_and_mapped_logical_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "e893e7e8286ca8b766db920d2f76ddc9766285d91427e6fc5d1301696fabd75d",
+        "flow": "ffe2f66ea0e8fa6a9effeffc3cb3b406bbb86e4aae66e0c0d77e1c485effe263",
+        "mapped": "001be3462fd04506e5022e5be757a1ba150ca4449757ff4001f953a8898e66d5"
+      },
+      "generic_cells": 1489,
+      "mapping_checks": {
+        "bound_source_scripts": 7,
+        "check_problems": 0,
+        "executed": 7,
+        "generic_library_loads": 7,
+        "reintegrations": 7,
+        "starts": 7
+      },
+      "named_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "0a6cde65185aab409d66b8a6161750076b1b1572a4a2b74b9a210dc3b3e68df7",
+        "flow": "2bdd7dcd1f5396a6bbcd649531229f6139c6ca52a0462ee6609f2407750503db",
+        "mapped": "94028a3c6fc3997b52e1c4bcf79c635ddb2cc9bc3ccf11bb28d352425df1626e",
+        "mapping_log": "e9952bc7d23644e7573f887ec3b71016cfdef3924d3a1987f3c88ed305dc03df"
+      },
+      "one_bit_flip_flops": 216,
+      "parameters": {
+        "CFG_TAG_BITS": 8,
+        "GUARD_ADDR_BITS": 25
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_cfg.sv"
+      ],
+      "top": "VX_hbm3e_axi_window_pair_cfg"
+    },
+    "pair-narrow": {
+      "boundaries": {
+        "topology": "standalone control; both P42 config buses external"
+      },
+      "direct_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "d734abd33e8cd50a46ec6bbc488011b3e406a788678ca47257703fe3a395a168",
+        "flow": "711306e1439562cd1f72a5292bb1a1a9568faac6d3b66ebde4ab549851f4ded8",
+        "mapped": "b4589accad51c3009a374f1af102ccd23978dac2982cc8f96582354c587da55f",
+        "mapping_log": "6c42df40c2c069519d6839f1d126f197ae348b2b3a7ccab5dec2db1226da92ec"
+      },
+      "elaborated_and_mapped_logical_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "15194bcf171a95f2b0b43eba181c70029c040c75dd7bb7d20de94001f3ee8bb8",
+        "flow": "cc3bc4fb39c1b5b6e55a5b8a3f89392c95a6b125235d21057a3db5109c58a615",
+        "mapped": "f35727d1871cfb6ebf83c2a5aa87d8d0bfb42bef95373be13263b46887126de5"
+      },
+      "generic_cells": 666,
+      "mapping_checks": {
+        "bound_source_scripts": 7,
+        "check_problems": 0,
+        "executed": 7,
+        "generic_library_loads": 7,
+        "reintegrations": 7,
+        "starts": 7
+      },
+      "named_raw_artifact_sha256": {
+        "abc_script": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+        "elaborated": "d734abd33e8cd50a46ec6bbc488011b3e406a788678ca47257703fe3a395a168",
+        "flow": "07744868d8aa08d5fea1af520d808a470706dcf06cb0bc10e0abdddcf5e513ac",
+        "mapped": "b4589accad51c3009a374f1af102ccd23978dac2982cc8f96582354c587da55f",
+        "mapping_log": "86c50036ddf93355d4c93e3586051759984a55b9d235546df25ed0083984668b"
+      },
+      "one_bit_flip_flops": 97,
+      "parameters": {
+        "CFG_TAG_BITS": 3,
+        "GUARD_ADDR_BITS": 6
+      },
+      "rtl_inputs": [
+        "hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_cfg.sv"
+      ],
+      "top": "VX_hbm3e_axi_window_pair_cfg"
+    }
+  },
+  "checkpoint": "W16-HBM3E-AXI-WINDOW-SYNTHESIS",
+  "combined_aperture_mapped": false,
+  "complete_runtime_pinned": false,
+  "direct_artifact_manifest_sha256": "65afe5d702d3797252d399bb42d1deb181008bdd8739fa8ddf1c825e5e82ea35",
+  "direct_summary_sha256": "3498c60615787816c7057df5ec7d2d1d1ebff2c7ac822ac936cdae66c2508e59",
+  "evidence_level": "rtl_verified",
+  "formal_equivalence": false,
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "max_artifact_bytes": 134217728,
+    "min_running_free_bytes": 10871635968,
+    "min_start_free_bytes": 11005853696,
+    "timeout_seconds": 90
+  },
+  "logical_designs_match_between_runs": true,
+  "makefile_in_sha256": "5eb567a3a5af4593d94230be98d8101b07be22249aadb6a3824a36d6ae98a1f9",
+  "named_artifact_manifest_sha256": "0a2aaae39f5408dfa8a78bc3f06d42c2259a01deb0476d76479946160b645614",
+  "named_source": {
+    "revision": "055eb7f32654364d6b0bcebd4765a3da87ffda21",
+    "summary_sha256": "c7c921e902d3c93315c0fa70effe824a0869bbbba6778b7c744650591edb68ba",
+    "tree": "9cf70b989a39bd8a91eb23b3f126316c5ce3bd9b"
+  },
+  "pinned_suite_files_sha256": {
+    "bin/yosys": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+    "bin/yosys-abc": "9a47b87ed0f705246d61b289669c5540a42f31203da2c7971e35baed9fdfb4cf",
+    "lib/ld-linux-x86-64.so.2": "c5e80a563850d6ab5c2f2482e4202d9c1b71fbf44854b8c399e63527202c64e1",
+    "libexec/yosys": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+    "libexec/yosys-abc": "6438c9642b5d1e4423f8a8e933518cc9937292e12e4f32654c0370d8cf3b5ea7",
+    "share/yosys/plugins/slang.so": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+    "share/yosys/techmap.v": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847"
+  },
+  "placement_or_timing": false,
+  "runner_sha256": "4106dd85cd90fdf07371fea3a5329b8b31a8a46c6bb07874be466b2eb98f1232",
+  "schema_version": 1,
+  "scope": {
+    "external_guard_boundary": true,
+    "formal_or_physical": false,
+    "generic_mapping_only": true,
+    "logical_path_roles": "exact staged project RTL and the pinned suite techmap; src locations retained",
+    "p42_contains_real_axi_and_window": true,
+    "p43_coordinator_standalone": true
+  },
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv": "48b35dd56cb67ee4fc81f8db5017df39dfda904fddc3d945cbb6067cccccb96d",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_window_pair_cfg.sv": "df14f100eba64702085c4214f61e9550001dea20e0954538fa223e3110214d8d",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9"
+  },
+  "target": "make wave16-hbm3e-axi-window-synthesis",
+  "technology_mapping": false
+}
