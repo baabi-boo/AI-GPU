@@ -490,10 +490,14 @@ int main(int argc, char** argv) {
         int ack_cnt = 0;
         int nack_cnt = 0;
         int nack_or_ack = 0;
+        std::array<bool, 2> response_seen{};
         for (int c = 0; c < 300 && nack_or_ack < 2; ++c) {
             h.service_cycle(reqs, rsps);
             for (const auto& r : rsps) {
                 if (r.txn_id == 22 || r.txn_id == 23) {
+                    const auto response_idx = r.txn_id - 22;
+                    check(!response_seen[response_idx], "Concurrent Upgrade produced no duplicate response");
+                    response_seen[response_idx] = true;
                     ++nack_or_ack;
                     if (r.rsp_op == CohRspOp::COH_RSP_ACK || r.rsp_op == CohRspOp::COH_RSP_DATA_M) {
                         check(r.grant_state == MoesiStable::MOESI_M, "Upgrade winner receives MOESI_M grant");
@@ -506,8 +510,25 @@ int main(int argc, char** argv) {
             }
             rsps.clear();
         }
-        check(nack_or_ack == 2 && ack_cnt == 1 && nack_cnt == 1,
+        check(nack_or_ack == 2 && response_seen[0] && response_seen[1] && ack_cnt == 1 && nack_cnt == 1,
               "Concurrent upgrade race serialized cleanly (1 winner ACK, 1 loser NACK)");
+
+        uint64_t cold_upg_addr = make_line_addr(5, 1);
+        Sector512 cold_upg_data = fill_sec(0x77760000ULL);
+        h.init_line(cold_upg_addr, cold_upg_data);
+        CohReq cold_upg{true, 24, 3, 0, CohReqOp::COH_REQ_UPGRADE, L2AmoOp::L2_AMO_NONE,
+                        L2Dtype::L2_DTYPE_INT32, cold_upg_addr};
+        CohRsp cold = h.run_single_txn(cold_upg, 3);
+        check(cold.valid && cold.rsp_op == CohRspOp::COH_RSP_NACK && cold.grant_state == MoesiStable::MOESI_I,
+              "Cold Upgrade by a non-sharer NACKs without a grant");
+        cold_upg.txn_id = 25;
+        cold_upg.op = CohReqOp::COH_REQ_GETM;
+        cold = h.run_single_txn(cold_upg, 3);
+        check(cold.valid && cold.rsp_op == CohRspOp::COH_RSP_DATA_M && cold.data == cold_upg_data,
+              "Retrying the cold Upgrade as GetM returns the original backing data");
+        if (cold.valid && cold.rsp_op == CohRspOp::COH_RSP_DATA_M) {
+            h.update_l1_on_grant(3, cold_upg_addr, MoesiStable::MOESI_M, cold.data, true);
+        }
 
         // O-owner PutS must preserve SWMR (owner remains in sharer_vec)
         uint64_t o_puts_addr = make_line_addr(4, 3);
@@ -530,6 +551,190 @@ int main(int argc, char** argv) {
         CohRsp o_chk = h.run_single_txn(
             CohReq{true, 27, 2, 0, CohReqOp::COH_REQ_GETS, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, o_puts_addr}, 2);
         check(o_chk.valid && o_chk.data == o_dirty, "Post O-owner PutS GetS still retrieves dirty data from owner");
+    }
+
+    // -------------------------------------------------------------------------
+    // Independent misses in the same directory set must not share a free way.
+    {
+        h.reset();
+        constexpr uint64_t first = 0;
+        constexpr uint64_t alias = 0x10000;
+        const auto stale = fill_sec(0x1111);
+        const auto dirty = fill_sec(0x3333);
+        h.init_line(first, stale);
+        h.init_line(alias, fill_sec(0x2222));
+        const auto slice = l2_hash_slice_id(first, false);
+        check(slice == l2_hash_slice_id(alias, false), "Directory set regression uses one slice");
+        std::array<CohReq, NUM_SLICES> pending{};
+        std::vector<CohRsp> responses;
+        std::array<int, 2> grants{};
+        for (int cycle = 0; cycle < 120; ++cycle) {
+            if (cycle < 2) {
+                pending[slice] = CohReq{true, static_cast<uint8_t>(81 + cycle),
+                    static_cast<uint8_t>(cycle), 0, CohReqOp::COH_REQ_GETM,
+                    L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, cycle == 0 ? first : alias};
+            }
+            h.service_cycle(pending, responses);
+            pending = {};
+            for (const auto& r : responses) {
+                if (r.txn_id != 81 && r.txn_id != 82) {
+                    check(false, "Same-set misses produced an unexpected response");
+                    continue;
+                }
+                const auto index = r.txn_id - 81;
+                ++grants[index];
+                check(r.valid && r.grant_state == MoesiStable::MOESI_M, "Same-set GetM obtained Modified");
+                h.update_l1_on_grant(index, index == 0 ? first : alias, r.grant_state,
+                    index == 0 ? dirty : r.data, index == 0);
+            }
+            responses.clear();
+        }
+        check(grants[0] == 1 && grants[1] == 1, "Both same-set misses complete exactly once");
+        const auto read = h.run_single_txn(CohReq{true, 83, 2, 0, CohReqOp::COH_REQ_GETS,
+            L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, first});
+        check(read.valid && read.data == dirty && read.grant_state == MoesiStable::MOESI_S &&
+              h.l1_entry(first, 0).state == MoesiStable::MOESI_O,
+              "Same-set lookahead preserves dirty data and does not grant exclusive ownership to the reader");
+    }
+
+    // -------------------------------------------------------------------------
+    // A directory replacement under snoop backpressure must preserve its victim's newest data.
+    {
+        h.reset();
+        dut->repl_policy = static_cast<uint8_t>(L2ReplPolicy::L2_REPL_PLRU);
+        constexpr uint64_t set_stride = 0x100000;
+        auto request = [](uint8_t id, uint8_t node, uint64_t address, CohReqOp op) {
+            return CohReq{true, id, node, 0, op, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, address};
+        };
+        for (uint8_t i = 0; i < 5; ++i) h.init_line(i * set_stride, fill_sec(0x1100 + i));
+        for (uint8_t i = 0; i < 4; ++i) {
+            const auto address = i * set_stride;
+            const auto grant = h.run_single_txn(request(64 + i, i, address, CohReqOp::COH_REQ_GETM));
+            check(grant.valid && grant.grant_state == MoesiStable::MOESI_M, "Victim setup grants Modified");
+            h.update_l1_on_grant(i, address, grant.grant_state, fill_sec(0x3300 + i), true);
+        }
+
+        dut->snp_out_ready = 0;
+        std::array<CohReq, NUM_SLICES> pending{};
+        std::vector<CohRsp> responses;
+        pending[0] = request(80, 3, 4 * set_stride, CohReqOp::COH_REQ_GETM);
+        h.service_cycle(pending, responses);
+        pending = {};
+
+        uint64_t victim = 0;
+        bool have_victim = false;
+        for (int cycle = 0; cycle < 80 && !have_victim; ++cycle) {
+            dut->clk = 0;
+            dut->eval();
+            const auto snoop = unpack_coh_snp(dut->snp_out.data(), SNP_WORDS, 0);
+            if (snoop.valid) {
+                victim = snoop.addr;
+                have_victim = true;
+            } else {
+                h.service_cycle(pending, responses);
+            }
+        }
+        const auto victim_index = victim / set_stride;
+        check(have_victim && victim % set_stride == 0 && victim_index < 4,
+              "Replacement selected a dirty victim while snoop was stalled");
+        if (have_victim && victim_index < 4) {
+            const auto owner = static_cast<uint8_t>(victim_index);
+            auto writeback = request(81, owner, victim, CohReqOp::COH_REQ_PUTM);
+            writeback.wdata = fill_sec(0x3300 + owner);
+            pending[0] = writeback;
+            h.service_cycle(pending, responses);
+            pending = {};
+            int retries = 0;
+            int accepted = 0;
+            for (int cycle = 0; cycle < 50; ++cycle) {
+                if (cycle != 0) h.service_cycle(pending, responses);
+                for (const auto& r : responses) {
+                    if (r.txn_id == 81) {
+                        retries += r.rsp_op == CohRspOp::COH_RSP_NACK;
+                        accepted += r.rsp_op == CohRspOp::COH_RSP_WB_ACK;
+                    }
+                }
+                responses.clear();
+            }
+            check(retries == 1 && accepted == 0, "Unaccepted dirty writeback requests exactly one retry");
+            check(h.l1_entry(victim, owner).state == MoesiStable::MOESI_M &&
+                  h.l1_entry(victim, owner).dirty, "Victim owner retains dirty data until snooped");
+            dut->snp_out_ready = 0xf;
+            int replacement_grants = 0;
+            for (int cycle = 0; cycle < 350; ++cycle) {
+                h.service_cycle(pending, responses);
+                for (const auto& r : responses) {
+                    if (r.txn_id == 80) {
+                        ++replacement_grants;
+                        check(r.valid && r.grant_state == MoesiStable::MOESI_M, "Replacement receives Modified");
+                        h.update_l1_on_grant(3, 4 * set_stride, r.grant_state, r.data, false);
+                    }
+                }
+                responses.clear();
+            }
+            check(replacement_grants == 1, "Replacement completed after the victim answered its snoop");
+            const auto read = h.run_single_txn(request(82, (owner + 1) % 4, victim, CohReqOp::COH_REQ_GETS));
+            check(read.valid && read.data == writeback.wdata,
+                  "Read after replacement returned the victim's latest dirty data");
+        }
+        dut->snp_out_ready = 0xf;
+    }
+
+    // -------------------------------------------------------------------------
+    // Ordinary snoops must also hold an early completion across backpressure.
+    {
+        h.reset();
+        const std::array<uint64_t, 2> lines{0, 0x80};
+        std::array<CohReq, NUM_SLICES> pending{};
+        std::vector<CohRsp> responses;
+        std::array<int, 2> reads{};
+        std::array<int, 2> writebacks{};
+        auto request = [](uint8_t id, uint8_t node, uint64_t address, CohReqOp op) {
+            return CohReq{true, id, node, 0, op, L2AmoOp::L2_AMO_NONE, L2Dtype::L2_DTYPE_INT32, address};
+        };
+        auto tick = [&] {
+            h.service_cycle(pending, responses);
+            pending = {};
+            for (const auto& rsp : responses) {
+                if (rsp.txn_id == 90 || rsp.txn_id == 91) {
+                    const auto index = rsp.txn_id - 90;
+                    ++reads[index];
+                    check(rsp.valid && rsp.data == fill_sec(0x3300 + index),
+                          "Stalled snoop returns the written-back data");
+                    h.update_l1_on_grant(2, lines[index], rsp.grant_state, rsp.data, false);
+                } else if (rsp.txn_id == 92 || rsp.txn_id == 93) {
+                    const auto index = rsp.txn_id - 92;
+                    ++writebacks[index];
+                    check(rsp.valid && rsp.rsp_op == CohRspOp::COH_RSP_WB_ACK,
+                          "Racing owner writeback was accepted");
+                    if (rsp.rsp_op == CohRspOp::COH_RSP_WB_ACK) {
+                        h.l1_entry(lines[index], index).state = MoesiStable::MOESI_I;
+                        h.l1_entry(lines[index], index).dirty = false;
+                    }
+                }
+            }
+            responses.clear();
+        };
+        for (uint8_t index = 0; index < 2; ++index) {
+            h.init_line(lines[index], fill_sec(0x1100 + index));
+            const auto grant = h.run_single_txn(request(64 + index, index, lines[index], CohReqOp::COH_REQ_GETM));
+            check(grant.valid && grant.grant_state == MoesiStable::MOESI_M, "Stalled snoop setup grants Modified");
+            h.update_l1_on_grant(index, lines[index], grant.grant_state, fill_sec(0x3300 + index), true);
+        }
+        dut->snp_out_ready = 0;
+        for (uint8_t index = 0; index < 2; ++index) {
+            pending[0] = request(90 + index, 2, lines[index], CohReqOp::COH_REQ_GETS);
+            tick();
+            for (int i = 0; i < 30; ++i) tick();
+            pending[0] = request(92 + index, index, lines[index], CohReqOp::COH_REQ_PUTM);
+            pending[0].wdata = fill_sec(0x3300 + index);
+            tick();
+            for (int i = 0; i < 65; ++i) tick();
+        }
+        dut->snp_out_ready = 0xf;
+        for (int i = 0; i < 400; ++i) tick();
+        check(reads[0] == 1 && reads[1] == 1 && writebacks[0] == 1 && writebacks[1] == 1,
+              "Both stalled snoops and both writebacks completed exactly once");
     }
 
     // -------------------------------------------------------------------------

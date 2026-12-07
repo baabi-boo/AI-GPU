@@ -610,6 +610,7 @@ module VX_l2_formal_moesi_invariants
 
     // Shadow tracking for race resolver & raw proto checker
     logic                         prev_wb_race_hit_q;
+    logic                         prev_wb_race_retry_q;
     logic [L2_SECTOR_BITS-1:0]    prev_wb_race_data_q;
     logic [L2_TXN_ID_W-1:0]       prev_wb_race_txn_q;
     logic                         prev_upg_race_hit_q;
@@ -622,6 +623,7 @@ module VX_l2_formal_moesi_invariants
     always_ff @(posedge clk) begin
         if (reset) begin
             prev_wb_race_hit_q   <= 1'b0;
+            prev_wb_race_retry_q <= 1'b0;
             prev_wb_race_data_q  <= '0;
             prev_wb_race_txn_q   <= 8'd0;
             prev_upg_race_hit_q  <= 1'b0;
@@ -644,6 +646,8 @@ module VX_l2_formal_moesi_invariants
 
             prev_wb_race_hit_q   <= r_fire && same_l && ((sym_race_req.op == COH_REQ_PUTM) || (sym_race_req.op == COH_REQ_PUTO)) &&
                                     (snooped || was_own);
+            prev_wb_race_retry_q <= r_fire && (!same_l || !(snooped || was_own)) &&
+                                    ((sym_race_req.op == COH_REQ_PUTM) || (sym_race_req.op == COH_REQ_PUTO));
             prev_wb_race_data_q  <= sym_race_req.wdata;
             prev_wb_race_txn_q   <= race_fsm_txn_id;
             prev_upg_race_hit_q  <= r_fire && same_l && (sym_race_req.op == COH_REQ_UPGRADE) &&
@@ -674,6 +678,27 @@ module VX_l2_formal_moesi_invariants
     reg [7:0] f_cyc_q;
     initial f_cyc_q = 8'd0;
 
+    logic stale_accepted_q;
+    logic stale_response_due_q;
+    logic [L2_TXN_ID_W-1:0] stale_txn_q, stale_response_txn_q;
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            stale_accepted_q     <= 1'b0;
+            stale_response_due_q <= 1'b0;
+            stale_txn_q          <= '0;
+            stale_response_txn_q <= '0;
+        end else begin
+            stale_accepted_q <= sym_eval_valid && fsm_eval_ready &&
+                (sym_eval_req.op == COH_REQ_UPGRADE) &&
+                (!sym_eval_dir_hit || !sym_eval_dir_entry.sharer_vec[sym_eval_req.src_node[3:0]]) &&
+                (!coh_rsp_out.valid || sym_coh_rsp_ready);
+            stale_txn_q          <= sym_eval_req.txn_id;
+            stale_response_due_q <= stale_accepted_q;
+            stale_response_txn_q <= stale_txn_q;
+        end
+    end
+
     always_comb begin
         assume (reset == (f_cyc_q < 8'd2));
 
@@ -688,13 +713,14 @@ module VX_l2_formal_moesi_invariants
         assume (!sym_eval_need_back_inv);
         assume (!sym_eval_cap_stall);
 
-        // If upgrade, requester is already a sharer; if PUTM/PUTO, requester is owner
+        // A tracked upgrade may be legitimate or stale after an earlier invalidation.
         if (sym_eval_req.op == COH_REQ_UPGRADE) begin
-            assume (sym_eval_dir_entry.valid &&
-                    ((sym_eval_dir_entry.state == DIR_ST_S) ||
-                     (sym_eval_dir_entry.state == DIR_ST_O) ||
-                     (sym_eval_dir_entry.state == DIR_ST_E)));
-            assume (sym_eval_dir_entry.sharer_vec[sym_eval_req.src_node[3:0]]);
+            assume (sym_eval_dir_hit == sym_eval_dir_entry.valid);
+            if (sym_eval_dir_hit && sym_eval_dir_entry.sharer_vec[sym_eval_req.src_node[3:0]]) begin
+                assume ((sym_eval_dir_entry.state == DIR_ST_S) ||
+                        (sym_eval_dir_entry.state == DIR_ST_O) ||
+                        (sym_eval_dir_entry.state == DIR_ST_E));
+            end
         end
         if (sym_eval_req.op == COH_REQ_PUTM) begin
             assume (sym_eval_dir_entry.valid && (sym_eval_dir_entry.state == DIR_ST_M));
@@ -778,6 +804,14 @@ module VX_l2_formal_moesi_invariants
                 assert (race_rsp_out.valid);
                 assert (race_rsp_out.rsp_op == COH_RSP_WB_ACK);
             end
+            if (prev_wb_race_retry_q) begin
+                assert (race_rsp_out.valid && race_rsp_out.rsp_op == COH_RSP_NACK);
+                assert (!synth_ack_valid && !race_absorb_wb_data);
+            end
+            if (ack_done_ready) begin
+                assert (!snp_cmd_valid && !ack_arm_valid);
+            end
+            cover (prev_wb_race_retry_q && race_rsp_out.valid && race_rsp_out.rsp_op == COH_RSP_NACK);
 
             // --- 3. Concurrent Upgrade Race Grants at Most 1 Writer (NACKs Loser) ---
             if (prev_upg_race_hit_q) begin
@@ -787,6 +821,16 @@ module VX_l2_formal_moesi_invariants
                 assert (race_rsp_out.dst_node == prev_upg_race_node_q);
                 assert (race_rsp_out.grant_state == MOESI_I);
             end
+
+            if (stale_accepted_q) begin
+                assert (!dir_upd_valid && !snp_cmd_valid && !slc_cmd_valid);
+            end
+            if (stale_response_due_q) begin
+                assert (coh_rsp_out.valid && coh_rsp_out.txn_id == stale_response_txn_q);
+                assert (coh_rsp_out.grant_state == MOESI_I);
+                assert (coh_rsp_out.poison || (coh_rsp_out.rsp_op == COH_RSP_NACK));
+            end
+            cover (stale_response_due_q && coh_rsp_out.valid && (coh_rsp_out.rsp_op == COH_RSP_NACK));
 
             // --- 4. Reachability Covers (>= 10 required) ---
             cover (dir_upd_valid && (dir_upd_entry.state == DIR_ST_I));

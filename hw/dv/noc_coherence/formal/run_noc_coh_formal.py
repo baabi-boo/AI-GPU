@@ -3,11 +3,11 @@
 """Yosys Slang + Z3 formal verification and leaf synthesis runner for NoC, L2/MOESI, and UCIe RTL.
 
 Executes sequentially (-j1) with strict process-group SIGKILL timeouts:
-  1. Six formal assertion proofs via Yosys (`read_slang -DFORMAL -DSYNTHESIS ...;
+  1. Formal assertion proofs via Yosys (`read_slang -DFORMAL -DSYNTHESIS ...;
      prep -top ...; flatten; memory_map; async2sync; chformal -cover -remove;
      chformal -lower; opt -fast; dffunmap; write_smt2 -stdt ...`) and
      `yosys-smtbmc -s z3 --unroll --noincr -t <depth>`.
-  2. Six `$cover` reachability proofs (`chformal -assert -remove; chformal -lower; ...`
+  2. `$cover` reachability proofs (`chformal -assert -remove; chformal -lower; ...`
      + `yosys-smtbmc -s z3 --unroll --noincr -c -t <depth>`), recording exact
      cover point counts reached vs total `$cover` cells elaborated.
   3. Eight leaf Yosys synthesis smokes (`synth -top <mod>; check -assert; stat`)
@@ -18,7 +18,7 @@ Executes sequentially (-j1) with strict process-group SIGKILL timeouts:
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
+from dataclasses import replace, dataclass, field
 from datetime import datetime, timezone
 import json
 import os
@@ -30,6 +30,8 @@ import subprocess
 import sys
 import time
 from typing import Any
+
+from affine_comb import normal_form
 
 
 DEFAULT_YOSYS = "/home/antigravity/tools/yosys/bin/yosys"
@@ -90,7 +92,7 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_noc_xy_deadlock",
         top_module="VX_noc_formal_xy_deadlock",
         bmc_depth=4,
-        cover_depth=4,
+        cover_depth=6,
         min_expected_covers=8,
         assert_mode="yosys_sat",
         cover_mode="yosys_sat",
@@ -113,7 +115,7 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_noc_vc_credit",
         top_module="VX_noc_formal_vc_credit",
         bmc_depth=6,
-        cover_depth=6,
+        cover_depth=8,
         min_expected_covers=8,
         assert_mode="yosys_sat",
         cover_mode="yosys_sat",
@@ -137,7 +139,7 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_moesi_invariants",
         top_module="VX_l2_formal_moesi_invariants",
         bmc_depth=10,
-        cover_depth=6,
+        cover_depth=10,
         min_expected_covers=10,
         assert_mode="yosys_sat",
         cover_mode="yosys_sat",
@@ -165,7 +167,7 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
         harness_id="formal_l2_ecc_atomic",
         top_module="VX_l2_formal_l2_ecc_atomic",
         bmc_depth=4,
-        cover_depth=4,
+        cover_depth=6,
         min_expected_covers=8,
         assert_mode="yosys_sat",
         cover_mode="yosys_sat",
@@ -187,9 +189,10 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
     FormalHarnessSpec(
         harness_id="formal_ucie_crc_replay",
         top_module="VX_ucie_formal_crc_replay",
-        bmc_depth=3,
-        cover_depth=3,
-        min_expected_covers=8,
+        bmc_depth=8,
+        cover_depth=8,
+        min_expected_covers=7,
+        chparams=(("CHECK_CRC", "0"),),
         assert_mode="yosys_sat_seq",
         cover_mode="yosys_sat",
         sources=(
@@ -201,11 +204,38 @@ FORMAL_HARNESS_SPECS: tuple[FormalHarnessSpec, ...] = (
             "hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv",
         ),
         properties=(
-            "Uncorrupted 256B UCIe flit always passes CRC-16 header & CRC-32C payload checks",
-            "Any 1-bit flip in header triggers hdr_crc_err=1; any 1-bit flip in slot payload triggers payload_crc_err=1",
             "VX_ucie_credit_mgr maintains 0 <= tx_credits_avail <= CREDIT_INIT across all 4 VCs",
-            "VX_ucie_ack_nak_ctrl enforces modulo-256 sequence progression (255->0 wrap) and rejects duplicates/CRC errors",
+            "VX_ucie_ack_nak_ctrl advances expected RX sequence and rejects duplicates/CRC errors within the reset-start bound",
         ),
+    ),
+    *(
+        FormalHarnessSpec(
+            harness_id=f"formal_ucie_crc_{name}",
+            top_module="VX_ucie_formal_crc_replay",
+            bmc_depth=1,
+            cover_depth=1,
+            min_expected_covers=1,
+            chparams=(("CHECK_CTRL", "0"), ("CRC_CASE", str(mode))),
+            assert_mode="yosys_affine_comb" if mode == 2 else "yosys_sat_comb",
+            cover_mode="yosys_sat",
+            sources=(
+                "hw/rtl/ucie/VX_ucie_pkg.sv",
+                "hw/rtl/ucie/link/VX_ucie_crc_gen.sv",
+                "hw/rtl/ucie/link/VX_ucie_crc_chk.sv",
+                "hw/rtl/ucie/link/VX_ucie_credit_mgr.sv",
+                "hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv",
+                "hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv",
+            ),
+            properties=(
+                coverage_description,
+            ),
+        )
+        for mode, name, coverage_description in (
+            (0, "clean", "Uncorrupted flit passes both CRC checks"),
+            (1, "header", "Any covered header or header CRC bit flip signals a header error"),
+            (2, "payload", "Any single bit flip in symbolic payload slot 0 signals a payload error"),
+            (3, "trailer", "Any single trailer CRC bit flip signals a payload error"),
+        )
     ),
     FormalHarnessSpec(
         harness_id="formal_ucie_ltssm",
@@ -357,6 +387,45 @@ def build_read_slang_cmd(
     return f"read_slang {def_flags} {inc_flags} {gp_flags} --top {shlex.quote(top_module)} {src_flags}"
 
 
+def parse_rtlil_sat_covers(text: str) -> list[tuple[str, str, str]]:
+    covers = []
+    cells = re.finditer(
+        r"^[ \t]*cell[ \t]+\$cover[ \t]+(\S+)[^\n]*\n(.*?)^[ \t]*end[ \t]*(?:\n|$)",
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    for cell in cells:
+        ports = {}
+        for port, expr in re.findall(
+            r"^[ \t]*connect[ \t]+\\(A|EN)[ \t]+([^\n]+)$",
+            cell[2],
+            re.MULTILINE,
+        ):
+            match = re.fullmatch(r"(\S+)(?:[ \t]+#[ \t]+\\" + port + r"[ \t]+(\S+))?[ \t]*", expr)
+            if match is None or port in ports:
+                raise ValueError(f"cover {cell[1]} has a non-scalar or duplicate {port} connection")
+            signal, original = match.groups()
+            # Recent Yosys RTLIL serializes names as twine handles; SAT uses their original names.
+            if re.fullmatch(r"\$(?:priv|pub)@\d+", signal):
+                if not original:
+                    raise ValueError(f"cover {cell[1]} has a twine handle without an original signal name")
+                signal = original
+            ports[port] = signal
+        if ports.keys() != {"A", "EN"}:
+            raise ValueError(f"cover {cell[1]} has no scalar A/EN connection")
+        covers.append((cell[1], ports["A"], ports["EN"]))
+    return covers
+
+
+def parse_sat_cover_results(stdout: str) -> tuple[int, int]:
+    outcomes = re.findall(
+        r"^\s*SAT solving finished\s*-\s*(model found:|no model found\.)\s*$",
+        stdout,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
+    return len(outcomes), sum(outcome.casefold() == "model found:" for outcome in outcomes)
+
+
 def parse_smtbmc_status(output: str) -> str:
     if "Status: PASSED" in output:
         return "PASS"
@@ -389,6 +458,68 @@ def parse_synth_stats(stdout: str) -> dict[str, int]:
     return stats
 
 
+def run_affine_comb(
+    spec: FormalHarnessSpec,
+    result: dict[str, Any],
+    read_cmd: str,
+    repo_root: Path,
+    harness_dir: Path,
+    yosys_bin: str,
+    solver: str,
+    timeout_sec: int,
+    env: dict[str, str],
+) -> dict[str, Any]:
+    netlist = harness_dir / "comb.json"
+    formula = harness_dir / "comb.smt2"
+    elaborate = (
+        f"{read_cmd}; prep -top {shlex.quote(spec.top_module)}; flatten; "
+        f"chformal -lower; techmap; opt -full; clean; write_json {shlex.quote(str(netlist))}"
+    )
+    built = run_subprocess([yosys_bin, "-q", "-p", elaborate], repo_root, timeout_sec, env)
+    result.update(yosys_returncode=built["returncode"], yosys_elapsed_sec=built["elapsed_sec"])
+    if built["returncode"] != 0 or built["timed_out"]:
+        result.update(verdict="FAIL", stage_failed="affine_elaboration",
+                      yosys_stderr_tail=built["stderr"].strip().splitlines()[-15:])
+        return result
+    try:
+        smt, count = normal_form(netlist)
+        if count["$cover"] < spec.min_expected_covers:
+            raise ValueError(f"Only {count['$cover']} cover cells elaborated")
+        formula.write_text(smt, encoding="utf-8")
+    except (OSError, KeyError, TypeError, ValueError, RecursionError) as exc:
+        result.update(verdict="FAIL", stage_failed="affine_translation", detail=str(exc))
+        return result
+    query = run_subprocess([solver, "-smt2", str(formula)], repo_root, timeout_sec, env)
+    lines = [line.strip().strip('"') for line in query["stdout"].splitlines() if line.strip()]
+    labels = ["assumptions", "assertions", *(f"cover_{i}" for i in range(count["$cover"]))]
+    well_formed = (
+        query["returncode"] == 0 and not query["timed_out"] and
+        not query["stderr"].strip() and len(lines) == 2 * len(labels) and lines[::2] == labels
+    )
+    outcomes = dict(zip(labels, lines[1::2])) if well_formed else {}
+    bmc_ok = outcomes.get("assumptions") == "sat" and outcomes.get("assertions") == "unsat"
+    covers_reached = sum(outcomes.get(label) == "sat" for label in labels[2:])
+    cover_ok = outcomes.get("assumptions") == "sat" and covers_reached == count["$cover"]
+    result.update(
+        verdict="PASS" if bmc_ok and cover_ok else "FAIL",
+        assertion_verdict="PASS" if bmc_ok else "FAIL",
+        cover_verdict="PASS" if cover_ok else "FAIL",
+        assertion_solver=f"{solver} via affine-normalized Yosys combinational netlist",
+        cover_solver=f"{solver} via affine-normalized Yosys combinational netlist",
+        netlist_path=str(netlist),
+        smt2_path=str(formula),
+        formal_cell_counts=count,
+        outcomes=outcomes,
+        bmc=dict(command=query["command"], returncode=query["returncode"],
+                 timed_out=query["timed_out"], status="PASS" if bmc_ok else "FAIL",
+                 elapsed_sec=query["elapsed_sec"], log_tail=lines[-12:],
+                 stderr_tail=query["stderr"].strip().splitlines()[-12:]),
+        cover=dict(covers_reached=covers_reached, covers_total=count["$cover"],
+                   min_expected_covers=spec.min_expected_covers, status="PASS" if cover_ok else "FAIL"),
+    )
+    return result
+
+
 def run_formal_harness(
     spec: FormalHarnessSpec,
     repo_root: Path,
@@ -400,7 +531,7 @@ def run_formal_harness(
     elab_only: bool,
     env: dict[str, str],
 ) -> dict[str, Any]:
-    if spec.bmc_depth < 2:
+    if spec.bmc_depth < 2 and spec.assert_mode not in ("yosys_sat_comb", "yosys_affine_comb"):
         raise ValueError(f"Non-vacuous formal requires bmc_depth >= 2 (got {spec.bmc_depth})")
 
     harness_dir = work_dir / spec.harness_id
@@ -436,12 +567,17 @@ def run_formal_harness(
             result["yosys_stderr_tail"] = e_res["stderr"].strip().splitlines()[-15:]
         return result
 
+    if spec.assert_mode == "yosys_affine_comb":
+        return run_affine_comb(spec, result, read_cmd, repo_root, harness_dir,
+                               yosys_bin, solver, timeout_sec, env)
+
     # 1. Assertion Bounded Model Check
     if spec.assert_mode == "smtbmc_unroll":
         assert_script = (
             f"{read_cmd}; "
             f"prep -top {shlex.quote(spec.top_module)}; "
-            f"flatten; memory_map; async2sync; chformal -cover -remove; chformal -lower; opt -fast; dffunmap; "
+            f"flatten; memory_map; async2sync; chformal -cover -remove; chformal -lower; "
+            f"select -assert-any t:$assert; opt -fast; dffunmap; "
             f"write_smt2 {shlex.quote(str(smt2_assert_path))}"
         )
         y_res = run_subprocess([yosys_bin, "-q", "-p", assert_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
@@ -477,10 +613,14 @@ def run_formal_harness(
             "timed_out": bmc_res["timed_out"],
             "steps_checked": steps_checked,
             "status": bmc_status,
+            "stderr_tail": bmc_res["stderr"].strip().splitlines()[-10:],
             "log_tail": bmc_res["stdout"].strip().splitlines()[-10:],
         }
     else:
-        if spec.assert_mode == "yosys_sat_seq":
+        if spec.assert_mode == "yosys_sat_comb":
+            sat_flag = "-set-assumes -prove-asserts -verify"
+            solver_desc = f"yosys sat {sat_flag}"
+        elif spec.assert_mode == "yosys_sat_seq":
             sat_flag = f"-set-assumes -prove-asserts -verify -seq {spec.bmc_depth}"
             solver_desc = f"yosys sat {sat_flag}"
         else:
@@ -490,7 +630,8 @@ def run_formal_harness(
         assert_script = (
             f"{read_cmd}; "
             f"prep -top {shlex.quote(spec.top_module)}; "
-            f"flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; opt -fast; "
+            f"flatten; memory_map; async2sync; dffunmap; chformal -cover -remove; chformal -lower; "
+            f"select -assert-any t:$assert; opt -fast; "
             f"sat {sat_flag}"
         )
         bmc_res = run_subprocess([yosys_bin, "-p", assert_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
@@ -512,6 +653,7 @@ def run_formal_harness(
             "timed_out": bmc_res["timed_out"],
             "steps_checked": spec.bmc_depth,
             "status": bmc_status,
+            "stderr_tail": bmc_res["stderr"].strip().splitlines()[-10:],
             "log_tail": bmc_res["stdout"].strip().splitlines()[-10:],
         }
 
@@ -576,9 +718,13 @@ def run_formal_harness(
             )
             dump_res = run_subprocess([yosys_bin, "-q", "-p", dump_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
             covers: list[tuple[str, str, str]] = []
+            cover_parse_error = None
             if dump_res["returncode"] == 0 and rtlil_cover_path.exists():
                 il_text = rtlil_cover_path.read_text(encoding="utf-8")
-                covers = re.findall(r"cell \$cover (\S+)\s+connect \\A (\S+)\s+connect \\EN (\S+)", il_text)
+                try:
+                    covers = parse_rtlil_sat_covers(il_text)
+                except ValueError as exc:
+                    cover_parse_error = str(exc)
             covers_total = len(covers)
 
             if not covers or covers_total < spec.min_expected_covers:
@@ -590,6 +736,8 @@ def run_formal_harness(
                 cov_rc = dump_res["returncode"] if dump_res["returncode"] != 0 else 1
                 cov_to = dump_res["timed_out"]
                 cov_tail = dump_res["stderr"].strip().splitlines()[-10:]
+                if cover_parse_error is not None:
+                    cov_tail.append(cover_parse_error)
             else:
                 sat_cmds = [
                     f"sat -set-assumes -set-at {cov_seq} {en} 1 -set-at {cov_seq} {a} 1 -seq {cov_seq}"
@@ -600,14 +748,12 @@ def run_formal_harness(
                     + "; ".join(sat_cmds)
                 )
                 cov_res = run_subprocess([yosys_bin, "-p", cov_script], cwd=repo_root, timeout_sec=timeout_sec, env=env)
-                solved_cnt = cov_res["stdout"].count("Solving problem")
-                no_mod_cnt = cov_res["stdout"].count("NO MODEL FOUND")
-                covers_reached = max(0, solved_cnt - no_mod_cnt)
+                solved_cnt, covers_reached = parse_sat_cover_results(cov_res["stdout"])
                 cover_ok = (
                     (cov_res["returncode"] == 0)
                     and (not cov_res["timed_out"])
                     and (solved_cnt == covers_total)
-                    and (no_mod_cnt == 0)
+                    and (covers_reached == covers_total)
                     and (covers_reached >= spec.min_expected_covers)
                 )
                 cov_status = "PASS" if cover_ok else "FAIL"
@@ -615,7 +761,7 @@ def run_formal_harness(
                 cov_cmd_str = cov_res["command"]
                 cov_rc = cov_res["returncode"]
                 cov_to = cov_res["timed_out"]
-                cov_tail = cov_res["stdout"].strip().splitlines()[-10:]
+                cov_tail = (cov_res["stdout"] + "\n" + cov_res["stderr"]).strip().splitlines()[-10:]
 
             result["cover_solver"] = f"yosys sat -set-assumes -set-at {cov_seq} EN=1,A=1 -seq {cov_seq} ({covers_total} covers)"
 
@@ -687,12 +833,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--solver", default=DEFAULT_SOLVER)
     parser.add_argument("--work-dir", type=Path, default=DEFAULT_WORK_DIR)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--config-hw", type=Path, help="Directory containing configure-generated RTL headers")
     parser.add_argument("--target", action="append", default=[], help="Filter specific formal harness_id or synth module")
     parser.add_argument("--synth-only", action="store_true", help="Run only leaf Yosys synthesis smokes")
     parser.add_argument("--elab-only", action="store_true", help="Run only fast Yosys Slang elaboration checks")
     parser.add_argument("--skip-synth", action="store_true", help="Skip leaf Yosys synthesis smokes")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SEC)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.config_hw is not None and not args.config_hw.is_dir():
+        parser.error(f"--config-hw is not a directory: {args.config_hw}")
+    return args
 
 
 def resolve_tool_env(yosys_bin: str) -> dict[str, str]:
@@ -723,6 +873,11 @@ def main(argv: list[str] | None = None) -> int:
         if not selected_harnesses and not selected_synths:
             print(f"No formal harnesses or synth targets matched {sorted(wanted)}", file=sys.stderr)
             return 2
+
+    if args.config_hw is not None:
+        config_hw = args.config_hw.resolve()
+        selected_harnesses = [replace(spec, include_dirs=(str(config_hw), *spec.include_dirs[1:])) for spec in selected_harnesses]
+        selected_synths = [replace(spec, include_dirs=(str(config_hw), *spec.include_dirs[1:])) for spec in selected_synths]
 
     formal_results: list[dict[str, Any]] = []
     overall_pass = True

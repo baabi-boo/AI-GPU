@@ -84,7 +84,10 @@ module VX_ucie_ack_nak_ctrl #(
     assign peer_ack_seq        = rx_chk_flit.hdr.ack_seq;
     assign peer_nak_valid      = rx_chk_valid && rx_chk_ready && !rx_hdr_crc_err && rx_chk_flit.hdr.nak_valid;
     assign peer_nak_seq        = rx_chk_flit.hdr.ack_seq;
-    assign peer_cred_ret_valid = rx_chk_valid && rx_chk_ready && !rx_hdr_crc_err;
+    // A replay preserves the original credit-return delta. Retire the
+    // delta only with accepted data, or with a standalone control header.
+    assign peer_cred_ret_valid = rx_chk_valid && rx_chk_ready && !rx_hdr_crc_err &&
+                                 (!rx_has_data_w || rx_accept_en_w);
     assign peer_cred_ret_vec   = rx_chk_flit.hdr.credit_return;
 
     // Piggyback ACK onto outgoing TX data flits whenever available

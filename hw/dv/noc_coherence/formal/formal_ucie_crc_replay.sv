@@ -6,7 +6,10 @@ module VX_ucie_formal_crc_replay
 #(
     parameter int NUM_VCS     = UCIE_CREDIT_VCS,
     parameter int CREDIT_INIT = 4,
-    parameter int CNT_W       = UCIE_CREDIT_CNT_W
+    parameter int CNT_W       = UCIE_CREDIT_CNT_W,
+    parameter bit CHECK_CRC   = 1'b1,
+    parameter bit CHECK_CTRL  = 1'b1,
+    parameter int CRC_CASE = -1
 ) (
     input  logic                                clk,
     input  logic                                reset,
@@ -15,7 +18,7 @@ module VX_ucie_formal_crc_replay
     input  logic [UCIE_SLOT_BITS-1:0]           sym_slot0_data,
     input  ucie_fec_mode_e                      sym_fec_mode,
     input  logic [1:0]                          sym_err_mode, // 0=clean, 1=hdr 1b, 2=payload 1b, 3=trailer 1b
-    input  logic [5:0]                          sym_hdr_bit_idx,
+    input  logic [6:0]                          sym_hdr_bit_idx,
     input  logic [8:0]                          sym_pay_bit_idx,
     input  logic [4:0]                          sym_trl_bit_idx,
     // Symbolic inputs for VX_ucie_credit_mgr
@@ -46,6 +49,8 @@ module VX_ucie_formal_crc_replay
     // -------------------------------------------------------------------------
     // 1. CRC-16 Header + CRC-32C Payload Generator & Symbolic Fault Checker
     // -------------------------------------------------------------------------
+    logic [1:0] crc_mode;
+    assign crc_mode = (CRC_CASE < 0) ? sym_err_mode : 2'(CRC_CASE);
     ucie_flit_256b_t flit_src;
     always_comb begin
         flit_src                     = '0;
@@ -84,16 +89,16 @@ module VX_ucie_formal_crc_replay
     // Apply 0-bit clean or arbitrary 1-bit flip in header, payload slot[0], or trailer CRC32
     ucie_flit_256b_t flit_corrupted;
     logic [5:0]      hdr_field_bit;
-    assign hdr_field_bit = sym_hdr_bit_idx - 6'd16;
+    assign hdr_field_bit = 6'(sym_hdr_bit_idx - 7'd16);
 
     always_comb begin
         flit_corrupted = gen_flit_out;
-        case (sym_err_mode)
+        case (crc_mode)
             2'd0: begin
                 flit_corrupted = gen_flit_out;
             end
             2'd1: begin
-                if (sym_hdr_bit_idx < 6'd16) begin
+                if (sym_hdr_bit_idx < 7'd16) begin
                     flit_corrupted.hdr.hdr_crc16 = gen_flit_out.hdr.hdr_crc16 ^ (16'd1 << sym_hdr_bit_idx[3:0]);
                 end else if (hdr_field_bit < 6'd16) begin
                     flit_corrupted.hdr.credit_return = gen_flit_out.hdr.credit_return ^ (16'd1 << hdr_field_bit[3:0]);
@@ -350,41 +355,32 @@ module VX_ucie_formal_crc_replay
         end
     end
 
-    assign formal_ok_out = chk_valid &&
-                           ((sym_err_mode == 2'd0) ? !chk_any_err : chk_any_err) &&
-                           !(an_accept_valid && (sym_an_hdr_crc_err || sym_an_pay_crc_err));
+    assign formal_ok_out =
+        (!CHECK_CRC || (chk_valid && ((crc_mode == 2'd0) ? !chk_any_err : chk_any_err))) &&
+        (!CHECK_CTRL || !(an_accept_valid && (sym_an_hdr_crc_err || sym_an_pay_crc_err)));
 
     // -------------------------------------------------------------------------
-    // Formal Proofs & >= 8 Reachability Covers
+    // Formal proofs and reachability covers
     // -------------------------------------------------------------------------
 `ifdef FORMAL
-    reg [7:0] f_cyc_q;
-    initial f_cyc_q = 8'd0;
-
-    always_comb begin
-        assume (reset == (f_cyc_q < 8'd2));
-        assume (int'(sym_hdr_bit_idx) < (16 + 53));
-        assume (sym_fec_mode inside {UCIE_FEC_NONE, UCIE_FEC_LITE, UCIE_FEC_FULL});
-    end
-
-    always @(posedge clk) begin
-        f_cyc_q <= f_cyc_q + 8'd1;
-
-        if (!reset && (f_cyc_q >= 8'd2)) begin
+    if (CHECK_CRC) begin : g_crc_formal
+        always_comb begin
+            assume (int'(sym_hdr_bit_idx) < (16 + 53));
+            assume (sym_fec_mode inside {UCIE_FEC_NONE, UCIE_FEC_LITE, UCIE_FEC_FULL});
             // --- 1. CRC-16 & CRC-32C End-to-End Correctness ---
             assert (gen_out_valid);
             assert (chk_valid);
             assert (gen_flit_out.hdr.hdr_crc16 == gen_crc16_out);
             assert (gen_flit_out.trailer_crc32 == gen_crc32_out);
 
-            if (sym_err_mode == 2'd0) begin
+            if (crc_mode == 2'd0) begin
                 assert (!chk_hdr_err);
                 assert (!chk_pay_err);
                 assert (!chk_any_err);
-            end else if (sym_err_mode == 2'd1) begin
+            end else if (crc_mode == 2'd1) begin
                 assert (chk_hdr_err);
                 assert (chk_any_err);
-            end else if (sym_err_mode == 2'd2) begin
+            end else if (crc_mode == 2'd2) begin
                 assert (chk_pay_err);
                 assert (chk_any_err);
             end else begin
@@ -392,73 +388,96 @@ module VX_ucie_formal_crc_replay
                 assert (chk_any_err);
             end
 
-            // --- 2. Credit Conservation Across All 4 VCs ---
-            assert (cred_consumed_out == ref_cons_cnt_q);
-            assert (cred_returned_out == ref_ret_cnt_q);
-            for (int v = 0; v < NUM_VCS; ++v) begin
-                assert (int'(tx_credits_avail[v]) <= CREDIT_INIT);
-                assert (tx_credits_avail[v] == ref_tx_cred_q[v]);
-                assert (tx_vc_has_credit[v] == (sym_cred_link_up && (tx_credits_avail[v] != '0)));
-                assert (tx_hdr_ret_vec[v] <= 4'd15);
-                assert (int'(tx_hdr_ret_vec[v]) <= CREDIT_INIT);
-                assert (int'(ref_rx_pend_q[v]) <= CREDIT_INIT);
-                assert (tx_hdr_ret_vec[v] == ref_rx_pend_q[v][3:0]);
-            end
+            if (CRC_CASE < 0 || CRC_CASE == 0) cover ((crc_mode == 2'd0) && !chk_any_err && (sym_slot0_data != '0));
+            if (CRC_CASE < 0 || CRC_CASE == 1) cover ((crc_mode == 2'd1) && chk_hdr_err && (sym_hdr_bit_idx >= 7'd16));
+            if (CRC_CASE < 0 || CRC_CASE == 2) cover ((crc_mode == 2'd2) && chk_pay_err && (sym_pay_bit_idx >= 9'd256));
+            if (CRC_CASE < 0 || CRC_CASE == 3) cover ((crc_mode == 2'd3) && chk_pay_err);
+        end
+    end
 
-            // --- 3. ACK/NAK Modulo-256 Progression & Duplicate/CRC Rejection ---
-            assert (!(an_accept_valid && (sym_an_hdr_crc_err || sym_an_pay_crc_err)));
-            assert (an_local_ack_seq == an_rx_exp_seq);
-            assert (an_ctrl_flit_seq == an_rx_exp_seq);
-            assert (an_rx_crc_errs >= prev_crc_errs_q);
-            assert (an_ack_cnt >= prev_ack_cnt_q);
-            assert (an_nak_cnt >= prev_nak_cnt_q);
-            // Never forward peer ACK/NAK/credit feedback if header CRC failed
-            if (sym_an_hdr_crc_err) begin
-                assert (!an_peer_ack_valid);
-                assert (!an_peer_nak_valid);
-                assert (!an_peer_cred_valid);
-            end
-            if (an_accept_valid) begin
-                assert (|an_accept_flit.hdr.slot_valid_mask);
-                assert (an_accept_flit.hdr.seq_num == an_rx_exp_seq);
-            end
-            if (prev_seq_advanced_q) begin
-                assert (an_rx_exp_seq == (prev_exp_seq_q + 8'd1));
-            end else begin
-                assert (an_rx_exp_seq == prev_exp_seq_q);
-            end
-            if (prev_wrap_255_to_0_q) begin
-                assert (an_rx_exp_seq == 8'd0);
-            end
-            if (prev_dup_rejected_q || prev_crc_nak_q) begin
-                assert (an_rx_exp_seq == prev_exp_seq_q);
-            end
-            if (prev_crc_nak_q) begin
-                assert (an_crc_latched);
-                assert (an_rx_crc_errs == (prev_crc_errs_q + 32'd1));
-            end
+    if (CHECK_CTRL) begin : g_ctrl_formal
+        logic [1:0] f_cyc_q = 2'd0;
 
-            // Modulo-256 sequence ack-window algebraic wraparound proof (e.g. ack_seq=254, head=2 => 255,0,1 inside window)
-            if (sym_an_rx_flit.hdr.ack_seq == 8'd254) begin
-                assert (ucie_seq_in_ack_window(8'd254, 8'd255, 8'd2));
-                assert (ucie_seq_in_ack_window(8'd254, 8'd0, 8'd2));
-                assert (ucie_seq_in_ack_window(8'd254, 8'd1, 8'd2));
-                assert (!ucie_seq_in_ack_window(8'd254, 8'd2, 8'd2));
-                assert (!ucie_seq_in_ack_window(8'd254, 8'd253, 8'd2));
-            end
+        always_comb assume (reset == (f_cyc_q < 2'd2));
 
-            // --- 4. Reachability Covers (>= 8 required) ---
-            cover ((sym_err_mode == 2'd0) && !chk_any_err && (sym_slot0_data != '0));
-            cover ((sym_err_mode == 2'd1) && chk_hdr_err && (sym_hdr_bit_idx >= 6'd16));
-            cover ((sym_err_mode == 2'd2) && chk_pay_err && (sym_pay_bit_idx >= 9'd256));
-            cover ((sym_err_mode == 2'd3) && chk_pay_err);
-            cover (an_ctrl_flit_valid && an_ctrl_flit_is_nak && an_crc_latched);
-            cover (an_accept_valid && (an_rx_exp_seq == 8'd2));
-            cover ((sym_an_rx_flit.hdr.ack_seq == 8'd254) && ucie_seq_in_ack_window(8'd254, 8'd0, 8'd2));
-            cover (prev_dup_rejected_q && an_ctrl_flit_valid && an_ctrl_flit_is_nak);
-            cover (tx_credits_avail[0] == '0);
-            cover ((tx_credits_avail[0] == CNT_W'(CREDIT_INIT)) && (cred_consumed_out > 32'd0));
-            cover (credit_ret_urgent);
+        always @(posedge clk) begin
+            if (f_cyc_q < 2'd2) f_cyc_q <= f_cyc_q + 2'd1;
+
+            if (!reset && (f_cyc_q >= 2'd2)) begin
+                // --- 2. Credit Conservation Across All 4 VCs ---
+                assert (cred_consumed_out == ref_cons_cnt_q);
+                assert (cred_returned_out == ref_ret_cnt_q);
+                for (int v = 0; v < NUM_VCS; ++v) begin
+                    assert (int'(tx_credits_avail[v]) <= CREDIT_INIT);
+                    assert (tx_credits_avail[v] == ref_tx_cred_q[v]);
+                    assert (tx_vc_has_credit[v] == (sym_cred_link_up && (tx_credits_avail[v] != '0)));
+                    assert (tx_hdr_ret_vec[v] <= 4'd15);
+                    assert (int'(tx_hdr_ret_vec[v]) <= CREDIT_INIT);
+                    assert (int'(ref_rx_pend_q[v]) <= CREDIT_INIT);
+                    assert (tx_hdr_ret_vec[v] == ref_rx_pend_q[v][3:0]);
+                end
+
+                // --- 3. ACK/NAK Modulo-256 Progression & Duplicate/CRC Rejection ---
+                assert (!(an_accept_valid && (sym_an_hdr_crc_err || sym_an_pay_crc_err)));
+                assert (an_local_ack_seq == an_rx_exp_seq);
+                assert (an_ctrl_flit_seq == an_rx_exp_seq);
+                assert (an_rx_crc_errs >= prev_crc_errs_q);
+                assert (an_ack_cnt >= prev_ack_cnt_q);
+                assert (an_nak_cnt >= prev_nak_cnt_q);
+                // Never forward peer ACK/NAK/credit feedback if header CRC failed
+                if (sym_an_hdr_crc_err) begin
+                    assert (!an_peer_ack_valid);
+                    assert (!an_peer_nak_valid);
+                    assert (!an_peer_cred_valid);
+                end
+                // A retry carries the same additive credit delta as the
+                // original wire image. Do not apply it on failed delivery.
+                if (sym_an_rx_valid && !sym_an_hdr_crc_err) begin
+                    if (|sym_an_rx_flit.hdr.slot_valid_mask) begin
+                        assert (an_peer_cred_valid == (an_accept_valid && sym_an_accept_ready));
+                    end else begin
+                        assert (an_peer_cred_valid);
+                    end
+                end else begin
+                    assert (!an_peer_cred_valid);
+                end
+                if (an_accept_valid) begin
+                    assert (|an_accept_flit.hdr.slot_valid_mask);
+                    assert (an_accept_flit.hdr.seq_num == an_rx_exp_seq);
+                end
+                if (prev_seq_advanced_q) begin
+                    assert (an_rx_exp_seq == (prev_exp_seq_q + 8'd1));
+                end else begin
+                    assert (an_rx_exp_seq == prev_exp_seq_q);
+                end
+                if (prev_wrap_255_to_0_q) begin
+                    assert (an_rx_exp_seq == 8'd0);
+                end
+                if (prev_dup_rejected_q || prev_crc_nak_q) begin
+                    assert (an_rx_exp_seq == prev_exp_seq_q);
+                end
+                if (prev_crc_nak_q) begin
+                    assert (an_crc_latched);
+                    assert (an_rx_crc_errs == (prev_crc_errs_q + 32'd1));
+                end
+
+                // Modulo-256 sequence ack-window algebraic wraparound proof (e.g. ack_seq=254, head=2 => 255,0,1 inside window)
+                if (sym_an_rx_flit.hdr.ack_seq == 8'd254) begin
+                    assert (ucie_seq_in_ack_window(8'd254, 8'd255, 8'd2));
+                    assert (ucie_seq_in_ack_window(8'd254, 8'd0, 8'd2));
+                    assert (ucie_seq_in_ack_window(8'd254, 8'd1, 8'd2));
+                    assert (!ucie_seq_in_ack_window(8'd254, 8'd2, 8'd2));
+                    assert (!ucie_seq_in_ack_window(8'd254, 8'd253, 8'd2));
+                end
+
+                cover (an_ctrl_flit_valid && an_ctrl_flit_is_nak && an_crc_latched);
+                cover (an_accept_valid && (an_rx_exp_seq == 8'd2));
+                cover ((sym_an_rx_flit.hdr.ack_seq == 8'd254) && ucie_seq_in_ack_window(8'd254, 8'd0, 8'd2));
+                cover (prev_dup_rejected_q && an_ctrl_flit_valid && an_ctrl_flit_is_nak);
+                cover (tx_credits_avail[0] == '0);
+                cover ((tx_credits_avail[0] == CNT_W'(CREDIT_INIT)) && (cred_consumed_out > 32'd0));
+                cover (credit_ret_urgent);
+            end
         end
     end
 `endif

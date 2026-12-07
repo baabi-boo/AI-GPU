@@ -479,9 +479,17 @@ module VX_l2_moesi_fsm #(
     assign trk_req_src_node     = req_r.src_node;
     assign trk_req_src_die      = req_r.src_die;
 
+    logic stale_upgrade_w;
+    assign stale_upgrade_w = (eval_req.op == COH_REQ_UPGRADE) &&
+        (!eval_dir_hit || !eval_dir_entry.valid ||
+         ((eval_dir_entry.sharer_vec & (L2_MAX_SHARERS'(1) << eval_req.src_node)) == '0));
+
     // Input & downstream handshakes
-    assign eval_ready         = (stage_r == FSM_IDLE) && (!eval_capacity_stall);
-    assign ack_done_ready     = (stage_r == FSM_BACK_INV_WAIT) || (stage_r == FSM_SNOOP_WAIT);
+    assign eval_ready         = (stage_r == FSM_IDLE) && (!eval_capacity_stall || stale_upgrade_w);
+    // The collector must hold a completed acknowledgment until this FSM
+    // can consume it, even when a racing writeback completes it early.
+    assign ack_done_ready     = ((stage_r == FSM_SNOOP_WAIT) || (stage_r == FSM_BACK_INV_WAIT)) &&
+                                 !snp_cmd_valid_r && !ack_arm_valid_r;
     assign slc_rsp_ready      = (stage_r == FSM_SLC_WAIT) || (stage_r == FSM_SLC_FILL_WAIT) || (stage_r == FSM_DIR_ALLOC_UPD);
     assign mem_fill_rsp_ready = (stage_r == FSM_MEM_FILL_WAIT);
 
@@ -704,7 +712,7 @@ module VX_l2_moesi_fsm #(
             // Main MOESI protocol state machine
             case (stage_r)
                 FSM_IDLE: begin
-                    if (eval_valid && eval_capacity_stall) begin
+                    if (eval_valid && eval_capacity_stall && !stale_upgrade_w) begin
                         perf_mshr_stall_r <= 1'b1;
                     end
                     if (eval_valid && eval_ready) begin
@@ -725,7 +733,7 @@ module VX_l2_moesi_fsm #(
                         poison_r             <= eval_req.poison || eval_ecc_ue || eval_dir_entry.poison;
                         ecc_ce_r             <= eval_ecc_ce;
                         ecc_ue_r             <= eval_ecc_ue;
-                        race_nack_r          <= 1'b0;
+                        race_nack_r          <= stale_upgrade_w;
                         slc_amo_after_fill_r <= 1'b0;
                         is_wb_commit_r       <= (eval_req.op == COH_REQ_PUTM) || (eval_req.op == COH_REQ_PUTO);
                         back_inv_wb_pend_r   <= 1'b0;
@@ -739,7 +747,10 @@ module VX_l2_moesi_fsm #(
                             perf_ecc_ue_r <= 1'b1;
                         end
 
-                        if (eval_need_alloc && eval_need_back_inv) begin
+                        if (stale_upgrade_w) begin
+                            // A request invalidated while queued must retry with GetM, not claim a data-less grant.
+                            stage_r <= FSM_SEND_RSP;
+                        end else if (eval_need_alloc && eval_need_back_inv) begin
                             // Evicting an active snoop-filter entry: back-invalidate its sharers first
                             ord_alloc_valid_r <= 1'b1;
                             ord_alloc_addr_r  <= eval_victim_addr;
@@ -774,7 +785,7 @@ module VX_l2_moesi_fsm #(
                 end
 
                 FSM_BACK_INV_WAIT: begin
-                    if (ack_done_valid && !snp_cmd_valid_r && !ack_arm_valid_r) begin
+                    if (ack_done_valid && ack_done_ready) begin
                         if (ack_done_poison_seen || ack_done_ecc_ue_seen) begin
                             poison_r <= 1'b1;
                         end
@@ -909,7 +920,7 @@ module VX_l2_moesi_fsm #(
                 end
 
                 FSM_SNOOP_WAIT: begin
-                    if (ack_done_valid && !snp_cmd_valid_r && !ack_arm_valid_r) begin
+                    if (ack_done_valid && ack_done_ready) begin
                         if (ack_done_poison_seen || ack_done_ecc_ue_seen) begin
                             poison_r           <= 1'b1;
                             perf_poison_seen_r <= 1'b1;

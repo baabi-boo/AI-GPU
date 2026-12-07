@@ -285,12 +285,15 @@ module VX_l2_race_resolver (
 
                     upgrade_races_r <= upgrade_races_r + 32'd1;
                 end else begin
-                    // Benign early writeback/eviction while line is transitioning: ack safely
+                    // No path accepted data. A dirty owner must retain the
+                    // line and retry or supply it to the outstanding snoop;
+                    // acknowledging an unmatched writeback loses its data.
                     race_rsp_out_r.valid       <= 1'b1;
                     race_rsp_out_r.txn_id      <= race_req.txn_id;
                     race_rsp_out_r.src_node    <= '0;
                     race_rsp_out_r.dst_node    <= race_req.src_node;
-                    race_rsp_out_r.rsp_op      <= is_upgrade_req(race_req.op) ? COH_RSP_NACK : COH_RSP_WB_ACK;
+                    race_rsp_out_r.rsp_op      <= (is_upgrade_req(race_req.op) || is_dirty_wb(race_req.op))
+                                                 ? COH_RSP_NACK : COH_RSP_WB_ACK;
                     race_rsp_out_r.grant_state <= MOESI_I;
                     race_rsp_out_r.addr        <= race_req.addr;
                     race_rsp_out_r.data        <= '0;

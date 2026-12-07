@@ -84,10 +84,10 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 1. **Wave 15 Cycle 1 Phase A (Verilator + SVA Sims):**
    - Resolve the remaining **5 FP16 subnormal / RNE tie-to-even checks** in `hw/rtl/coherence/l2_slc/VX_l2_atomic_fp_alu.sv` and `hw/dv/noc_coherence/sim/p2_golden_ref.cpp` / `tb_l2_slc_datapath.cpp` (recorded in [`docs/project/evidence/b2-wave-15/sim_results.json`](docs/project/evidence/b2-wave-15/sim_results.json)):
      - `0x0001 + 0.0 == 0x0001`, `0x0200 + 0.0 == 0x0200`, `0x03FF + 0.0 == 0x03FF`, `0x0001 + 0x0001 == 0x0002`, and odd-LSB `0x3801 + half-ULP -> 0x3802`.
-   - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --target all --json` and confirm `7/7` PASS (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
+   - Run all 7 fresh Verilator+SVA binaries (`noc_router`, `noc_mesh`, `l2_slc_datapath`, `moesi_coherence`, `ucie_d2d_link`, `dual_die_mesh_stress`, `p2_sva_integration`) via `python3 hw/dv/noc_coherence/sim/run_dv.py --sim-only --test all --config-hw /path/to/configured-build/hw`. Confirm all seven and the four directed regressions pass (`0` check failures, `0` SVA failures, all binaries `mtime > sources`).
 2. **Wave 15 Cycle 1 Phase B (Formal VETO-1..4 Remediation):**
    - Fix the cover-parser case sensitivity (`"NO MODEL FOUND"` vs `"no model found."`) in [`hw/dv/noc_coherence/formal/run_noc_coh_formal.py`](hw/dv/noc_coherence/formal/run_noc_coh_formal.py) and non-vacuous proof depth in [`hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv`](hw/dv/noc_coherence/formal/formal_ucie_crc_replay.sv) (plus remaining Auditor VETO-1..4 items).
-   - Re-run end-to-end `run_noc_coh_formal.py` (`6/6` formal harnesses + all covers + `8/8` leaf synth smokes + 3 live mutation non-vacuity checks) and update [`docs/project/evidence/b2-wave-15/formal_results.json`](docs/project/evidence/b2-wave-15/formal_results.json) and `summary.json`.
+   - Re-run end-to-end `run_noc_coh_formal.py` (all six proof families across ten targets, every cover, `8/8` leaf synth smokes, and live mutation controls) and update [`docs/project/evidence/b2-wave-15/formal_results.json`](docs/project/evidence/b2-wave-15/formal_results.json) and `summary.json`.
 3. **Wave 15 Cycle 2 Independent 4-Agent `pro` Sign-Off:**
    - Run fresh Primary RTL Reviewer, Secondary RTL Reviewer, Adversarial Challenger, and Forensic Integrity Auditor (`APPROVE` / `APPROVE` / `CONFIRM` / `CLEAN`), then mark `W15` `complete` in [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json).
 
@@ -114,10 +114,24 @@ python3 ci/project/check_presilicon.py
 python3 ci/project/b2_program_tracker.py --verify --json
 python3 -m unittest discover -s ci/project -p 'test_b2_*.py'
 
-# 2. Resume Wave 15 Cycle 1 Phase A (Verilator + SVA) and Phase B (Yosys + Z3 formal)
-python3 hw/dv/noc_coherence/sim/run_dv.py --lint-only --json
-python3 hw/dv/noc_coherence/sim/run_dv.py --target all --json
-python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py --json
+# 2. Generate the B2 tile configuration outside the checkout.
+# On an unrecognized Linux host, configure also needs a supported --osversion.
+W15_REPO="$PWD"
+W15_RUN=$(mktemp -d)
+mkdir "$W15_RUN/config"
+(cd "$W15_RUN/config" && "$W15_REPO/configure" --xlen=64 --profile=aigpu-b2-tile)
+CONFIG_HW="$W15_RUN/config/hw"
+python3 hw/dv/noc_coherence/sim/run_dv.py --config-hw "$CONFIG_HW" \
+  --lint-only --out-dir "$W15_RUN"
+python3 hw/dv/noc_coherence/sim/run_dv.py --config-hw "$CONFIG_HW" \
+  --sim-only --test all --clean --build-dir "$W15_RUN/sim" --out-dir "$W15_RUN"
+python3 hw/dv/noc_coherence/formal/run_noc_coh_formal.py --config-hw "$CONFIG_HW" \
+  --yosys "$(command -v yosys)" --smtbmc "$(command -v yosys-smtbmc)" \
+  --work-dir "$W15_RUN/formal" --out-dir "$W15_RUN" --timeout 240
+# The full sim suite also includes ucie_replay_wrap, ucie_replay_credit,
+# noc_collective_framing, and moesi_order_handshake. Rerun any by target name:
+python3 hw/dv/noc_coherence/sim/run_dv.py --config-hw "$CONFIG_HW" \
+  --sim-only --test ucie_replay_wrap --build-dir "$W15_RUN/sim" --out-dir "$W15_RUN/replay-evidence"
 ```
 
 *Repository branch note:* All ADR-007 work (`feat/aigpu-b2-commercial`) is merged into `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7). The 6 older November 22–26 `audit/*`, `codex/*`, `dev/*`, and `recovery/*` remote branches (`19`–`80` commits behind `master`) are superseded historical P06 archival/audit snapshots intentionally left unmerged to preserve accepted P06/ADR-006/ADR-007 integrity.

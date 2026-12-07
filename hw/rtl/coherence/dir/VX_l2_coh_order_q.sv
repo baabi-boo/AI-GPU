@@ -3,7 +3,8 @@
 
 module VX_l2_coh_order_q #(
     parameter int Q_DEPTH      = 16,
-    parameter int ACTIVE_DEPTH = VX_l2_moesi_pkg::L2_SIM_MSHR_DEPTH
+    parameter int ACTIVE_DEPTH = VX_l2_moesi_pkg::L2_SIM_MSHR_DEPTH,
+    parameter int SF_SETS     = VX_l2_moesi_pkg::L2_SIM_SF_SETS
 ) (
     input  logic                                   clk,
     input  logic                                   reset,
@@ -15,6 +16,12 @@ module VX_l2_coh_order_q #(
     input  logic                                   issue_ready,
     output VX_l2_moesi_pkg::l2_coh_req_t           issue_req,
     output logic                                   issue_was_requeued,
+    input  logic                                   lookup_pending_valid,
+    input  logic [VX_l2_moesi_pkg::L2_PA_W-1:0]    lookup_pending_addr,
+    input  logic                                   evaluation_pending_valid,
+    input  logic [VX_l2_moesi_pkg::L2_PA_W-1:0]    evaluation_pending_addr,
+    input  logic                                   fsm_request_valid,
+    input  logic [VX_l2_moesi_pkg::L2_PA_W-1:0]    fsm_request_addr,
     // Active transaction table tracking (updated by MOESI FSM)
     input  logic                                   active_alloc_valid,
     input  logic [VX_l2_moesi_pkg::L2_PA_W-1:0]    active_alloc_addr,
@@ -39,6 +46,7 @@ module VX_l2_coh_order_q #(
     import VX_l2_moesi_pkg::*;
 
     localparam int LINE_TAG_W = L2_PA_W - 7;
+    localparam int SF_SET_W   = (SF_SETS > 1) ? $clog2(SF_SETS) : 1;
     localparam int Q_IDX_W    = (Q_DEPTH > 1) ? $clog2(Q_DEPTH) : 1;
     localparam int Q_CNT_W    = $clog2(Q_DEPTH + 1);
 
@@ -122,7 +130,7 @@ module VX_l2_coh_order_q #(
     assign q_full      = !has_free_slot_w;
     assign q_occ_count = occ_cnt_w;
 
-    // Address conflict check against active transient lines (and pending in issue_req_r)
+    // Race bypass is only safe once the directory transaction is transient.
     function automatic logic addr_is_active(
         input logic [LINE_TAG_W-1:0] key
     );
@@ -133,10 +141,26 @@ module VX_l2_coh_order_q #(
                 hit = 1'b1;
             end
         end
-        if (issue_valid_r && (line_key(issue_req_r.addr) == key) && !is_writeback_or_evict(issue_req_r.op)) begin
-            hit = 1'b1;
-        end
         return hit;
+    endfunction
+
+    function automatic logic same_directory_set(
+        input logic [LINE_TAG_W-1:0] left,
+        input logic [LINE_TAG_W-1:0] right
+    );
+        logic guard_zero;
+        guard_zero = &{1'b0, left[LINE_TAG_W-1:SF_SET_W], right[LINE_TAG_W-1:SF_SET_W]};
+        return !guard_zero && (SF_SETS == 1 || left[SF_SET_W-1:0] == right[SF_SET_W-1:0]);
+    endfunction
+
+    function automatic logic addr_is_reserved(input logic [LINE_TAG_W-1:0] key);
+        // The address and victim way are sampled by a lookup. Keep later
+        // lookups to the same set behind that transaction until its commit.
+        return addr_is_active(key) ||
+               (issue_valid_r && same_directory_set(line_key(issue_req_r.addr), key)) ||
+               (lookup_pending_valid && same_directory_set(line_key(lookup_pending_addr), key)) ||
+               (evaluation_pending_valid && same_directory_set(line_key(evaluation_pending_addr), key)) ||
+               (fsm_request_valid && same_directory_set(line_key(fsm_request_addr), key));
     endfunction
 
     // Select oldest non-conflicting entry from the ordering queue (with same-address FIFO order)
@@ -169,7 +193,7 @@ module VX_l2_coh_order_q #(
             logic                  is_wb;
 
             k_i            = line_key(slots_r[i].req.addr);
-            line_busy      = addr_is_active(k_i);
+            line_busy      = addr_is_reserved(k_i);
             is_wb          = is_writeback_or_evict(slots_r[i].req.op);
             older_same_key = 1'b0;
 
@@ -184,7 +208,7 @@ module VX_l2_coh_order_q #(
                 end
 
                 // Writebacks/evictions on an active transient line route via race-bypass channel
-                if (line_busy && is_wb && !race_bypass_valid_r && !pick_race_wb_w) begin
+                if (addr_is_active(k_i) && is_wb && !race_bypass_valid_r && !pick_race_wb_w) begin
                     pick_race_wb_w = 1'b1;
                     pick_idx_w     = Q_IDX_W'(i);
                 end else if (!line_busy && !older_same_key && !pick_race_wb_w) begin
@@ -257,10 +281,12 @@ module VX_l2_coh_order_q #(
             logic can_advance_issue;
             logic popped_from_q;
             logic [Q_IDX_W-1:0] popped_idx;
+            logic [31:0] new_conflicts;
 
             can_advance_issue = (~issue_valid_r) || issue_ready;
             popped_from_q     = 1'b0;
             popped_idx        = '0;
+            new_conflicts     = '0;
 
             // Update active line tracking table (retire first, then alloc/update)
             if (active_retire_valid) begin
@@ -292,6 +318,11 @@ module VX_l2_coh_order_q #(
             if (race_bypass_valid_r && race_bypass_ready) begin
                 race_bypass_valid_r <= 1'b0;
             end
+            // The normal output can be consumed while a queue slot is
+            // assigned to the separate bypass channel.
+            if (issue_valid_r && issue_ready) begin
+                issue_valid_r <= 1'b0;
+            end
             if (pick_race_wb_w && !race_bypass_valid_r) begin
                 race_bypass_valid_r <= 1'b1;
                 race_bypass_req_r   <= slots_r[pick_idx_w].req;
@@ -307,8 +338,6 @@ module VX_l2_coh_order_q #(
                     if (pick_is_ooo_w) begin
                         ooo_bypasses_r <= ooo_bypasses_r + 32'd1;
                     end
-                end else if (issue_valid_r && issue_ready) begin
-                    issue_valid_r <= 1'b0;
                 end
             end
 
@@ -318,9 +347,9 @@ module VX_l2_coh_order_q #(
             end
             for (int i = 0; i < Q_DEPTH; ++i) begin
                 if (slots_r[i].valid && (!popped_from_q || (Q_IDX_W'(i) != popped_idx))) begin
-                    if (addr_is_active(line_key(slots_r[i].req.addr)) && !slots_r[i].blocked_once) begin
+                    if (addr_is_reserved(line_key(slots_r[i].req.addr)) && !slots_r[i].blocked_once) begin
                         slots_r[i].blocked_once <= 1'b1;
-                        conflict_stalls_r       <= conflict_stalls_r + 32'd1;
+                        new_conflicts += 32'd1;
                     end
                 end
             end
@@ -332,11 +361,14 @@ module VX_l2_coh_order_q #(
                 slots_r[dst_idx].valid        <= 1'b1;
                 slots_r[dst_idx].req          <= req_in;
                 slots_r[dst_idx].seq_num      <= next_seq_r;
-                slots_r[dst_idx].blocked_once <= addr_is_active(line_key(req_in.addr));
+                slots_r[dst_idx].blocked_once <= addr_is_reserved(line_key(req_in.addr));
                 next_seq_r                    <= next_seq_r + 16'd1;
-                if (addr_is_active(line_key(req_in.addr))) begin
-                    conflict_stalls_r <= conflict_stalls_r + 32'd1;
+                if (addr_is_reserved(line_key(req_in.addr))) begin
+                    new_conflicts += 32'd1;
                 end
+            end
+            if (new_conflicts != 0) begin
+                conflict_stalls_r <= conflict_stalls_r + new_conflicts;
             end
         end
     end

@@ -76,9 +76,17 @@ module VX_l2_coh_slice_top #(
     logic [31:0]           ord_ooo_bypasses;
     logic [31:0]           ord_retired_txns;
 
+    logic                  sf_lookup_pending_valid;
+    logic [L2_PA_W-1:0]    sf_lookup_pending_addr;
+    logic                  sf_eval_valid;
+    l2_coh_req_t           sf_eval_req;
+    logic                  race_fsm_busy;
+    l2_coh_req_t           race_fsm_active_req;
+
     VX_l2_coh_order_q #(
         .Q_DEPTH      (16),
-        .ACTIVE_DEPTH (MSHR_DEPTH)
+        .ACTIVE_DEPTH (MSHR_DEPTH),
+        .SF_SETS      (SF_SETS)
     ) u_coh_order_q (
         .clk                 (clk),
         .reset               (reset),
@@ -88,6 +96,12 @@ module VX_l2_coh_slice_top #(
         .issue_ready         (ord_issue_ready),
         .issue_req           (ord_issue_req),
         .issue_was_requeued  (ord_issue_requeued),
+        .lookup_pending_valid    (sf_lookup_pending_valid),
+        .lookup_pending_addr     (sf_lookup_pending_addr),
+        .evaluation_pending_valid(sf_eval_valid),
+        .evaluation_pending_addr (sf_eval_req.addr),
+        .fsm_request_valid       (race_fsm_busy),
+        .fsm_request_addr        (race_fsm_active_req.addr),
         .active_alloc_valid  (ord_alloc_valid),
         .active_alloc_addr   (ord_alloc_addr),
         .active_alloc_txn_id (ord_alloc_txn_id),
@@ -107,9 +121,7 @@ module VX_l2_coh_slice_top #(
     );
 
     // Snoop filter <-> MOESI FSM
-    logic                  sf_eval_valid;
     logic                  sf_eval_ready;
-    l2_coh_req_t           sf_eval_req;
     logic                  sf_eval_dir_hit;
     logic [SF_WAY_W-1:0]   sf_eval_dir_way;
     l2_dir_entry_t         sf_eval_dir_entry;
@@ -152,6 +164,8 @@ module VX_l2_coh_slice_top #(
         .qry_valid                  (ord_issue_valid),
         .qry_ready                  (ord_issue_ready),
         .qry_req                    (ord_issue_req),
+        .lookup_pending_valid       (sf_lookup_pending_valid),
+        .lookup_pending_addr        (sf_lookup_pending_addr),
         .eval_valid                 (sf_eval_valid),
         .eval_ready                 (sf_eval_ready),
         .eval_req                   (sf_eval_req),
@@ -355,9 +369,7 @@ module VX_l2_coh_slice_top #(
     );
 
     // Race resolver <-> MOESI FSM & Ordering Queue
-    logic                      race_fsm_busy;
     logic [L2_TXN_ID_W-1:0]    race_fsm_txn_id;
-    l2_coh_req_t               race_fsm_active_req;
     moesi_dir_state_e          race_fsm_dir_state;
     logic [L2_NODE_ID_W-1:0]   race_fsm_owner_node;
     logic [L2_MAX_SHARERS-1:0] race_fsm_snoop_pend_mask;

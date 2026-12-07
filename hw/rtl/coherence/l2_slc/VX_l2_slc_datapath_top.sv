@@ -80,6 +80,7 @@ module VX_l2_slc_datapath_top #(
     // -------------------------------------------------------------------------
     // Address Decomposition (128B Line = addr[47:7], Sector Bit = addr[6])
     // -------------------------------------------------------------------------
+    logic [L2_PA_W-1:0]           lat_addr_r;
     logic [SET_W-1:0]  cmd_set;
     logic [TAG_W-1:0]  cmd_tag;
     logic [SET_W-1:0]  lat_set;
@@ -131,7 +132,6 @@ module VX_l2_slc_datapath_top #(
     l2_amo_op_e                   lat_amo_op_r;
     l2_dtype_e                    lat_dtype_r;
     logic [L2_TXN_ID_W-1:0]       lat_txn_id_r;
-    logic [L2_PA_W-1:0]           lat_addr_r;
     logic [1:0]                   lat_sector_mask_r;
     logic [L2_SECTOR_BITS-1:0]    lat_wdata_r;
     logic [63:0]                  lat_cmp_data_r;

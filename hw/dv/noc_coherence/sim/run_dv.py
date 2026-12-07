@@ -277,6 +277,31 @@ SIM_TARGETS: dict[str, dict[str, object]] = {
         "params": ["-GMESH_X=2", "-GMESH_Y=2", "-GNUM_SLICES=4"],
         "rtl": FULL_SOC_RTL + SVA_RTL,
     },
+    "ucie_replay_wrap": {
+        "top": "tb_ucie_replay_wrap",
+        "tb": "tb_ucie_replay_wrap.sv",
+        "params": [],
+        "rtl": [str(RTL_ROOT / "ucie/link/VX_ucie_replay_buf.sv")],
+    },
+    "noc_collective_framing": {
+        "top": "tb_noc_collective_framing",
+        "tb": "tb_noc_collective_framing.sv",
+        "params": [],
+        "rtl": [str(RTL_ROOT / "noc/qos_coll/VX_noc_coll_tree_engine.sv")],
+    },
+    "moesi_order_handshake": {
+        "top": "tb_moesi_order_handshake",
+        "tb": "tb_moesi_order_handshake.sv",
+        "params": [],
+        "rtl": [str(RTL_ROOT / "coherence/dir/VX_l2_coh_order_q.sv")],
+    },
+    "ucie_replay_credit": {
+        "top": "tb_ucie_replay_credit",
+        "tb": "tb_ucie_replay_credit.sv",
+        "params": [],
+        "rtl": [str(RTL_ROOT / "ucie/link/VX_ucie_ack_nak_ctrl.sv"),
+                str(RTL_ROOT / "ucie/link/VX_ucie_credit_mgr.sv")],
+    },
 }
 
 
@@ -299,21 +324,29 @@ def _resolve_verilator() -> str:
     return "verilator"
 
 
-def _parse_check_counts(stdout_text: str) -> dict[str, int]:
-    counts = {"checks_passed": 0, "checks_failed": 0, "sva_failures": 0}
-    m_p = re.search(r"CHECKS_PASSED=(\d+)", stdout_text)
-    m_f = re.search(r"CHECKS_FAILED=(\d+)", stdout_text)
-    m_s = re.search(r"SVA_FAILURES=(\d+)", stdout_text)
-    if m_p:
-        counts["checks_passed"] = int(m_p.group(1))
-    if m_f:
-        counts["checks_failed"] = int(m_f.group(1))
-    if m_s:
-        counts["sva_failures"] = int(m_s.group(1))
-    return counts
+def _verilator_env() -> dict[str, str]:
+    env = dict(os.environ)
+    # This runner uses VERILATOR_BIN to choose the executable. Verilator's
+    # Perl wrapper uses the same variable to select its *internal* binary.
+    # Do not pass the outer override through to the wrapper.
+    env.pop("VERILATOR_BIN", None)
+    return env
 
 
-def run_lint(name: str, verilator_bin: str) -> dict[str, object]:
+def _parse_check_counts(stdout_text: str) -> dict[str, int] | None:
+    records = [line for line in stdout_text.splitlines()
+               if re.search(r"\b(?:CHECKS_PASSED|CHECKS_FAILED|SVA_FAILURES)\b", line)]
+    if len(records) != 1:
+        return None
+    match = re.fullmatch(
+        r"\s*(?:\[[\w.-]+\]\s+)?CHECKS_PASSED=([0-9]+)\s+CHECKS_FAILED=([0-9]+)"
+        r"\s+SVA_FAILURES=([0-9]+)(?:\s+cycles=[0-9]+)?\s*", records[0])
+    if match is None:
+        return None
+    return dict(zip(("checks_passed", "checks_failed", "sva_failures"), map(int, match.groups())))
+
+
+def run_lint(name: str, verilator_bin: str, include_paths: list[str]) -> dict[str, object]:
     cfg = LINT_TARGETS[name]
     top = str(cfg["top"])
     params = list(cfg["params"])  # type: ignore[arg-type]
@@ -332,14 +365,15 @@ def run_lint(name: str, verilator_bin: str) -> dict[str, object]:
         "-DVX_CFG_XLEN_64",
         "-y", str(RTL_ROOT / "libs"),
         *params,
-        *COMMON_INC,
+        *include_paths,
         "--top-module", top,
         *COMMON_PKGS,
         *rtl_files,
     ]
     t0 = time.monotonic()
     print(f"[run_dv] LINT {name} ({top}) ...")
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False, timeout=180)
+    proc = subprocess.run(cmd, cwd=REPO_ROOT, env=_verilator_env(), capture_output=True,
+                          text=True, check=False, timeout=180)
     if proc.stdout:
         print(proc.stdout, end="")
     if proc.stderr:
@@ -354,10 +388,11 @@ def run_lint(name: str, verilator_bin: str) -> dict[str, object]:
     }
 
 
-def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict[str, object]:
+def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool, include_paths: list[str]) -> dict[str, object]:
     cfg = SIM_TARGETS[name]
     top = str(cfg["top"])
-    tb_cpp = str(DV_SIM_DIR / str(cfg["tb"]))
+    testbench = DV_SIM_DIR / str(cfg["tb"])
+    is_sv_testbench = testbench.suffix == ".sv"
     ref_cpp = str(DV_SIM_DIR / "p2_golden_ref.cpp")
     ref_h = str(DV_SIM_DIR / "p2_golden_ref.h")
     params = list(cfg["params"])  # type: ignore[arg-type]
@@ -367,7 +402,10 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
     obj_dir = target_dir / "obj_dir"
     exe_path = target_dir / f"sim_{name}"
 
-    all_sources = [*COMMON_PKGS, *rtl_files, ref_h, ref_cpp, tb_cpp]
+    generated_headers = sorted(Path(include_paths[0][2:]).glob("*.vh"))
+    all_sources = [*COMMON_PKGS, *rtl_files, str(testbench), *map(str, generated_headers)]
+    if not is_sv_testbench:
+        all_sources.extend((ref_h, ref_cpp))
     newest_src = _newest_src_mtime(all_sources)
     stale = (not exe_path.exists()) or (exe_path.stat().st_mtime <= newest_src)
     if clean or stale:
@@ -377,9 +415,7 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
 
     cmd = [
         verilator_bin,
-        "--cc",
-        "--exe",
-        "--build",
+        *(["--binary", "--timing"] if is_sv_testbench else ["--cc", "--exe", "--build"]),
         "-j", "1",
         "--assert",
         "-DASSERTIONS",
@@ -394,22 +430,22 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         "-DVX_CFG_XLEN_64",
         "-y", str(RTL_ROOT / "libs"),
         *params,
-        *COMMON_INC,
+        *include_paths,
         "--Mdir", str(obj_dir),
         "-o", str(exe_path),
-        "-CFLAGS", f"-std=c++20 -O0 -I{DV_SIM_DIR}",
+        *([] if is_sv_testbench else ["-CFLAGS", f"-std=c++20 -O0 -I{DV_SIM_DIR}"]),
         "--top-module", top,
         *COMMON_PKGS,
         *rtl_files,
-        ref_cpp,
-        tb_cpp,
+        *([] if is_sv_testbench else [ref_cpp]),
+        str(testbench),
     ]
     if VERILATOR_VLT.exists():
         cmd.insert(cmd.index("--top-module"), str(VERILATOR_VLT))
 
     t0 = time.monotonic()
     print(f"[run_dv] BUILD {name} ({top}) -> {exe_path} ...")
-    env = dict(os.environ)
+    env = _verilator_env()
     env.pop("MAKEFLAGS", None)
     build_rc = 0
     build_out = ""
@@ -481,12 +517,14 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
     if run_err:
         print(run_err, file=sys.stderr, end="")
 
-    counts = _parse_check_counts(run_out)
+    parsed_counts = _parse_check_counts(run_out)
+    counts = parsed_counts or {"checks_passed": 0, "checks_failed": 0, "sva_failures": 0}
     sva_err = "%Error" in run_err or "$error" in run_err
     if sva_err:
         counts["sva_failures"] += 1
     passed = (
         run_rc == 0
+        and parsed_counts is not None
         and counts["checks_passed"] > 0
         and counts["checks_failed"] == 0
         and counts["sva_failures"] == 0
@@ -502,6 +540,7 @@ def run_sim(name: str, verilator_bin: str, build_dir: Path, clean: bool) -> dict
         "checks_passed": counts["checks_passed"],
         "checks_failed": counts["checks_failed"],
         "sva_failures": counts["sva_failures"],
+        "counter_record_valid": parsed_counts is not None,
         "elapsed_sec": round(time.monotonic() - t0, 3),
         "stdout_lines": [ln for ln in run_out.splitlines() if ln.strip()],
     }
@@ -511,13 +550,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Out-of-tree Verilator DV/SVA runner for Pillar 2 NoC, L2/MOESI, and UCIe 2.0")
     parser.add_argument("--lint-only", action="store_true", help="Run Verilator lint across subsystem tops and write lint_results.json")
     parser.add_argument("--sim-only", action="store_true", help="Build and execute simulations and write sim_results.json")
+    parser.add_argument("--config-hw", type=Path, default=BUILD_CFG_HW, help="Directory containing configure-generated RTL headers")
     parser.add_argument("--test", default="all", help="Single target name or 'all'")
     parser.add_argument("--build-dir", type=Path, default=DEFAULT_BUILD_DIR, help="Out-of-tree build directory")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Evidence JSON output directory")
     parser.add_argument("--clean", action="store_true", help="Force clean rebuild")
     args = parser.parse_args()
 
+    config_hw = args.config_hw.resolve()
+    if not config_hw.is_dir():
+        parser.error(f"--config-hw is not a directory: {config_hw}")
+    include_paths = [f"-I{config_hw}", *COMMON_INC[1:]]
     verilator_bin = _resolve_verilator()
+    args.build_dir = args.build_dir.resolve()
+    args.out_dir = args.out_dir.resolve()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     overall_rc = 0
 
@@ -532,7 +578,7 @@ def main() -> int:
             if name not in LINT_TARGETS:
                 print(f"[run_dv] unknown lint target: {name}", file=sys.stderr)
                 return 2
-            res = run_lint(name, verilator_bin)
+            res = run_lint(name, verilator_bin, include_paths)
             lint_results.append(res)
             if int(res["returncode"]) != 0:  # type: ignore[arg-type]
                 lint_rc = int(res["returncode"])  # type: ignore[arg-type]
@@ -556,7 +602,7 @@ def main() -> int:
             if name not in SIM_TARGETS:
                 print(f"[run_dv] unknown sim target: {name}", file=sys.stderr)
                 return 2
-            res = run_sim(name, verilator_bin, args.build_dir, args.clean)
+            res = run_sim(name, verilator_bin, args.build_dir, args.clean, include_paths)
             sim_results.append(res)
             if res["verdict"] != "PASS":
                 sim_rc = int(res["returncode"]) or 1  # type: ignore[arg-type]

@@ -33,8 +33,9 @@ module VX_ucie_replay_buf #(
 );
     import VX_ucie_pkg::*;
 
-    `STATIC_ASSERT(`IS_POW2(RETRY_ENTRIES) && (RETRY_ENTRIES >= 4) && (RETRY_ENTRIES <= 256),
-                   ("RETRY_ENTRIES must be power of 2 in [4, 256]"))
+    // Keep outstanding sequence numbers within half the modulo-256 space.
+    `STATIC_ASSERT(`IS_POW2(RETRY_ENTRIES) && (RETRY_ENTRIES >= 4) && (RETRY_ENTRIES <= 128),
+                   ("RETRY_ENTRIES must be power of 2 in [4, 128]"))
 
     localparam int PTR_W = $clog2(RETRY_ENTRIES);
 

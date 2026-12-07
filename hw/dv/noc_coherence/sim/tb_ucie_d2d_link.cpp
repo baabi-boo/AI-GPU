@@ -393,44 +393,63 @@ int main(int argc, char** argv) {
     }
 
     // -------------------------------------------------------------------------
-    // Test 3C: Cumulative ACK During Active Replay Across Wraparound (254,255,0,1)
+    // Test 3C: Wire CRC Fault and Replay Across Wraparound (254,255,0,1)
     // -------------------------------------------------------------------------
     {
         h.reset(UcieFecMode::UCIE_FEC_LITE);
         check(h.wait_active(180), "Reset for wraparound replay cumulative ACK test");
 
-        // Stream 253 clean slots to advance tx_next_seq near 254, then inject CRC fault across 254,255,0,1
+        // Sequence numbers count wire flits, not individual FDI slots.
+        constexpr int target_slots = 262 * UCIE_SLOTS_PER_FLIT;
         std::deque<UcieFdiFlit> exp_rx1;
         std::mt19937_64 rng(0x25425501ULL);
         int sent = 0;
-        int got  = 0;
+        int got = 0;
         bool saw_wrap_replay = false;
-        for (int cyc = 0; cyc < 2400 && (sent < 262 || !exp_rx1.empty()); ++cyc) {
+        bool saw_wrap = false;
+        bool saw_after_wrap = false;
+        uint8_t prev_seq = unpack_link_status(d0->link_status_out).tx_next_seq;
+        for (int cyc = 0; cyc < 6000 && (sent < target_slots || !exp_rx1.empty()); ++cyc) {
             LinkStatus ls0 = unpack_link_status(d0->link_status_out);
-            d0->crc_err_inj_en = (ls0.tx_next_seq == 254 || ls0.tx_next_seq == 255) ? 1 : 0;
-            if (ls0.replay_active) saw_wrap_replay = true;
+            if (prev_seq == 255 && ls0.tx_next_seq == 0) saw_wrap = true;
+            if (saw_wrap && ls0.tx_next_seq == 2) saw_after_wrap = true;
+            prev_seq = ls0.tx_next_seq;
+            d0->crc_err_inj_en = (!saw_wrap && (ls0.tx_next_seq == 254 || ls0.tx_next_seq == 255)) ? 1 : 0;
+            if (ls0.replay_active && (saw_wrap || ls0.tx_next_seq >= 254)) saw_wrap_replay = true;
 
             UcieFdiFlit tx0{}, rx0{}, rx1{};
-            if (sent < 262 && d0->fdi_tx_ready) {
+            if (sent < target_slots && d0->fdi_tx_ready) {
                 tx0 = make_fdi_slot(static_cast<uint8_t>(sent % 4), 0, 1,
                                     static_cast<uint8_t>(sent & 0xFF), 0xB0000ULL + sent * 64ULL, rng());
                 exp_rx1.push_back(tx0);
                 ++sent;
             }
-            // Alternate backpressure on RX while replay/ACKs overlap across wraparound
             bool rx1_rdy = ((cyc % 3) != 1);
             h.tick(tx0, UcieFdiFlit{}, rx0, rx1, true, rx1_rdy);
-            if (rx1.valid && rx1_rdy && !exp_rx1.empty()) {
-                const auto& e = exp_rx1.front();
-                check(rx1.addr == e.addr && rx1.payload == e.payload,
-                      "Wraparound (254,255,0,1) replay + cumulative ACK delivered exact payload");
-                exp_rx1.pop_front();
-                ++got;
+            if (rx1.valid && rx1_rdy) {
+                check(!exp_rx1.empty(), "Wraparound replay emitted no extra slot");
+                if (!exp_rx1.empty()) {
+                    const auto& e = exp_rx1.front();
+                    check(rx1.txn_id == e.txn_id && rx1.addr == e.addr && rx1.payload == e.payload &&
+                          rx1.slot_type == e.slot_type,
+                          "Wraparound replay + cumulative ACK delivered exact slot");
+                    exp_rx1.pop_front();
+                    ++got;
+                }
             }
         }
         d0->crc_err_inj_en = 0;
-        check(got == 262 && exp_rx1.empty() && saw_wrap_replay,
-              "All 262 slots recovered across 254,255,0,1 replay + cumulative ACK");
+        const auto p0 = unpack_ucie_perf(d0->perf_cnt_out.data());
+        const auto p1 = unpack_ucie_perf(d1->perf_cnt_out.data());
+        if (got != target_slots || !saw_after_wrap || !saw_wrap_replay) {
+            std::printf("[tb_ucie_d2d_link] wrap diagnostic: sent=%d got=%d next_seq=%u wrap=%d advanced=%d replay=%d CRC=%u NAK=%u\n",
+                        sent, got, unsigned(prev_seq), saw_wrap, saw_after_wrap, saw_wrap_replay,
+                        p1.crc_errors, p0.nak_recv);
+        }
+        check(got == target_slots && exp_rx1.empty(), "All wraparound test slots recovered in order");
+        check(saw_after_wrap, "Fresh wire sequence advanced through 254,255,0,1");
+        check(saw_wrap_replay && p1.crc_errors > 0 && p0.nak_recv > 0,
+              "A wire CRC fault exercised Go-Back-N at sequence wrap");
     }
 
     // -------------------------------------------------------------------------

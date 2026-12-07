@@ -12,6 +12,8 @@ module VX_l2_snoop_filter #(
     input  logic                                   qry_valid,
     output logic                                   qry_ready,
     input  VX_l2_moesi_pkg::l2_coh_req_t           qry_req,
+    output logic                                   lookup_pending_valid,
+    output logic [VX_l2_moesi_pkg::L2_PA_W-1:0]    lookup_pending_addr,
     // Filter evaluation output to MOESI FSM
     output logic                                   eval_valid,
     input  logic                                   eval_ready,
@@ -318,6 +320,8 @@ module VX_l2_snoop_filter #(
         end
     end
 
+    assign lookup_pending_valid       = pend_valid_r;
+    assign lookup_pending_addr        = pend_req_r.addr;
     assign eval_valid                 = eval_valid_r;
     assign eval_req                   = eval_req_r;
     assign eval_dir_hit               = eval_dir_hit_r;
