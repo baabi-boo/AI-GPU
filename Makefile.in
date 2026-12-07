@@ -934,3 +934,16 @@ install: $(INSTALL_DIRS) \
          $(KERNEL_LIBS:sw/kernel/%=$(KERNEL_LIB_DST)/%) \
          $(RUNTIME_LIBS:sw/runtime/%=$(RUNTIME_LIB_DST)/%) \
          $(PKGCONFIG_FILES:sw/runtime/%=$(PKGCONFIG_DST)/%)
+
+# Opt-in guarded gzip writeback through actual CTA local-memory delivery.
+.PHONY: wave16-dxa-gzip-readahead-cta-import
+W16_DXA_GZIP_READAHEAD_CTA_IMPORT_OUT ?= $(CURDIR)/wave16-dxa-gzip-readahead-cta-import
+W16_DXA_GZIP_READAHEAD_CTA_IMPORT_MAKE ?= make
+wave16-dxa-gzip-readahead-cta-import:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_DXA_GZIP_READAHEAD_CTA_IMPORT_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_DXA_GZIP_READAHEAD_CTA_IMPORT_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_gzip_readahead_cta_import.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_GZIP_READAHEAD_CTA_IMPORT_MAKE)"
