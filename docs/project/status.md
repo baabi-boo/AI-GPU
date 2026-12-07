@@ -5,13 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-DE snapshot at [`27cbbed`](https://github.com/baabi-boo/AI-GPU/commit/27cbbed91f53c3a0bc818782893ef9384b15dc58)
-counts **74,181 / 500,000 production lines** (14.84%) and **29,114 separate verification lines**.
+The verified W16-NATIVE snapshot at [`a8c1581`](https://github.com/baabi-boo/AI-GPU/commit/a8c15815bceb7b12f7bafd98e0f44d6f7ea4b022)
+counts **74,467 / 500,000 production lines** (14.89%) and **29,664 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
 passed 16,502 checks with a modeled PHY on two channels and generic mapped Yosys synthesis.
-AXI, the coherent SoC adapter, integrated 5D DXA/TMA, and Bitcomp remain outside these checkpoints.
+The [AXI4 subset checkpoint](evidence/b2-wave-16/w16-axi.json) passed 17,700 checks across
+standalone protocol, two address geometries and native controller composition.
+The coherent SoC adapter, integrated 5D DXA/TMA, and Bitcomp remain outside these checkpoints.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and

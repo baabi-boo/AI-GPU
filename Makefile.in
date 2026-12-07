@@ -1,6 +1,6 @@
 include config.mk
 
-.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native
+.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi
 
 all: third_party hardware software tests
 
@@ -37,6 +37,12 @@ W16_NATIVE_OUT ?= $(CURDIR)/wave16-native
 wave16-native:
 	@set -eu; mkdir -p "$(W16_NATIVE_OUT)"; evidence=$$(mktemp -d "$(W16_NATIVE_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_w16_native.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)"
+
+W16_AXI_OUT ?= $(CURDIR)/wave16-axi
+wave16-axi:
+	@set -eu; mkdir -p "$(W16_AXI_OUT)"; evidence=$$(mktemp -d "$(W16_AXI_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_w16_axi.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)"
 
 clean:

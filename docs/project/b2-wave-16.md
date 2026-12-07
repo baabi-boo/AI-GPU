@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-DE](https://github.com/baabi-boo/AI-GPU/commit/27cbbed91f53c3a0bc818782893ef9384b15dc58):
-74,181 production lines and 29,114 separate verification lines. Wave 16 adds
+[W16-NATIVE](https://github.com/baabi-boo/AI-GPU/commit/a8c15815bceb7b12f7bafd98e0f44d6f7ea4b022):
+74,467 production lines and 29,664 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -115,6 +115,45 @@ with assertions and strict lint, and slang-enabled Yosys generic mapped
 synthesis with `check -assert`. A new evidence directory is created per run
 under `W16_NATIVE_OUT`. This does not qualify any physical PHY, AXI, P2 fabric
 adapter, byte-strobe path, or end-to-end DXA/TMA.
+
+## W16-AXI: reduced AXI4 slave bridge
+
+[`VX_hbm3e_axi`](../../hw/rtl/hbm3e/VX_hbm3e_axi.sv) adapts aligned, unlocked,
+full-width INCR bursts to the full-beat native controller. The read and
+write directions each allow one active burst and one outstanding native
+beat. They can advance independently. Responses preserve the AXI ID,
+hold their data/status under backpressure, and identify the last read beat.
+A write response waits for accepted write data to drain and the native
+beats actually issued to finish. Transfers crossing 4 KiB or exceeding the
+native aperture terminate with an AXI error without accessing memory.
+
+All-zero write strobes are no-ops on otherwise valid beats. Nonzero partial
+strobes are rejected; there is no byte-mask read-modify-write implementation.
+Unsupported burst modes, narrow transactions, lock/exclusives and atomics
+are not implemented. Rejected writes still need the declared number of
+write-data handshakes; an error does not roll back earlier good beats.
+
+| Verification target | Passed checks | Scope |
+| --- | ---: | --- |
+| Standalone protocol | 6,453 | Default bridge, modeled native responder |
+| Default address geometry | 4,703 | 48-bit AXI byte address, 25-bit native beat address |
+| Narrow address geometry | 4,703 | 12-bit AXI byte address, 6-bit native beat address |
+| Native composition | 1,841 | Actual bridge/controller/SECDED RTL, two simulated PHY endpoints |
+
+The geometry suites prevent long invalid burst lengths from wrapping to
+apparently legal spans. The composition checks real read/write command and
+return handshakes through the RTL controller under independent channel
+stalls. See the [source-bound evidence](evidence/b2-wave-16/w16-axi.json).
+
+```sh
+make wave16-axi W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build. The target runs all four asserted
+simulation cases and generic mapped Yosys synthesis with `check -assert`
+of the **standalone default bridge**, not the combined RTL. Each run records
+fresh evidence under `W16_AXI_OUT`. This is not full AXI4 conformance,
+coherent SoC integration or physical HBM qualification.
 
 ## Coherent SoC boundary
 

@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AXI",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Bounded aligned, unlocked full-width AXI4 INCR bridge. Standalone protocol and two geometries, plus actual bridge/native RTL composition with simulated PHY endpoints.",
+  "source_baseline": "a8c15815bceb7b12f7bafd98e0f44d6f7ea4b022",
+  "native_target": "make wave16-axi",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/dv/hbm_de/tb_hbm3e_axi.cpp": "ad338c96a2b4fb726f769a4a1a53daa8d5837b5451f1a8a9de658aa897533b99",
+    "hw/dv/hbm_de/tb_hbm3e_axi_geometry.cpp": "98b0f78971a43ff598e5ef5105cdcdfa2725feb6688cd1a7e9592f5f5c2561a4",
+    "hw/dv/hbm_de/run_hbm_axi_controller.sh": "6071cfb87f214226d31ae162ca8255824b1595dce4c9278bec7596cb5162bc43",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_w16_axi.py": "c75a9216ecc5884c06653cb32b594576cb6be0ba4ad2283ad3deb8f81c37f0e3",
+    "hw/dv/hbm_de/tb_hbm3e_axi_controller.cpp": "55d8a179e4c4a91f025b0533e394434c29410378efa44b5c18663c550b64a68b",
+    "hw/dv/hbm_de/tb_hbm3e_axi_controller_top.sv": "978a8cde1cd580118ea643a9f0cfbd15019c2800fe20bd65cc2c5d64ba7c5585",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "yosys_frontend": "slang"
+  },
+  "targets": {
+    "protocol": {
+      "outcome": "pass",
+      "simulator_assertions_enabled": true,
+      "checks": {
+        "checks": 6453,
+        "r_beats": 348,
+        "b_responses": 11,
+        "native_reads": 72,
+        "native_writes": 6
+      },
+      "binary_sha256": "79f5325977dacc745d86d2e8e9a93c23846342cabfd0336ca8a36d901d65e0a2",
+      "raw_log_sha256": {
+        "lint": "97fd62f1ac812a0c3c0de1649442144c506d94b749c95c84effc68f0747f3b83",
+        "build": "67149736cef2b4522e845ef20c0727492815fa54ba0469c42186b4cbe46a72a1",
+        "simulate": "15588648ea41fc39e2c1d1261a9eea31866629438f5759eec8004c0751f2b600"
+      }
+    },
+    "geometry_default": {
+      "outcome": "pass",
+      "simulator_assertions_enabled": true,
+      "checks": {
+        "checks": 4703,
+        "narrow": 0
+      },
+      "binary_sha256": "f8225bd48bfd547008f07f66e3e114db72d5e8ee11e445648cc59b02e43286e9",
+      "raw_log_sha256": {
+        "lint": "267c428ddd2e935aff94cf00f6a2631d0d16571d4b65b838d9ba0e750e0e7c38",
+        "build": "14160236d6feb905a9f0dfda7243ed2ac673625010a1dfd2e7866389cb1cc5b1",
+        "simulate": "8c426b68ebe3559406bb2575447c050f6fc8da682d8a6eae60f51c0c27f3c7e9"
+      }
+    },
+    "geometry_narrow": {
+      "outcome": "pass",
+      "simulator_assertions_enabled": true,
+      "checks": {
+        "checks": 4703,
+        "narrow": 1
+      },
+      "binary_sha256": "da9cd807855b7382c53c9bd7f25cb733538f82caaa92da1adb2dfb03c719c176",
+      "raw_log_sha256": {
+        "lint": "5a9b053d1ee1f7137ff3a52c590397d9ce24c7d5515187796add26fccd6f3bd1",
+        "build": "0778e262902931c43ae44a2562e9c1f41d65b1ea6fd7b66631cb074ba5bfbaa9",
+        "simulate": "165994f416ed9cc272ac9b182a1152f1db9eebac11ae9f2da81ff763fb9e4ea9"
+      }
+    },
+    "native_composition": {
+      "outcome": "pass",
+      "simulator_assertions_enabled": true,
+      "checks": {
+        "checks": 1841,
+        "r_beats": 9,
+        "b_responses": 4,
+        "phy_returns_ch0": 10,
+        "phy_returns_ch1": 9,
+        "corrected": 1
+      },
+      "binary_sha256": "f0c9c9bd1bf60635b5d0df077931cb8a569fe49f91f4ec0ff4a47a58f3bdff9e",
+      "raw_log_sha256": {
+        "lint.log": "0812521e4062f6df9fa975e4d70b16c7c02095c993771eeffd3b9e1cfb8f7d35",
+        "build.log": "4311a9a0cd7fe4ff74e8abd84e57a5e7a044b125c9f9c2c47abb0bb2c30c38a5",
+        "sim.log": "4caa6b6db6a75eabc657a24671a2ea6277581c469c5701a484ac4b0521d8d222",
+        "result.json": "32d46bcc195699c6220f14ccdfadc2ca94de3b560cd042e050b98c5ae0085b4a"
+      }
+    }
+  },
+  "total_checks": 17700,
+  "geometry": {
+    "default": {
+      "axi_byte_addr_bits": 48,
+      "native_beat_addr_bits": 25,
+      "data_bits": 512
+    },
+    "narrow": {
+      "axi_byte_addr_bits": 12,
+      "native_beat_addr_bits": 6,
+      "data_bits": 512
+    }
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "scope": "Standalone bridge at default geometry only. Slang frontend, generic Yosys synth, and check -assert. Not mapped synthesis of the composition, physical timing, or a PPA result.",
+    "check_problems": 0,
+    "raw_log_sha256": "cd4a47729d72e411721103f674031035e631278d5fe5f4129fad6fd9b8126dbc"
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact AXI v2 and benches for the documented subset, including a separately rebuilt oversized-burst diagnostic on narrow geometry and exercised real native RTL composition"
+  },
+  "remaining_scope": [
+    "Full AXI4 feature and conformance qualification; exclusive, atomic, narrow, WRAP/FIXED and partial-byte transactions are not implemented",
+    "Coherent SoC integration, physical HBM/PHY, and remaining complete-wave gates"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
