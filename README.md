@@ -23,15 +23,15 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (AF4S B publication source `2da1921`)
+### Cumulative Verified Progress Snapshot (CP completion observer source `34257ba`)
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`78,664`** (`15.73%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`78,875`** (`15.78%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,812` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(SystemVerilog RTL)* | `69,520` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `69,731` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`41,153`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`41,757`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Anti-bloat / Frozen-path / Clean-IP Violations** | **`0` / `0` / `0`** | `0` | `check_project.py`, `b2_program_tracker.py --verify` |
 
@@ -137,8 +137,12 @@ That compares buffer bytes on the CPU, not stock kernel execution. The optional
 [AF4S B publisher](docs/project/evidence/b2-wave-16/w16-af4s-b-publish.json) passed 12,348
 checks at a modeled five-port client boundary. For the tested B shape, it exposes a
 descriptor only after the packed weights, private scales and derived metadata are
-acknowledged (`make wave16-af4s-b-publish`). The actual five-client guard was linted
-separately, not run in this model. No stock kernel or physical hardware was run.
+acknowledged (`make wave16-af4s-b-publish`). The guard was only linted in that first
+checkpoint. A separate [test-only guarded composition](docs/project/evidence/b2-wave-16/w16-af4s-b-publish-guarded.json)
+passed 16,167 checks with the unchanged five-client guard and native controller RTL
+on two modeled PHY lanes (`make wave16-af4s-b-publish-guarded`). It verified one exact
+descriptor and one final matching write error that produced no descriptor. This adds
+verification, not production code, stock kernel execution, or physical hardware evidence.
 
 **Wave 17 preparation only:** the [optional two-client event owner](docs/project/b2-wave-17-preparation.md)
 passed 10,029 checks against the unchanged stock event unit with a modeled AXI partner
@@ -156,9 +160,9 @@ active queues. The default pair and stock 4 KiB window are unchanged. The separa
 passed 2,656 checks against the unchanged stock writer with a modeled AXI responder
 (`make wave17-cp-completion-observer`). It reports a matched receipt after both
 write responses, not host visibility or queue drain. Wave statuses are unchanged.
-The LOC snapshot is pinned to the verified AF4S B publication checkpoint.
+The LOC snapshot is pinned to the verified CP completion observer checkpoint.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `421,336` Net Production LOC Remaining at `2da1921`)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `421,125` Net Production LOC Remaining at `34257ba`)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|

@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`2da1921`](https://github.com/baabi-boo/AI-GPU/commit/2da1921e25d2d64e81fab23eac7911727054c64c)
-counts **78,664 / 500,000 production lines** (15.73%) and **41,153 separate verification lines**.
+The verified program snapshot at [`34257ba`](https://github.com/baabi-boo/AI-GPU/commit/34257bac1d2684a05bfc99a84cb4a8e8981a54a0)
+counts **78,875 / 500,000 production lines** (15.78%) and **41,757 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -53,8 +53,12 @@ kernel, SimX, and RTL simulation are outside that CPU-only evidence. The
 12,348 checks with the actual loader and repack RTL at a five-port memory model.
 Two descriptors were published after terminal plane and metadata acknowledgments
 and 14 commands returned no descriptor. The published five-client guard had a
-separate lint-only check, not a functional run here. No mapped synthesis, physical
-memory, or stock-kernel execution was qualified.
+separate lint-only check in that checkpoint. The later
+[test-only guarded composition](evidence/b2-wave-16/w16-af4s-b-publish-guarded.json)
+passed 16,167 checks with the actual five-client guard and native controller RTL on
+two modeled PHY lanes. One exact descriptor followed the matching terminal responses;
+a final modeled write error produced no descriptor. This adds verification only and
+does not qualify mapped synthesis, physical memory, or stock-kernel execution.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

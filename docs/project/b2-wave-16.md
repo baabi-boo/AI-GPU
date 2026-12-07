@@ -599,6 +599,37 @@ functional model. There is no mapped synthesis, stock kernel/TCU runtime
 attachment, cache/coherence or PHY claim. A canceled or failed job can
 leave private data; no rollback or allocation guarantee is implied.
 
+## W16-AF4S-B-PUBLISH-GUARDED: test-only composition with the native guard
+
+This [separate integration test](evidence/b2-wave-16/w16-af4s-b-publish-guarded.json)
+connects all five publisher clients to the unchanged guarded native HBM
+RTL, including scheduler, controller and SECDED, with two modeled PHY
+lanes. It uses the same fixed B shape, **N=16, logical K=64**, real C++
+producer and host metadata helper. The bench checks independently
+expected data and encoded beats, including unselected bytes, neighbors
+and both metadata halves when they share a beat.
+
+The asserted simulation passed **16,167 checks** in two jobs. One job
+returned the exact descriptor, with 512 packed weight bytes, 32 private
+raw scale bytes and 128 external metadata bytes independently checked.
+The other returned a failure, not a descriptor, after a matching modeled
+error on the final metadata write. The test stalled each final metadata
+response and both final private-plane responses, with the plane responses
+returning in opposite orders across the two jobs. It checked that no
+descriptor appeared before a successful terminal response and that a held
+host result blocked the next command. Earlier writes can remain after an
+error; this is not rollback.
+
+```sh
+make wave16-af4s-b-publish-guarded W16_VERILATOR=/path/to/verilator
+```
+
+The out-of-tree target uses pinned Verilator 5.050 for strict lint and
+one assertion-enabled no-PCH build. The run logs are retained in
+`W16_AF4S_B_PUBLISH_GUARDED_OUT`. There is no new production RTL or default
+binding, generic mapping result, stock TFR kernel or TCU run, coherent
+SoC, device visibility, physical PHY, or Bitcomp claim.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
