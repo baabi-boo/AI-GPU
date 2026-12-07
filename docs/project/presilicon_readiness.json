@@ -268,11 +268,18 @@
           "summary": "Turnkey Foundry RFQ handoff specification covering clean Apache-2.0 IP audit, full SRAM compiler cut tables, TSMC N4P/N3E & Samsung SF4X / GF 12LP+ hard-IP procurement matrix, and NRE/MPW planning ranges."
         },
         {
-          "path": "ci/project/export_clean_rtl_handoff.py",
+          "path": "docs/project/evidence/track-f/export_clean_rtl_handoff-4632376.py.txt",
           "sha256": "b6c22008f12e86804b56efc2f15ed2ad2554f7df52aa0b444678d6e71109eef8",
           "evidence_level": "source_present",
           "commit": "4632376",
           "summary": "Automated full-text Apache-2.0 IP cleanliness auditor and deterministic clean-RTL tarball exporter (443 clean files, 101,282 RTL lines, 0 proprietary Micron/Ramulator/vendor violations; 6/6 unit tests PASS)."
+        },
+        {
+          "path": "ci/project/export_clean_rtl_handoff.py",
+          "sha256": "caf90a9928b27d843b25f20f867f47141fd9a4c8dcf04db29c8049393461efe0",
+          "evidence_level": "source_present",
+          "commit": "270294a82224d75e4c66c48530457942cbe087d2",
+          "summary": "Clean-RTL export scans valid UTF-8 .inl includes as text and rejects malformed UTF-8 or NUL. All 7 scoped local exporter tests passed. Export-tooling evidence only; no full-governance result or physical qualification is claimed."
         }
       ]
     }

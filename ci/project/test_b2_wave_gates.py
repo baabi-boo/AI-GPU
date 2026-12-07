@@ -197,9 +197,31 @@ class TestFrozenAndSha256DriftGuard(unittest.TestCase):
     def test_live_repo_frozen_guard_passes_cleanly(self):
         report = gates.check_frozen_and_sha256_drift(REPO_ROOT)
         self.assertTrue(report["ok"], report["violations"])
-        self.assertEqual(report["presilicon_artifact_count"], 17)
+        # Track F now pins both the historical exporter and the current source.
+        self.assertEqual(report["presilicon_artifact_count"], 18)
         self.assertGreaterEqual(report["verified_count"], 30)
+        self.assertEqual(report["verified_count"], report["total_pinned_files"])
         self.assertEqual(report["violation_count"], 0)
+
+        readiness_path = REPO_ROOT / "docs/project/presilicon_readiness.json"
+        readiness = json.loads(readiness_path.read_text(encoding="utf-8"))
+        track_f = next(track for track in readiness["tracks"] if track["id"] == "TRACK-F")
+        pins = {(entry["path"], entry["sha256"]) for entry in track_f["evidence"]}
+        exporter_pins = (
+            (
+                "docs/project/evidence/track-f/export_clean_rtl_handoff-4632376.py.txt",
+                "b6c22008f12e86804b56efc2f15ed2ad2554f7df52aa0b444678d6e71109eef8",
+            ),
+            (
+                "ci/project/export_clean_rtl_handoff.py",
+                "caf90a9928b27d843b25f20f867f47141fd9a4c8dcf04db29c8049393461efe0",
+            ),
+        )
+        for rel, expected in exporter_pins:
+            with self.subTest(path=rel):
+                self.assertIn((rel, expected), pins)
+                actual = hashlib.sha256((REPO_ROOT / rel).read_bytes()).hexdigest()
+                self.assertEqual(actual, expected)
 
     def test_drift_detected_on_pinned_file_and_unexpected_vortex_ai_file(self):
         with tempfile.TemporaryDirectory() as tmp:
