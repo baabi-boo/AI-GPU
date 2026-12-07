@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`0218286`](https://github.com/baabi-boo/AI-GPU/commit/0218286f36d9b3027b56dc74170e237af2a95b95)
-counts **90,654 / 500,000 production lines** (18.13%) and **117,760 separate verification lines**.
+The local verified program snapshot at [`ad15a11`](https://github.com/baabi-boo/AI-GPU/commit/ad15a11c039f3b4ed892f569c7fff12d275e4e9d)
+counts **90,896 / 500,000 production lines** (18.18%) and **119,194 separate verification lines**.
+The [private RV64 CTA mailbox](evidence/b2-wave-16/w16-dxa-rv64-cta-mailbox.json) passed 11,548 checks.
+Two stock launches of the same RV64 program used ordinary loads
+and stores to consume typed test results. The successful program read
+stock local memory; the failure case did not. An accepted
+program ACK did not release the lease until the old core drained.
 The [shared RS patrol service](evidence/b2-wave-16/w16-hbm3e-guarded-rs-patrol-service.json) passed 3,022 checks.
 A younger same-beat read waited for the actual modeled repair
 acknowledgment, while a disjoint AXI write and read both completed.

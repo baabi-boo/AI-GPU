@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`0218286`](https://github.com/baabi-boo/AI-GPU/commit/0218286f36d9b3027b56dc74170e237af2a95b95):
-90,654 production lines and 117,760 separate verification lines. The earlier
+[`ad15a11`](https://github.com/baabi-boo/AI-GPU/commit/ad15a11c039f3b4ed892f569c7fff12d275e4e9d):
+90,896 production lines and 119,194 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1571,6 +1571,15 @@ A younger same-beat read waited for the actual modeled repair
 acknowledgment, while a disjoint AXI write and read both completed.
 A separate failed repair took precedence over STOP and earned no credit. The [design](../../hw/rtl/hbm3e/GUARDED_RS_PATROL_SERVICE.md)
 sets the mount, admission and model boundaries. Wave 16 remains open.
+
+## W16-DXA-RV64-CTA-MAILBOX: real kernel consumes a typed result
+
+The [private RV64 CTA mailbox](evidence/b2-wave-16/w16-dxa-rv64-cta-mailbox.json) passed 11,548 checks.
+Two stock launches of the same RV64 program used ordinary loads
+and stores to consume typed test results. The successful program read
+stock local memory; the failure case did not. An accepted
+program ACK did not release the lease until the old core drained. The [design](../../hw/rtl/dxa/v2/RV64_CTA_MAILBOX.md)
+sets the private binder, lease and fixture-only provider scope. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
