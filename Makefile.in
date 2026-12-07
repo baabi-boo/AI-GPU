@@ -2,7 +2,7 @@ include config.mk
 
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-dxa-cta-lmem wave16-dxa-hbm-cta-lmem wave16-dxa-completion-receiver wave16-dxa-completion-receiver-formal wave16-dxa-cta-completion-dispatch wave16-dxa-cta-completion-dispatch-formal wave16-guard wave16-symbol-ecc wave16-axi-guarded
 .PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish wave16-af4s-b-publish-guarded wave16-af4s-b-publish-multishape wave16-af4s-b-publish-multishape-guarded wave16-af4s-b-tile-reader
-.PHONY: wave16-mxfp4-b-layout wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
+.PHONY: wave16-mxfp4-b-layout wave16-mxfp4-operand-groups wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
 
 all: third_party hardware software tests
@@ -227,6 +227,13 @@ wave16-mxfp4-b-layout:
 	@set -eu; mkdir -p "$(W16_MXFP4_B_LAYOUT_OUT)"; evidence=$$(mktemp -d "$(W16_MXFP4_B_LAYOUT_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/sw/libs/aigpu_quant/fp4_sparse/tcu_layout/test_mxfp4_b_layout.py" \
 		--out-dir "$$evidence" --cxx "$(W16_AF4S_CXX)"
+
+# Opt-in MXFP4 grouped operands through compact prefetch and eight-lane FEDP.
+W16_MXFP4_OPERAND_GROUPS_OUT ?= $(CURDIR)/wave16-mxfp4-operand-groups
+wave16-mxfp4-operand-groups:
+	@set -eu; mkdir -p "$(W16_MXFP4_OPERAND_GROUPS_OUT)"; evidence=$$(mktemp -d "$(W16_MXFP4_OPERAND_GROUPS_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/tcu_v2/sim/run_mxfp4_operand_groups.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
 # Preparatory leaf and stock event-unit test only; not full Wave 17 qualification.
 W17_CP_EVENT_OWNER_OUT ?= $(CURDIR)/wave17-cp-event-owner
