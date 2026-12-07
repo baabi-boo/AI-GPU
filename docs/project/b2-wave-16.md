@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-AF4S](https://github.com/baabi-boo/AI-GPU/commit/b9905a6217bbca7bf5c12824ee8b0a18b081a67c):
-77,160 production lines and 35,085 separate verification lines. Wave 16 adds
+[W16-AF4S-PLANE](https://github.com/baabi-boo/AI-GPU/commit/07bc47feacc29081483a185c43150548fd7adba4):
+77,355 production lines and 35,706 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -366,6 +366,39 @@ decoder-plus-adapter with generic Yosys mapping, and replays CLI bytes into
 modeled private sinks. It retains fresh receipts under `W16_AF4S_PLANE_OUT`.
 This is neither an HBM source adapter nor a wired TCU, SoC, or physical
 memory datapath. Legacy raw DE and its unsupported selector 3 are unchanged.
+
+## W16-AF4S-NATIVE: opt-in source reads through the guarded HBM model
+
+The [native-source endpoint](../../hw/rtl/de/FP4_NATIVE_STAGE.md) fetches
+the exact AF4S byte slices through one client of the shared beat guard, then
+sends masked weight and scale writes through two other clients of that same
+guard. It rejects overlapping or out-of-aperture spans before issuing memory
+requests. Guard responses provide terminal write results: accepting a write
+at ingress or issuing a PHY command is not completion.
+
+A late source error cancels the decoder after the input stops, but drains
+writes that were already captured. Terminal failure reports zero publishable
+lengths and may leave partial data in private storage; the caller must not
+publish it. Reset requires coordinated flushing across source, staging and
+guarded native work. This alone does not make the raw scale bytes suitable
+for the existing TCU metadata layout, or guarantee visibility to a cached reader.
+
+The exact directed bench passed **2,727 checks** (3 successful and 8 expected
+non-successes) through the actual guard, controller, scheduler and SECDED RTL
+with a simulated dual-channel PHY. It rebuilt and used two actual CLI frame
+fixtures, checked staged and neighboring sentinel bytes, observed a corrected
+source read, delayed terminal acknowledgments and tested source-failure
+drain. Temporary mutations of the staged data and the abort/drain behavior
+failed their specified checks. See the [source-bound evidence](evidence/b2-wave-16/w16-af4s-native.json).
+
+```sh
+make wave16-af4s-native W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+The configured target creates fresh evidence under `W16_AF4S_NATIVE_OUT` and
+maps the loader hardware with generic Yosys, not the complete HBM composition.
+This is not an ISA or coherent SoC integration, a TCU data path, physical HBM,
+performance measurement, or Bitcomp.
 
 ## Coherent SoC boundary
 

@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AF4S-NATIVE",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "AF4S source byte reads and two guarded private-plane writes through production guard/native controller/SECDED RTL with modeled dual-channel PHY and simulated storage only",
+  "source_baseline": "07bc47feacc29081483a185c43150548fd7adba4",
+  "native_target": "make wave16-af4s-native",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "hw/dv/hbm_de/tb_de_fp4_native_stage_top.sv": "ba5bf1c5bd6c50b3377fb7fd6fa5bb01dbe8056e88c54cad67bd66608bf3a9e9",
+    "hw/dv/hbm_de/tb_de_fp4_native_stage.cpp": "054b903e4e31ffba09a692f2e4279130c2c404f9e54efe4b2ac183906c0acad3",
+    "hw/dv/hbm_de/run_de_fp4_native_stage.py": "2a0447b0e315107d2ceffbe0131ae3b4721cda77655329f0cd7d61e27532f84d",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/rtl/de/FP4_NATIVE_STAGE.md": "c6091aa34a528869248f50d64fabac71a04745df074947551f8d1a042952d76d",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s_tool.cpp": "b46efd4f3bcf6ae00f401364cd25178b95b1e94bf05d342698c3ce71efa6cfaa"
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "cxx": "g++ (Debian 14.2.0-19) 14.2.0"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "simulator_assertions_enabled": true,
+    "counts": {
+      "checks": 2727,
+      "successful": 3,
+      "rejected": 8,
+      "published_bytes": 153,
+      "held_write_cycles": 95,
+      "corrected": 1,
+      "abort_drains": 1,
+      "phy_returns_ch0": 28,
+      "phy_returns_ch1": 68,
+      "cycles": 1594
+    },
+    "binary_sha256": "3512ff3527a40693f67f4168cabb836938f77770da08ce9ab9005bbb9adb48c0",
+    "scope": "Default native geometry, actual guarded source and sinks in one directed bench. Successful lengths are model observations; callers still own external publication."
+  },
+  "producer": {
+    "binary_sha256": "106f9048a52bf865a23934b8b3df16ab0621cd4345356503df14149bd028fde1",
+    "fixtures_sha256": {
+      "mixed_records": {
+        "weights.input": "7a2ba3a592ab6916d466d47f4fc324a869f667f806c8633b1aa784e77fcf5aca",
+        "scales.input": "c57902c30b0caf40ee0fd4079728140e2c85ad80e086f23d6ff8e4a18d537482",
+        "frame.af4s": "18a0789a68ddbee00ef36cb7f5bbc51079368bef7aca08e97b671038d46a4f72"
+      },
+      "sparse_example": {
+        "weights.input": "1a8209c3ded642e950947c70bc0157208c0e49e55ce4398841ffd36bc5d94fe9",
+        "scales.input": "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89",
+        "frame.af4s": "a351ed426d57d47e005307cc9b5ad272ccd8195efc8c1effd90cce8697246a38"
+      }
+    }
+  },
+  "stage_only_generic_mapped_synthesis": {
+    "outcome": "pass",
+    "check_problems": 0,
+    "scope": "Source-stage loader dependencies only; not the complete guarded HBM RTL composition or a PPA result"
+  },
+  "rejected_parser_controls": 6,
+  "live_negative_controls": {
+    "flip_staged_byte": {
+      "returncode": 1,
+      "expected_detail": "exact physical destination or neighboring sentinel bytes differed",
+      "source_sha256": "3cb12ce0bdf529b93326284e607378f960f60709a63e880d9ff102e1ab4cf60d",
+      "binary_sha256": "41a1f005a725a0df59fbb4e637d1372dfcc7a173053e750861f75ef4953f1814",
+      "log_sha256": "074e1a29ab8e48a85b41a0c01a6545e18caf925ad0e62f9d7cc5424700fd090b"
+    },
+    "abandon_pending_put": {
+      "returncode": 1,
+      "expected_detail": "result before terminal physical completions",
+      "source_sha256": "4b21794843e049027d67c883bc5860bcdda026f44f2f04bad1572d7de1e8396d",
+      "binary_sha256": "699ec237b7f33c0b8c70dd30331679d15579ff6e1bc3e1487662faa91fe04c0a",
+      "log_sha256": "6feb5dc723de3f37db43f827dce52d2e5f3886b32bebbb7c7ccd64142aa97200"
+    }
+  },
+  "raw_log_sha256": {
+    "verilator_version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+    "yosys_version": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+    "cxx_version": "5f6798e87440f1e8b88bf6822c33bebe434f83374640a7f8ba967902ee1ea098",
+    "producer_build": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "produce_mixed_records": "41c19acfdc6d367016c16a503a0a643e1b85538c976c1448daa89ba0b7ff0bbc",
+    "produce_sparse_example": "e1ac011a5779f36dd88484cb8bf0f6307c637c1eb8ca1b3da8658197672957df",
+    "lint": "a3fcd38fb2495d27d78c7c27a96b085ca01650850a200ad23c3fb5135fd66993",
+    "build_baseline": "6a2d7a533802a1ddf8fc3ad79823c2d502bf197e4e1170891d113f9b67b186d0",
+    "simulate": "82412c7727c47078c67aaea05a202c89a170842ebe95e34b02ea803f47d852fa",
+    "stage_mapped_synth": "5c5f61e4bb035f218f05b406f5d462699585c7938f90f6c67b2e5c6fb4f753bc",
+    "build_flip_staged_byte": "3e4059de35d779826ff020bdd06a76c7bdba223e21dd9f3a43676c32937d04b3",
+    "build_abandon_pending_put": "5809709d7e696b362332a56c1e546e0c3f083ed3fc74deb0cf059b22f6e4679a"
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact default-geometry modeled source/staging composition, actual C++ frame reconstruction, valid and failure-drain path, neighboring sentinel bytes and precise negative controls. No review-based extension of hardware scope."
+  },
+  "remaining_scope": [
+    "No real coherent SoC port, actual TCU B-metadata conversion, runtime/ISA, physical PHY, silicon, or Bitcomp.",
+    "Successful terminal response permits caller publication of private planes only. No rollback, no unconditional liveness after missing or malformed downstream replies."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

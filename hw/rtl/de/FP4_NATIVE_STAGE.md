@@ -1,0 +1,18 @@
+# Native HBM source to private AF4S planes
+
+`VX_de_fp4_native_stage` is an opt-in native-memory endpoint. It uses `VX_dxa_v2_de_feed` and `VX_dxa_v2_hbm_read` for in-order compressed bytes, then the unchanged [`VX_de_fp4_plane_store`](FP4_PLANE_STORE.md) for staged outputs. It does not change an existing DXA/DE command, ISA, or TCU path.
+
+Use three dedicated client ports of the same `VX_hbm3e_guarded_top` or common beat guard: source read, packed-weight put, scale put. The default byte aperture is 31 bits (`25` native beat bits plus six offset bits), over 512-bit/64-byte beats. Source bytes may begin at any offset. Staged weights occupy `16*N` bytes at a 16-byte aligned base; scale bytes occupy `N` bytes at any byte base. The full source/weight/scale extents must fit without wrap and must not overlap. The caller reserves private destination allocations and supplies validated physical addresses; the endpoint has no virtual addressing or cache-coherence machinery. All read and masked write traffic for the aperture must share its guard.
+
+The source fetches only the frame's selected byte slices (aligned 1/2/4/8-byte DXA requests; physical memory supplies complete beats). Each weight and scale put shifts data and byte enables into its correct physical beat. Neither put may complete on request ingress, PHY command acceptance, or RMW read completion. Match the guard's terminal operation/tag on its dedicated client port. A wrong-direction/tag write reply does not discharge the put; without the conforming reply, recover by coordinated reset. A corrected source read uses corrected bytes and is reflected in a successful command's `rsp_source_corrected`.
+
+After `cmd_valid && cmd_ready`, the endpoint owns the single command until the terminal response handshakes. Success requires an exact AF4S frame and both completed planes; only then may the caller publish them. Failure has zero publishable blocks/lengths. Status 3 is a bad compressed descriptor; 4 invalid destinations; 7 invalid source span or overlap. All preflight errors emit no requests. Statuses 1, 2, 5, and 6 come from the plane endpoint. Status 8 is a terminal source error (including uncorrectable source data). A source error resets only this decoder/stage after it has stopped receiving source bytes. The detached put sequencers still hold and drain all writes that they already captured before any result or job reuse. Already-committed bytes remain private, not rolled back. External reset cancels the whole endpoint and must also flush the corresponding guard/native in-flight work before reuse.
+
+Run with project-pinned Verilator 5.050 and slang-enabled Yosys:
+
+```sh
+python3 hw/dv/hbm_de/run_de_fp4_native_stage.py --out-dir "$(mktemp -d)" \
+  --verilator /path/to/verilator --yosys /path/to/yosys --negative
+```
+
+The runner rebuilds the C++ AF4S producer and verifies two actual emitted frames against fixed literals. A modeled dual-channel PHY supplies independently encoded SECDED storage to the actual scheduler/controller/guard. The simulation compares both staged planes and every adjacent sentinel to original producer inputs; exercises independent withheld write acknowledgments, a source correction, source uncorrectable and late transport failures, a failed write and a malformed frame; and confirms reuse after an abort. It maps the loader standalone, not the whole HBM controller. The normal TFR WGMMA metadata pack (`MX_B_addr`, not the raw scale plane), cache/DMA visibility to a real consumer, runtime command integration, and any physical PHY or TCU use are separate milestones. This is not NVIDIA Bitcomp.
