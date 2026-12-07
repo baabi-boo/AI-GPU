@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-SYMBOL-ECC snapshot at [`8ddb031`](https://github.com/baabi-boo/AI-GPU/commit/8ddb0313ee6c5a43c1c4260519a47cfcc6076f3a)
-counts **76,547 / 500,000 production lines** (15.31%) and **33,602 separate verification lines**.
+The verified W16-AXI-GUARDED snapshot at [`eaaca35`](https://github.com/baabi-boo/AI-GPU/commit/eaaca351797810a79cbbd362aed1000d05c4dac5)
+counts **76,650 / 500,000 production lines** (15.33%) and **34,022 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -25,7 +25,10 @@ AXI sibling is unchanged. The coherent SoC adapter, physical HBM, actual CTA/bar
 integration and Bitcomp remain outside these checkpoints. The
 [standalone symbol ECC checkpoint](evidence/b2-wave-16/w16-symbol-ecc.json) passed 2,772,378
 checks. The separate logical codec is not wired into the native controller and makes no
-physical Chipkill or DRAM mapping claim.
+physical Chipkill or DRAM mapping claim. The
+[AF4S checkpoint](evidence/b2-wave-16/w16-af4s.json) adds a project-specific weight-block
+container, C++ producer and standalone RTL decoder. It preserves encoded weight and scale
+bytes and has no legacy DE, Bitcomp, HBM/DXA or TCU integration.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and

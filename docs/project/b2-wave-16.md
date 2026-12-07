@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-SYMBOL-ECC](https://github.com/baabi-boo/AI-GPU/commit/8ddb0313ee6c5a43c1c4260519a47cfcc6076f3a):
-76,547 production lines and 33,602 separate verification lines. Wave 16 adds
+[W16-AXI-GUARDED](https://github.com/baabi-boo/AI-GPU/commit/eaaca351797810a79cbbd362aed1000d05c4dac5):
+76,650 production lines and 34,022 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -292,6 +292,45 @@ Run from an out-of-tree configured build with pinned Verilator 5.050. The
 target retains lint, asserted simulation and binary fingerprints under
 `W16_AXI_GUARDED_OUT`. This is not full AXI4 conformance, P2 or coherent
 SoC integration, a physical PHY or a mapped synthesis result for this composition.
+
+## W16-AF4S: project-specific MXFP4 weight storage
+
+[AF4S v1](../../hw/rtl/de/FP4_SPARSE_V1.md) stores already-quantized blocks of
+32 E2M1 nibbles and one opaque scale byte. It has raw, sparse bitmap and
+positive-zero block modes; all bit patterns are preserved, including the
+negative-zero nibble and every scale value. It does not quantize, reorder or
+compute with the values. Dense frames may be larger than their input planes;
+callers can keep the plain route when AF4S does not save bytes.
+
+The [C++17 API and CLI](../../sw/libs/aigpu_quant/fp4_sparse/README.md) pack
+or unpack the separate input planes. Existing outputs are not overwritten,
+and aliased output paths reject before either file is created. Separate
+files are not a transactional pair if publication encounters an I/O error.
+The separate [RTL decoder](../../hw/rtl/de/VX_de_fp4_sparse.sv) validates the
+bounded descriptor and grammar, then emits ordered packed weights and scale.
+Every output, including the one marked last, is provisional until the
+terminal response succeeds. The wire format has no checksum or vendor
+interoperability claim.
+
+| Verification target | Observed result |
+| --- | --- |
+| Standalone RTL | 182,922 checks, 93 jobs (70 successful, 23 expected rejections), three live mutants rejected |
+| C++ API and CLI | 4,848 API checks and three byte-exact CLI round-trips, including 1,024 blocks |
+| Real CLI output through RTL | 62,580 checks on 1,029 blocks from the three generated frames |
+
+Run from an out-of-tree configured build:
+
+```sh
+make wave16-af4s W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+The combined target runs `wave16-af4s-leaf` and `wave16-af4s-producer`, with
+fresh receipts under `W16_AF4S_OUT`. `W16_AF4S_CXX` selects the producer compiler.
+Pinned Verilator runs the asserted benches, and Yosys checks the standalone
+generic-mapped decoder. See the [source-bound evidence](evidence/b2-wave-16/w16-af4s.json).
+The raw DE ABI and unsupported codec ID 3 are unchanged. This is not Bitcomp,
+an OCP interchange container, the separate FP4 plane adapter, an HBM/DXA/TCU
+integration, a model-weight compression benchmark, or physical qualification.
 
 ## Coherent SoC boundary
 

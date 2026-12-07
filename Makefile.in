@@ -1,6 +1,7 @@
 include config.mk
 
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard wave16-symbol-ecc wave16-axi-guarded
+.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer
 
 all: third_party hardware software tests
 
@@ -67,6 +68,20 @@ W16_AXI_GUARDED_OUT ?= $(CURDIR)/wave16-axi-guarded
 wave16-axi-guarded:
 	@bash "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm_axi_guarded.sh" \
 		"$(W16_VERILATOR)" "$(W16_AXI_GUARDED_OUT)"
+
+W16_AF4S_OUT ?= $(CURDIR)/wave16-af4s
+W16_AF4S_CXX ?= $(CXX)
+wave16-af4s: wave16-af4s-leaf wave16-af4s-producer
+
+wave16-af4s-leaf:
+	@set -eu; mkdir -p "$(W16_AF4S_OUT)/leaf"; evidence=$$(mktemp -d "$(W16_AF4S_OUT)/leaf/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_sparse.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)" --negative
+
+wave16-af4s-producer:
+	@set -eu; mkdir -p "$(W16_AF4S_OUT)/producer"; evidence=$$(mktemp -d "$(W16_AF4S_OUT)/producer/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s_roundtrip.py" \
+		--out-dir "$$evidence" --cxx "$(W16_AF4S_CXX)" --verilator "$(W16_VERILATOR)"
 
 clean:
 	$(MAKE) -C sw clean

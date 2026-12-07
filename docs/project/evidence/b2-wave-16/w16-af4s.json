@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AF4S",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "eaaca351797810a79cbbd362aed1000d05c4dac5",
+  "native_target": "make wave16-af4s",
+  "scope": "Project-specific AF4S v1 C++ producer/reference and standalone bit-preserving RTL decode of already quantized MXFP4 weight and scale planes. No hardware load pipeline.",
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "cxx": "g++ (Debian 14.2.0-19) 14.2.0"
+  },
+  "decoder": {
+    "source_sha256": {
+      "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+      "hw/rtl/de/FP4_SPARSE_V1.md": "362071cda011b9c6d85601fb64199f30c4e3f114a28caa15cc80d9e34fab49fb",
+      "hw/dv/hbm_de/tb_de_fp4_sparse.cpp": "9c2545e4b4a91a6f5dd611a690468c4bdeb8eb0c2ee50a08b194438d15512bc7",
+      "hw/dv/hbm_de/de_fp4_vectors.py": "8456ba3aa6a68e5850e4bbba21a41486007e3fe65a50a966c64577e6d9bb4e1a",
+      "hw/dv/hbm_de/run_de_fp4_sparse.py": "8d48721a60f80cf1980e8a93c85c9156b308a481b4371d357c639aa114b452b3"
+    },
+    "counts": {
+      "checks": 182922,
+      "jobs": 93,
+      "valid_jobs": 70,
+      "failed_jobs": 23,
+      "checked_blocks": 2055,
+      "bytes_consumed": 14547,
+      "block_stalls": 4105,
+      "response_stalls": 465,
+      "reset_aborts": 2,
+      "cycles": 44978
+    },
+    "raw_log_sha256": {
+      "verilator": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "fixtures": "fbab10d01d524f43a5210a405229f3e9bc206c484cf6e18fee7777c4c8173119",
+      "lint": "cf88249d69e65736c7483660cf4105ea131def86fdbfdf3c424a5df210bcdd6a",
+      "build_baseline": "fb98bd250d03a1b055fa04e3946b8cba6c639d05636c9942e20ac0989c7eb1a6",
+      "sim_baseline": "b494bfdd79b5a525492b60c7a65c73b2cfdd50e9c1ccdbd6d19cda9750132dca",
+      "yosys": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "synthesis": "a131802888c59c0f463b5cc0baf1b4d96949e76c3ab4f7dfdf3b2ec2f9985d1a",
+      "build_drop_sparse_sign": "ae5639449c26b985b93225944d3de88823dd93694fe5d6694b66645ab0ae2248",
+      "sim_drop_sparse_sign": "6376d2b81391d15f57128f1729acdf4e5556de30731e8e055bac656b015f32de",
+      "build_ignore_odd_padding": "2098072c4361631ae87eef74ee191ece139b39b757598f6ccd5190a2a397df04",
+      "sim_ignore_odd_padding": "9428bf3f05562f06956616d701712d88bfebcb24d1f9a726381607e5de035d79",
+      "build_disable_block_bound": "a2b56df32353558e71610efc8ee3d8e3092be7c400be278db59de2376ecbc4e4",
+      "sim_disable_block_bound": "4b107442a45ce1e8fef55c47b3ed111789648fc8ee419f278926a3de7e56ab24"
+    },
+    "binary_sha256": "b26da04b9b1d72788b87ba817dbbb579a6737fad2adc5ae66dca285d0923d1f6",
+    "assertions_enabled": true,
+    "standalone_generic_synthesis": "PASS",
+    "golden_corpus_sha256": "1d10cbc55ec0b68ac9ff39b15570319091d4021ef8773ff76dedae4fcebf391f",
+    "rejected_counter_controls": [
+      "contradictory_extra",
+      "dropped_jobs",
+      "duplicate",
+      "generic_checks_failed",
+      "generic_extra_check_count",
+      "generic_malformed",
+      "generic_sva_failures",
+      "impossible_totals",
+      "malformed_extra",
+      "missing",
+      "numeric_junk"
+    ],
+    "live_mutations": {
+      "drop_sparse_sign": {
+        "status": "EXPECTED_FAILURE",
+        "expected_detail": "gold_sparse_signed_zero: weight payload mismatch",
+        "rtl_sha256": "63180b04bfb509c323ddc43096eb4411749484ee858f178f36f9ff06d77b2c10",
+        "binary_sha256": "970758c9f94e1443f95006f6a480e5cf36bc59b55dcfe688ae91b8a516e78c33"
+      },
+      "ignore_odd_padding": {
+        "status": "EXPECTED_FAILURE",
+        "expected_detail": "bad_sparse_odd_padding: unexpected output block",
+        "rtl_sha256": "cec75105384e1049431b99956d8039c2f9109bc6c2883a862edb5a8408d000e0",
+        "binary_sha256": "504ff1c19b149ed9e60710742d0d4218fca4678d083699096689e50cb79db287"
+      },
+      "disable_block_bound": {
+        "status": "EXPECTED_FAILURE",
+        "expected_detail": "descriptor_above_max_blocks: invalid descriptor admitted a byte",
+        "rtl_sha256": "e233a3fdc48c383c68166a7d5bd8ccf6dc711fc7557a10343c02c4ba43a0d650",
+        "binary_sha256": "8d825244be6a35db5548a2781af795dd765d820a0dc1778ca6c384296e6fdf8e"
+      }
+    }
+  },
+  "producer": {
+    "source_sha256": {
+      "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+      "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+      "sw/libs/aigpu_quant/fp4_sparse/af4s_tool.cpp": "b46efd4f3bcf6ae00f401364cd25178b95b1e94bf05d342698c3ce71efa6cfaa",
+      "sw/libs/aigpu_quant/fp4_sparse/README.md": "d1a301ce9ce558caf843b95a9160824c6142a7571f536be35faa22346d93fe76",
+      "sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s.cpp": "6e90ab037cc7a98e4894653b9ca67a5ab6d24a8fef984dda9d8d2dbd0ec0d227",
+      "sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s_roundtrip.py": "43303fe7de80c4a370fc05888d8342e62f67a724a6a7b596f6af86e9d18ac00e",
+      "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+      "hw/dv/hbm_de/tb_de_fp4_sparse.cpp": "9c2545e4b4a91a6f5dd611a690468c4bdeb8eb0c2ee50a08b194438d15512bc7"
+    },
+    "cpp_api": {
+      "checks": 4848,
+      "round_trips": 598,
+      "rejected_frames": 14,
+      "rejected_planes": 3
+    },
+    "cli_roundtrips": {
+      "sparse_example": {
+        "blocks": 1,
+        "plain_bytes": 17,
+        "frame_bytes": 16,
+        "weights_sha256": "1a8209c3ded642e950947c70bc0157208c0e49e55ce4398841ffd36bc5d94fe9",
+        "scale_sha256": "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89",
+        "af4s_sha256": "a351ed426d57d47e005307cc9b5ad272ccd8195efc8c1effd90cce8697246a38"
+      },
+      "mixed_records": {
+        "blocks": 4,
+        "plain_bytes": 68,
+        "frame_bytes": 63,
+        "weights_sha256": "7a2ba3a592ab6916d466d47f4fc324a869f667f806c8633b1aa784e77fcf5aca",
+        "scale_sha256": "c57902c30b0caf40ee0fd4079728140e2c85ad80e086f23d6ff8e4a18d537482",
+        "af4s_sha256": "18a0789a68ddbee00ef36cb7f5bbc51079368bef7aca08e97b671038d46a4f72"
+      },
+      "maximum_frame": {
+        "blocks": 1024,
+        "plain_bytes": 17408,
+        "frame_bytes": 2350,
+        "weights_sha256": "5e28abc279f937764a1651906774b7456adfe7ad3570da691dd534a4174e9f8e",
+        "scale_sha256": "84a9662c35ff52f61e5ff2e3d11cd879d685bd10ded972dffe3ae0611c407f3c",
+        "af4s_sha256": "144e17bea86f3f89fd1f8dc9c43d7b145487e97ee4a4a07ec99ca4358190da2b"
+      }
+    },
+    "rtl_roundtrip": {
+      "status": "PASS",
+      "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+      "compiled_sim_sha256": "b26da04b9b1d72788b87ba817dbbb579a6737fad2adc5ae66dca285d0923d1f6",
+      "cli_vectors_sha256": "0ff47f793c390a2801a7ffff594239e8f4d4ebe75af7308e56270b9c0d158381",
+      "counts": {
+        "checks": 62580,
+        "jobs": 3,
+        "valid_jobs": 3,
+        "failed_jobs": 0,
+        "checked_blocks": 1029,
+        "bytes_consumed": 2429,
+        "block_stalls": 1722,
+        "response_stalls": 15,
+        "reset_aborts": 2,
+        "cycles": 6104
+      },
+      "rejected_counter_controls": [
+        "duplicate",
+        "empty",
+        "generic_checks_failure",
+        "generic_failure",
+        "generic_sva_failure",
+        "implausible_checks",
+        "partial"
+      ]
+    },
+    "producer_sha256": "106f9048a52bf865a23934b8b3df16ab0621cd4345356503df14149bd028fde1",
+    "rejected_cpp_counter_controls": [
+      "duplicate",
+      "empty",
+      "generic_checks_failure",
+      "generic_failure",
+      "generic_sva_failure",
+      "implausible_checks",
+      "partial"
+    ],
+    "alias_rejections_without_output": [
+      "same_destination",
+      "dot_relative_destination",
+      "relative_absolute_destination",
+      "parent_relative_destination"
+    ],
+    "raw_log_sha256": {
+      "compiler": "5f6798e87440f1e8b88bf6822c33bebe434f83374640a7f8ba967902ee1ea098",
+      "build_cli": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "build_api_tests": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "cpp_api": "43c9ca26a1c868f5e96f9ddd02b618ff94c39e364bc5cc2a4ccfea1b6bd389a6",
+      "pack_sparse_example": "e1ac011a5779f36dd88484cb8bf0f6307c637c1eb8ca1b3da8658197672957df",
+      "unpack_sparse_example": "da7e2b1070652c1077fc7af7a40526f99a37b81078347c0dd4128ecb3949b49c",
+      "pack_mixed_records": "41c19acfdc6d367016c16a503a0a643e1b85538c976c1448daa89ba0b7ff0bbc",
+      "unpack_mixed_records": "c5b523fa39820c45f4c979ec1ad05664b063f0a267377780625a6b4d01f4eb66",
+      "pack_maximum_frame": "ec93efbdf59ce110027f6a8587496a5a6972821ba71573e3a3874a39440ee414",
+      "unpack_maximum_frame": "1dd2dfbe7333d97219ae7d498157993dfef93ea1ce635b43b43d2a1e692536f4",
+      "exclusive_create": "2c00f06a2ddafaafe934e95018fd18e7f822187ff7b12b75322a9eb507f9b179",
+      "bad_input_to_unpack": "a36409d7a005cc0b98feeeb2eca6c5f6c1c8ef5925a9ccbac411a6d6da970e76",
+      "existing_scale_destination": "44e467beda37d4458a37bb65800a2daa204e6da3be542825b9769a44f8aa4ffc",
+      "same_destination": "cee297e31af130c7a15af0bf0048650889a6587e8ab319835034667f4ddbfc70",
+      "dot_relative_destination": "cee297e31af130c7a15af0bf0048650889a6587e8ab319835034667f4ddbfc70",
+      "relative_absolute_destination": "cee297e31af130c7a15af0bf0048650889a6587e8ab319835034667f4ddbfc70",
+      "parent_relative_destination": "cee297e31af130c7a15af0bf0048650889a6587e8ab319835034667f4ddbfc70",
+      "invalid_plane": "a906bb02c71e59c59b495cd50948ec9700701692b870c775b77b40b5e135c3ab",
+      "verilator_version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "rtl_build": "65d7ae306653d24f442568198397e2c2fd9b8e2eb33860d74269e45aa28cc4d6",
+      "rtl_cli_frames": "34619b07309eb9815348b76940c44665d2f16b65b1e2bbd43c58a956cb551843"
+    }
+  },
+  "legacy_raw_de": {
+    "outcome": "unchanged",
+    "baseline": "27cbbed91f53c3a0bc818782893ef9384b15dc58",
+    "source_sha256": {
+      "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "hw/dv/hbm_de/de_vectors.py": "f2cbc467f48018ae31af52ae3080b756b8f476f1ff9ec1f0e79283986da6547c",
+      "hw/dv/hbm_de/tb_de_stream.cpp": "cef5120fcf3a3d037eb792832113a7119021d2b87a2facbafa83e8227a464dc7",
+      "hw/dv/hbm_de/tb_de_assertion_smoke.sv": "1623d833fd91f4a74302bd2eec0216ee043f02bc6f29267d6d44c03deb01e331",
+      "hw/dv/hbm_de/run_de.py": "662b62e44bd77133b666040ed1560aa0ecfdd7535255248a02a38d3a7685f041"
+    },
+    "codec_id_3": "unsupported"
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Frozen schema and leaf grammar/bit oracle, live decoder mutants, exact producer/reference bytes and alias diagnostics, and unchanged legacy raw codec path. Configured tests validate the actual emitted C++ CLI frames against RTL."
+  },
+  "remaining_scope": [
+    "No NVIDIA Bitcomp, OCP interchange, GGUF, quantizer, or numerical MXFP4/TCU arithmetic qualification",
+    "No separate plane adapter, coherent HBM/DXA/TCU load command, whole-model savings, or physical qualification",
+    "Even the marked final output is provisional until terminal success; hardware transaction rollback is not supplied."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
