@@ -1437,6 +1437,17 @@ reachable cases, and the actual deadline-counterexample control.
 Native SECDED and synthesis evidence stay separate. This does
 not change default routing or close Wave 16.
 
+## W16-DE-FIXED-GZIP-MEMBER: one bounded checked envelope
+
+The [opt-in gzip adapter](../../hw/rtl/de/GZIP_FIXED_MEMBER.md) accepts one FLG=0 member
+and binds the actual raw DEFLATE decoder. The [receipt](evidence/b2-wave-16/w16-de-gzip.json)
+records **27,864 checks in 3,831 cycles** including independent CRC32
+and ISIZE failures, declared truncation, surplus and two-member
+rejection. LAST and provisional bytes never establish outer
+success. The separate future persistent publication path would
+stage output until the typed success; this checkpoint does not
+change default codec routing or close Wave 16.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

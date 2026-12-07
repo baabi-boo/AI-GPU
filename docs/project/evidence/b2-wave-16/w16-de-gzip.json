@@ -1,0 +1,231 @@
+{
+  "adr": "ADR-007",
+  "baseline": "94b7bce85eb755513656619bb4349a319bddbb1a",
+  "checkpoint": "W16-DE-FIXED-GZIP-MEMBER",
+  "counts": {
+    "bad_crc": 2,
+    "bad_header": 3,
+    "bad_isize": 1,
+    "bad_length": 2,
+    "both_error_bytes": 64,
+    "checks": 27864,
+    "crc_only_bytes": 64,
+    "cycles": 3831,
+    "held_last": 21,
+    "held_last_with_trailer_done": 10,
+    "isize_only_bytes": 64,
+    "jobs": 19,
+    "last_bytes": 7,
+    "member_bytes": 875,
+    "ok": 5,
+    "ok_bytes": 128,
+    "out_stall": 455,
+    "provisional": 511,
+    "queued_launches": 18,
+    "raw_bytes": 542,
+    "raw_commands": 13,
+    "raw_error": 5,
+    "raw_format": 2,
+    "raw_ok": 8,
+    "raw_returns": 13,
+    "raw_size": 3,
+    "raw_wait_tail": 9,
+    "rejected_bytes": 383,
+    "results": 19,
+    "rsp_hold": 114,
+    "trailer_bytes": 104,
+    "trailing_bytes": 64,
+    "truncated_bytes": 63,
+    "unsupported": 1
+  },
+  "direct_source": {
+    "revision": "5a0eadbf138e6529d20b5c9ef6b1250ec5189318",
+    "simulate_log_sha256": "ff67e681c686108a16c3def581f67d29992d89647c72bc5415c82306d5b982c9",
+    "tree": "c1212d4ffd8f9b4efcd7bdc8c9ce2ea33d6900fb"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_rfc_fixture_subset": {
+    "candidate_guarded_stored_source": "0x271",
+    "candidate_guarded_stored_trailer": "0x2c0",
+    "cases": [
+      {
+        "crc32": "5810cade",
+        "frame_hex": "1f8b08000000000000ff014000bfff2972bb044d96df2871ba034c95de2770b9024b94dd266fb8014a93dc256eb7004992db246db6ff4891da236cb5fe4790d9226bb4fd468fd8216ab3fc458ed720deca105840000000",
+        "frame_sha256": "eb5aaf1ed885acd877af052188effce50df456aa8936f9920502a5a4c538bba4",
+        "isize": 64,
+        "label": "stored64_guarded_candidate",
+        "length_bytes": 87,
+        "output_sha256": "8cc452a48ede786c6a7b2e2cf503f3911e81b1962942ef1c0247d00c10e4f92d",
+        "raw_body_bytes": 69,
+        "raw_btype": 0
+      },
+      {
+        "crc32": "425c5f7f",
+        "frame_hex": "1f8b08000000000000ff33ac3fc4890b3f548adc02007f5f5c4220000000",
+        "frame_sha256": "ff168e407ff30935733b97e4e54ad9fa3dd210e39e4e0a17661f18eaf170ff33",
+        "isize": 32,
+        "label": "fixed_oracle",
+        "length_bytes": 30,
+        "output_sha256": "6a4395edfe2b63e1282dd618cd9894e69b9188805637bedec41e0fcff98b9ff1",
+        "raw_body_bytes": 12,
+        "raw_btype": 1
+      },
+      {
+        "crc32": "e4912867",
+        "frame_hex": "1f8b08000000000000ff0d83050900000080b6f97f9411b8bbbbbbbb60672891e420000000",
+        "frame_sha256": "96ebf0ac20b2543f78ac5f9a78f30e21cfe6157721c8156e1497203b70de7101",
+        "isize": 32,
+        "label": "dynamic_oracle",
+        "length_bytes": 37,
+        "output_sha256": "c2ce7010bea4b565b280ad310ba688665fe19fd65f7b34e197720c0d0b4f531f",
+        "raw_body_bytes": 19,
+        "raw_btype": 2
+      }
+    ],
+    "relation_to_native_fixture": "Partial independent reference geometry only: CRC/ISIZE low-byte flips and fixed-header bytes need not equal the measured high-byte negatives or informational-header variant.",
+    "rfc": "https://www.rfc-editor.org/rfc/rfc1952.html#section-2.3.1",
+    "scope": "independent RFC1952 byte/CRC/size/physical fixture geometry only",
+    "separate_stored_bad_crc_sha256": "4ee9261d92e6422aaafd2560e1ec489d028943dac92ed7f340fd8021538d7dd0",
+    "separate_stored_bad_isize_sha256": "5e60501c7cce8a7a327fd02499f7c7b0ab459f9f04fb3e8e179bec60cecf447b"
+  },
+  "makefile_in_sha256": "edf6b84918e169a2c7881861ac10216f9903403b3ce126154a17897f94a6149f",
+  "named_source": {
+    "revision": "4012f738625a47b722291f5d09052d5ac8fdc30a",
+    "summary_sha256": "0c02c17a0d9d387d678cee11c801a8ea0a9f9c98d32e366295d7f45d32213140",
+    "tree": "c82d227cc59e54418cdb530fc60cb058e05ebf71"
+  },
+  "negative_controls": {
+    "accept_raw_before_the_trailer": {
+      "compile_log_sha256": "3e1ec97fb2381cac00462c61d76efa247a6021a5945afce15880199678267651",
+      "cycle": 27,
+      "exit_code": 1,
+      "lint_log_sha256": "445199e75f30d14e627eb749eddeaf67065a9d83eb90ccbbb093600868bff766",
+      "oracle": "empty: raw result retired before actual eighth trailer byte",
+      "oracle_kind": "independent_cpp_scoreboard",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "dec78ed215e12e250f010406cc336a9143ab0801c02557e686f9648cc997e3a2",
+      "simulate_log_sha256": "8f99c04621441e6bb7ed94774b4b7eb11de29c6f9ff8e4c10d969d430feac927",
+      "translate_log_sha256": "ef2e0d9d3202503bdceeadc19371c0d46ec81a1512d940757c8c056f0b633dbb",
+      "witness_scope": "Premature raw response READY was observed before the sampling edge; no early raw transfer is claimed by this negative."
+    },
+    "credit_stalled_output_in_crc": {
+      "asserted_source_line": 211,
+      "compile_log_sha256": "479db80e174ee1a54d72d606d6dec1e3bf5e55963d265ea8f69f128fc838ddf4",
+      "exit_code": 1,
+      "lint_log_sha256": "8cae1305ac7605d1d210bbf7f74d86047888965fa4b615ee3b237d1439cc103d",
+      "oracle": "assertion preserves output tuple and CRC/accounted state across a true output stall",
+      "oracle_kind": "compiled_rtl_assertion",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "526c093f18e45e09dc2be307f5e40e078821274df247023895e902c3b65e6714",
+      "simulate_log_sha256": "fb01b818c6db09eaad2dc87630239a289133f8403e5e60622326427b569d1211",
+      "translate_log_sha256": "bbeb377f74a7f69d853f57cc6e5b6af4cf8358623cc55280342ae151f97799d4"
+    },
+    "ignore_crc_high_bit": {
+      "compile_log_sha256": "049a93ea99e5343806fc0b9412598eee2dabe72dd9abde961c2bf589decd72e7",
+      "cycle": 1988,
+      "exit_code": 1,
+      "lint_log_sha256": "8db2d81e61dabfcab8e452f5967756f9bcd16e99af44d4df121610a5aca4a3eb",
+      "oracle": "crc-only: wrong typed gzip outcome or nested raw diagnostic",
+      "oracle_kind": "independent_cpp_scoreboard",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "76edc343456ca9e58987a2e281a372b90a4c9fd6278a5b7339ab0dfeed11ed70",
+      "simulate_log_sha256": "7b775a4463a4a4b667826301c40b45373b68a00ac5c87eb46d24daa423a48e3d",
+      "translate_log_sha256": "622d2bee8e691c94a1b2c8973e171847424b8c8d8876c0bc1c0835e721072c63"
+    },
+    "ignore_isize_high_byte": {
+      "compile_log_sha256": "3ba01369fb3071732e7855a2102cbff41a9765ad8caee2173d117e48844a63a9",
+      "cycle": 2285,
+      "exit_code": 1,
+      "lint_log_sha256": "7a0963241df8bc50d7121266199ccf206b7ce279d723ce9e2949dbb96925f24f",
+      "oracle": "isize-only: wrong typed gzip outcome or nested raw diagnostic",
+      "oracle_kind": "independent_cpp_scoreboard",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "715e4f5c2ce03000bcdfe3257b0641bf710cd76726b0b0a901aa73d805d7dc50",
+      "simulate_log_sha256": "7e644fb8a075c612b381a09401e55b728388e93f7e86550670a57a026a6a7164",
+      "translate_log_sha256": "28bc9386ae584753ac649cacd6cbe5d677fbcb26fb8dc8142679241a551d723c"
+    }
+  },
+  "reference": "https://www.rfc-editor.org/rfc/rfc1952.html#section-2.3.1",
+  "schema_version": 1,
+  "scope": "opt-in RFC 1952 fixed-header single gzip member and unchanged raw DE, finite libz cross-checked corpus; no default integration, physical timing, or complete mapped implementation claim",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_de_gzip.py": "172acfeae4fde54047239b03eb840c396cb1b2bbc5020259fd08382fcd3630b9",
+    "hw/dv/hbm_de/tb_de_gzip.cpp": "d4fedb2a86e9a2e4b2497b804d964d97ceecba95eed3848b7dec270b6b418346",
+    "hw/dv/hbm_de/tb_de_gzip_top.sv": "622eaad6315b5d0f57b8acdbc1f89a6e0779f80e707f7c2fabaf2518d7658bb9",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3"
+  },
+  "target": "make wave16-de-gzip",
+  "tested_cases": {
+    "actual_held_last_and_independently_held_trailer": true,
+    "bad_crc_and_isize_priority": true,
+    "bitcomp_or_default_route": false,
+    "checksum_and_size_separately_checked": true,
+    "declared_truncation": true,
+    "empty_stored_fixed_dynamic": true,
+    "exact_fixed_header_only": true,
+    "full_gzip_compatibility": false,
+    "persistent_memory_commit": false,
+    "producer_stops_mid_declared_member_detected_without_abort": false,
+    "raw_trailing_and_concatenation_rejected": true,
+    "reset_free_reuse": true
+  },
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "866002afd618f7579a13f704e1b04e0788ffb70accc5fc87e1a91d97942b4a46",
+    "classes_sha256": "90bf34903b34aff1a4bf2bc3fdd0297576eeeccc45e173bc721262c311b5221e",
+    "rejected_parser_controls": 44,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11009564672,
+      "last_sampled_available_bytes": 11008307200,
+      "minimum_sampled_available_bytes": 11008286720,
+      "peak_sampled_artifact_bytes": 1277952,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "ldd": "61ebb570e8f97e3b4799db100b2031f5cdf18a3652f4cc2747948477b599b64a",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "pkg_config": "37fdaa317c00805da16bc9c4c8de2300ad1e34511c33bf5e5170bf52c0e3a48e",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_de_gzip.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_de_gzip_top",
+      "libz_link_flag": "-lz"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_de_gzip_top.sv": "622eaad6315b5d0f57b8acdbc1f89a6e0779f80e707f7c2fabaf2518d7658bb9",
+      "source/hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "source/hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+      "source/hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "source/hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "a1b369ad70c9ccb8ec12e2a3a2f4b689e3036e8f37f50ee1f72f4dc3d0be096e",
+    "verilator_version": "5.050",
+    "zlib": {
+      "benchmark_compile_and_runtime_version": "1.3.1",
+      "dynamic_soname": "libz.so.1",
+      "input_sha256": {
+        "libz.so.1": "6c13931760210e8b391b63a337dfe4071346c4ad6e3827694edb7b6989bb16dd",
+        "zconf.h": "44e543ff4514c7a9a01d648019c2c9a81d1105cbfa3c77f1faf6cd86eafa8abd",
+        "zlib.h": "55190843e28bfeb23d0fc1afb7d067f4443462b42ad81515cc80872da71c95bf"
+      },
+      "pkg_config_version": "1.3.1"
+    }
+  }
+}

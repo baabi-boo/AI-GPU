@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`9837662`](https://github.com/baabi-boo/AI-GPU/commit/98376626a0f5343c243684fe3c2a189deec9a663)
-counts **86,974 / 500,000 production lines** (17.39%) and **100,130 separate verification lines**.
+The local verified program snapshot at [`4012f73`](https://github.com/baabi-boo/AI-GPU/commit/4012f738625a47b722291f5d09052d5ac8fdc30a)
+counts **87,161 / 500,000 production lines** (17.43%) and **101,064 separate verification lines**.
+The [fixed-header gzip envelope](evidence/b2-wave-16/w16-de-gzip.json) passed 27,864 checks
+against the unchanged raw DEFLATE decoder and pinned libz. Separate
+CRC32 and decoded-size failures rejected members that had already
+emitted all 64 provisional bytes. The fixture also checked empty,
+stored, fixed and dynamic bodies, declared truncation, surplus data
+and held results. This adds an opt-in subset, not a default route,
+full gzip compatibility or verified memory publication.
 The [bounded patrol proof](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-patrol-formal.json) checked 23 assertions
 through step 32 under two source-hold assumptions, with no fairness
 or response deadline. Six separate reachable witnesses guard
