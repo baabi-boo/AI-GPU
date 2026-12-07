@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a23766b`](https://github.com/baabi-boo/AI-GPU/commit/a23766b02259cb0c5526f723fc4062d3d921aec0):
-91,343 production lines and 121,230 separate verification lines. The earlier
+[`cd34b79`](https://github.com/baabi-boo/AI-GPU/commit/cd34b790aa469ccfea35752354206a0cfd05fa0d):
+91,508 production lines and 122,492 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1589,6 +1589,15 @@ transfer rather than a test result provider. A matched modeled
 media error left one four-byte bank write and the kernel did
 not read LMEM. The clean job delivered both words. The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_CTA_SERVICE.md)
 sets the private admission and retained-lease boundaries. Wave 16 remains open.
+
+## W16-HBM3E-RS-SLICE-BACKING-PORT: shared guarded backing
+
+The [RS slice backing port](evidence/b2-wave-16/w16-hbm3e-rs-slice-backing-port.json) passed 6,528 checks.
+Two independent slice ports share guarded RS backing and bounded patrol.
+A masked write waited for an older same-beat repair while a disjoint
+read progressed; a genuine media error returned a poisoned completion.
+The [design](../../hw/rtl/hbm3e/RS_SLICE_BACKING_PORT.md) describes the local ownership rules.
+The coherent slice and default route remain unchanged. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
