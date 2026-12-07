@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`15ba0b7`](https://github.com/baabi-boo/AI-GPU/commit/15ba0b754c2800a97649f65775cb5d86880f2f5b):
-79,927 production lines and 51,747 separate verification lines. The earlier
+[`6b37bf6`](https://github.com/baabi-boo/AI-GPU/commit/6b37bf627f9d947de022804f1de71813f98c9ae3):
+80,172 production lines and 53,170 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -841,6 +841,33 @@ seven unchanged source files pinned. Compile and simulation reject fresh
 diagnostics. This tests the prefetch-to-arithmetic handoff only. It does
 not qualify mid-transaction reset, a fused K32 dot, an AF4S HBM-to-arithmetic
 trace, default/stock-kernel integration, or a physical device.
+
+## W16-AF4S-MXFP4-TILE-EXECUTE: modeled memory to arithmetic
+
+The [one-owner bridge](../../hw/rtl/tcu/v2/AF4S_MXFP4_TILE_EXECUTE.md)
+captures A, C and identity on the actual leased reader command. Only a
+matching clean B read can push the unchanged compact prefetch, which feeds
+the unchanged serial accumulator. There is no second B queue. Reader
+status and correction are distinct from FP32 flags.
+
+The focused simulator passed **75,188 checks in 8,623 cycles**. The publisher
+had 703 actual modeled PHY returns. Baseline positive and negative cases
+produced 36 reader reads/returns; the separately injected wrong echo and
+retained genuine debt added nine. Exactly two successful tiles reached
+prefetch and eight FEDP issue/result pairs. The selected corrected finite
+B tile and reserved-scale quiet-NaN tile matched exact FP32 words and raw
+lanes. Geometry, matched read error, valid-ECC bad padding and the injected
+poison all stayed out of arithmetic. Terminal and lease release backpressure
+were checked. Two compiled controls rejected C leakage and a poison bypass.
+
+```sh
+make wave16-af4s-mxfp4-tile-execute W16_VERILATOR=/path/to/verilator
+```
+
+The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-tile-execute.json) pins all named-gate sources and the 342 exact
+inherited arithmetic warning headers per lint/translation phase. A and C
+are explicit fixtures, and the PHY is modeled; there is no stock-kernel,
+fused K32, replay, physical or hosted-governance claim.
 
 ## Coherent SoC boundary
 

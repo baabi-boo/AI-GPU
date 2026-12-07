@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`15ba0b7`](https://github.com/baabi-boo/AI-GPU/commit/15ba0b754c2800a97649f65775cb5d86880f2f5b)
-counts **79,927 / 500,000 production lines** (15.99%) and **51,747 separate verification lines**.
+The verified program snapshot at [`6b37bf6`](https://github.com/baabi-boo/AI-GPU/commit/6b37bf627f9d947de022804f1de71813f98c9ae3)
+counts **80,172 / 500,000 production lines** (16.03%) and **53,170 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -103,6 +103,12 @@ The [MXFP4 serial accumulator](evidence/b2-wave-16/w16-mxfp4-serial-accum.json) 
 next C in order; only return four releases a tagged result with sticky flags.
 Causal builds separately rejected lost feedback and lost sticky invalid.
 This is four rounded FP32 updates, not a fused or stock K32 path.
+
+The [AF4S-to-MXFP4 tile path](evidence/b2-wave-16/w16-af4s-mxfp4-tile-execute.json) passed 75,188 checks
+through the publisher, guard with modeled PHY, B reader, compact prefetch
+and real FEDP. It checked eight actual group returns, including a corrected
+finite tile; three reader errors and one poisoned reply bypassed arithmetic.
+No default or physical qualification follows.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock
