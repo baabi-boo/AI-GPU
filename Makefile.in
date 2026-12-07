@@ -2,6 +2,7 @@ include config.mk
 
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard wave16-symbol-ecc wave16-axi-guarded
 .PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native
+.PHONY: wave16-mxfp4-b-layout
 
 all: third_party hardware software tests
 
@@ -99,6 +100,12 @@ wave16-af4s-native:
 	@set -eu; mkdir -p "$(W16_AF4S_NATIVE_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_NATIVE_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_native_stage.py" \
 		--out-dir "$$evidence" --cxx "$(W16_AF4S_CXX)" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)" --negative
+
+W16_MXFP4_B_LAYOUT_OUT ?= $(CURDIR)/wave16-mxfp4-b-layout
+wave16-mxfp4-b-layout:
+	@set -eu; mkdir -p "$(W16_MXFP4_B_LAYOUT_OUT)"; evidence=$$(mktemp -d "$(W16_MXFP4_B_LAYOUT_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/sw/libs/aigpu_quant/fp4_sparse/tcu_layout/test_mxfp4_b_layout.py" \
+		--out-dir "$$evidence" --cxx "$(W16_AF4S_CXX)"
 
 clean:
 	$(MAKE) -C sw clean

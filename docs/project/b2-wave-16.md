@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-AF4S-PLANE](https://github.com/baabi-boo/AI-GPU/commit/07bc47feacc29081483a185c43150548fd7adba4):
-77,355 production lines and 35,706 separate verification lines. Wave 16 adds
+[W16-AF4S-NATIVE](https://github.com/baabi-boo/AI-GPU/commit/f43971c48ab73f46263d77bcc6bf5ee89018934c):
+77,595 production lines and 36,268 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -399,6 +399,35 @@ The configured target creates fresh evidence under `W16_AF4S_NATIVE_OUT` and
 maps the loader hardware with generic Yosys, not the complete HBM composition.
 This is not an ISA or coherent SoC integration, a TCU data path, physical HBM,
 performance measurement, or Bitcomp.
+
+## W16-MXFP4-B-LAYOUT: CPU-only stock metadata comparison
+
+The [opt-in host helper](../../sw/libs/aigpu_quant/fp4_sparse/tcu_layout/README.md)
+puts the opaque AF4S B scale bytes into the existing MXFP4 metadata layout
+for `aigpu-b2-tile` TFR, eight threads, and MXFP4 input / FP32 output.
+It leaves the packed B weights untouched. The supported B shape has columns
+divisible by eight, logical K divisible by 32, and at most 1,024 AF4S blocks.
+The separate B metadata buffer follows stock column-tile and K-tile order:
+eight scale bytes followed by 24 bytes of zero padding per tile. Raw AF4S
+scale bytes by themselves are not the stock metadata buffer.
+
+The standalone C++ test builds and calls the actual **stock host packer**
+using generated tile-profile headers. It discards the stock runtime entry
+point and links no device runtime. Tests compared **364,928 words in 646 cases**
+and all 128 bytes of an independent `M=16, N=16, K=64` fixture, checked 1,024
+weight nibbles, and rejected 11 invalid inputs. See the
+[source-bound evidence](evidence/b2-wave-16/w16-mxfp4-b-layout.json).
+
+```sh
+make wave16-mxfp4-b-layout
+```
+
+Run from an out-of-tree configured build. The target uses a host C++17
+compiler (`W16_AF4S_CXX` if needed), generates a separate profile build inside
+its fresh evidence directory and leaves the ordinary kernel unchanged.
+This is **CPU layout evidence only**. There is no simulated or actual
+kernel launch, arithmetic comparison, DMA or cache visibility, or TCU/SoC
+attachment. Stock TFR execution remains a separate test milestone.
 
 ## Coherent SoC boundary
 

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-MXFP4-B-LAYOUT",
+  "wave_status": "in_progress",
+  "evidence_level": "source_present",
+  "host_verification": "cpu_test_verified",
+  "source_baseline": "f43971c48ab73f46263d77bcc6bf5ee89018934c",
+  "native_target": "make wave16-mxfp4-b-layout",
+  "scope": "CPU-only packing of opaque AF4S B scale bytes into stock TFR MXFP4 metadata format. Uses actual existing host packer and separate literal expectations, not a simulated or physical device.",
+  "source_sha256": {
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/README.md": "f3f26cd9ea2cedbb2e0b3a8963364abbe22338221c66f0c4c0715d097dc341a0",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/test_mxfp4_b_layout.cpp": "030e5f6283de59a7304669222a5cc6c624b599e1cd4658f6dccb0dae3f3c7bf4",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/test_mxfp4_b_layout.py": "6a72609d403e14fe6b0edf72d6e71b9333dc60fa86910bfcb61cff9f739615d1",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "tests/regression/sgemm_tcu_wg_mx/main.cpp": "3d28d125e4efaff18160c05cd5836fa44810bdbcfbadf025228af6952c6af0b5",
+    "tests/regression/sgemm_tcu_wg_mx/common.h": "8b1065c593981a416f2188451cccbd729f14521e07107dada92bcff95019b3ea",
+    "tests/regression/sgemm_tcu_wg_mx/kernel.cpp": "ed40fc3c1199ebc0d94ae90ff9f234652f39fa1241e6f01d9dbe7ae54a53a5a9",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "sw/common/tensor_cfg.h": "53a72c44661e3b7c4f43e1a991e76fcae1f94fd9363877845e2f7af7ac553e1e",
+    "sw/common/util.h": "22df04c6d7242b40fc63f1701643d5eed8601f64893104567580bab80360a884",
+    "sw/common/bitmanip.h": "972f44f7274c9bf11cd1d608db6d351a0b0ec43bbd7d4c55bd37a65d3c1a88f1",
+    "sw/common/rvfloats.h": "cbbafbd51582581630678cfc072253ebb32e0a5ef32d9b6ceb4ed34e672a0bba",
+    "sw/runtime/include/tensor_mx.h": "bd29b743eaa75a620536a85e0a0d1e69fddaf3c779758de035c3ee7f5da0e449",
+    "sw/runtime/include/vortex.h": "aad4d5b79f7b2f1525759c3ac6af88ef9006e5ed83b7276c505fc9e160b26026",
+    "sw/runtime/include/vortex2.h": "9738cdf35a7344d6a974b4d78f7b02d3c1e7ce87cfe68ef668b03c8eb1832614"
+  },
+  "profile": "aigpu-b2-tile",
+  "input_type": "mxfp4",
+  "output_type": "fp32",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "generated_header_sha256": {
+    "VX_config.h": "142ad9fc54ad9d903b85216bfd47995f12405c149d92a43d6e490a9578a9c358",
+    "VX_types.h": "5d6e9d58fd7aad098761dce9973310f7a302ac0364bc3a8117a525c74da5f4f0"
+  },
+  "test_binary_sha256": "533ae764b6e0906fbbad54c21d283d07ab9b06ef736bb299df5352a82d5b28a6",
+  "counts": {
+    "stock_cases": 646,
+    "stock_words": 364928,
+    "literal_bytes": 128,
+    "weight_nibbles": 1024,
+    "rejected_inputs": 11
+  },
+  "literal_fixture": {
+    "M": 16,
+    "N": 16,
+    "K_logical": 64,
+    "K_storage_bytes": 32,
+    "B_weight_bytes": 512,
+    "B_scale_bytes": 32,
+    "B_metadata_bytes": 128
+  },
+  "raw_log_sha256": {
+    "compiler": "5f6798e87440f1e8b88bf6822c33bebe434f83374640a7f8ba967902ee1ea098",
+    "configure": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test": "1ae7eb5f5810eeb94a6811972c3286aab930311371a368eec22ff5cdbaae6fb0"
+  },
+  "host_binding": {
+    "outcome": "pass",
+    "scope": "Stock host main source included, stock main renamed and dead stripped, actual B packer invoked in a separate CPU main. No device/runtime linkage or kernel invocation."
+  },
+  "archived_mutation_checks": {
+    "scope": "Four supplemental out-of-tree CPU controls on the identical implementation/test inputs; not part of the configured comparison target",
+    "results": {
+      "wrong_scale_major": {
+        "status": "EXPECTED_FAILURE",
+        "returncode": 1,
+        "stderr": "test_mxfp4_b_layout: literal low-to-high scale bytes differ",
+        "mutant_sha256": "8c16c6ae8677f952bb7aa8ea3f7fbe5b412ab4c7293d435d37616abfc23aa93e",
+        "raw_log_sha256": "f3f1f77c60cd52ea697ae4d0226e63a0943bd356510e2fbe6a0cc26dacdad402"
+      },
+      "reversed_word_bytes": {
+        "status": "EXPECTED_FAILURE",
+        "returncode": 1,
+        "stderr": "test_mxfp4_b_layout: literal low-to-high scale bytes differ",
+        "mutant_sha256": "d98294e76ce7c88cf5bf2d982e14396d34f233fad861d3f8b7fa5051e6811c0d",
+        "raw_log_sha256": "f3f1f77c60cd52ea697ae4d0226e63a0943bd356510e2fbe6a0cc26dacdad402"
+      },
+      "wrong_tile_major": {
+        "status": "EXPECTED_FAILURE",
+        "returncode": 1,
+        "stderr": "test_mxfp4_b_layout: literal low-to-high scale bytes differ",
+        "mutant_sha256": "f322c74f347a6463b7e51e5b85c008fc0b762286478ded1d947c6b85c9780690",
+        "raw_log_sha256": "f3f1f77c60cd52ea697ae4d0226e63a0943bd356510e2fbe6a0cc26dacdad402"
+      },
+      "nonzero_padding": {
+        "status": "EXPECTED_FAILURE",
+        "returncode": 1,
+        "stderr": "test_mxfp4_b_layout: literal metadata bytes differ",
+        "mutant_sha256": "e132657bf23bdfdd2363b89402146258b58fc5df87e8b0d5b78e09657d544755",
+        "raw_log_sha256": "6626ed3d174ad89f37274c2ff9bf628f5ba7360a06822691788d6e8be1928288"
+      }
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact CPU-only B metadata layout, literal and stock shape comparisons, profile/header provenance and absent device linkage. No approval for runtime execution."
+  },
+  "remaining_scope": [
+    "Stock TFR compilation and SimX/RTLsim execution, AF4S runtime binding, cache/DMA visibility, numerical comparison and end-to-end TCU use remain unqualified.",
+    "No A-plane packer, arbitrary profile support, physical FPGA/silicon or foundry result."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

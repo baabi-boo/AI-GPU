@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-AF4S-PLANE snapshot at [`07bc47f`](https://github.com/baabi-boo/AI-GPU/commit/07bc47feacc29081483a185c43150548fd7adba4)
-counts **77,355 / 500,000 production lines** (15.47%) and **35,706 separate verification lines**.
+The verified W16-AF4S-NATIVE snapshot at [`f43971c`](https://github.com/baabi-boo/AI-GPU/commit/f43971c48ab73f46263d77bcc6bf5ee89018934c)
+counts **77,595 / 500,000 production lines** (15.52%) and **36,268 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -34,6 +34,9 @@ It preserves weight and scale bytes into modeled private staging with independen
 handshakes. The [native-source checkpoint](evidence/b2-wave-16/w16-af4s-native.json) passed
 2,727 checks across 11 commands through actual guarded native RTL with a simulated PHY.
 There is no real TCU/SoC attachment, physical PHY qualification, change to legacy DE, or Bitcomp.
+The [host MXFP4 B layout](evidence/b2-wave-16/w16-mxfp4-b-layout.json) matches the stock host
+packer word-for-word over 646 cases and a separate 128-byte fixture. The actual stock TFR
+kernel, SimX, and RTL simulation are outside that CPU-only evidence.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and
