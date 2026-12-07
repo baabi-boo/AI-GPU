@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-A",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Default-profile standalone HBM command scheduler and extended-Hamming SECDED only",
+  "source_baseline": "f6665aa09ee85f4e31a434849461cedc3ca4fdcd",
+  "source_identity": "The four tested leaf inputs and the native runner are identified by SHA-256 below.",
+  "native_target": "make wave16-a",
+  "runner": "hw/dv/hbm_de/run_w16_a.py",
+  "runner_sha256": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "slang"
+  },
+  "targets": {
+    "scheduler": {
+      "default_parameters": true,
+      "outcome": "pass",
+      "checks": {
+        "checks": 47258,
+        "requests": 2155,
+        "responses": 2155,
+        "act": 1979,
+        "pre": 1979,
+        "rd": 1101,
+        "wr": 1054,
+        "ref": 393
+      },
+      "source_sha256": {
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+        "hw/dv/hbm_de/tb_hbm3e_scheduler.cpp": "98e898196c1a2af94e12e675ca0d5f073eab2562df5bed17693336d88fd89ef4"
+      },
+      "simulator_assertions_enabled": true,
+      "assertion_scope": "Scheduler SystemVerilog assertions plus the C++ command scoreboard",
+      "steps": {
+        "lint": {
+          "outcome": "pass",
+          "raw_log_sha256": "a50400d56c4dc9e84a6f18d035ef8e8806c17f56a7de7fabcf0e4e2921b98fb0"
+        },
+        "build": {
+          "outcome": "pass",
+          "raw_log_sha256": "39d312b28d47f96f6a8b4e1bd589f1b26e306a1a78a5108b96c4197c79a80e34"
+        },
+        "simulate": {
+          "outcome": "pass",
+          "raw_log_sha256": "6f4881ba94c7e4dc6532033f542d4e41f9849c0fa8561ecf0ec94a1f499ec55b"
+        },
+        "synthesize": {
+          "outcome": "pass",
+          "raw_log_sha256": "58553387a29b812f9527b56c0da24c1859d94a95a1de8795391d3de5f6052997"
+        }
+      }
+    },
+    "secded": {
+      "default_parameters": true,
+      "outcome": "pass",
+      "checks": {
+        "checks": 45568
+      },
+      "source_sha256": {
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+        "hw/dv/hbm_de/tb_hbm3e_secded.cpp": "9aa29cd19184d6ea05ce0faac3f5ec301156db5a872e02ba58ceed301054453b"
+      },
+      "simulator_assertions_enabled": true,
+      "assertion_scope": "C++ clean-word and fault scoreboard; no RTL assertion coverage claim",
+      "steps": {
+        "lint": {
+          "outcome": "pass",
+          "raw_log_sha256": "d6dd3107f1f41e3ef2433aa394bc43413a88d1192d640b357e6c5e256a029110"
+        },
+        "build": {
+          "outcome": "pass",
+          "raw_log_sha256": "c9adf6a28cfc536e1b4094af62ac2ad4466929f5237a54f6777bf54981b213fa"
+        },
+        "simulate": {
+          "outcome": "pass",
+          "raw_log_sha256": "573664d283763ee7cb6d3cacff7710669336bb97801152858abfb8d3603b10dd"
+        },
+        "synthesize": {
+          "outcome": "pass",
+          "raw_log_sha256": "baee87f5b4fc6d226994ae2d94e2a00aae54cd3840888dbb6580e1e5c2f069fe"
+        }
+      }
+    }
+  },
+  "total_passed_checks": 92826,
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact scheduler/SECDED RTL and directed test hashes only, not the controller, DE, DXA/TMA or the complete wave"
+  },
+  "remaining_scope": [
+    "Backing-memory request/data/response integration, including matching responses, byte masks and faults",
+    "Multi-channel operation, declared AXI scope, Chipkill and background scrub",
+    "Streaming decompression and 5D DXA/TMA integrated behavior",
+    "Full-wave simulator/assertion and synthesis gates, plus independent integrated review"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

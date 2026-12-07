@@ -32,7 +32,7 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 | — `rtl_silicon` *(Pillar 1 + Pillar 2 SystemVerilog RTL)* | `64,119` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `0` *(Waves 19–31)* | `365,000` | Scheduled in Waves 19–31 |
 | **Net verification / DV / formal / test LOC** *(tracked separately)* | **`27,920`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence}/`, `ci/project/test_b2_*.py` |
-| **Completed / In-Progress / Remaining Waves** | **`3` / `0` / `17`** | `20` (`Waves 13–32`) | [`docs/project/b2-commercial-master-plan.md`](docs/project/b2-commercial-master-plan.md) |
+| **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Anti-bloat / Frozen-path / Clean-IP Violations** | **`0` / `0` / `0`** | `0` | `check_project.py`, `b2_program_tracker.py --verify` |
 
 ---
@@ -86,9 +86,12 @@ four live mutation controls are recorded in the [Wave 15 evidence](docs/project/
 The checked-in tests cover directory ordering, dirty writeback, collective framing, replay credits
 and sequence wrap. The actual receive sequence wrap was exercised in simulation, not proven by the bounded reset-start run.
 
-**Next: Wave 16.** Start with the HBM3E request/response contract and a cycle-accurate scheduler
-testbench. Then integrate the controller, decompression, and DXA/TMA multicast against the validated
-Wave 15 interface. Wave 16 is not started.
+**Current: [Wave 16, memory and tensor transfers](docs/project/b2-wave-16.md).**
+The standalone HBM scheduler and SECDED checkpoint passed 92,826 checks across two targets
+(`make wave16-a`; [evidence](docs/project/evidence/b2-wave-16/w16-a.json)). The next milestone
+is a Wave 15 coherence request that reaches the memory datapath and returns the correct data
+or error under backpressure. Multi-channel memory, streaming decompression and 5D DXA/TMA
+integration remain open. The LOC snapshot above is the verified Wave 15 baseline.
 
 #### Ordered Remaining Program Waves (`Waves 16–32`, `427,069` Net Production LOC Remaining to Clear `>=500,000`)
 

@@ -2,7 +2,7 @@
 
 **Charter Authority:** [ADR-007](decisions.md#adr-007--reticle-class-blackwell-competing-aigpu-b2-commercial-pre-silicon--full-stack-program) (approved 2026-11-26)  
 **Base Commit:** `96424fa` (`master`, ADR-006 Tracks A–F complete)  
-**Integration Branch:** `feat/aigpu-b2-commercial` (draft PR to `master`, wave-by-wave verified pushes)  
+**Integration Branch:** `master` (verified fast-forward checkpoints; no forced updates)<br>
 **Machine-Readable Ledger:** [`docs/project/b2_program_ledger.json`](b2_program_ledger.json)  
 **Automated LOC & Gate Tracker:** [`ci/project/b2_program_tracker.py`](../../ci/project/b2_program_tracker.py)  
 **Evidence Ceiling (Strict, Unwaived):** `source_present`, `simulated`, `rtl_verified`, `open_source_synth_pnr_gds` (`foundry_signoff: false`, `fpga_measured: false`, `silicon_measured: false`, `P01-A03` `blocked`, `P07`–`P11` `not_started`).
@@ -47,32 +47,36 @@ To satisfy the explicit requirement of **at least 500,000 lines of genuine, prod
 
 ## 3. Orchestration Architecture & Multi-Day Execution Protocol
 
-Designed specifically for continuous multi-day `/teamwork` or `/goal` autonomous execution:
+Development continues in waves on the assistant's cloud computer. The project
+manager and implementers use GPT-6.2 Astra at Max reasoning through the verified
+500,000-production-line milestone; this workflow does not launch Codex.
 
 ### 3.1 Agent Roles & Explicit Model Tier Mapping
-- **1 Lead Project Manager / Architect (`Model: "pro"` / `"inherit"`):**
+- **Lead Project Manager / Architect (GPT-6.2 Astra, Max reasoning):**
   - Owns wave decomposition, interface contracts, file-ownership locks, integration merges, evidence ledger updates, `b2_program_tracker.py` LOC audits, and Git commits/pushes.
   - Never delegates conflicting writes to the same file across parallel implementers.
-- **Independent Reviewers (`Model: "pro"` / `"inherit"`):**
+- **Independent reviewers (`pro` review tier):**
   - Mandatory before every wave commit using [`code-review`](../../.agents/skills/code-review/SKILL.md) (plus `rtl-review` for `hw/` diffs and `simx-review` for `sim/` diffs).
   - Enforces zero `F0`/`F1` findings, zero anti-bloat violations, zero SimX↔RTL parity regressions, zero protected-asset/frozen-P05 mutations, and honest evidence labels.
-- **Parallel Subsystem Implementers (`Model: "flash"`, 3–6 concurrent workers per wave):**
+- **Parallel subsystem implementers (GPT-6.2 Astra, Max reasoning):**
   - Each implementer owns a strictly disjoint directory/file set defined in the wave dispatch sheet.
   - Each implementer writes production code + matching unit/SVA/formal tests and runs local compile/test verification before handing back to the PM.
 
-### 3.2 Resource & Live Verification Budget (Local VM: `85 GB` free disk, `7.8 GB` RAM + `8 GB` swap)
-- Always bound parallel compiles/simulations to `-j2` (or `-j1` for Verilator/OpenROAD peak-memory jobs) and monitor `free -h` / `df -h` before heavy builds.
+### 3.2 Resource & Live Verification Budget
+- At the Wave 16 checkpoint the cloud runner reported about 9.7 GiB RAM, no swap, and 11 GiB free on a 20 GiB filesystem after removing superseded generated build files. These are observations, not guaranteed resources. Check `free -h` and `df -h` before heavy runs.
+- Bound parallel compiles/simulations to `-j2`; use `-j1` and serialize peak-memory Verilator/OpenROAD jobs. Let disjoint subsystem work proceed without running duplicate heavy builds.
 - Use separate out-of-tree build directories (`build64_b2/`, `build32_beacon/`, `build_sw_b2/`). Re-run `../configure` whenever `VX_config.toml` or Makefiles change.
-- **Every single wave MUST pass all applicable live gates before commit & push:**
+- **Every wave must pass all applicable live gates before it can be published as complete:**
   1. `python3 ci/project/check_project.py` (0 errors)
   2. `python3 ci/project/b2_program_tracker.py --verify` (anti-bloat + ledger integrity)
   3. Native C++/Python compilation & unit tests (`0` failures, `0` skips)
   4. For RTL waves: Verilator `--lint-only` (`0` warnings/errors), native `rtlsim`/unit simulation, SVA assertions (`0` failures), Yosys synthesis + Z3 formal proofs where applicable, and Beacon `logic_gate` check
   5. For SimX waves: SimX↔RTL exact retired-instruction & sub-5% cycle parity
   6. Independent `pro` review sign-off recorded in wave evidence JSON
-  7. Push to `origin feat/aigpu-b2-commercial` and update the draft PR description with live progress & LOC telemetry.
+  7. For publication, verify the remote `master` head, publish only a normal fast-forward to `master`, then read back the exact branch/commit. Keep the README, project docs and ledger in sync with the verified scope and LOC. A verified intermediate checkpoint can be published as `in_progress`; it does not close the wave or waive any outstanding gate.
 
 ### 3.3 Continuous Non-Stop Rule
+- Every ten minutes during active work, check the real build, test, and review state, resume any interrupted step without duplicating jobs, and send the owner a brief status: what passed or failed, what is next or blocked, and whether `master` changed. Record enough detail to resume from the exact candidate.
 - When Wave `N` closes, the Lead PM immediately dispatches Wave `N+1`.
 - If a wave encounters a local memory/tool issue, fix the root cause (per `AGENTS.md §3`), never skip or weaken gates.
 - Do **not** declare program completion until **all 20 waves (Waves 13–32)** are `complete`, `b2_program_tracker.py` reports **`>=500,000` verified net new non-test production LOC**, and all Wave 32 investor/foundry deliverables pass independent `pro` review.

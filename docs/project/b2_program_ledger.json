@@ -3,14 +3,14 @@
   "adr": "ADR-007",
   "program_name": "aigpu-b2-commercial-presilicon",
   "base_commit": "96424fa",
-  "integration_branch": "feat/aigpu-b2-commercial",
+  "integration_branch": "master",
   "target_min_production_loc": 500000,
   "planned_production_loc": 525000,
   "planned_verification_loc": 130000,
   "orchestration": {
-    "pm_model_tier": "pro",
+    "pm_model_tier": "gpt-6.2-astra/max",
     "reviewer_model_tier": "pro",
-    "implementer_model_tier": "flash",
+    "implementer_model_tier": "gpt-6.2-astra/max",
     "disjoint_ownership_required": true,
     "independent_review_required_per_wave": true
   },
@@ -129,7 +129,7 @@
       "id": "W16",
       "title": "Pillar 3 RTL: HBM3E Controller/Scheduler, Decompression Engine & 5D DXA Multicast",
       "pillar": "rtl_silicon",
-      "status": "not_started",
+      "status": "in_progress",
       "target_prod_loc": 28000,
       "target_test_loc": 8000,
       "owned_paths": [

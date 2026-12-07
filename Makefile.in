@@ -1,6 +1,6 @@
 include config.mk
 
-.PHONY: third_party hardware software tests
+.PHONY: third_party hardware software tests wave16-a
 
 all: third_party hardware software tests
 
@@ -17,6 +17,15 @@ software: third_party
 
 tests: software hardware
 	$(MAKE) -C tests
+
+# Scoped leaf regression; distinct from system-level Wave 16 qualification.
+W16_VERILATOR ?= $(VERILATOR_PATH)/bin/verilator
+W16_YOSYS ?= yosys
+W16_OUT ?= $(CURDIR)/wave16-a
+wave16-a:
+	@set -eu; mkdir -p "$(W16_OUT)"; evidence=$$(mktemp -d "$(W16_OUT)/run.XXXXXX"); \
+	python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_w16_a.py" --out-dir "$$evidence" \
+		--verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)"
 
 clean:
 	$(MAKE) -C sw clean

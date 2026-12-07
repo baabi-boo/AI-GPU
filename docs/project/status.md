@@ -1,7 +1,11 @@
 # Current project status
 
 **ADR-007 (`aigpu-b2` Commercial Pre-Silicon Program, Waves 13–32) merged to `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7) (`456d6d4`):**
-`W13` and `W14` remain **complete**. `W15` is **complete in pre-silicon scope** at [`ce1cf80`](https://github.com/baabi-boo/AI-GPU/commit/ce1cf80364fee7dd68791e830054ed94967c81d9): 8,102 checks across 11 simulator targets with zero assertion failures, 7 clean lint targets, 10 bounded proof targets with 70 covers, 8 leaf synthesis checks, and 4 independent reviews. The canonical tracker reports **`72,931 / 500,000`** production lines (`14.59%`) and **`27,920`** separate verification lines. Wave 16 (HBM3E, decompression, and DXA/TMA) is next and not started. See the [Wave 15 evidence](evidence/b2-wave-15/summary.json) and the [wave ledger](b2_program_ledger.json).
+`W13` and `W14` remain **complete**. `W15` is **complete in pre-silicon scope** at [`ce1cf80`](https://github.com/baabi-boo/AI-GPU/commit/ce1cf80364fee7dd68791e830054ed94967c81d9): 8,102 checks across 11 simulator targets with zero assertion failures, 7 clean lint targets, 10 bounded proof targets with 70 covers, 8 leaf synthesis checks, and 4 independent reviews. That verified baseline is **`72,931 / 500,000`** production lines (`14.59%`) and **`27,920`** separate verification lines. See the [Wave 15 evidence](evidence/b2-wave-15/summary.json) and the [wave ledger](b2_program_ledger.json).
+
+**[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
+checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
+The controller/data return path, streaming codecs and 5D DXA/TMA are not yet qualified.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and
