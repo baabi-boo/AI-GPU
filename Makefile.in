@@ -1,6 +1,6 @@
 include config.mk
 
-.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-dxa-cta-lmem wave16-dxa-hbm-cta-lmem wave16-dxa-completion-receiver wave16-guard wave16-symbol-ecc wave16-axi-guarded
+.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-dxa-cta-lmem wave16-dxa-hbm-cta-lmem wave16-dxa-completion-receiver wave16-dxa-completion-receiver-formal wave16-guard wave16-symbol-ecc wave16-axi-guarded
 .PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish wave16-af4s-b-publish-guarded wave16-af4s-b-publish-multishape wave16-af4s-b-publish-multishape-guarded
 .PHONY: wave16-mxfp4-b-layout wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
@@ -24,6 +24,7 @@ tests: software hardware
 # Scoped leaf regression; distinct from system-level Wave 16 qualification.
 W16_VERILATOR ?= $(VERILATOR_PATH)/bin/verilator
 W16_YOSYS ?= yosys
+W16_SLANG_PLUGIN ?=
 W16_OUT ?= $(CURDIR)/wave16-a
 wave16-a:
 	@set -eu; mkdir -p "$(W16_OUT)"; evidence=$$(mktemp -d "$(W16_OUT)/run.XXXXXX"); \
@@ -73,6 +74,16 @@ wave16-dxa-completion-receiver:
 	@set -eu; mkdir -p "$(W16_DXA_COMPLETION_RECEIVER_OUT)"; evidence=$$(mktemp -d "$(W16_DXA_COMPLETION_RECEIVER_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_completion_receiver.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+# Separate bounded proof for the opt-in DXA completion receiver.
+W16_DXA_COMPLETION_RECEIVER_FORMAL_OUT ?= $(CURDIR)/wave16-dxa-completion-receiver-formal
+wave16-dxa-completion-receiver-formal:
+	@set -eu; if [ ! -f "$(W16_SLANG_PLUGIN)" ]; then \
+		printf '%s\n' 'Set W16_SLANG_PLUGIN to the pinned Slang plugin file.' >&2; exit 2; \
+	fi; mkdir -p "$(W16_DXA_COMPLETION_RECEIVER_FORMAL_OUT)"; \
+	evidence=$$(mktemp -d "$(W16_DXA_COMPLETION_RECEIVER_FORMAL_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_completion_receiver_formal.py" \
+		--out-dir "$$evidence" --yosys "$(W16_YOSYS)" --slang-plugin "$(W16_SLANG_PLUGIN)"
 
 W16_GUARD_OUT ?= $(CURDIR)/wave16-guard
 wave16-guard:
