@@ -1,7 +1,7 @@
 include config.mk
 
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-dxa-cta-lmem wave16-guard wave16-symbol-ecc wave16-axi-guarded
-.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish wave16-af4s-b-publish-guarded
+.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish wave16-af4s-b-publish-guarded wave16-af4s-b-publish-multishape
 .PHONY: wave16-mxfp4-b-layout wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
 
@@ -143,6 +143,12 @@ W16_AF4S_B_PUBLISH_GUARDED_OUT ?= $(CURDIR)/wave16-af4s-b-publish-guarded
 wave16-af4s-b-publish-guarded:
 	@set -eu; mkdir -p "$(W16_AF4S_B_PUBLISH_GUARDED_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_B_PUBLISH_GUARDED_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_publish_guarded.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+W16_AF4S_B_MULTISHAPE_OUT ?= $(CURDIR)/wave16-af4s-b-publish-multishape
+wave16-af4s-b-publish-multishape:
+	@set -eu; mkdir -p "$(W16_AF4S_B_MULTISHAPE_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_B_MULTISHAPE_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_publish_multishape.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
 W16_MXFP4_B_LAYOUT_OUT ?= $(CURDIR)/wave16-mxfp4-b-layout

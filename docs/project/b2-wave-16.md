@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`6684334`](https://github.com/baabi-boo/AI-GPU/commit/6684334654914ae71a8891a9741ad8fb70230cfa):
-78,875 production lines and 42,459 separate verification lines. Wave 16 adds
+[`5b3f540`](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a):
+78,991 production lines and 43,202 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -659,6 +659,30 @@ one assertion-enabled no-PCH build. The run logs are retained in
 `W16_AF4S_B_PUBLISH_GUARDED_OUT`. There is no new production RTL or default
 binding, generic mapping result, stock TFR kernel or TCU run, coherent
 SoC, device visibility, physical PHY, or Bitcomp claim.
+
+## W16-AF4S-B-PUBLISH-MULTISHAPE: optional metadata shapes
+
+The [multi-shape design](../../hw/rtl/de/FP4_B_PUBLISH_MULTISHAPE.md) keeps
+the fixed profile as the default. In opt-in mode it validates geometry and
+private byte spans before traffic, gathers only loaded scales, and publishes
+the descriptor only after the terminal metadata acknowledgment.
+
+The modeled guard-client test passed **65,045 checks**: two published jobs and
+12 rejected jobs. It exercised all 128 seven-bit tags for the largest job,
+then reused scratch for a smaller job without reset. It checked 24,024 bytes,
+including private raw scales, and independently checked publication fences.
+Both unchanged default regression transcripts matched the earlier sealed logs
+byte for byte (12,348 checks at the client model and 16,167 through the actual
+guard and modeled PHY).
+
+```sh
+make wave16-af4s-b-publish-multishape W16_VERILATOR=/path/to/verilator
+```
+
+The [evidence](evidence/b2-wave-16/w16-af4s-b-publish-multishape.json) keeps
+these scopes separate: the new mode was not run through the real guard, and
+neither scope establishes stock kernel execution, physical memory behavior,
+or rollback.
 
 ## Coherent SoC boundary
 

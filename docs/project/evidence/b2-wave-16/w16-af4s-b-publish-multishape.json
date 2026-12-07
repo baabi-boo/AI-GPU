@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AF4S-B-PUBLISH-MULTISHAPE",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "5b3f5401630089df45ca76acbbd6dcbd63445e7a",
+  "native_target": "make wave16-af4s-b-publish-multishape",
+  "scope": "Opt-in modeled guard-client boundary only; actual guarded RTL and modeled PHY replayed with fixed default only.",
+  "source_sha256": {
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "hw/rtl/de/VX_de_fp4_b_publish.sv": "14facadce105296d577e1269371fd9f3fa35a9e3639af753fd7c8cab56c3fcc4",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish_multishape.cpp": "5a8bf45e2d95c3c2939cbb3ba85695c43b6ad03960b01bdde2df8965121a82bd",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+    "hw/rtl/de/FP4_B_PUBLISH_MULTISHAPE.md": "e6223ac26c631e61c4407d56080395adc08bc20be2d7d0fa02aa20ecb176b668",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_de_fp4_b_publish_multishape.py": "ada5a1dc5455405bae5bd635e5f884d217b6a85b04134c2681335846a3f5a8fe",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish.cpp": "289e786dc7ce9c55eff83d7eaaec6d97e64673e333db5d43b585fe2f8afe2d6f",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/de/FP4_B_PUBLISH.md": "a73c088a357ee5c0d0ef2d605014556557fb1b1483d64afd209772994c4b641a",
+    "hw/dv/hbm_de/run_de_fp4_b_publish.py": "8db4b72a9415605fc715c1516e20046dc6db887e3762f0b616bc95cceb4fb24a",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish_guarded_top.sv": "848eb3f5857b41b72e5eac874494ca4e0d97046f7f5b248190a685a888888fb8",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish_guarded.cpp": "d1e42b9d29fe157dd09777e8d61e12ea2b45e602da9ff157528b261eccb8bd9e",
+    "hw/dv/hbm_de/run_de_fp4_b_publish_guarded.py": "63e1ab2c30f59599c565c49a556c4e2323c67e8ed50779967e611236c2335a49"
+  },
+  "unchanged_parent_sha256": {
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish.cpp": "289e786dc7ce9c55eff83d7eaaec6d97e64673e333db5d43b585fe2f8afe2d6f",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/de/FP4_B_PUBLISH.md": "a73c088a357ee5c0d0ef2d605014556557fb1b1483d64afd209772994c4b641a",
+    "hw/dv/hbm_de/run_de_fp4_b_publish.py": "8db4b72a9415605fc715c1516e20046dc6db887e3762f0b616bc95cceb4fb24a",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish_guarded_top.sv": "848eb3f5857b41b72e5eac874494ca4e0d97046f7f5b248190a685a888888fb8",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish_guarded.cpp": "d1e42b9d29fe157dd09777e8d61e12ea2b45e602da9ff157528b261eccb8bd9e",
+    "hw/dv/hbm_de/run_de_fp4_b_publish_guarded.py": "63e1ab2c30f59599c565c49a556c4e2323c67e8ed50779967e611236c2335a49"
+  },
+  "source_bound_regressions": {
+    "opt-in": {
+      "receipt_sha256": "bf386e984ce95316ad0cb2b5f20f90157dbc717b688e7631f3a7d4d1e46d136b",
+      "source_sha256": {
+        "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+        "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+        "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+        "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+        "hw/rtl/de/VX_de_fp4_b_publish.sv": "14facadce105296d577e1269371fd9f3fa35a9e3639af753fd7c8cab56c3fcc4",
+        "hw/dv/hbm_de/tb_de_fp4_b_publish_multishape.cpp": "5a8bf45e2d95c3c2939cbb3ba85695c43b6ad03960b01bdde2df8965121a82bd",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+        "hw/rtl/de/FP4_B_PUBLISH_MULTISHAPE.md": "e6223ac26c631e61c4407d56080395adc08bc20be2d7d0fa02aa20ecb176b668",
+        "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+        "hw/dv/hbm_de/run_de_fp4_b_publish_multishape.py": "ada5a1dc5455405bae5bd635e5f884d217b6a85b04134c2681335846a3f5a8fe"
+      },
+      "raw_log_sha256": {
+        "compile.log": "f423b0472f7c30e82fd463f305b208ee4a1d7d30c7e5c3f621ec1c9b9d88f48b",
+        "lint_opt_in.log": "7aa1f218d7a68907666ed5ae5f33d1bd1f40481c472584d42bc4c15c05717c04",
+        "simulate.log": "c938dff3264a891f163b2b85ab323ad8e125483269fde6fee1696ed4302613a2",
+        "translate.log": "0f74bb042d3bf36dace259c8f4a672bc1b37db54531d6e17a8271e626cd680e5",
+        "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d"
+      }
+    },
+    "fixed": {
+      "receipt_sha256": "d639fa1a556d02e80f68e21082854f04d1f2395a6a10563d9fd9c8cc9b063540",
+      "source_sha256": {
+        "hw/rtl/de/VX_de_fp4_b_publish.sv": "14facadce105296d577e1269371fd9f3fa35a9e3639af753fd7c8cab56c3fcc4",
+        "hw/dv/hbm_de/tb_de_fp4_b_publish.cpp": "289e786dc7ce9c55eff83d7eaaec6d97e64673e333db5d43b585fe2f8afe2d6f",
+        "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+        "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+        "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+        "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+        "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+        "hw/rtl/de/FP4_B_PUBLISH.md": "a73c088a357ee5c0d0ef2d605014556557fb1b1483d64afd209772994c4b641a",
+        "hw/dv/hbm_de/run_de_fp4_b_publish.py": "8db4b72a9415605fc715c1516e20046dc6db887e3762f0b616bc95cceb4fb24a",
+        "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8"
+      },
+      "raw_log_sha256": {
+        "compile_functional.log": "08b393b4d3e83466b2017288fbf035ee2fdca713c7fe1e031549e5f760a8a1ee",
+        "lint_published_five_client_guard.log": "83f5794d74d1300ce3a7c1f0a1bec1c4131a7fe4a9e3fc980328ff9e8300dd74",
+        "lint_publisher.log": "c7ac761f46683f7b6179f46c08b7697e493437ef3c4160acaf89c71581af45ad",
+        "simulate.log": "12843f641f567420163557f53826bd4b1ab3a3f87f91bfadf922e864af5fc3eb",
+        "translate_functional.log": "3085ada98e88956e30a38c253212dbb620b41bcd79d474b14b50aeeec89424d4",
+        "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d"
+      }
+    },
+    "guard": {
+      "receipt_sha256": "d4a93bc8879e015dfd222cb56ae5e473aa2a9ff3d751a35342a1274f8ea66043",
+      "source_sha256": {
+        "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+        "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+        "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+        "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+        "hw/rtl/de/VX_de_fp4_b_publish.sv": "14facadce105296d577e1269371fd9f3fa35a9e3639af753fd7c8cab56c3fcc4",
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+        "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+        "hw/dv/hbm_de/tb_de_fp4_b_publish_guarded_top.sv": "848eb3f5857b41b72e5eac874494ca4e0d97046f7f5b248190a685a888888fb8",
+        "hw/dv/hbm_de/tb_de_fp4_b_publish_guarded.cpp": "d1e42b9d29fe157dd09777e8d61e12ea2b45e602da9ff157528b261eccb8bd9e",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+        "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+        "hw/dv/hbm_de/run_de_fp4_b_publish_guarded.py": "63e1ab2c30f59599c565c49a556c4e2323c67e8ed50779967e611236c2335a49"
+      },
+      "raw_log_sha256": {
+        "lint.log": "5e0defd5a09595d686d75a8a75b6d9e0d3a970a87ae11e400c6e97853621b961",
+        "simulate.log": "3e85c001fe123de3615c6779adc9e51903320e6dd24b4b0708a55ca666507cf9",
+        "single_compile.log": "31ac1397821449b35e332382e619d5de99e3459a8aff4f2cb39b50934a5437fc",
+        "translate.log": "1f1f4d75698b0be51afcd13f67a739ae870a134edad646723f662b404e8c6d4d",
+        "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d"
+      }
+    }
+  },
+  "sealed_manifest_sha256": "4a33b7721ca36962a86d78dd0da036c1013645db3dde136ff6f91253cf2e5127",
+  "configured_run": {
+    "summary_sha256": "55119e7da48e8e6e982af7025ee1d04fbe6a6bacb641315ee04bd9027d0fb6bb",
+    "makefile_template_sha256": "49423bf2ef4659c789c614457c900b08e386d327af9f633a0e5f3b173cae3eeb",
+    "generated_make_sha256": "147a23749ea31804ebced6067a7c56ccb6ea5432c9d7661d985cd0e7d61ee747",
+    "raw_log_sha256": {
+      "compile.log": "c45828e2f7de0c3bed29e412a257de9422e9945b03da51911a9d1bdb4014bdd3",
+      "lint_opt_in.log": "1383669af363ae93dfe6460b92c79b130624f5932d29458bbcb40505bb1315c2",
+      "simulate.log": "c938dff3264a891f163b2b85ab323ad8e125483269fde6fee1696ed4302613a2",
+      "translate.log": "3f324a7cad1940856b7cbcf84cda481769847cb1efb9a0baa9bd0ceb7a435769",
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d"
+    },
+    "client_tag_bits": 7,
+    "assertions_enabled": true,
+    "functional": {
+      "counts": {
+        "checks": 65045,
+        "jobs": 14,
+        "published": 2,
+        "rejected": 12,
+        "exact_bytes": 24024,
+        "stage_fences": 2,
+        "meta_fences": 3,
+        "held_next": 10,
+        "wrong_echoes": 1,
+        "bare_rejects": 10,
+        "held_requests": 1138,
+        "held_results": 140,
+        "cycles": 44347
+      },
+      "binary_sha256": "c44c50c47080382e529ef681a5a6dc06e81fc56975605b9d34611ebf72f86b18"
+    }
+  },
+  "opt_in_cases": {
+    "max_blocks": 1024,
+    "all_distinct_metadata_tags": 128,
+    "smaller_job_reused_scratch_without_reset": true,
+    "checks": 65045,
+    "exact_bytes_including_private_raw_scales": 24024,
+    "jobs_published": 2,
+    "jobs_rejected": 12
+  },
+  "default_transcript_comparison": {
+    "fixed_client_checks": 12348,
+    "fixed_client_cycles": 8125,
+    "actual_guard_checks": 16167,
+    "actual_guard_cycles": 4402,
+    "full_transcripts_byte_identical": true,
+    "comparison_receipt_sha256": "3b737aa2f00dcd8c91f4d03e6334531daade602621369b20d4202fd643cf6ee1"
+  },
+  "independent_review": {
+    "verdict": "approved exact modeled scope",
+    "actual_guard_opt_in": false
+  },
+  "remaining_scope": [
+    "multi-shape through actual guard",
+    "stock kernel and TCU",
+    "physical memory",
+    "mapped synthesis",
+    "rollback"
+  ],
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "physical_gates_unwaived": true
+}

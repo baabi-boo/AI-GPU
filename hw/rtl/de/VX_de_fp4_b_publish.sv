@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Opt-in publication boundary for one private AF4S B job in the bounded
-// N16 / logical K64 profile. Reuses native staging; raw scales remain
-// private and are never the B metadata address offered to a consumer.
+// Publication boundary for one private AF4S B job. The default remains
+// N16 / logical K64. An opt-in build supports the bounded layout-v1 shapes.
+// Raw scales remain private and are never the B metadata address.
 module VX_de_fp4_b_publish #(
     parameter integer NATIVE_ADDR_BITS = 25,
     parameter integer CLIENT_TAG_BITS = 8,
     parameter integer JOB_TAG_BITS = 8,
+    parameter bit     ENABLE_MULTI_SHAPE = 1'b0,
     localparam integer ADDR_BITS = NATIVE_ADDR_BITS + 6
 ) (
     input  wire                        clk,
@@ -61,21 +62,65 @@ module VX_de_fp4_b_publish #(
                      BAD_STAGE_RECEIPT = 11, RAW_READ_ERROR = 12, META_WRITE_ERROR = 13;
     localparam integer RAW_PORT = 3, META_PORT = 4;
     localparam [CLIENT_TAG_BITS-1:0] RAW_READ_TAG = CLIENT_TAG_BITS'(8'hd1);
-    localparam [31:0] B_BYTES = 512, RAW_BYTES = 32, MX_B_BYTES = 128;
+    localparam integer MAX_BLOCKS = ENABLE_MULTI_SHAPE ? 1024 : 32;
+    localparam integer COUNT_BITS = $clog2(MAX_BLOCKS + 1);
+    localparam integer TILE_BITS = $clog2(MAX_BLOCKS / 8);
+    // A multi-shape job can issue 128 puts; reserve distinct tags even
+    // at this maximum. The fixed profile keeps its original tag minimum.
+    localparam bit TAGS_OK = !ENABLE_MULTI_SHAPE || CLIENT_TAG_BITS >= 7;
     localparam integer WIDE = (ADDR_BITS > 32 ? ADDR_BITS : 32) + 1;
     localparam [WIDE-1:0] APERTURE_END = WIDE'(1) << ADDR_BITS;
 
     function automatic logic overlaps(input logic [WIDE-1:0] lo0, end0, lo1, end1);
         overlaps = lo0 < end1 && lo1 < end0;
     endfunction
+    wire [15:0] cmd_blocks;
+    wire profile_ok;
+    wire [7:0] job_k_blocks;
+    wire [COUNT_BITS-1:0] job_blocks;
+    wire take_cmd;
+    if (ENABLE_MULTI_SHAPE) begin : g_shape
+        wire [10:0] k_blocks = cmd_logical_k[15:5];
+        // Full unsigned product: 16 x 11 bits. Check BEFORE narrowing,
+        // including values that would alias a valid count after truncation.
+        wire [26:0] block_product = 27'(cmd_n_columns) * 27'(k_blocks);
+        assign profile_ok = cmd_n_columns != 0 && cmd_n_columns[2:0] == 0
+                         && k_blocks != 0 && cmd_logical_k[4:0] == 0
+                         && block_product <= 27'(MAX_BLOCKS);
+        assign cmd_blocks = profile_ok ? 16'(block_product) : '0;
+        reg [COUNT_BITS-1:0] blocks_q;
+        reg [7:0] k_blocks_q;
+        assign job_blocks = blocks_q;
+        assign job_k_blocks = k_blocks_q;
+        always_ff @(posedge clk) begin
+            if (reset) begin
+                blocks_q <= '0;
+                k_blocks_q <= '0;
+            end else if (take_cmd) begin
+                blocks_q <= COUNT_BITS'(cmd_blocks);
+                k_blocks_q <= profile_ok ? 8'(k_blocks) : '0;
+            end
+        end
+    end else begin : g_fixed_shape
+        assign profile_ok = cmd_n_columns == 16'd16 && cmd_logical_k == 16'd64;
+        assign cmd_blocks = 16'd32;
+        assign job_blocks = COUNT_BITS'(32);
+        assign job_k_blocks = 8'd2;
+    end
+    wire [31:0] cmd_raw_bytes = 32'(cmd_blocks);
+    wire [31:0] cmd_b_bytes = cmd_raw_bytes << 4, cmd_mx_bytes = cmd_raw_bytes << 2;
+    wire [31:0] job_raw_bytes = 32'(job_blocks);
+    wire [31:0] job_b_bytes = job_raw_bytes << 4, job_mx_bytes = job_raw_bytes << 2;
+    wire [31:0] frame_min_bytes = 32'd8 + (cmd_raw_bytes << 1);
+    wire [31:0] frame_max_bytes = frame_min_bytes + cmd_b_bytes;
     wire [WIDE-1:0] source_lo = WIDE'(cmd_source_base), b_lo = WIDE'(cmd_b_base);
     wire [WIDE-1:0] raw_lo = WIDE'(cmd_raw_scale_base), mx_lo = WIDE'(cmd_mx_b_base);
-    wire [WIDE-1:0] source_end = source_lo + WIDE'(cmd_input_bytes), b_end = b_lo + WIDE'(B_BYTES);
-    wire [WIDE-1:0] raw_end = raw_lo + WIDE'(RAW_BYTES), mx_end = mx_lo + WIDE'(MX_B_BYTES);
-    wire profile_ok = cmd_n_columns == 16'd16 && cmd_logical_k == 16'd64;
-    wire frame_span_ok = cmd_input_bytes >= 32'd72 && cmd_input_bytes <= 32'd584;
+    wire [WIDE-1:0] source_end = source_lo + WIDE'(cmd_input_bytes), b_end = b_lo + WIDE'(cmd_b_bytes);
+    wire [WIDE-1:0] raw_end = raw_lo + WIDE'(cmd_raw_bytes), mx_end = mx_lo + WIDE'(cmd_mx_bytes);
+    wire frame_span_ok = cmd_input_bytes >= frame_min_bytes && cmd_input_bytes <= frame_max_bytes;
     wire spans_ok = cmd_b_base[3:0] == 0 && cmd_mx_b_base[4:0] == 0
-                 && cmd_b_capacity >= B_BYTES && cmd_raw_scale_capacity >= RAW_BYTES && cmd_mx_b_capacity >= MX_B_BYTES
+                 && cmd_b_capacity >= cmd_b_bytes && cmd_raw_scale_capacity >= cmd_raw_bytes
+                 && cmd_mx_b_capacity >= cmd_mx_bytes
                  && source_end <= APERTURE_END && b_end <= APERTURE_END
                  && raw_end <= APERTURE_END && mx_end <= APERTURE_END
                  && !overlaps(source_lo, source_end, b_lo, b_end)
@@ -87,7 +132,7 @@ module VX_de_fp4_b_publish #(
     wire [3:0] preflight = !profile_ok ? BAD_PROFILE : !frame_span_ok ? BAD_DESCRIPTOR
                          : !spans_ok ? BAD_SPANS : OK;
 
-    typedef enum logic [2:0] {IDLE, STAGING, RAW_START, RAW_COLLECT, META_SEND, META_WAIT, RESPONSE} state_t;
+    typedef enum logic [2:0] {IDLE, STAGING, RAW_START, RAW_COLLECT, META_SEND, META_WAIT, RESPONSE, META_PREP} state_t;
     state_t state_q;
     reg [JOB_TAG_BITS-1:0] job_tag_q;
     reg [ADDR_BITS-1:0] b_base_q, raw_base_q, mx_b_base_q;
@@ -99,7 +144,8 @@ module VX_de_fp4_b_publish #(
     wire [15:0] stage_blocks;
     wire [31:0] stage_b_bytes, stage_raw_bytes;
     wire stage_rsp_ready = !reset && state_q == STAGING;
-    wire stage_counts_ok = stage_blocks == 16'd32 && stage_b_bytes == B_BYTES && stage_raw_bytes == RAW_BYTES;
+    wire stage_counts_ok = stage_blocks == 16'(job_blocks)
+                        && stage_b_bytes == job_b_bytes && stage_raw_bytes == job_raw_bytes;
 
     wire raw_active, raw_error, raw_valid;
     wire [7:0] raw_byte;
@@ -109,8 +155,8 @@ module VX_de_fp4_b_publish #(
     wire [1:0] raw_request_size;
     wire [63:0] raw_response_data;
 
-    assign cmd_ready = !reset && state_q == IDLE && stage_cmd_ready && !raw_active;
-    wire take_cmd = cmd_valid && cmd_ready;
+    assign cmd_ready = !reset && TAGS_OK && state_q == IDLE && stage_cmd_ready && !raw_active;
+    assign take_cmd = cmd_valid && cmd_ready;
     wire launch_stage = take_cmd && preflight == OK;
     assign rsp_valid = !reset && state_q == RESPONSE;
     assign rsp_error = rsp_valid ? error_q : OK;
@@ -118,16 +164,16 @@ module VX_de_fp4_b_publish #(
     assign rsp_publish = rsp_valid && error_q == OK;
     assign rsp_layout_version = rsp_publish ? 8'd1 : '0;
     assign rsp_b_base = rsp_publish ? b_base_q : '0;
-    assign rsp_b_bytes = rsp_publish ? B_BYTES : '0;
+    assign rsp_b_bytes = rsp_publish ? job_b_bytes : '0;
     assign rsp_mx_b_base = rsp_publish ? mx_b_base_q : '0;
-    assign rsp_mx_b_bytes = rsp_publish ? MX_B_BYTES : '0;
+    assign rsp_mx_b_bytes = rsp_publish ? job_mx_bytes : '0;
     assign rsp_read_corrected = rsp_publish && corrected_q;
 
     VX_de_fp4_native_stage #(
-        .NATIVE_ADDR_BITS(NATIVE_ADDR_BITS), .NATIVE_DATA_BITS(512), .CLIENT_TAG_BITS(CLIENT_TAG_BITS), .MAX_BLOCKS(32)
+        .NATIVE_ADDR_BITS(NATIVE_ADDR_BITS), .NATIVE_DATA_BITS(512), .CLIENT_TAG_BITS(CLIENT_TAG_BITS), .MAX_BLOCKS(MAX_BLOCKS)
     ) u_stage (
         .clk, .reset, .cmd_valid(launch_stage), .cmd_ready(stage_cmd_ready),
-        .cmd_source_base, .cmd_input_bytes, .cmd_blocks(16'd32),
+        .cmd_source_base, .cmd_input_bytes, .cmd_blocks,
         .cmd_weight_base(cmd_b_base), .cmd_scale_base(cmd_raw_scale_base),
         .rsp_valid(stage_rsp_valid), .rsp_ready(stage_rsp_ready), .rsp_error(stage_error),
         .rsp_blocks(stage_blocks), .rsp_weight_bytes(stage_b_bytes), .rsp_scale_bytes(stage_raw_bytes),
@@ -141,12 +187,13 @@ module VX_de_fp4_b_publish #(
         .guard_rsp_error(guard_rsp_error[2:0])
     );
 
-    reg [5:0] raw_count_q;
-    reg [255:0] raw_scales_q;
-    wire raw_ready = state_q == RAW_COLLECT && raw_count_q < 6'd32;
+    reg [COUNT_BITS-1:0] raw_count_q;
+    wire raw_ready = state_q == RAW_COLLECT && raw_count_q < job_blocks;
+    wire raw_fire = !reset && raw_ready && raw_valid && raw_active && !raw_error;
+    wire last_raw = raw_fire && raw_count_q + COUNT_BITS'(1) == job_blocks;
     VX_dxa_v2_de_feed #(.ADDR_WIDTH(ADDR_BITS)) u_scale_feed (
         .clk, .reset, .start(!reset && state_q == RAW_START), .stop(1'b0),
-        .base_addr(raw_base_q), .input_bytes(RAW_BYTES),
+        .base_addr(raw_base_q), .input_bytes(job_raw_bytes),
         .active(raw_active), .error(raw_error), .bytes_left(unused_raw_bytes_left),
         .mem_req_valid(raw_request), .mem_req_ready(raw_request_ready),
         .mem_req_addr(raw_request_address), .mem_req_size(raw_request_size),
@@ -177,19 +224,14 @@ module VX_de_fp4_b_publish #(
         .hbm_rsp_error(guard_rsp_error[RAW_PORT] || raw_suspect_q)
     );
 
-    reg [1:0] metadata_tile_q;
+    reg [TILE_BITS-1:0] metadata_tile_q;
+    wire final_tile = 8'(metadata_tile_q) + 8'd1 == 8'(job_blocks >> 3);
     reg [CLIENT_TAG_BITS-1:0] metadata_tag_q;
     // Runtime range and alignment were checked before any access.
     wire [NATIVE_ADDR_BITS:0] tile_half_beat = mx_b_base_q[ADDR_BITS-1:5]
                                            + (NATIVE_ADDR_BITS+1)'(metadata_tile_q);
     wire [63:0] tile_scales;
-    for (genvar n = 0; n < 8; ++n) begin : g_columns
-        // tile[1] selects columns 0..7 or 8..15; tile[0] is kb=0/1.
-        // The incoming raw plane is column-major s[n*2+kb].
-        localparam [2:0] COLUMN = 3'(n);
-        wire [4:0] scale_index = {metadata_tile_q[1], COLUMN, metadata_tile_q[0]};
-        assign tile_scales[8*n +: 8] = raw_scales_q[8*scale_index +: 8];
-    end
+    wire prep_done, prep_bad;
     wire [255:0] tile_bytes = {192'b0, tile_scales};
     assign guard_req_valid[META_PORT] = !reset && state_q == META_SEND;
     assign guard_req_op[META_PORT] = GUARD_WRITE;
@@ -206,6 +248,82 @@ module VX_de_fp4_b_publish #(
     wire unused_meta_corrected = guard_rsp_corrected[META_PORT];
     wire [511:0] unused_meta_reply_data = guard_rsp_data[META_PORT];
 
+    if (ENABLE_MULTI_SHAPE) begin : g_scratch
+        // Load and gather are disjoint. A single synchronous port avoids
+        // a wide asynchronous mux or eight copies of the scale plane.
+        reg [7:0] scales [MAX_BLOCKS];
+        reg [7:0] read_byte_q;
+        reg [10:0] column_base_q, read_addr_q;
+        reg [7:0] tile_k_q;
+        reg [3:0] issued_q;
+        reg pipe_valid_q;
+        reg [2:0] pipe_col_q;
+        reg [63:0] tile_q;
+        wire next_tile = meta_ack && !guard_rsp_error[META_PORT] && !meta_suspect_q && !final_tile;
+        wire last_k = tile_k_q + 8'd1 == job_k_blocks;
+        wire [10:0] next_column_base = last_k ? column_base_q + (11'(job_k_blocks) << 3) : column_base_q;
+        wire [7:0] next_k = last_k ? 8'd0 : tile_k_q + 8'd1;
+        wire read_pending = state_q == META_PREP && issued_q < 4'd8;
+        wire read_issue = !reset && read_pending && read_addr_q < 11'(job_blocks);
+        wire [9:0] scratch_addr = raw_fire ? 10'(raw_count_q) : read_addr_q[9:0];
+        assign prep_bad = read_pending && read_addr_q >= 11'(job_blocks);
+        assign prep_done = state_q == META_PREP && pipe_valid_q && pipe_col_q == 3'd7;
+        assign tile_scales = tile_q;
+
+        // No reset of payload storage; only the validated written extent
+        // is addressable, and every tile overwrites all eight bytes.
+        always_ff @(posedge clk) begin
+            if (raw_fire)
+                scales[scratch_addr] <= raw_byte;
+            else if (read_issue)
+                read_byte_q <= scales[scratch_addr];
+        end
+
+        always_ff @(posedge clk) begin
+            if (reset || take_cmd) begin
+                column_base_q <= '0;
+                read_addr_q <= '0;
+                tile_k_q <= '0;
+                issued_q <= '0;
+                pipe_valid_q <= 0;
+                pipe_col_q <= '0;
+                tile_q <= '0;
+            end else if (last_raw || next_tile) begin
+                column_base_q <= next_tile ? next_column_base : '0;
+                tile_k_q <= next_tile ? next_k : '0;
+                read_addr_q <= next_tile ? next_column_base + 11'(next_k) : '0;
+                issued_q <= '0;
+                pipe_valid_q <= 0;
+            end else begin
+                pipe_valid_q <= read_issue;
+                if (read_issue) begin
+                    issued_q <= issued_q + 1'b1;
+                    pipe_col_q <= issued_q[2:0];
+                    if (issued_q != 4'd7)
+                        read_addr_q <= read_addr_q + 11'(job_k_blocks);
+                end
+                if (state_q == META_PREP && pipe_valid_q)
+                    tile_q[8*pipe_col_q +: 8] <= read_byte_q;
+            end
+        end
+    end else begin : g_fixed_scale_layout
+        reg [255:0] raw_scales_q;
+        wire [7:0] unused_fixed_k_blocks = job_k_blocks;
+        assign prep_done = 0;
+        assign prep_bad = 0;
+        always_ff @(posedge clk) begin
+            if (reset)
+                raw_scales_q <= '0;
+            else if (raw_fire)
+                raw_scales_q[8*raw_count_q[4:0] +: 8] <= raw_byte;
+        end
+        for (genvar n = 0; n < 8; ++n) begin : g_columns
+            localparam [2:0] COLUMN = 3'(n);
+            wire [4:0] scale_index = {metadata_tile_q[1], COLUMN, metadata_tile_q[0]};
+            assign tile_scales[8*n +: 8] = raw_scales_q[8*scale_index +: 8];
+        end
+    end
+
     always_ff @(posedge clk) begin
         if (reset) begin
             state_q <= IDLE;
@@ -218,7 +336,6 @@ module VX_de_fp4_b_publish #(
             raw_suspect_q <= 0;
             meta_suspect_q <= 0;
             raw_count_q <= '0;
-            raw_scales_q <= '0;
             metadata_tile_q <= '0;
             metadata_tag_q <= '0;
         end else begin
@@ -253,13 +370,25 @@ module VX_de_fp4_b_publish #(
                     if (raw_error || !raw_active) begin
                         error_q <= RAW_READ_ERROR;
                         state_q <= RESPONSE;
-                    end else if (raw_valid && raw_ready) begin
-                        raw_scales_q[8*raw_count_q[4:0] +: 8] <= raw_byte;
+                    end else if (raw_fire) begin
                         raw_count_q <= raw_count_q + 1'b1;
-                        if (raw_count_q == 6'd31) begin
+                        if (last_raw) begin
                             metadata_tag_q <= metadata_tag_q + 1'b1;
-                            state_q <= META_SEND;
+                            state_q <= ENABLE_MULTI_SHAPE ? META_PREP : META_SEND;
                         end
+                    end
+                end
+                META_PREP: begin
+                    // No put is live between tiles. An unexpected echo
+                    // cannot serve as a completion of the next tile.
+                    if (meta_return) begin
+                        error_q <= META_WRITE_ERROR;
+                        state_q <= RESPONSE;
+                    end else if (prep_bad) begin
+                        error_q <= RAW_READ_ERROR;
+                        state_q <= RESPONSE;
+                    end else if (prep_done) begin
+                        state_q <= META_SEND;
                     end
                 end
                 META_SEND, META_WAIT: begin
@@ -269,12 +398,12 @@ module VX_de_fp4_b_publish #(
                         if (guard_rsp_error[META_PORT] || meta_suspect_q) begin
                             error_q <= META_WRITE_ERROR;
                             state_q <= RESPONSE;
-                        end else if (metadata_tile_q == 2'd3) begin
+                        end else if (final_tile) begin
                             state_q <= RESPONSE;
                         end else begin
                             metadata_tile_q <= metadata_tile_q + 1'b1;
                             metadata_tag_q <= metadata_tag_q + 1'b1;
-                            state_q <= META_SEND;
+                            state_q <= ENABLE_MULTI_SHAPE ? META_PREP : META_SEND;
                         end
                     end else if (meta_issued) begin
                         state_q <= META_WAIT;
@@ -287,7 +416,7 @@ module VX_de_fp4_b_publish #(
     end
 
 `ifdef ASSERTIONS
-    initial assert (NATIVE_ADDR_BITS >= 1 && ADDR_BITS <= 64 && CLIENT_TAG_BITS >= 2 && JOB_TAG_BITS >= 1);
+    initial assert (NATIVE_ADDR_BITS >= 1 && ADDR_BITS <= 64 && CLIENT_TAG_BITS >= 2 && TAGS_OK && JOB_TAG_BITS >= 1);
     assert property (@(posedge clk) disable iff (reset)
         rsp_valid && !rsp_ready |=> rsp_valid && $stable({rsp_tag, rsp_error, rsp_publish, rsp_layout_version,
             rsp_b_base, rsp_b_bytes, rsp_mx_b_base, rsp_mx_b_bytes, rsp_read_corrected}));
@@ -296,9 +425,11 @@ module VX_de_fp4_b_publish #(
         && $stable({guard_req_op[META_PORT], guard_req_beat[META_PORT], guard_req_tag[META_PORT],
                     guard_req_data[META_PORT], guard_req_strobe[META_PORT]}));
     assert property (@(posedge clk) disable iff (reset)
-        rsp_publish |-> raw_count_q == 6'd32 && metadata_tile_q == 2'd3 && !raw_active && !(|guard_req_valid));
+        meta_issued |-> raw_count_q == job_blocks && !raw_active);
     assert property (@(posedge clk) disable iff (reset)
-        rsp_publish && !$past(rsp_publish) |-> $past(meta_ack && metadata_tile_q == 2'd3
+        rsp_publish |-> raw_count_q == job_blocks && final_tile && !raw_active && !(|guard_req_valid));
+    assert property (@(posedge clk) disable iff (reset)
+        rsp_publish && !$past(rsp_publish) |-> $past(meta_ack && final_tile
                                                       && !meta_suspect_q && !guard_rsp_error[META_PORT]));
 `endif
 endmodule

@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`6684334`](https://github.com/baabi-boo/AI-GPU/commit/6684334654914ae71a8891a9741ad8fb70230cfa)
-counts **78,875 / 500,000 production lines** (15.78%) and **42,459 separate verification lines**.
+The verified program snapshot at [`5b3f540`](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a)
+counts **78,991 / 500,000 production lines** (15.80%) and **43,202 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -62,6 +62,11 @@ passed 16,167 checks with the actual five-client guard and native controller RTL
 two modeled PHY lanes. One exact descriptor followed the matching terminal responses;
 a final modeled write error produced no descriptor. This adds verification only and
 does not qualify mapped synthesis, physical memory, or stock-kernel execution.
+
+The [opt-in multi-shape AF4S checkpoint](evidence/b2-wave-16/w16-af4s-b-publish-multishape.json)
+passed 65,045 checks at the modeled guard-client interface. The two fixed-shape
+default regressions reproduced their previous transcripts exactly; only the
+default configuration was exercised through the real guard RTL.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock
