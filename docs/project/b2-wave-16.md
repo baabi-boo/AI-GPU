@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a70f964`](https://github.com/baabi-boo/AI-GPU/commit/a70f964bbcb43122ba3dd7bafed6723ff21b0a9e):
-82,460 production lines and 71,220 separate verification lines. The earlier
+[`a1077a0`](https://github.com/baabi-boo/AI-GPU/commit/a1077a0513d75dc3813b0e54fd7a7c1fd03feb45):
+87,525 production lines and 102,349 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1444,9 +1444,18 @@ and binds the actual raw DEFLATE decoder. The [receipt](evidence/b2-wave-16/w16-
 records **27,864 checks in 3,831 cycles** including independent CRC32
 and ISIZE failures, declared truncation, surplus and two-member
 rejection. LAST and provisional bytes never establish outer
-success. The separate future persistent publication path would
-stage output until the typed success; this checkpoint does not
-change default codec routing or close Wave 16.
+success. This envelope alone does not publish memory, change
+default codec routing, or close Wave 16.
+
+## W16-DE-GZIP-GUARDED-RECORD-COMMIT: one acknowledged full record
+
+The [guarded gzip record](evidence/b2-wave-16/w16-de-gzip-guarded-record-commit.json) passed 21,359 checks. It stages
+one 64-byte record privately, rejects separate late CRC32 and ISIZE
+failures without a destination write, and credits bytes only after
+the matching clean write acknowledgment. A separate guard client
+read back the committed record from modeled memory. The [design](../../hw/rtl/de/GZIP_GUARDED_RECORD_COMMIT.md)
+sets the explicit grant and ownership limits. This is a modeled,
+opt-in path and does not qualify the full wave.
 
 ## Coherent SoC boundary
 
