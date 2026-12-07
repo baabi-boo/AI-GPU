@@ -298,6 +298,92 @@ public:
         verify_totals();
     }
 
+    void run_seam() {
+        seam_running = true;
+        constexpr unsigned tested_row = 0x220 / 32;
+        for (unsigned q = 0; q < ctas; ++q) {
+            for (unsigned b = 0; b < image[q][tested_row].size(); ++b)
+                image[q][tested_row][b] = static_cast<Byte>(0x5a ^ (q * 37 + b * 19));
+            stock_request(q, tested_row, true, image[q][tested_row]);
+            ++total.seed_stores;
+        }
+
+        offer_seam();
+        tick();
+        check(active == &seam_case && !offered, "seam launch did not acquire the real owner");
+        wait([&] { return progress.phy_reads == 1; }, "seam never admitted the real physical READ");
+        check(phy[1] && dut.service_read_pending && !dut.guard_rsp_valid && progress.guard_reads == 1 &&
+              !progress.phy_returns && !progress.guard_returns, "real guard/token debt was not held before injection");
+        const unsigned original_token = phy[1]->token;
+        dut.inject_rsp_op = 0;
+        dut.inject_rsp_tag = read_tag + 1;
+        dut.inject_wrong_echo = 1;
+        tick();
+        dut.inject_wrong_echo = dut.inject_rsp_tag = 0;
+        check(seam_echoes == 1 && dut.service_guard_protocol_fault && dut.service_read_poison &&
+              dut.service_read_pending && phy[1] && phy[1]->token == original_token &&
+              !progress.phy_returns && !progress.guard_returns && !progress.done && !progress.retire,
+              "accepted synthetic wrong tag discharged/replaced real debt or failed to latch local poison");
+
+        wait([&] { return progress.done == 1; }, "genuine clean raw READ did not close poisoned source debt");
+        check(seam_outstanding_hold >= 8 && !dut.service_read_pending && !dut.service_read_poison &&
+              dut.service_guard_protocol_fault && progress.phy_returns == 1 && progress.guard_returns == 1 &&
+              progress.source_returns == 1 && !progress.recipients,
+              "seam did not hold the original debt and close only through the true clean raw reply");
+        wait([&] { return unsigned(dut.cta_valid) == selected; }, "failed arm did not notify both real CTA sinks");
+        for (unsigned i = 0; i < 4; ++i)
+            tick();
+        dut.cta_ready = cta_canary | 0x4;
+        tick();
+        check(progress.recipients == 0x4, "seam CTA2 did not independently take typed failure");
+        for (unsigned i = 0; i < 4; ++i)
+            tick();
+        dut.cta_ready = cta_canary | selected;
+        tick();
+        dut.cta_ready = cta_canary;
+        wait([&] { return bool(dut.agg_valid); }, "seam aggregate did not follow both exact failures");
+        for (unsigned i = 0; i < 4; ++i)
+            tick();
+        dut.agg_ready = 1;
+        tick();
+        dut.agg_ready = 0;
+        for (unsigned q = 0; q < ctas; ++q)
+            read_stock(q, tested_row);
+        for (unsigned i = 0; i < 4; ++i)
+            tick();
+
+        check(!active && !offered && !row_op && !phy[0] && !phy[1] && dut.service_guard_protocol_fault &&
+              !dut.service_read_pending && !dut.service_read_poison,
+              "typed seam failure did not release its one owner while retaining the independent diagnostic");
+        check(total.launches == 1 && total.arms == 1 && total.done == 1 && total.retire == 1 &&
+              total.cta_events == 2 && total.cta_by_id == std::array<unsigned, ctas>{1, 0, 1} &&
+              total.aggregates == 1 && !total.success && total.transfer_fail == 1 &&
+              total.src_requests == 1 && total.src_responses == 1 && total.guard_reads == 1 &&
+              total.guard_returns == 1 && !total.guard_errors && total.phy_reads == 1 &&
+              total.phy_returns == 1 && !total.phy_errors && !total.phy_writes &&
+              total.phy_channels == std::array<unsigned, 2>{0, 1} &&
+              !total.ingress && !total.bank_writes && !total.bank_strobes && !total.commits &&
+              !total.row_errors && !total.lanes && total.seed_stores == 3 && total.readbacks == 3 &&
+              seam_echoes == 1 && seam_outstanding_hold >= 8,
+              "wrong-echo proof did not use one real READ, one synthetic echo and no actual DMA writes");
+    }
+
+    void report_seam() const {
+        std::cout << "PASS dxa_v2_guarded_cta_service_seam checks=" << checks << " cycles=" << cycles
+                  << " launches=" << total.launches << " arms=" << total.arms
+                  << " done=" << total.done << " retires=" << total.retire
+                  << " cta_events=" << total.cta_events << " aggregates=" << total.aggregates
+                  << " transfer_fail=" << total.transfer_fail << " src_requests=" << total.src_requests
+                  << " src_responses=" << total.src_responses << " guard_reads=" << total.guard_reads
+                  << " guard_returns=" << total.guard_returns << " guard_errors=" << total.guard_errors
+                  << " phy_reads=" << total.phy_reads << " phy_returns=" << total.phy_returns
+                  << " phy_errors=" << total.phy_errors << " phy_writes=" << total.phy_writes
+                  << " ingress=" << total.ingress << " bank_writes=" << total.bank_writes << " commits=" << total.commits
+                  << " seed_stores=" << total.seed_stores << " readbacks=" << total.readbacks
+                  << " injected_echoes=" << seam_echoes << " outstanding_hold=" << seam_outstanding_hold
+                  << " sticky_fault=" << unsigned(dut.service_guard_protocol_fault) << '\n';
+    }
+
     void report() const {
         std::cout << "PASS dxa_v2_guarded_cta_service checks=" << checks << " cycles=" << cycles
                   << " launches=" << total.launches << " arms=" << total.arms
@@ -327,6 +413,10 @@ public:
 private:
     Vtb_dxa_v2_guarded_cta_service_top dut;
     const std::array<Case, 4> cases = workload();
+    const Case seam_case{"service-wrong-tag", 0x59, 0x220, 1, 2, 4, 0, 3, false,
+                         {1, 0, 0, 0, 0}, {4, 0, 0, 0, 0}, {{0x241, 2}}, {{9, 0}}, no_index, {}};
+    bool seam_running = false;
+    unsigned seam_echoes = 0, seam_outstanding_hold = 0;
     const Case* active = nullptr;
     const Case* offered = nullptr;
     Progress progress;
@@ -391,6 +481,21 @@ private:
         dut.cmd_decompress = c.snappy;
         dut.cmd_codec = c.snappy ? 1 : 0;
         dut.cmd_input_bytes = c.snappy ? unsigned(frame.size()) : 0;
+        dut.cmd_valid = 1;
+    }
+
+    void offer_seam() {
+        check(!offered && !dut.cmd_valid, "seam attempted to replace an owned command");
+        offered = &seam_case;
+        dut.cmd_tag = seam_case.tag;
+        dut.cmd_rank = seam_case.rank;
+        dut.cmd_elem_log2 = seam_case.elem_log2;
+        dut.cmd_source_base = seam_case.source.front().address;
+        dut.cmd_lmem_base = seam_case.destination;
+        dut.cmd_shape = dut.cmd_extent = 1;
+        dut.cmd_strides[0] = 4;
+        dut.cmd_cta_mask = selected;
+        dut.cmd_expected_bytes = seam_case.expected;
         dut.cmd_valid = 1;
     }
 
@@ -593,8 +698,14 @@ private:
             if (!error)
                 for (unsigned b = 0; b < (1u << s.size_log2); ++b)
                     expected_data |= std::uint64_t(memory_byte(s.address + b)) << (8 * b);
-            check(bool(dut.src_rsp_error) == error && !dut.src_rsp_corrected &&
-                  dut.src_rsp_data == expected_data, "native byte slicing/data or true media error differs");
+            if (seam_running) {
+                check(!error && seam_echoes == 1 && progress.guard_returns == 1 &&
+                      !total.guard_errors && dut.src_rsp_error && !dut.src_rsp_corrected &&
+                      dut.src_rsp_data == 0, "matched clean raw reply did not become exactly one poisoned byte result");
+            } else {
+                check(bool(dut.src_rsp_error) == error && !dut.src_rsp_corrected &&
+                      dut.src_rsp_data == expected_data, "native byte slicing/data or true media error differs");
+            }
             if (dut.src_rsp_ready) {
                 ++progress.source_returns;
                 ++total.src_responses;
@@ -695,12 +806,41 @@ private:
                 const unsigned delay = split_tail || error ? 9 : 3 + ordinal % 3;
                 phy[ch] = PendingRead{ordinal, cycles + delay, dut.phy_cmd_token[ch],
                                       split_tail, error, encode(beat)};
+                if (seam_running)
+                    phy[ch]->due += 18;
                 ++progress.phy_reads;
                 ++total.phy_reads;
                 ++total.phy_channels[ch];
             }
         }
     }
+    void observe_seam_protocol() {
+        check(!dut.guard_protocol_fault && !dut.receiver_protocol_fault && !dut.dispatch_protocol_fault &&
+              !dut.phy_protocol_fault && !dut.refresh_overdue && !dut.hbm_corrected_pulse,
+              "test-only wrong echo contaminated the actual guard, PHY or typed receiver");
+        check(bool(dut.service_guard_protocol_fault) == (seam_echoes != 0) &&
+              bool(dut.service_read_poison) == (seam_echoes != 0 && bool(dut.service_read_pending)),
+              "wrong-tag diagnostic or pending-read poison changed outside its own true lifetime");
+        if (dut.inject_wrong_echo) {
+            check(active == &seam_case && !seam_echoes && dut.inject_wrong_echo_fire &&
+                  dut.inject_rsp_op == 0 && dut.inject_rsp_tag == read_tag + 1 &&
+                  !dut.guard_rsp_valid && !dut.guard_rsp_ready && dut.service_read_pending && phy[1] && !progress.phy_returns,
+                  "wrong-tag test pulse did not transfer strictly outside the original real guard response");
+        } else {
+            check(!dut.inject_wrong_echo_fire, "shim reported an unchosen wrong-echo transfer");
+        }
+        if (active == &seam_case && progress.phy_reads && !progress.phy_returns) {
+            check(dut.service_read_pending && !dut.guard_rsp_valid && !dut.src_rsp_valid &&
+                  !dut.done_valid && !dut.retire_valid && !dut.ingress_valid && !dut.bank_valid &&
+                  !dut.commit_valid && !dut.cta_valid && !dut.agg_valid && !dut.cmd_ready,
+                  "wrong echo retired source/owner or offered stock work before the original physical return");
+            if (seam_echoes && phy[1] && cycles < phy[1]->due)
+                ++seam_outstanding_hold;
+        }
+        if (dut.inject_wrong_echo_fire)
+            ++seam_echoes;
+    }
+
     LsuSample tick() {
         check(cycles < max_cycles, "fixed workload exceeded cycle bound");
         dut.clk = 0;
@@ -720,11 +860,15 @@ private:
         }
         dut.eval();
 
-        check(!dut.inject_wrong_echo_fire && !dut.service_read_poison &&
-              !dut.guard_protocol_fault && !dut.service_guard_protocol_fault &&
-              !dut.receiver_protocol_fault && !dut.dispatch_protocol_fault &&
-              !dut.phy_protocol_fault && !dut.refresh_overdue && !dut.hbm_corrected_pulse,
-              "ordinary media test had an injected echo, corrected read or independent protocol/PHY fault");
+        if (seam_running) {
+            observe_seam_protocol();
+        } else {
+            check(!dut.inject_wrong_echo_fire && !dut.service_read_poison &&
+                  !dut.guard_protocol_fault && !dut.service_guard_protocol_fault &&
+                  !dut.receiver_protocol_fault && !dut.dispatch_protocol_fault &&
+                  !dut.phy_protocol_fault && !dut.refresh_overdue && !dut.hbm_corrected_pulse,
+                  "ordinary media test had an injected echo, corrected read or independent protocol/PHY fault");
+        }
         const bool launch = dut.cmd_valid && dut.cmd_ready;
         check(bool(dut.launch_fire) == launch && bool(dut.engine_launch_fire) == launch,
               "outer command transfer disagreed with actual child command acceptance");
@@ -846,11 +990,17 @@ private:
 } // namespace
 
 int main(int argc, char** argv) {
-    Verilated::commandArgs(argc, argv);
+    const bool seam = argc == 2 && std::string(argv[1]) == "--seam";
+    Verilated::commandArgs(seam ? 1 : argc, argv);
     try {
         Bench b;
-        b.run();
-        b.report();
+        if (seam) {
+            b.run_seam();
+            b.report_seam();
+        } else {
+            b.run();
+            b.report();
+        }
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "test_dxa_v2_guarded_cta_service: " << e.what() << '\n';
