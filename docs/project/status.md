@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`e44c6ed`](https://github.com/baabi-boo/AI-GPU/commit/e44c6edaedb81c78aed670a5adf7fd5146f8e175)
-counts **85,731 / 500,000 production lines** (17.15%) and **93,001 separate verification lines**.
+The local verified program snapshot at [`bb41872`](https://github.com/baabi-boo/AI-GPU/commit/bb4187225624303d9b2f23083d6695f5eb7db010)
+counts **86,122 / 500,000 production lines** (17.22%) and **94,730 separate verification lines**.
+The [guarded device-memory descriptor fetch](evidence/b2-wave-16/w16-dxa-guarded-descriptor.json) passed
+64,808 checks against the unchanged CTA service and actual stock banked
+LMEM, with modeled HBM. A held or failed upper metadata read could not
+launch the child. An overlong stride, a reserved record byte, and a
+short trusted metadata window were rejected before child acceptance.
+Two real transfers committed 74 bank writes and were checked through
+the stock read path. Fetch acceptance is not transfer completion.
 The [per-port HBM address windows](evidence/b2-wave-16/w16-hbm3e-guarded-window.json) passed 5,160 checks.
 Closed, out-of-range and read-only write requests emitted no guard
 VALID. A narrowed grant did not become active until its held

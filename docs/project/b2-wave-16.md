@@ -1371,6 +1371,18 @@ configuration waits for the prior native result to be accepted;
 the separate AXI B need not be accepted. Stock routing, the wider
 coherence boundary and platform qualification remain unchanged.
 
+## W16-DXA-GUARDED-DESCRIPTOR: bounded metadata before transfer
+
+The [opt-in producer](../../hw/rtl/dxa/v2/GUARDED_DESCRIPTOR_FETCH.md) reads two guarded metadata
+beats, verifies the version and independently trusted full physical
+tensor and destination windows, then offers the unchanged CTA service
+a stable command. The [local receipt](evidence/b2-wave-16/w16-dxa-guarded-descriptor.json) records **64,808 checks
+in 4,977 cycles**: an actual upper PHY return, error drain, three other
+failure conditions, sparse rank-5 transfer, rank-1 reuse, and exact
+stock-path data and sentinel checks. No default routing or architectural
+barrier is changed; a fetch receipt does not stand in for a child
+aggregate or establish an atomic descriptor snapshot.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
