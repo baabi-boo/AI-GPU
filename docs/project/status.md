@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`34257ba`](https://github.com/baabi-boo/AI-GPU/commit/34257bac1d2684a05bfc99a84cb4a8e8981a54a0)
-counts **78,875 / 500,000 production lines** (15.78%) and **41,757 separate verification lines**.
+The verified program snapshot at [`6684334`](https://github.com/baabi-boo/AI-GPU/commit/6684334654914ae71a8891a9741ad8fb70230cfa)
+counts **78,875 / 500,000 production lines** (15.78%) and **42,459 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -15,7 +15,10 @@ The [AXI4 subset checkpoint](evidence/b2-wave-16/w16-axi.json) passed 17,700 che
 standalone protocol, two address geometries and native controller composition.
 The [opt-in DXA/TMA checkpoint](evidence/b2-wave-16/w16-dxa.json) passed 21,568 standalone and
 105,809 native HBM/CTA integration checks with modeled PHY and CTA endpoints. It does not change
-the legacy ISA path or guarantee rollback on transfer failure. The
+the legacy ISA path or guarantee rollback on transfer failure. The separate
+[banked LMEM endpoint checkpoint](evidence/b2-wave-16/w16-dxa-cta-lmem.json) passed 75,142
+checks using a modeled source and three unchanged stock LMEM instances. It verifies selected
+bank write strobes and actual LSU readback, not a combined native HBM-to-LMEM path. The
 [shared native beat guard](evidence/b2-wave-16/w16-guard.json) passed 8,793 standalone and
 2,578 composed simulation checks, plus a bounded proof (31 steps, four reached covers,
 three deliberate RTL mutations rejected). The separate

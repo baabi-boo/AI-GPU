@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`34eefdb`](https://github.com/baabi-boo/AI-GPU/commit/34eefdb401c06f34c89b818ba2860c3bd372bad7):
-78,388 production lines and 40,520 separate verification lines. Wave 16 adds
+[`6684334`](https://github.com/baabi-boo/AI-GPU/commit/6684334654914ae71a8891a9741ad8fb70230cfa):
+78,875 production lines and 42,459 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -190,6 +190,36 @@ writes; a consumer must not use the tile as complete unless terminal status
 is successful. The endpoint alone does not isolate temporary bytes, roll
 back a failed transfer, or implement the coherent SoC adapter, actual CTA
 barrier delivery, Bitcomp or physical PHY support.
+
+## W16-DXA-CTA-LMEM: direct banked destination checkpoint
+
+The [opt-in bridge](../../hw/dv/hbm_de/DXA_V2_CTA_LMEM_BRIDGE.md) binds a
+CTA ID directly to its exclusive stock LMEM DMA port. It validates the
+full row index, endpoint ID and nonzero byte enables before issuing a
+32-byte row. A successful held commit is registered only after that
+port's actual write grant; the stock DMA write has no return response.
+Rejected rows do not issue a DMA write.
+
+The asserted test passed **75,142 checks**, including one rank-1 command
+through the unchanged DXA engine and formatter, a modeled source and three
+stock LMEM RTL instances, each with four eight-byte banks. Sparse mask
+`101` issued five row writes spanning two rows at each selected endpoint.
+Two separate valid raw boundary writes and four rejected raw requests
+exercised the adapter directly.
+The bench observed 12 DMA writes, 16 bank-write strobes and 1,154 LSU
+readbacks, including two while one commit was held. A separately built
+control that issued a success on ingress failed the intended check.
+
+```sh
+make wave16-dxa-cta-lmem W16_VERILATOR=/path/to/verilator
+```
+
+The [source-bound evidence](evidence/b2-wave-16/w16-dxa-cta-lmem.json)
+retains the five pinned inherited stock diagnostics from lint and build;
+no other warnings are accepted. The control is separate from the named
+target. This verifies modeled source traffic and real local-memory RTL,
+not a single HBM-to-LMEM pipeline, hardware timing, stock ISA or barrier
+wiring, error propagation through the full engine, or rollback.
 
 ## W16-GUARD: shared native beat ordering and repair
 
