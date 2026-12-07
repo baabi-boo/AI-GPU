@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`617c116`](https://github.com/baabi-boo/AI-GPU/commit/617c11673b8a8a9ef1346b34bb17c9d93a61c754)
-counts **79,522 / 500,000 production lines** (15.90%) and **48,355 separate verification lines**.
+The verified program snapshot at [`3081b04`](https://github.com/baabi-boo/AI-GPU/commit/3081b046061b8a879391a543bfc050b10c316217)
+counts **79,699 / 500,000 production lines** (15.94%) and **50,041 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -31,7 +31,10 @@ with nine modeled PHY returns, 18 true bank writes and 770 LSU readbacks.
 The transfer does not establish consumer barrier release. The separate
 [opt-in completion receiver](evidence/b2-wave-16/w16-dxa-completion-receiver.json)
 checks committed-byte totals and emits a held, typed success or failure without
-changing the default hardware or binding the stock barrier. The
+changing the default hardware or binding the stock barrier. The separate
+[per-CTA dispatcher](evidence/b2-wave-16/w16-dxa-cta-completion-dispatch.json)
+verifies typed sparse delivery through independent modeled mailboxes, including
+backpressure and no success on transfer failure. The
 [shared native beat guard](evidence/b2-wave-16/w16-guard.json) passed 8,793 standalone and
 2,578 composed simulation checks, plus a bounded proof (31 steps, four reached covers,
 three deliberate RTL mutations rejected). The separate

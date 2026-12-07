@@ -137,3 +137,7 @@ the response after six stalled clocks.
 The opt-in [owned completion receiver](COMPLETION_RECEIVER.md) verifies exact
 committed-byte counts before issuing a held success or failure record. It
 is not wired into the stock barrier or default engine path.
+
+The opt-in [local CTA completion dispatcher](CTA_COMPLETION_DISPATCH.md)
+delivers typed status to each armed CTA independently, then holds an aggregate
+result. It is not a stock transaction-barrier binding.

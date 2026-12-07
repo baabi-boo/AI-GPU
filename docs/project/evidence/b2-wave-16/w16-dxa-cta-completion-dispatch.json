@@ -1,0 +1,366 @@
+{
+  "adr": "ADR-007",
+  "bounded_formal": {
+    "coverage_notes": {
+      "cover_foreign_success": "foreign traffic may coincide with the owned terminal",
+      "cover_full_transfer": "full counts and nonzero codec diagnostic remain a transfer failure",
+      "cover_reuse": "same-tag reuse after retirement; no epoch or stale same-tag detection claim",
+      "cover_sparse_out_of_order": "in mask 0b101, CTA2 accepts while CTA0 is not ready; both settle before success",
+      "held": "aggregate waits at least two cycles before acceptance",
+      "poison": "earlier malformed arm or same-edge owner arm can poison"
+    },
+    "covers": {
+      "cover_foreign_success": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_full_transfer": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_held_error": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_held_success": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_partial_transfer": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_poison_armed": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_poison_unarmed": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_preflight": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_reuse": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_single_cta": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_sparse_out_of_order": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_zero_transfer": {
+        "observed_bit": 1,
+        "step": 32
+      }
+    },
+    "depth": 32,
+    "geometry": {
+      "count_bits": 3,
+      "cta_counts": [
+        1,
+        3
+      ],
+      "lmem_address_bits": 2,
+      "tag_bits": 2
+    },
+    "named_receipt_sha256": "2ce34ee7c88780ee8d457bf5eb569b754f1e6555b59e0618ae4cde4162d4bb42",
+    "negative_controls": {
+      "discard_stalled_peer": {
+        "assertion_cells": 32,
+        "assertion_imports": 1024,
+        "diff_sha256": "cda53aa3f548f295c4b45b98d385e1179870193e728b989af18cd26d09d30450",
+        "mutated_rtl_sha256": "9dea1c1401c15e58c3c1f7a30f7756cb9817a0023afb860cb3feda0648d4e434",
+        "outcome": "expected_counterexample",
+        "rtlil_sha256": "81665a62b100fd06b3cb79c929828de1f32ed72650ae652346e40b0ce2421534",
+        "source_line": 89
+      },
+      "early_aggregate": {
+        "assertion_cells": 32,
+        "assertion_imports": 1024,
+        "diff_sha256": "c64c9745c1359d625c954b93df0b7bb766a63760e623f2a5b08ab14e4d3d29a3",
+        "mutated_rtl_sha256": "6a060326fa2df5c45a61a3803a97168152823466a43121d2b87ff5220b012bcd",
+        "outcome": "expected_counterexample",
+        "rtlil_sha256": "9f4105f7fdd347d3f07e198f0dc804f3398b774a5ec67f171953bb3ce207e4e3",
+        "source_line": 77
+      }
+    },
+    "proof": {
+      "assertion_cells": 32,
+      "checked_step_count": 33,
+      "checked_step_range": [
+        0,
+        32
+      ],
+      "engine": "yosys-smtbmc",
+      "presat": true,
+      "rtlil_sha256": "98858e2c8638d39a15c5753edb9ac49bec0927477dc6bde32a89499eff3c919e",
+      "smt2_assertions": 32,
+      "smt2_sha256": "d9e39e1d5acc4979883c2e3109902e5844de5895be513119eaaab6311e98f4c4",
+      "solver": "bitwuzla"
+    },
+    "raw_equivalent_smt_log_sha256": "253ad1bd447c83c4159f69e460818e94931f940170626f017b45cf245b238525",
+    "raw_sat_baseline": {
+      "limit_seconds": 180,
+      "log_sha256": "1f6ed7058158dfc116fca83bdea0ba9c006b6ab58a0e9661fdd95446917ea262",
+      "outcome": "time_limit_no_result"
+    },
+    "source_sha256": {
+      "hw/dv/hbm_de/formal_dxa_v2_cta_completion_dispatch.sv": "3406e7eb5a084ff6616b0e6431a8711bfe3f6f2d4ece1013ce7e6115f3c3a5f8",
+      "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+      "hw/dv/hbm_de/run_dxa_v2_cta_completion_dispatch_formal.py": "017d30bf93c2fe19a8cc6f1f1bafb6923f547dfdf556ae8f66c73b12f375b6f3",
+      "hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv": "0a4cfa7f03313af8c7e8c2ac63859a02c83112ac4ea821f2eb06a7df0a6aa0a1"
+    },
+    "steps": {
+      "baseline.bmc": {
+        "exit_code": 0,
+        "limit_seconds": 180,
+        "log_sha256": "6552f4a39d86ab8fd1066f57cbf1f56d66939ba800d96d24bd913bdc71ee1869",
+        "seconds": 12.876
+      },
+      "baseline.elaborate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "d9afcedcadc3e6a40d55c00975f32fcdedb61c7f65551c81f2da34a0522c2506",
+        "seconds": 0.166
+      },
+      "baseline.smt2": {
+        "exit_code": 0,
+        "limit_seconds": 180,
+        "log_sha256": "3dd0b47bcd1b88b24e71e424ec9775da6b7e33707c46adea6d130b0b76bf8054",
+        "seconds": 0.033
+      },
+      "cover_foreign_success": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "7b86a54be78f5f65630f231be8bd13374c96ed62e94c6cd12d4f627e9fec8fc9",
+        "seconds": 1.815
+      },
+      "cover_full_transfer": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "b00f98be8f521a94f813b614cbb8aec1ca93fbcb19790cf50250f94c89f5602b",
+        "seconds": 1.774
+      },
+      "cover_held_error": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "9db71d7003905fed6072807326d66d82752ae7d1beab65c62876e533f4f54ca9",
+        "seconds": 2.074
+      },
+      "cover_held_success": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "115ecb76efe3b23994e2a722b4975a1cffa38997de7c6ba02d5338070ad1335e",
+        "seconds": 1.925
+      },
+      "cover_partial_transfer": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "01c3e25c44ad5fed0105789e2ef69b14883c26b2980b6eacda9ca4692c803d35",
+        "seconds": 2.122
+      },
+      "cover_poison_armed": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "2b88b145c9827c5d686f95019e1348f6fb20bd5612702213b6eb7819b928f659",
+        "seconds": 1.721
+      },
+      "cover_poison_unarmed": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "2af79d07af1d92a31e8102506320a220faf2de9e03bbab16693ec9d94f676d56",
+        "seconds": 1.622
+      },
+      "cover_preflight": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "5380fb8347352632ea862a88adfe4120de9d3366e0d3e29d02d4557460391ebc",
+        "seconds": 1.825
+      },
+      "cover_reuse": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "56b7691d160017b56afd124667f3c0282368795e40de4d63407f92e7ff6532d3",
+        "seconds": 1.778
+      },
+      "cover_single_cta": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "b3c25ef6ee693d8b68abf7077c434d89abfdd8f04ccb0a7c80987bb5e1443c22",
+        "seconds": 1.674
+      },
+      "cover_sparse_out_of_order": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "282b111317c638a9fd6db024de11fb2290283b00907b56077d361574ecf80736",
+        "seconds": 1.924
+      },
+      "cover_zero_transfer": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "abcd47775ec86c8eafb703b7e04d833c5d0bdf89d871a7f7b569819699df757e",
+        "seconds": 2.007
+      },
+      "discard_stalled_peer.counterexample": {
+        "exit_code": 1,
+        "limit_seconds": 180,
+        "log_sha256": "6a8478d47fc3c00f51ab086f61e8b03dfe660021bb4385e575da0dcaf35ad075",
+        "seconds": 1.406
+      },
+      "discard_stalled_peer.elaborate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "d45e9e2fa642823b168e6aa089c450dcf95a361fc6814dbc9d4e9a2b45b6d1c0",
+        "seconds": 0.166
+      },
+      "early_aggregate.counterexample": {
+        "exit_code": 1,
+        "limit_seconds": 180,
+        "log_sha256": "4205a47751cd340393818f27df4c931348177fc37d878864f7972931780bf124",
+        "seconds": 1.519
+      },
+      "early_aggregate.elaborate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "add80f079d9b5ebc008ae33bba041a61e1a42c8aa01ad75f1bbad5577b3d6978",
+        "seconds": 0.165
+      },
+      "yosys.version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log_sha256": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+        "seconds": 0.035
+      }
+    },
+    "target": "make wave16-dxa-cta-completion-dispatch-formal",
+    "tool_sha256": {
+      "bitwuzla_solver": "c431fcbda03829b2e06955be1b52186de2fcbd40415e86abad4704fb994bf40a",
+      "slang_plugin": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+      "smtbmc_backend": "c6936cc0ffcfabc9eeef4a7158844e5908d72805f2d988fb5501898f55462692",
+      "smtbmc_launcher": "1eaa8457ba53f48df9c7023f2eac3a40022ddb005401a6214f25b7be364b6b08",
+      "smtbmc_smtio": "f8d67fd1626fbdf611aa4f34885206d0336aa7ef5193bc84d6926f0f515e0d88",
+      "smtbmc_ywio": "537d38a17af01d67c4ff4c5e6fb88f01b4dad7d0f9f6cb5cd13e2429036d5cfb",
+      "yosys_backend": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+      "yosys_launcher": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6"
+    },
+    "yosys": {
+      "git_revision": "bc7e35f27",
+      "version": "0.71+211"
+    }
+  },
+  "checkpoint": "W16-DXA-CTA-COMPLETION-DISPATCH",
+  "direct": {
+    "assertions_enabled": true,
+    "binary_sha256": "38ac93785d1936d76e08fd0890a4cd522cfe7422417cff9edd0b660fa390f29d",
+    "counts": {
+      "busy_launches": 1,
+      "checks": 2926,
+      "cta0_events": 3,
+      "cta0_first": 1,
+      "cta1_events": 0,
+      "cta2_events": 3,
+      "cta2_first": 2,
+      "cta_holds": 24,
+      "cycles": 318,
+      "engine_agg_holds": 32,
+      "engine_aggregates": 4,
+      "engine_arms": 3,
+      "engine_jobs": 4,
+      "gmem_reads": 6,
+      "injected_agg_holds": 72,
+      "injected_cta0": 5,
+      "injected_cta1": 1,
+      "injected_cta2": 5,
+      "injected_jobs": 9,
+      "injected_preflight": 1,
+      "injected_protocol": 5,
+      "injected_success": 2,
+      "injected_transfer": 1,
+      "lmem_commits": 9,
+      "lmem_requests": 10,
+      "receiver_holds": 32,
+      "receiver_retires": 4,
+      "stale_inputs": 5
+    },
+    "earlier_receipt_sha256": "68366af6ac38276e55356703b36f8980340ae6e627e1c3b77c96986c442832e7",
+    "named_receipt_sha256": "51264d71bcf6125231d7d5f60aa35fbb6aace79dbd668f50ad7184ba67032feb",
+    "rejected_parser_controls": 37,
+    "source_sha256": {
+      "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+      "hw/dv/hbm_de/run_dxa_v2_cta_completion_dispatch.py": "3ce4081b23018b0c0759b7044814b3d9c7f7ef96ff0fef4fb5f16fb11541a81d",
+      "hw/dv/hbm_de/tb_dxa_v2_cta_completion_dispatch.cpp": "3f4a7028d3f91785450afb1820edc1db812360d2a3541a0f36dc9beaf8dcfe98",
+      "hw/dv/hbm_de/tb_dxa_v2_cta_completion_dispatch.sv": "f54ba96ffcfe091afd767475e94aa6306385905f087afbbb129fbc74a48a68d7",
+      "hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b",
+      "hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv": "0a4cfa7f03313af8c7e8c2ac63859a02c83112ac4ea821f2eb06a7df0a6aa0a1",
+      "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+      "hw/rtl/dxa/v2/VX_dxa_v2_engine.sv": "27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59",
+      "hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv": "ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a"
+    },
+    "target": "make wave16-dxa-cta-completion-dispatch",
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_checkout_inputs": [
+      "hw/dv/hbm_de/tb_dxa_v2_cta_completion_dispatch.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_engine.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv"
+    ],
+    "verilator_external_inputs": [
+      {
+        "label": "verilated_std.sv",
+        "sha256": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94"
+      },
+      {
+        "label": "verilated_std_waiver.vlt",
+        "sha256": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+      },
+      {
+        "label": "verilator_bin",
+        "sha256": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586"
+      }
+    ],
+    "verilator_manifest_sha256": "0af0b41c0cac6af060be5737a74b3053e3bdc10104fd4a75dcdded3dbd47a697",
+    "verilator_version": "5.050"
+  },
+  "evidence_level": "rtl_verified",
+  "generic_leaf": {
+    "cells": 2669,
+    "check_problems": 0,
+    "log_sha256": "64630e4c4f1136466603374626a06f3afae81b00396b4af802e6bb3dac9a5b22",
+    "scope": "generic logic only; not device qualification",
+    "source_sha256": "0a4cfa7f03313af8c7e8c2ac63859a02c83112ac4ea821f2eb06a7df0a6aa0a1"
+  },
+  "limitations": {
+    "foundry_signoff": false,
+    "fpga_measured": false,
+    "full_hosted_governance_verified": false,
+    "global_liveness": false,
+    "rollback_claimed": false,
+    "same_tag_replay": false,
+    "silicon_measured": false
+  },
+  "schema_version": 1,
+  "scope": "Opt-in local typed per-CTA delivery, actual unchanged DXA engine and completion receiver, modeled memory responses and mailboxes. No stock barrier, scheduler, default or device claim.",
+  "source_baseline": "31879df37f3ee60e64d823d515c5b6ecbb82acb6",
+  "tracker": {
+    "net_production_loc": 79699,
+    "net_verification_test_loc": 50041
+  },
+  "verified_source": {
+    "revision": "3081b046061b8a879391a543bfc050b10c316217",
+    "tree": "6dec58284fce98650e99dc2f583c140f6169c44d"
+  },
+  "wave_id": "W16",
+  "wave_status": "in_progress"
+}

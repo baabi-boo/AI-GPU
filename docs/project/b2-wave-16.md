@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`617c116`](https://github.com/baabi-boo/AI-GPU/commit/617c11673b8a8a9ef1346b34bb17c9d93a61c754):
-79,522 production lines and 48,355 separate verification lines. The earlier
+[`3081b04`](https://github.com/baabi-boo/AI-GPU/commit/3081b046061b8a879391a543bfc050b10c316217):
+79,699 production lines and 50,041 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -220,6 +220,33 @@ make wave16-dxa-completion-receiver-formal W16_YOSYS=/path/to/yosys     W16_SLAN
 ```
 
 See the [source-bound verification](evidence/b2-wave-16/w16-dxa-completion-receiver.json).
+
+## W16-DXA-CTA-COMPLETION-DISPATCH: local typed delivery
+
+The [dispatcher design](../../hw/rtl/dxa/v2/CTA_COMPLETION_DISPATCH.md)
+observes the accepted launch and expectation, then consumes the existing
+completion receiver's typed terminal. Each actually armed CTA has an
+independent held result. Aggregate completion follows all selected
+acknowledgments, and a transfer failure remains a failure even on full
+counts. Preflight rejection sends no CTA event. The stock barrier and
+default engine remain untouched.
+
+The direct bench passed **2,926 checks** across four real-engine commands
+with modeled memory responses and nine injected dispatcher cases. It
+exercised both recipient orders, held CTA and aggregate events, preflight
+rejection, and partial and zero-byte transfer failures. The independent
+bounded leaf proof checks 32 assertions through state 32 on symbolic 3-CTA
+and 1-CTA short-width instances. Twelve reachability goals have concrete
+witnesses. An early aggregate and incorrectly discarding a stalled peer
+both produce counterexamples. This is bounded local evidence, not a proof of
+default geometry, global liveness, or a stock barrier.
+
+```sh
+make wave16-dxa-cta-completion-dispatch W16_VERILATOR=/path/to/verilator
+make wave16-dxa-cta-completion-dispatch-formal W16_YOSYS=/path/to/yosys     W16_SLANG_PLUGIN=/path/to/slang.so W16_SMTBMC=/path/to/yosys-smtbmc     W16_BITWUZLA=/path/to/bitwuzla
+```
+
+See the [source-bound verification](evidence/b2-wave-16/w16-dxa-cta-completion-dispatch.json).
 
 ## W16-DXA-HBM-CTA-LMEM: combined modeled-PHY transfer
 
