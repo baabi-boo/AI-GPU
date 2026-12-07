@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b6a2e24`](https://github.com/baabi-boo/AI-GPU/commit/b6a2e24076e29ab22b34c9c98980fe829aa41df0):
-88,214 production lines and 105,510 separate verification lines. The earlier
+[`d44bcb0`](https://github.com/baabi-boo/AI-GPU/commit/d44bcb0d122bd00a3aa37b717680469a063ae535):
+88,396 production lines and 106,788 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1478,6 +1478,16 @@ readback, independent peer progress, and a write denied by the new
 read-only grant. The [design](../../hw/rtl/hbm3e/AXI_GUARDED_WINDOW_DRAIN.md)
 sets the local accepted-traffic boundary. No upstream queue flush,
 physical qualification or Wave 16 completion is implied.
+
+## W16-HBM3E-AXI-WINDOW-PAIR-CFG: two locally coordinated window grants
+
+The [two-client AXI window coordinator](evidence/b2-wave-16/w16-hbm3e-axi-window-pair-cfg.json) passed
+3,521 checks. It preserves existing grants on writable overlap,
+allows concurrent reads under overlapping read-only grants, and
+waits for the real revocation receipt before authorizing the
+queued writer. The accepted write was read back from modeled memory. The [design](../../hw/rtl/hbm3e/AXI_WINDOW_PAIR_CFG.md)
+limits this result to two configured clients of the same modeled
+guard. It does not close Wave 16.
 
 ## Coherent SoC boundary
 
