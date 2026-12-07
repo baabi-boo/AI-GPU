@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`5ef8fb8`](https://github.com/baabi-boo/AI-GPU/commit/5ef8fb8954a13473b75cb1f2f2471de1291d6415)
-counts **77,873 / 500,000 production lines** (15.57%) and **37,509 separate verification lines**.
+The verified program snapshot at [`23b6e1c`](https://github.com/baabi-boo/AI-GPU/commit/23b6e1c7e33bd5110c80d9368eba0ec1a2a966d6)
+counts **78,052 / 500,000 production lines** (15.61%) and **38,143 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -46,9 +46,12 @@ kernel, SimX, and RTL simulation are outside that CPU-only evidence.
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock
 `EVENT_SIGNAL` RTL and a modeled AXI partner. The 75 real stock terminal pulses followed
-modeled AXI write acknowledgments, not request selection. The stock command processor
-and default build are unchanged. Wave 17 remains `not_started`: this does not verify
-the ring/doorbell path, whole command processor, integration formal gates, or a SoC.
+modeled AXI write acknowledgments, not request selection. The separate
+[two-queue dry run](evidence/b2-wave-17/w17-cp-signal-queues.json) passed 1,883 checks
+from the stock doorbell register interface through both command rings, eight modeled
+event acknowledgments and 16 completion acknowledgments for ordinary `EVENT_SIGNAL`.
+The stock command processor and default build are unchanged. Wave 17 remains
+`not_started`: neither checkpoint verifies a full CP, SoC or the wave's formal gates.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and

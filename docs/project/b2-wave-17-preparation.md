@@ -1,11 +1,11 @@
-# Wave 17 preparation: command-processor event ownership
+# Wave 17 preparation: event ownership and two modeled queues
 
-This checkpoint verifies one optional ownership module. **Wave 16 remains
-`in_progress`, and Wave 17 remains `not_started`** in the
+These checkpoints verify optional event-ownership and two-queue logic.
+**Wave 16 remains `in_progress`, and Wave 17 remains `not_started`** in the
 [program ledger](b2_program_ledger.json). The default GPU and stock command
-processor do not instantiate this module.
+processor do not instantiate either optional module.
 
-## What was verified
+## Optional event owner
 
 [`VX_cp_b2_event_owner`](../../hw/rtl/cp_b2/VX_cp_b2_event_owner.sv) associates
 each accepted command with its requesting client until the shared event
@@ -26,7 +26,7 @@ Reset does not roll back a memory side effect. The bench separately
 stalls offers, AXI responses and client results; it verifies per-client
 association and round-robin order under the directed contention cases.
 
-## Reproduce
+### Reproduce the event-owner test
 
 From an out-of-tree configured build, with the pinned Verilator 5.050
 and slang-enabled Yosys:
@@ -42,12 +42,43 @@ owner and its arbiter. The [source-bound evidence](evidence/b2-wave-17/w17-cp-ev
 binds the stock and new inputs, generated profile headers and actual compiler
 dependencies. This is not the whole-wave SoC simulation or a formal proof.
 
+## Two-queue `EVENT_SIGNAL` dry run
+
+The [opt-in dry-run wrapper](../../hw/dv/cp_b2/SIGNAL_QUEUES.md) instantiates
+the real stock AXI-Lite register bank, two ring fetch/unpack/engine paths,
+the optional owner above, the stock event resource and the stock
+completion writer. The two ring masters, event master and completion
+master connect directly to the test model, not the default CP fabric.
+The sink supplies only normal successful AXI responses.
+
+The asserted simulation passed **1,883 checks**: 22 accepted full-word
+control writes, eight accepted ring reads, eight event acknowledgments
+and 16 completion acknowledgments. Four commands retired per queue.
+Two full-line completion writes were independently acknowledged per
+command. The test stages low tail words before high-word commit, checks
+global and per-queue enables, and exercises physical ring wrap and
+independent write acknowledgment stalls.
+
+From an out-of-tree configured build with pinned Verilator 5.050:
+
+```sh
+make wave17-cp-signal-queues W16_VERILATOR=/path/to/verilator
+```
+
+The target retains strict lint and asserted simulation receipts per run
+under `W17_CP_SIGNAL_QUEUES_OUT`. The
+[source-bound evidence](evidence/b2-wave-17/w17-cp-signal-queues.json)
+separately records a generic pin-wrapper map and two compiled wrong-route
+tests rejected by the scoreboard. Those are supplemental checks, not
+part of the named target or the whole-wave SoC or formal gate.
+
 ## Still open
 
-No stock doorbell, MMIO, rings, fetch, command retirement, or completion
-writer is connected here. A later two-ring test should exercise that
-existing path and observe the terminal memory response before making
-integration or visibility claims. This checkpoint excludes `EVENT_WAIT`
-liveness, AXI error/status propagation, 64-queue operation, persistent CTA
-dispatch, runtime changes, MIG, PCIe/IOMMU, coherent SoC integration,
-and FPGA, silicon or physical qualification.
+Use only ordinary `EVENT_SIGNAL`, configured aligned rings and independent
+event/completion storage regions, and hold bases until both modeled
+completion writes finish. The busy bit and sequence register are not
+proof of drain or shared memory visibility. Only coordinated top-level
+reset is in scope, not queue-local MMIO reset or rollback. Neither
+checkpoint verifies `EVENT_WAIT` liveness, bus error/status propagation,
+a device MMIO aperture, 64 queues, persistent CTA dispatch, runtime
+changes, MIG, PCIe/IOMMU, a coherent SoC, or physical integration.
