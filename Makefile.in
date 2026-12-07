@@ -1,7 +1,7 @@
 include config.mk
 
-.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-dxa-cta-lmem wave16-guard wave16-symbol-ecc wave16-axi-guarded
-.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish wave16-af4s-b-publish-guarded wave16-af4s-b-publish-multishape
+.PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-dxa-cta-lmem wave16-dxa-hbm-cta-lmem wave16-guard wave16-symbol-ecc wave16-axi-guarded
+.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish wave16-af4s-b-publish-guarded wave16-af4s-b-publish-multishape wave16-af4s-b-publish-multishape-guarded
 .PHONY: wave16-mxfp4-b-layout wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
 
@@ -58,6 +58,13 @@ W16_DXA_CTA_LMEM_OUT ?= $(CURDIR)/wave16-dxa-cta-lmem
 wave16-dxa-cta-lmem:
 	@set -eu; mkdir -p "$(W16_DXA_CTA_LMEM_OUT)"; evidence=$$(mktemp -d "$(W16_DXA_CTA_LMEM_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_v2_cta_lmem_bridge.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+# Opt-in modeled HBM reads through DXA into stock banked CTA LMEM.
+W16_DXA_HBM_CTA_LMEM_OUT ?= $(CURDIR)/wave16-dxa-hbm-cta-lmem
+wave16-dxa-hbm-cta-lmem:
+	@set -eu; mkdir -p "$(W16_DXA_HBM_CTA_LMEM_OUT)"; evidence=$$(mktemp -d "$(W16_DXA_HBM_CTA_LMEM_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_hbm_cta_lmem.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
 W16_GUARD_OUT ?= $(CURDIR)/wave16-guard
@@ -149,6 +156,13 @@ W16_AF4S_B_MULTISHAPE_OUT ?= $(CURDIR)/wave16-af4s-b-publish-multishape
 wave16-af4s-b-publish-multishape:
 	@set -eu; mkdir -p "$(W16_AF4S_B_MULTISHAPE_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_B_MULTISHAPE_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_publish_multishape.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+# Opt-in multi-shape publisher through the native guard and modeled PHY.
+W16_AF4S_B_MULTISHAPE_GUARDED_OUT ?= $(CURDIR)/wave16-af4s-b-publish-multishape-guarded
+wave16-af4s-b-publish-multishape-guarded:
+	@set -eu; mkdir -p "$(W16_AF4S_B_MULTISHAPE_GUARDED_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_B_MULTISHAPE_GUARDED_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_publish_multishape_guarded.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
 W16_MXFP4_B_LAYOUT_OUT ?= $(CURDIR)/wave16-mxfp4-b-layout
