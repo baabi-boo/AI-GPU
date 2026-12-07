@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`546abb8`](https://github.com/baabi-boo/AI-GPU/commit/546abb843dc00e7bd5aec69490da17cdbe012298)
-counts **86,502 / 500,000 production lines** (17.30%) and **96,700 separate verification lines**.
+The local verified program snapshot at [`563c8e9`](https://github.com/baabi-boo/AI-GPU/commit/563c8e9d8d87be0c49d17e1c083e8615378fa502)
+counts **86,675 / 500,000 production lines** (17.34%) and **97,821 separate verification lines**.
+The [one-use foreground HBM scrub permit](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-port.json) passed 2,265
+checks. Bad tickets, wrong or unaligned addresses and a spent permit
+never reached the guard. An ordinary read of the repaired beat
+completed after the real write acknowledgment while the scrub receipt
+was still held. A second scrub remained blocked during that hold.
+A separate real repair write error returned a typed media failure;
+the failed beat was not probed. No background patrol was enabled.
 The [guarded descriptor publisher](evidence/b2-wave-16/w16-dxa-guarded-descriptor-publish.json) passed 68,398
 checks through actual guarded writes and readback. Both real write
 acknowledgments were needed before fetch; an upper write error left

@@ -1395,6 +1395,17 @@ metadata/payload overlap rejection and signed-origin OOB fill.
 The metadata lease is distinct from the separate CTA payload
 and endpoint lifetime. Stock routing and Wave 16 status are unchanged.
 
+## W16-HBM3E-GUARDED-SCRUB-PORT: one authorized foreground repair
+
+The [opt-in permit port](../../hw/rtl/hbm3e/GUARDED_SCRUB_PORT.md) sends only one owned scrub
+when a caller supplies a valid exact-beat permit. The [receipt](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-port.json)
+records **2,265 checks in 192 cycles**. It distinguishes the real
+native repair acknowledgment, same-beat AXI progress after that
+acknowledgment, and the later release of the shared scrub slot
+at caller receipt acceptance. A different-beat AXI peer also makes
+progress while the actual repair acknowledgment waits. Neither
+background scheduling nor default stock/coherent integration changes.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
