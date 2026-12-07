@@ -1383,6 +1383,18 @@ stock-path data and sentinel checks. No default routing or architectural
 barrier is changed; a fetch receipt does not stand in for a child
 aggregate or establish an atomic descriptor snapshot.
 
+## W16-DXA-GUARDED-DESCRIPTOR-PUBLISH: write before fetch
+
+The [typed publisher](../../hw/rtl/dxa/v2/GUARDED_DESCRIPTOR_PUBLISH.md) snapshots a canonical record,
+writes two complete HBM beats with matched acknowledgments, and
+hands their owned slot off to the unchanged guarded fetcher.
+The [receipt](evidence/b2-wave-16/w16-dxa-guarded-descriptor-publish.json) records **68,398 checks in 4,982 cycles**
+with actual modeled write/readback identity, a real upper-write
+failure, downstream span rejection after both writes, a local
+metadata/payload overlap rejection and signed-origin OOB fill.
+The metadata lease is distinct from the separate CTA payload
+and endpoint lifetime. Stock routing and Wave 16 status are unchanged.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

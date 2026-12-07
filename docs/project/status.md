@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`bb41872`](https://github.com/baabi-boo/AI-GPU/commit/bb4187225624303d9b2f23083d6695f5eb7db010)
-counts **86,122 / 500,000 production lines** (17.22%) and **94,730 separate verification lines**.
+The local verified program snapshot at [`546abb8`](https://github.com/baabi-boo/AI-GPU/commit/546abb843dc00e7bd5aec69490da17cdbe012298)
+counts **86,502 / 500,000 production lines** (17.30%) and **96,700 separate verification lines**.
+The [guarded descriptor publisher](evidence/b2-wave-16/w16-dxa-guarded-descriptor-publish.json) passed 68,398
+checks through actual guarded writes and readback. Both real write
+acknowledgments were needed before fetch; an upper write error left
+64 acknowledged bytes and no fetch. The unchanged fetcher rejected
+an out-of-range canonical descriptor after both writes, and a held
+fetch result fenced publication while older CTA work progressed.
+Neither publication acceptance nor the acknowledged prefix establishes
+a completed transfer, rollback, or hardware visibility.
 The [guarded device-memory descriptor fetch](evidence/b2-wave-16/w16-dxa-guarded-descriptor.json) passed
 64,808 checks against the unchanged CTA service and actual stock banked
 LMEM, with modeled HBM. A held or failed upper metadata read could not
