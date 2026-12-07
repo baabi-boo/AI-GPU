@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`5b3f540`](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a)
-counts **78,991 / 500,000 production lines** (15.80%) and **43,202 separate verification lines**.
+The verified program snapshot at [`724edf9`](https://github.com/baabi-boo/AI-GPU/commit/724edf97b4151e1db9511a8a0faf9b3603a1dd20)
+counts **79,120 / 500,000 production lines** (15.82%) and **44,009 separate verification lines**.
+The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
+The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
+keeps historical P06 inputs authenticated, retains fail-closed admission for
+stale proof inputs, and audits valid C++ inline-source files without bypassing
+content or license checks. It is not a current-source qualification or a hosted
+governance result.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)

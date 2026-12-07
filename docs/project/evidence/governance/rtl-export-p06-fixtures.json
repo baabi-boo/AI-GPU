@@ -1,0 +1,109 @@
+{
+  "bindings": {
+    "current_exporter": {
+      "path": "ci/project/export_clean_rtl_handoff.py",
+      "sha256": "caf90a9928b27d843b25f20f867f47141fd9a4c8dcf04db29c8049393461efe0",
+      "source_revision": "270294a82224d75e4c66c48530457942cbe087d2"
+    },
+    "historical_exporter": {
+      "path": "docs/project/evidence/track-f/export_clean_rtl_handoff-4632376.py.txt",
+      "sha256": "b6c22008f12e86804b56efc2f15ed2ad2554f7df52aa0b444678d6e71109eef8",
+      "source_revision": "4632376f3a17fac329735a83c1a810bd0a83cbb1"
+    },
+    "p06_fixture": {
+      "path": "ci/project/fixtures/p06_pre_traceowner_measurements_v1.json",
+      "sha256": "6a55a3c6c5ced3e83f5f07f8cccdd657584ec2cd84c525d679dad60be7a166d5",
+      "source_revision": "0e83bdfe39e86285b86525ad172c15999ed6d295"
+    }
+  },
+  "canonical_tracker": {
+    "anti_bloat_warnings": [],
+    "base_commit": "96424fa",
+    "changed_files_count": 432,
+    "frozen_path_violations": [],
+    "net_production_loc": 79120,
+    "net_verification_test_loc": 44009,
+    "production_loc_by_bucket": {
+      "bootstrap": 8821,
+      "compiler": 0,
+      "driver_runtime": 0,
+      "frameworks_tools": 0,
+      "kernels": 332,
+      "rtl_silicon": 69967,
+      "simx": 0
+    },
+    "production_progress_pct": 15.82,
+    "target_min_production_loc": 500000,
+    "wave_status_counts": {
+      "complete": 3,
+      "in_progress": 1,
+      "not_started": 16
+    }
+  },
+  "checks": {
+    "b2_regression": {
+      "log_sha256": "8d522238591c692c04cb7bafdaa44dfad247dc508bfe332bb13454a360e44ee3",
+      "outcome": "pass",
+      "tests": 137
+    },
+    "exporter_and_pinned_fixture": {
+      "exporter_tests": 7,
+      "fixture_tests": 4,
+      "log_sha256": "8d522238591c692c04cb7bafdaa44dfad247dc508bfe332bb13454a360e44ee3",
+      "outcome": "pass",
+      "tests": 11
+    },
+    "metadata": {
+      "baseline_packets": "fe35ed00868a1b653caa23c1fdade37cce4ad8691b9a9cd08a222e82afae28be",
+      "presilicon": "ad2e592758f6ec707ef04397489297f8945b04637406af9d1d4e7f752c27d506",
+      "project": "d505e20764bb8ca9754d5a40ae3dede73831b96c6b6d0020065e6a3b87960993",
+      "tracker": "fceee99862041a721e38a9cc404d22572332664d2895fdc5eeb75ae04bf46adb"
+    },
+    "p06_qualification": {
+      "log_sha256": "26be39d9a094f32edafad43b3598d273df0001315e2c47007dbd81d2008b96e4",
+      "outcome": "pass",
+      "tests": 125
+    },
+    "p06_warm": {
+      "log_sha256": "e1b7ee55569113d086e59e92a798a77b8d7e51e3ec97bcff395b545513380e22",
+      "outcome": "pass",
+      "tests": 454
+    }
+  },
+  "command_scope": [
+    "python3 ci/project/check_project.py",
+    "python3 ci/project/check_presilicon.py",
+    "python3 ci/project/check_baseline_packets.py",
+    "python3 ci/project/b2_program_tracker.py --verify --json",
+    "python3 -m unittest discover -s ci/project -p test_b2*.py",
+    "python3 -m unittest -v test_p06_pinned_measurement_fixture test_export_clean_rtl_handoff",
+    "python3 -m unittest discover -s ci/project -p test_p06*qualification*.py",
+    "python3 -m unittest discover -s ci/project -p test_p06_qualified_warm*.py"
+  ],
+  "counter_fixture_contract": {
+    "current_source_rejects_frozen_proofs": true,
+    "existing_proofs_unchanged": true,
+    "historical_simx_overrides": 3,
+    "measured_descriptors_per_route": 69,
+    "production_admission_unchanged": true
+  },
+  "limitations": {
+    "current_source_p06_qualified": false,
+    "foundry_signoff": false,
+    "fpga_measured": false,
+    "hosted_governance_verified": false,
+    "silicon_measured": false,
+    "wave16_completed": false
+  },
+  "relative_to": {
+    "commit": "84d822105cee1a52bbd1636416a94b170d8c7946",
+    "hosted_governance_outcome": "failure",
+    "hosted_governance_run": 47774094438
+  },
+  "schema_version": 1,
+  "scope": "Scoped source/tooling checks, not full governance qualification or GPU execution.",
+  "verified_source": {
+    "commit": "724edf97b4151e1db9511a8a0faf9b3603a1dd20",
+    "tree": "6c814bab9c71a1543b93ce22c3049a4fbcfbdc11"
+  }
+}

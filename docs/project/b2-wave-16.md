@@ -1,11 +1,16 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`5b3f540`](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a):
-78,991 production lines and 43,202 separate verification lines. Wave 16 adds
+[`724edf9`](https://github.com/baabi-boo/AI-GPU/commit/724edf97b4151e1db9511a8a0faf9b3603a1dd20):
+79,120 production lines and 44,009 separate verification lines. The earlier
+[banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
+
+The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
+tracks local source/tooling verification only. It does not advance Wave 16
+hardware acceptance or any physical gate.
 
 ## W16-A: standalone checkpoint
 
