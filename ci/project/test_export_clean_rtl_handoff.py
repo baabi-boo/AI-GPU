@@ -208,6 +208,39 @@ class CleanRtlHandoffExporterTests(unittest.TestCase):
             self.assertNotIn("third_party/ramulator/micron_ddr4.sv", paths)
             self.assertNotIn("build64/stale.xclbin", paths)
 
+    def test_utf8_inl_is_audited_and_exported_deterministically(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmpdir = Path(tmpdir)
+            repo = tmpdir / "repo"
+            _make_minimal_clean_repo(repo)
+            rel_path = "hw/dv/sva/helpers.inl"
+            content = (
+                "// SPDX-License-Identifier: Apache-2.0\n"
+                "// UTF-8 fixture: caf\u00e9\n"
+                "inline int width() { return 32; }\n"
+            ).encode("utf-8")
+            (repo / rel_path).write_bytes(content)
+
+            archives = [tmpdir / name for name in ("first.tar.gz", "second.tar.gz")]
+            for archive in archives:
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    rc = exporter.main(["--repo-root", str(repo), "--output", str(archive), "--json"])
+                manifest = json.loads(out.getvalue())
+                self.assertEqual(rc, 0, manifest["violations"])
+                self.assertIs(manifest["clean_ip_verified"], True)
+                entry = next(item for item in manifest["files"] if item["path"] == rel_path)
+                self.assertEqual(entry["license_classification"], "Apache-2.0")
+                self.assertIs(entry["is_rtl"], False)
+                self.assertEqual(entry["lines"], 3)
+                self.assertEqual(entry["bytes"], len(content))
+                self.assertEqual(entry["sha256"], hashlib.sha256(content).hexdigest())
+
+            self.assertEqual(archives[0].read_bytes(), archives[1].read_bytes())
+            with tarfile.open(archives[0], "r:gz") as archive:
+                member = f"{exporter.DEFAULT_ARCHIVE_PREFIX}/{rel_path}"
+                self.assertEqual(archive.extractfile(member).read(), content)
+
     def test_negative_forbidden_files_fail_audit_and_block_export(self):
         forbidden_cases = [
             ("hw/rtl/micron_ddr4.sv", "// Apache-2.0\nmodule micron_ddr4; endmodule\n", "forbidden_path_token"),
@@ -224,6 +257,19 @@ class CleanRtlHandoffExporterTests(unittest.TestCase):
                 "// CONFIDENTIAL AND PROPRIETARY - DO NOT DISTRIBUTE\nmodule p; endmodule\n",
                 "forbidden_content:restricted_proprietary_banner",
             ),
+            (
+                "hw/dv/sva/restricted.inl",
+                "// SPDX-License-Identifier: Apache-2.0\n// CONFIDENTIAL AND PROPRIETARY\n",
+                "forbidden_content:restricted_proprietary_banner",
+            ),
+            (
+                "hw/dv/sva/copyleft.inl",
+                "// GNU GENERAL PUBLIC LICENSE\n",
+                "restrictive_license:gpl_copyleft",
+            ),
+            ("hw/dv/sva/invalid_utf8.inl", b"// \xff\n", "unexpected_binary_file"),
+            ("hw/dv/sva/nul_payload.inl", b"// valid UTF-8 with a NUL\x00\n", "unexpected_binary_file"),
+            ("hw/dv/sva/unknown.bin", b"\x00\x01", "unexpected_binary_file"),
         ]
         for rel_path, content, expected_rule in forbidden_cases:
             with self.subTest(rel_path=rel_path):
@@ -252,7 +298,7 @@ class CleanRtlHandoffExporterTests(unittest.TestCase):
                     self.assertIs(manifest["clean_ip_verified"], False)
                     self.assertIs(manifest["foundry_signoff"], False)
                     self.assertIs(manifest["silicon_measured"], False)
-                    rules = {v["rule"] for v in manifest["violations"]}
+                    rules = {v["rule"] for v in manifest["violations"] if v["path"] == rel_path}
                     self.assertIn(expected_rule, rules)
 
     def test_negative_forced_third_party_extra_scan_path_fails(self):

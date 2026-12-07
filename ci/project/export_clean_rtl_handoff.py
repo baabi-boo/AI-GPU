@@ -111,7 +111,7 @@ COPYRIGHT_ALL_RIGHTS_RE = re.compile(r"All\s+rights\s+reserved", re.IGNORECASE)
 
 TEXT_SCAN_EXTENSIONS = frozenset({
     ".sv", ".v", ".vh", ".vi", ".svh",
-    ".py", ".sh", ".tcl", ".cpp", ".c", ".h", ".hpp",
+    ".py", ".sh", ".tcl", ".cpp", ".c", ".h", ".hpp", ".inl",
     ".sdc", ".upf", ".toml", ".json", ".md", ".txt", ".yaml", ".yml",
 })
 
@@ -220,7 +220,18 @@ def _classify_license(rel_posix: str, text_head: str, suffix: str) -> tuple[str,
 
 def _scan_text_content(rel_posix: str, data: bytes, suffix: str) -> tuple[str, list[AuditViolation]]:
     violations: list[AuditViolation] = []
-    text = data.decode("utf-8", errors="replace")
+    # Do not let a new source suffix exempt disguised binary files from
+    # the existing fail-closed audit. Other text extensions are unchanged.
+    try:
+        text = data.decode("utf-8", errors="strict" if suffix == ".inl" else "replace")
+    except UnicodeDecodeError:
+        return "binary_unverified", [
+            AuditViolation(rel_posix, "unexpected_binary_file", "C++ inline source (.inl) is not valid UTF-8")
+        ]
+    if suffix == ".inl" and "\x00" in text:
+        return "binary_unverified", [
+            AuditViolation(rel_posix, "unexpected_binary_file", "C++ inline source (.inl) contains a NUL byte")
+        ]
     for line_no, line in enumerate(text.splitlines(), start=1):
         for rule_name, pat in FORBIDDEN_CONTENT_PATTERNS:
             if pat.search(line):
