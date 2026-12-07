@@ -1,0 +1,215 @@
+{
+  "adr": "ADR-007",
+  "checkpoint": "W16-DE-ZLIB-GUARDED-RECORD-COMMIT",
+  "counts": {
+    "bad_adler": 1,
+    "bad_dst": 3,
+    "checks": 8281,
+    "cycles": 1457,
+    "jobs": 6,
+    "lane0": 8,
+    "lane1": 32,
+    "model_commits": 1,
+    "ok": 1,
+    "p0_req": 36,
+    "p0_rsp": 36,
+    "p1_req": 2,
+    "p1_rsp": 2,
+    "p2_hold": 16,
+    "p2_req": 2,
+    "p2_rsp": 2,
+    "phy_errors": 1,
+    "phy_reads": 38,
+    "phy_returns": 40,
+    "phy_writes": 2,
+    "provisional_bytes": 192,
+    "provisional_last": 3,
+    "record_reads": 1,
+    "result_hold": 48,
+    "results": 6,
+    "sentinel_reads": 1,
+    "source_commands": 3,
+    "source_results": 3,
+    "trailer_acks": 3,
+    "trailer_hold": 24,
+    "write_ack_hold": 16,
+    "write_error": 1
+  },
+  "direct_source": {
+    "revision": "0f3250464031eb91bf5c536b35ab128d87b431fa",
+    "simulate_log_sha256": "034b328b4da49ffd78fbee3029ac66412a64f8b101f555bfd468bff8febecb2a",
+    "tree": "6cd110076f816f919a5d16d49fd4faa1f65b3ea0"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "guard_fixture": {
+    "checksum_byte_address": "0x288",
+    "clean_destination": "0x800",
+    "credited_bytes_on_failures": 0,
+    "nested_bad_adler_source_zlib_raw": [
+      5,
+      5,
+      0
+    ],
+    "sentinel_destination": "0x840",
+    "source_byte_base": "0x241",
+    "source_window": [
+      "0x200",
+      "0x300"
+    ],
+    "usable_record_on_clean_write": 64,
+    "write_error_destination": "0x8c0"
+  },
+  "hosted_governance_verified": false,
+  "independent_host_fixture": {
+    "checksum_byte_address": "0x288",
+    "decoded_codeword_parity_checks": 320,
+    "frame_base": "0x241",
+    "frames_and_codewords": {
+      "bad": {
+        "bytes": 75,
+        "sha256": "486cdb8be96c375ef52cc4770c7461c1a85da67d64fd34d85e79397c40241907"
+      },
+      "first_code": {
+        "bytes": 72,
+        "sha256": "9bf6cd231d2758d4316dd83baedfaa6e6d3590ad8a0773e6d8af89fdaa16570b"
+      },
+      "good": {
+        "bytes": 75,
+        "sha256": "8670aa8dbadb6a4aff7dd9cad20e0b85126f00898faeb7d03217dc79e22c243f"
+      },
+      "last_code": {
+        "bytes": 72,
+        "sha256": "78ff332c40509996fe4e93ed678e479fefbe4efc3d8b90f598897d99944a972b"
+      },
+      "plain": {
+        "bytes": 64,
+        "sha256": "6abdeaa875899fe1d7c63c502e52130167632c665d9630d689bcb62c3c810cf9"
+      },
+      "record_code": {
+        "bytes": 72,
+        "sha256": "1c6a554bc45a811e6dad83177cc8efa853f275238a8a0d77b9708008bc14af9f"
+      },
+      "sentinel": {
+        "bytes": 64,
+        "sha256": "6f58dd8c234d808cfcc042e1598e69d1e2c950dfc17a762d26ecade72bf517c7"
+      },
+      "sentinel_code": {
+        "bytes": 72,
+        "sha256": "718b631ce448655c6bc711009f661addf1919fac5768148481955997388b938d"
+      },
+      "wrong_last": {
+        "bytes": 72,
+        "sha256": "29f0e5f9fbb3cf350f244a2db942a04cdcbbf236b35774b7949ffd9d6402c8f9"
+      }
+    },
+    "good_adler32": "74dc2301",
+    "host_bad_fixture_error": "Error -3 while decompressing data: incorrect data check",
+    "host_zlib_runtime": "1.3.2"
+  },
+  "independent_secded_corpus_sha256": "84d1ab8b7fc7910434a5bdcca61318002b036d66769e8e56f9a253c7f1b0d543",
+  "makefile_in_sha256": "e3fb9e4f685a782ff8ac87de887d9d47373f7aa182ee33b14634b6862658e4f8",
+  "named_source": {
+    "revision": "96afddf185816edce267a85c4b68e60adc2dd25e",
+    "summary_sha256": "8afbe81ec60a07293937eba698e0ddddb64155b2da74c870dd3a00d7ca7a148e",
+    "tree": "bd1798195e6dad416fcda457417b1e5fe0118580"
+  },
+  "negative_controls": {
+    "ignore_matched_write_error": {
+      "changed_behavior": "Ignore the true matched full-beat WRITE error when the guard's correction flag is clear.",
+      "compile_log_sha256": "ddf7800f08d5fe4f232e5cfa1ef5a40848a841bc670756780116d96b2ffe749d",
+      "cycle": 1445,
+      "exit_code": 1,
+      "lint_log_sha256": "e0a1d442f1f6ad9e6e1535212863c9d41ae10a79ac358392268e6d7cf0fda5bd",
+      "oracle": "typed record receipt, source sideband or committed byte credit differs",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "dfea1145be319855f5c02349b1fd5bbf1ed0aa3386ba72b96861723535d9d084",
+      "simulate_log_sha256": "d23bc80cc5d21299badf1a12c98df224b86f05db8282c1bee01c9d700dea5e05",
+      "translate_log_sha256": "cd3a89f8e0733009e1a8537957cbde26b8ddd2b5feefead4fa8e48a5bca6ce3f"
+    },
+    "offer_at_last_provisional_byte": {
+      "changed_behavior": "Enter the real guarded write-offer state from the final privately staged byte, before matched source authorization.",
+      "compile_log_sha256": "b8a5ce220ddd1267e82e8850abc86eeaeb690db68fdc68d2549b3c073e4f7ed8",
+      "cycle": 459,
+      "exit_code": 1,
+      "lint_log_sha256": "90f90e8ccdd7283a1b741b22687a38211d52393b572d7f40d4f559795fcedf66",
+      "oracle": "p1 WRITE offered before validated source or after failed/preflight source",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "1100cfb61de311de553448f9fc16cf93977af7c20b7837c869d54b331ed03ee7",
+      "simulate_log_sha256": "09954eb4709ec640fffaa74086e6048eebdc7652ec15b5862d218ca8def197d9",
+      "translate_log_sha256": "0513b769ebd0e19ec836f70d0276614aae5f446a6e442733fa7f49711b09bd0d"
+    }
+  },
+  "schema_version": 1,
+  "scope": "opt-in validated 64-byte record through one real guard with modeled SECDED PHY; no default integration, coherent visibility guarantee, rollback, or physical qualification",
+  "silicon_measured": false,
+  "source_baseline": "26723860376cfa096d296788f252a85e99f614b5",
+  "source_sha256": {
+    "hw/dv/hbm_de/run_de_zlib_guarded_record_commit.py": "fa1fc6a3157cea66b82ad1c5d133e46262abd8100e3bf0aa8e5a78a5cfacd9f7",
+    "hw/dv/hbm_de/tb_de_zlib_guarded_record_commit.cpp": "4fa9683e9fbbd8cafdfe7e7b63e2724c67f820d4a6562bf053166f1babfdc898",
+    "hw/dv/hbm_de/tb_de_zlib_guarded_record_commit_top.sv": "13579d041ca20ade1ce9077963492ce6cc677beb4107b305a85b01c3b85b44ae",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/rtl/de/VX_de_zlib.sv": "61e46199ce57670b0bac80c3cfad08787c87d4bc8c715a3e09fe5c0aa3439032",
+    "hw/rtl/de/VX_de_zlib_guarded_record_commit.sv": "70cb69817b661ef98115ddd90575b623113cc8b787afc220aa4dccb8bb09d66f",
+    "hw/rtl/de/VX_de_zlib_guarded_source.sv": "0aaea0f347902c07694a42fee4ef2a464e190c7d5f5c7701d53ffd9d0a76650a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-de-zlib-guarded-record-commit",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "21288888314f4199e74947171cea6bc4303110ffc2ee4ef5eb6655b81d192874",
+    "classes_sha256": "8fd3707cddfdcf28862a4b554f2e35a49fec08b42f9896dffd7185e46aa37dbc",
+    "rejected_parser_controls": 42,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11015962624,
+      "last_sampled_available_bytes": 11010633728,
+      "minimum_sampled_available_bytes": 11010633728,
+      "peak_sampled_artifact_bytes": 5328896,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_de_zlib_guarded_record_commit.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_de_zlib_guarded_record_commit_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_de_zlib_guarded_record_commit_top.sv": "13579d041ca20ade1ce9077963492ce6cc677beb4107b305a85b01c3b85b44ae",
+      "source/hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "source/hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "source/hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "source/hw/rtl/de/VX_de_zlib.sv": "61e46199ce57670b0bac80c3cfad08787c87d4bc8c715a3e09fe5c0aa3439032",
+      "source/hw/rtl/de/VX_de_zlib_guarded_record_commit.sv": "70cb69817b661ef98115ddd90575b623113cc8b787afc220aa4dccb8bb09d66f",
+      "source/hw/rtl/de/VX_de_zlib_guarded_source.sv": "0aaea0f347902c07694a42fee4ef2a464e190c7d5f5c7701d53ffd9d0a76650a",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "6c75f85472e376dd368c92df71d3753d2e608eccad41e298be132ebbf6453c36",
+    "verilator_version": "5.050"
+  }
+}

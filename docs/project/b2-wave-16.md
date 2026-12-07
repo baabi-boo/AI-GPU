@@ -1283,6 +1283,18 @@ Valid fixed and warm-recovery dynamic members authorize four actual
 gated reads across the two selected CTAs. This adds verification only;
 it does not change stock routing or make the written memory private.
 
+## W16-DE-ZLIB-GUARDED-RECORD-COMMIT: one validated record per acknowledged write
+
+The [opt-in writer](../../hw/rtl/de/ZLIB_GUARDED_RECORD_COMMIT.md) retains one 64-byte zlib
+record privately until a matching successful source terminal arrives.
+The [receipt](evidence/b2-wave-16/w16-de-zlib-guarded-record-commit.json) records **8,281 checks in 1,457 cycles**:
+three bad destinations reach neither client; a readable bad Adler
+leaves its sentinel and never offers a destination write; the healthy
+write waits for the real guarded acknowledgment and is read back
+independently. A separately matched modeled media write error gets
+no success credit and carries no rollback guarantee. This does not
+change default or coherent routing, or make a physical claim.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

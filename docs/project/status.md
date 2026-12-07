@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`a70f964`](https://github.com/baabi-boo/AI-GPU/commit/a70f964bbcb43122ba3dd7bafed6723ff21b0a9e)
-counts **82,460 / 500,000 production lines** (16.49%) and **71,220 separate verification lines**.
+The local verified program snapshot at [`96afddf`](https://github.com/baabi-boo/AI-GPU/commit/96afddf185816edce267a85c4b68e60adc2dd25e)
+counts **84,026 / 500,000 production lines** (16.81%) and **83,729 separate verification lines**.
+The [guarded zlib record writer](evidence/b2-wave-16/w16-de-zlib-guarded-record-commit.json) stages 64 bytes
+before offering any destination write. Its directed suite passed 8,281
+checks: a bad checksum never writes, a clean guarded write is read
+back independently, and a matched media write error earns no success
+credit. The PHY is modeled and the stock/default path is unchanged.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
