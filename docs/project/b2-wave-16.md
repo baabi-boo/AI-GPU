@@ -502,6 +502,37 @@ interface only. No maintenance-walker qualification, cross-channel
 coherence, native-controller replacement, AXI or DMA binding, real PHY,
 hardware rollback, Chipkill or measured timing is implied.
 
+## W16-DXA-CTA-READ-GATE: accepted typed completion to a real stock LSU read
+
+The [opt-in CTA read gate](../../hw/rtl/dxa/v2/CTA_LMEM_READ_GATE.md)
+grants a single aligned eight-byte read inside an owned contiguous
+destination on a matching, accepted per-CTA success. The accepted
+record, not an offered event or aggregate, is the permission. One
+selected CTA can complete a real read even while its peer's event is
+backpressured. Each read uses the true stock LSU and bank return. An
+invalid span, wrong job, reused grant, or typed failure cannot produce
+a memory read. A no-arm preflight result cancels on the exact accepted
+aggregate without waiting for a per-CTA event that does not exist.
+
+The asserted integration passed **39,163 checks in 2,722 cycles** over
+five jobs: direct transfer, fixed raw DEFLATE, a real trailing-byte
+failure after the last bank commit, a no-arm preflight failure, and a
+clean direct refill. It observed 64 real DMA grants, six gated stock
+LSU reads and 47 separate stock LSU fixture reads. In the late case,
+both destinations retain their written bytes, but neither failed CTA
+gains read permission. The [source-bound receipt](evidence/b2-wave-16/w16-dxa-cta-read-gate.json)
+records the named run and three separately built negative controls.
+
+```sh
+make -j1 wave16-dxa-cta-read-gate W16_VERILATOR=/path/to/verilator
+```
+
+The bound scope is rank-one unswizzled transfers and finite staged
+ordering with a modeled PHY and real stock LMEM RTL. It does not verify
+an architectural barrier, isolation, a default path, coherent
+integration, replay protection, rollback, host visibility, or physical
+hardware. Neither wave's status changes.
+
 ## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
 
 The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
