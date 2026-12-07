@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// One actual publisher and reader share the native guard/PHY boundary.
+// The reducer uses one unchanged execute bridge, one compact prefetch and
+// one serial FEDP. A and B are read by distinct guarded clients. Only the
+// native PHY lanes are modeled (including preloaded, immutable A storage).
+module tb_de_fp4_b_k_tile_reduce_guarded_a_top (
+    input  wire            clk,
+    input  wire            reset,
+    input  wire            pub_cmd_valid,
+    output wire            pub_cmd_ready,
+    input  wire [7:0]      pub_cmd_tag,
+    input  wire [15:0]     pub_cmd_n,
+    input  wire [15:0]     pub_cmd_k,
+    input  wire [30:0]     pub_cmd_a_base,
+    input  wire [30:0]     pub_cmd_source,
+    input  wire [31:0]     pub_cmd_input_bytes,
+    input  wire [30:0]     pub_cmd_b_base,
+    input  wire [31:0]     pub_cmd_b_capacity,
+    input  wire [30:0]     pub_cmd_raw_base,
+    input  wire [31:0]     pub_cmd_raw_capacity,
+    input  wire [30:0]     pub_cmd_mx_base,
+    input  wire [31:0]     pub_cmd_mx_capacity,
+    input  wire            pub_forward,
+    output wire            pub_valid,
+    output wire            pub_ready,
+    output wire [7:0]      pub_tag,
+    output wire [3:0]      pub_error,
+    output wire            pub_publish,
+    output wire [7:0]      pub_version,
+    output wire [30:0]     pub_b_base,
+    output wire [31:0]     pub_b_bytes,
+    output wire [30:0]     pub_mx_base,
+    output wire [31:0]     pub_mx_bytes,
+    output wire            pub_corrected,
+
+    output wire            lease_valid,
+    output wire [2:0]      lease_status,
+    input  wire            release_valid,
+    output wire            release_ready,
+    output wire            release_fire,
+    input  wire            reduce_valid,
+    output wire            reduce_ready,
+    input  wire [7:0]      reduce_tag,
+    input  wire [15:0]     reduce_tile_n,
+    input  wire [2:0]      reduce_col,
+    input  wire [15:0]     reduce_first_k_block,
+    input  wire [15:0]     reduce_k_block_count,
+    input  wire [31:0]     reduce_c_fp32,
+
+    output wire            a_req_valid,
+    output wire            a_req_ready,
+    output wire [7:0]      a_req_job_tag,
+    output wire [7:0]      a_req_reduce_tag,
+    output wire [15:0]     a_req_k_block,
+    input  wire            a_rsp_forward,
+    output wire            a_rsp_valid,
+    output wire            a_rsp_ready,
+    output wire [7:0]      a_rsp_job_tag,
+    output wire [7:0]      a_rsp_reduce_tag,
+    output wire [15:0]     a_rsp_k_block,
+    output wire [127:0]    a_rsp_packed,
+    output wire [7:0]      a_rsp_scale,
+    output wire            a_rsp_error,
+    output wire [2:0]      a_rsp_status,
+    output wire            a_rsp_corrected,
+    output wire            a_source_fault,
+
+    output wire            rsp_valid,
+    input  wire            rsp_ready,
+    output wire [7:0]      rsp_job_tag,
+    output wire [7:0]      rsp_reduce_tag,
+    output wire [15:0]     rsp_tile_n,
+    output wire [2:0]      rsp_col,
+    output wire [15:0]     rsp_first_k_block,
+    output wire [15:0]     rsp_k_block_count,
+    output wire [15:0]     rsp_failed_k_block,
+    output wire [15:0]     rsp_completed_count,
+    output wire [3:0]      rsp_status,
+    output wire            rsp_reader_corrected,
+    output wire [31:0]     rsp_d_fp32,
+    output wire [4:0]      rsp_flags,
+    output wire            reduce_fault,
+    output wire            reader_fault,
+    output wire            exec_fault,
+
+    output wire            exec_cmd_valid,
+    output wire            exec_cmd_fire,
+    output wire [127:0]    exec_cmd_a,
+    output wire [7:0]      exec_cmd_scale,
+    output wire [31:0]     exec_cmd_c,
+    output wire            exec_rsp_valid,
+    output wire            exec_rsp_fire,
+    output wire [7:0]      exec_rsp_job,
+    output wire [7:0]      exec_rsp_tile,
+    output wire [15:0]     exec_rsp_n,
+    output wire [15:0]     exec_rsp_k,
+    output wire [2:0]      exec_rsp_col,
+    output wire [2:0]      exec_rsp_status,
+    output wire            exec_rsp_corrected,
+    output wire [31:0]     exec_rsp_d,
+    output wire [4:0]      exec_rsp_flags,
+
+    output wire            rd_tile_valid,
+    output wire            rd_tile_ready,
+    output wire [7:0]      rd_tile_tag,
+    output wire [15:0]     rd_tile_n,
+    output wire [15:0]     rd_tile_k_block,
+    output wire            rd_rsp_valid,
+    output wire            rd_rsp_ready,
+    output wire [7:0]      rd_rsp_job_tag,
+    output wire [7:0]      rd_rsp_tile_tag,
+    output wire [15:0]     rd_rsp_tile_n,
+    output wire [15:0]     rd_rsp_k_block,
+    output wire [2:0]      rd_rsp_status,
+    output wire [7:0][127:0] rd_rsp_b_tile,
+    output wire [7:0][7:0] rd_rsp_scale_b,
+    output wire            rd_rsp_corrected,
+
+    output wire            pf_push,
+    output wire            pf_pop,
+    output wire [1:0]      pf_occupancy,
+    output wire            group_issue,
+    output wire            fedp_issue,
+    output wire            fedp_return,
+    output wire            fedp_controls_ok,
+    output wire [1:0]      issue_group,
+    output wire            issue_last,
+    output wire [63:0]     issue_a,
+    output wire [63:0]     issue_b,
+    output wire [7:0]      issue_scale_a,
+    output wire [7:0]      issue_scale_b,
+    output wire [31:0]     issue_c,
+    output wire [31:0]     returned_d,
+    output wire [4:0]      returned_flags,
+    output wire            serial_result,
+    output wire [31:0]     serial_d,
+    output wire [4:0]      serial_flags,
+
+    output wire [6:0]      guard_accept,
+    output wire [6:0]      guard_retire,
+    output wire [6:0]      guard_errors,
+    output wire [1:0]      read_req_op,
+    output wire [24:0]     read_req_beat,
+    output wire [6:0]      read_req_tag,
+    output wire [511:0]    read_req_data,
+    output wire [63:0]     read_req_strobe,
+    output wire [1:0]      read_rsp_op,
+    output wire [6:0]      read_rsp_tag,
+    output wire [511:0]    read_rsp_data,
+    output wire            read_rsp_corrected,
+    output wire [1:0]      a_read_req_op,
+    output wire [24:0]     a_read_req_beat,
+    output wire [6:0]      a_read_req_tag,
+    output wire [511:0]    a_read_req_data,
+    output wire [63:0]     a_read_req_strobe,
+    output wire [1:0]      a_read_rsp_op,
+    output wire [6:0]      a_read_rsp_tag,
+    output wire [511:0]    a_read_rsp_data,
+    output wire            a_read_rsp_corrected,
+
+    output wire [1:0]      phy_cmd_valid,
+    input  wire [1:0]      phy_cmd_ready,
+    output wire [2:0]      phy_cmd_op [2],
+    output wire [2:0]      phy_cmd_bank [2],
+    output wire [14:0]     phy_cmd_row [2],
+    output wire [5:0]      phy_cmd_col [2],
+    output wire [5:0]      phy_cmd_token [2],
+    output wire [575:0]    phy_cmd_wcode [2],
+    input  wire [1:0]      phy_cpl_valid,
+    output wire [1:0]      phy_cpl_ready,
+    input  wire [5:0]      phy_cpl_token [2],
+    input  wire [575:0]    phy_cpl_rcode [2],
+    input  wire [1:0]      phy_cpl_error,
+    output wire [1:0]      refresh_overdue,
+    output wire [1:0]      phy_protocol_fault,
+    output wire            guard_protocol_fault
+);
+    wire publisher_cmd_ready, reader_launch_ready, capture_ready, reader_release_ready, lease_release_allow;
+    wire a_launch_ready, a_release_allow, reduce_a_rsp_ready;
+    wire [6:0] req_valid, req_ready, rsp_guard_valid, rsp_guard_ready, rsp_guard_error, rsp_guard_corrected;
+    wire [1:0] req_op [7], rsp_guard_op [7];
+    wire [24:0] req_beat [7];
+    wire [6:0] req_tag [7], rsp_guard_tag [7];
+    wire [511:0] req_data [7], rsp_guard_data [7];
+    wire [63:0] req_strobe [7];
+
+    assign pub_cmd_ready = publisher_cmd_ready && reader_launch_ready && a_launch_ready;
+    assign pub_ready = pub_forward && capture_ready;
+    wire lease_launch_fire = pub_cmd_valid && pub_cmd_ready;
+    assign release_ready = lease_release_allow && reader_release_ready && a_release_allow;
+    assign release_fire = release_valid && release_ready;
+
+    VX_de_fp4_b_publish #(.CLIENT_TAG_BITS(7), .ENABLE_MULTI_SHAPE(1'b1)) u_publisher (
+        .clk, .reset,
+        .cmd_valid(pub_cmd_valid && reader_launch_ready && a_launch_ready), .cmd_ready(publisher_cmd_ready),
+        .cmd_tag(pub_cmd_tag), .cmd_n_columns(pub_cmd_n), .cmd_logical_k(pub_cmd_k),
+        .cmd_source_base(pub_cmd_source), .cmd_input_bytes(pub_cmd_input_bytes),
+        .cmd_b_base(pub_cmd_b_base), .cmd_b_capacity(pub_cmd_b_capacity),
+        .cmd_raw_scale_base(pub_cmd_raw_base), .cmd_raw_scale_capacity(pub_cmd_raw_capacity),
+        .cmd_mx_b_base(pub_cmd_mx_base), .cmd_mx_b_capacity(pub_cmd_mx_capacity),
+        .rsp_valid(pub_valid), .rsp_ready(pub_ready), .rsp_tag(pub_tag), .rsp_error(pub_error),
+        .rsp_publish(pub_publish), .rsp_layout_version(pub_version), .rsp_b_base(pub_b_base),
+        .rsp_b_bytes(pub_b_bytes), .rsp_mx_b_base(pub_mx_base), .rsp_mx_b_bytes(pub_mx_bytes),
+        .rsp_read_corrected(pub_corrected),
+        .guard_req_valid(req_valid[4:0]), .guard_req_ready(req_ready[4:0]), .guard_req_op(req_op[0:4]),
+        .guard_req_beat(req_beat[0:4]), .guard_req_tag(req_tag[0:4]), .guard_req_data(req_data[0:4]),
+        .guard_req_strobe(req_strobe[0:4]), .guard_rsp_valid(rsp_guard_valid[4:0]),
+        .guard_rsp_ready(rsp_guard_ready[4:0]), .guard_rsp_op(rsp_guard_op[0:4]), .guard_rsp_tag(rsp_guard_tag[0:4]),
+        .guard_rsp_data(rsp_guard_data[0:4]), .guard_rsp_corrected(rsp_guard_corrected[4:0]),
+        .guard_rsp_error(rsp_guard_error[4:0])
+    );
+
+    VX_de_fp4_b_tile_reader #(.CLIENT_TAG_BITS(7)) u_reader (
+        .clk, .reset, .launch_ready(reader_launch_ready), .launch_fire(lease_launch_fire),
+        .launch_tag(pub_cmd_tag), .launch_n_columns(pub_cmd_n), .launch_logical_k(pub_cmd_k),
+        .pub_valid(pub_valid && pub_forward), .pub_ready(capture_ready), .pub_tag, .pub_publish, .pub_error,
+        .pub_layout_version(pub_version), .pub_b_base, .pub_b_bytes, .pub_mx_b_base(pub_mx_base), .pub_mx_b_bytes(pub_mx_bytes),
+        .lease_valid, .lease_status, .release_valid(release_valid && lease_release_allow && a_release_allow), .release_ready(reader_release_ready),
+        .tile_valid(rd_tile_valid), .tile_ready(rd_tile_ready), .tile_tag(rd_tile_tag),
+        .tile_n(rd_tile_n), .tile_k_block(rd_tile_k_block),
+        .rsp_valid(rd_rsp_valid), .rsp_ready(rd_rsp_ready), .rsp_job_tag(rd_rsp_job_tag), .rsp_tile_tag(rd_rsp_tile_tag),
+        .rsp_tile_n(rd_rsp_tile_n), .rsp_k_block(rd_rsp_k_block), .rsp_status(rd_rsp_status), .rsp_b_tile(rd_rsp_b_tile),
+        .rsp_scale_b(rd_rsp_scale_b), .rsp_corrected(rd_rsp_corrected), .protocol_fault(reader_fault),
+        .guard_req_valid(req_valid[5]), .guard_req_ready(req_ready[5]), .guard_req_op(req_op[5]),
+        .guard_req_beat(req_beat[5]), .guard_req_tag(req_tag[5]), .guard_req_data(req_data[5]),
+        .guard_req_strobe(req_strobe[5]), .guard_rsp_valid(rsp_guard_valid[5]), .guard_rsp_ready(rsp_guard_ready[5]),
+        .guard_rsp_op(rsp_guard_op[5]), .guard_rsp_tag(rsp_guard_tag[5]), .guard_rsp_data(rsp_guard_data[5]),
+        .guard_rsp_corrected(rsp_guard_corrected[5]), .guard_rsp_error(rsp_guard_error[5])
+    );
+
+    // The same allow gates BOTH sides of the observer's hold. No A reply
+    // is constructed or consumed by software: only PHY codewords are modeled.
+    assign a_rsp_ready = reduce_a_rsp_ready && a_rsp_forward;
+    VX_tcu_v2_mxfp4_guarded_a_source u_a_source (
+        .clk, .reset, .lease_launch_ready(a_launch_ready), .lease_launch_fire, .lease_launch_tag(pub_cmd_tag),
+        .lease_launch_logical_k(pub_cmd_k), .lease_launch_a_base(pub_cmd_a_base),
+        .lease_b_usable(lease_valid && lease_status == 3'd0),
+        .lease_release_allow(a_release_allow), .lease_release_fire(release_fire),
+        .a_req_valid, .a_req_ready, .a_req_job_tag, .a_req_reduce_tag, .a_req_k_block,
+        .a_rsp_valid, .a_rsp_ready, .a_rsp_job_tag, .a_rsp_reduce_tag, .a_rsp_k_block,
+        .a_rsp_packed, .a_rsp_scale, .a_rsp_error, .a_rsp_status, .a_rsp_corrected,
+        .protocol_fault(a_source_fault),
+        .guard_req_valid(req_valid[6]), .guard_req_ready(req_ready[6]), .guard_req_op(req_op[6]),
+        .guard_req_beat(req_beat[6]), .guard_req_tag(req_tag[6]), .guard_req_data(req_data[6]),
+        .guard_req_strobe(req_strobe[6]), .guard_rsp_valid(rsp_guard_valid[6]), .guard_rsp_ready(rsp_guard_ready[6]),
+        .guard_rsp_op(rsp_guard_op[6]), .guard_rsp_tag(rsp_guard_tag[6]), .guard_rsp_data(rsp_guard_data[6]),
+        .guard_rsp_corrected(rsp_guard_corrected[6]), .guard_rsp_error(rsp_guard_error[6])
+    );
+
+    VX_tcu_v2_mxfp4_k_tile_reduce u_reduce (
+        .clk, .reset, .lease_launch_fire, .lease_launch_tag(pub_cmd_tag),
+        .lease_launch_n_columns(pub_cmd_n), .lease_launch_logical_k(pub_cmd_k),
+        .lease_valid, .lease_status, .lease_release_fire(release_fire), .lease_release_allow,
+        .reduce_valid, .reduce_ready, .reduce_tag, .reduce_tile_n, .reduce_col,
+        .reduce_first_k_block, .reduce_k_block_count, .reduce_c_fp32,
+        .a_req_valid, .a_req_ready, .a_req_job_tag, .a_req_reduce_tag, .a_req_k_block,
+        .a_rsp_valid(a_rsp_valid && a_rsp_forward), .a_rsp_ready(reduce_a_rsp_ready),
+        .a_rsp_job_tag, .a_rsp_reduce_tag, .a_rsp_k_block,
+        .a_rsp_packed, .a_rsp_scale, .a_rsp_error,
+        .rd_tile_valid, .rd_tile_ready, .rd_tile_tag, .rd_tile_n, .rd_tile_k_block,
+        .rd_rsp_valid, .rd_rsp_ready, .rd_rsp_job_tag, .rd_rsp_tile_tag, .rd_rsp_tile_n, .rd_rsp_k_block,
+        .rd_rsp_status, .rd_rsp_b_tile, .rd_rsp_scale_b, .rd_rsp_corrected,
+        .rsp_valid, .rsp_ready, .rsp_job_tag, .rsp_reduce_tag, .rsp_tile_n, .rsp_col,
+        .rsp_first_k_block, .rsp_k_block_count, .rsp_failed_k_block, .rsp_completed_count, .rsp_status,
+        .rsp_reader_corrected, .rsp_d_fp32, .rsp_flags, .protocol_fault(reduce_fault)
+    );
+
+    // Observe actual child port handshakes (never affect their readiness).
+    assign exec_fault = u_reduce.u_execute.protocol_fault;
+    assign exec_cmd_valid = u_reduce.u_execute.cmd_valid;
+    assign exec_cmd_fire = u_reduce.u_execute.cmd_valid && u_reduce.u_execute.cmd_ready;
+    assign exec_cmd_a = u_reduce.u_execute.cmd_a_packed;
+    assign exec_cmd_scale = u_reduce.u_execute.cmd_scale_a;
+    assign exec_cmd_c = u_reduce.u_execute.cmd_c_fp32;
+    assign exec_rsp_valid = u_reduce.u_execute.rsp_valid;
+    assign exec_rsp_fire = u_reduce.u_execute.rsp_valid && u_reduce.u_execute.rsp_ready;
+    assign exec_rsp_job = u_reduce.u_execute.rsp_job_tag;
+    assign exec_rsp_tile = u_reduce.u_execute.rsp_tile_tag;
+    assign exec_rsp_n = u_reduce.u_execute.rsp_tile_n;
+    assign exec_rsp_k = u_reduce.u_execute.rsp_k_block;
+    assign exec_rsp_col = u_reduce.u_execute.rsp_col;
+    assign exec_rsp_status = u_reduce.u_execute.rsp_status;
+    assign exec_rsp_corrected = u_reduce.u_execute.rsp_reader_corrected;
+    assign exec_rsp_d = u_reduce.u_execute.rsp_d_fp32;
+    assign exec_rsp_flags = u_reduce.u_execute.rsp_flags;
+
+    assign guard_accept = req_valid & req_ready;
+    assign guard_retire = rsp_guard_valid & rsp_guard_ready;
+    assign guard_errors = rsp_guard_error & guard_retire;
+    assign read_req_op = req_op[5];
+    assign read_req_beat = req_beat[5];
+    assign read_req_tag = req_tag[5];
+    assign read_req_data = req_data[5];
+    assign read_req_strobe = req_strobe[5];
+    assign read_rsp_op = rsp_guard_op[5];
+    assign read_rsp_tag = rsp_guard_tag[5];
+    assign read_rsp_data = rsp_guard_data[5];
+    assign read_rsp_corrected = rsp_guard_corrected[5];
+    assign a_read_req_op = req_op[6];
+    assign a_read_req_beat = req_beat[6];
+    assign a_read_req_tag = req_tag[6];
+    assign a_read_req_data = req_data[6];
+    assign a_read_req_strobe = req_strobe[6];
+    assign a_read_rsp_op = rsp_guard_op[6];
+    assign a_read_rsp_tag = rsp_guard_tag[6];
+    assign a_read_rsp_data = rsp_guard_data[6];
+    assign a_read_rsp_corrected = rsp_guard_corrected[6];
+
+    VX_hbm3e_guarded_top #(.CLIENTS(7), .CLIENT_TAG_BITS(7), .NATIVE_TAG_BITS(8)) u_guarded (
+        .clk, .reset, .req_valid, .req_ready, .req_op, .req_beat, .req_tag, .req_data, .req_strobe,
+        .rsp_valid(rsp_guard_valid), .rsp_ready(rsp_guard_ready), .rsp_op(rsp_guard_op), .rsp_tag(rsp_guard_tag),
+        .rsp_data(rsp_guard_data), .rsp_corrected(rsp_guard_corrected), .rsp_error(rsp_guard_error),
+        .phy_cmd_valid, .phy_cmd_ready, .phy_cmd_op, .phy_cmd_bank, .phy_cmd_row, .phy_cmd_col, .phy_cmd_token, .phy_cmd_wcode,
+        .phy_cpl_valid, .phy_cpl_ready, .phy_cpl_token, .phy_cpl_rcode, .phy_cpl_error,
+        .refresh_overdue, .phy_protocol_fault, .guard_protocol_fault
+    );
+
+    assign pf_push = u_reduce.u_execute.u_prefetch.tile_in_valid && u_reduce.u_execute.u_prefetch.tile_in_ready;
+    assign pf_pop = u_reduce.u_execute.u_prefetch.tile_out_valid && u_reduce.u_execute.u_prefetch.tile_out_ready;
+    assign pf_occupancy = u_reduce.u_execute.u_prefetch.occupancy_out;
+    assign group_issue = u_reduce.u_execute.u_serial.u_groups.group_valid && u_reduce.u_execute.u_serial.u_groups.group_ready;
+    assign fedp_issue = u_reduce.u_execute.u_serial.u_fedp.valid_in && u_reduce.u_execute.u_serial.u_fedp.ready_in;
+    assign fedp_return = u_reduce.u_execute.u_serial.u_fedp.valid_out && u_reduce.u_execute.u_serial.u_fedp.ready_out;
+    assign fedp_controls_ok = u_reduce.u_execute.u_serial.u_fedp.accum_en
+                            && u_reduce.u_execute.u_serial.u_fedp.fmt_a == VX_tcu_v2_pkg::TCU_V2_FMT_MXFP4_E2M1
+                            && u_reduce.u_execute.u_serial.u_fedp.fmt_b == VX_tcu_v2_pkg::TCU_V2_FMT_MXFP4_E2M1
+                            && u_reduce.u_execute.u_serial.u_fedp.scale_fmt == VX_tcu_v2_pkg::TCU_V2_SCALE_UE8M0
+                            && u_reduce.u_execute.u_serial.u_fedp.rm == VX_tcu_v2_pkg::TCU_V2_RM_RNE;
+    assign issue_group = u_reduce.u_execute.u_serial.u_groups.group_index;
+    assign issue_last = u_reduce.u_execute.u_serial.u_groups.group_last;
+    assign issue_a = u_reduce.u_execute.u_serial.u_fedp.a_raw;
+    assign issue_b = u_reduce.u_execute.u_serial.u_fedp.b_raw;
+    assign issue_scale_a = u_reduce.u_execute.u_serial.u_fedp.scale_a_raw;
+    assign issue_scale_b = u_reduce.u_execute.u_serial.u_fedp.scale_b_raw;
+    assign issue_c = u_reduce.u_execute.u_serial.u_fedp.c_fp32;
+    assign returned_d = u_reduce.u_execute.u_serial.u_fedp.d_fp32;
+    assign returned_flags = u_reduce.u_execute.u_serial.u_fedp.flags_out;
+    assign serial_result = u_reduce.u_execute.u_serial.rsp_valid && u_reduce.u_execute.u_serial.rsp_ready;
+    assign serial_d = u_reduce.u_execute.u_serial.rsp_d_fp32;
+    assign serial_flags = u_reduce.u_execute.u_serial.rsp_flags;
+endmodule
