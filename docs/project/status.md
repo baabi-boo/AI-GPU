@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`8788743`](https://github.com/baabi-boo/AI-GPU/commit/87887434489bd0425b3c862b59753723fb448feb)
-counts **84,968 / 500,000 production lines** (16.99%) and **88,640 separate verification lines**.
+The local verified program snapshot at [`d8000a7`](https://github.com/baabi-boo/AI-GPU/commit/d8000a7cb95f8bcec1ab9c6cae29b86aa73db769)
+counts **85,279 / 500,000 production lines** (17.06%) and **90,500 separate verification lines**.
+The [guarded FP32 feedback path](evidence/b2-wave-16/w16-mxfp4-guarded-c-feedback.json) passed 29,611
+checks. One real MXFP4 reduction stored its selected values. A
+matching guarded read returned those bytes as the second pass's
+C input, whose checked result differs from the zero-input case.
+A failed first write or failed feedback read did not launch the
+second pass. The PHY is modeled.
 The [four-row MXFP4 A publisher](evidence/b2-wave-16/w16-de-mxfp4-zlib-a4-commit.json) passed 82,097
 checks. Both guarded writes had to acknowledge before the actual
 K128 compute path launched. A real error on the second write

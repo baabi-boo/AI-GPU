@@ -1,0 +1,492 @@
+{
+  "adr": "ADR-007",
+  "baseline": "805bb682135930e4ed844b2e49914732292e2b83",
+  "checkpoint": "W16-MXFP4-GUARDED-C-FEEDBACK",
+  "counts": {
+    "a_pulls": 4,
+    "a_results": 4,
+    "af4s_bytes": 372,
+    "b_results": 4,
+    "b_tiles": 4,
+    "bad_mask": 1,
+    "c_read_error": 1,
+    "c_read_hold": 12,
+    "c_read_success": 1,
+    "checks": 29611,
+    "commands": 4,
+    "cycles": 3395,
+    "failed_c_hold": 9,
+    "failed_write_hold": 9,
+    "fedp_issues": 44,
+    "fedp_returns": 44,
+    "feedback_codewords": 2,
+    "first_reductions": 3,
+    "first_write_error": 1,
+    "first_write_hold": 12,
+    "good": 1,
+    "lane0": 158,
+    "lane1": 80,
+    "launches": 1,
+    "native_requests": 238,
+    "native_returns": 238,
+    "outcomes": 4,
+    "p0": 48,
+    "p1": 32,
+    "p2": 32,
+    "p3": 4,
+    "p4": 4,
+    "p5": 36,
+    "p6": 4,
+    "p7": 4,
+    "p8": 2,
+    "phy": 238,
+    "phy_errors": 2,
+    "phy_returns": 238,
+    "phy_writes": 72,
+    "prefetch_pop": 4,
+    "prefetch_push": 4,
+    "publication_hold": 8,
+    "publications": 1,
+    "release_hold": 16,
+    "releases": 1,
+    "result_hold": 28,
+    "second_reductions": 1,
+    "second_write_hold": 10,
+    "serial_issues": 11,
+    "serial_returns": 11,
+    "store_results": 4,
+    "store_success": 3,
+    "vector_consumes": 4
+  },
+  "direct_source": {
+    "revision": "299c387c2af4da3028c9fb6a309a910fd971e159",
+    "simulate_log_sha256": "56b714c746645fa3a79aafa1e53704f63586998cca28dc5213e5bd0c07c8ddd9",
+    "tree": "3124fae7887c7820d3582e83e258075915fd452c"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_fixture": {
+    "a64_anchor": "7734d6cf0f07c387a44ead4067370ffbb4881bc4f988e728d66068883159f6c3",
+    "counterfactual_zero_C_col0": "c0800000",
+    "counterfactual_zero_C_col6": "00000000",
+    "expected_first_by_col": {
+      "0": [
+        [
+          "3fc00000",
+          0
+        ],
+        [
+          "40400000",
+          0
+        ],
+        [
+          "40900000",
+          0
+        ],
+        [
+          "40c00000",
+          0
+        ]
+      ],
+      "3": [
+        [
+          "c0100000",
+          0
+        ],
+        [
+          "c0900000",
+          0
+        ],
+        [
+          "c0d80000",
+          0
+        ],
+        [
+          "c1100000",
+          0
+        ]
+      ],
+      "6": [
+        [
+          "00000002",
+          3
+        ],
+        [
+          "00000004",
+          3
+        ],
+        [
+          "00000006",
+          3
+        ],
+        [
+          "00000008",
+          3
+        ]
+      ]
+    },
+    "expected_second_by_col": {
+      "0": [
+        [
+          "40a00000",
+          0
+        ],
+        [
+          "40800000",
+          0
+        ],
+        [
+          "40400000",
+          0
+        ],
+        [
+          "40000000",
+          0
+        ]
+      ],
+      "6": [
+        [
+          "00000008",
+          0
+        ],
+        [
+          "00000008",
+          0
+        ],
+        [
+          "00000008",
+          0
+        ],
+        [
+          "00000008",
+          0
+        ]
+      ]
+    },
+    "expected_selected_byte_phases": {
+      "first_or_second_failure_blocks_next": true,
+      "first_write_strobe": "000000000f00f00f",
+      "first_written_le_fp32_bytes": {
+        "0": "0000c040",
+        "3": "000010c1",
+        "6": "08000000"
+      },
+      "notes": "No assertion of bytes written on the failed actual P7 transport path. This is host reference only.",
+      "retained_first_only_col": "3",
+      "second_write_strobe": "000000000f00000f",
+      "second_written_le_fp32_bytes": {
+        "0": "00000040",
+        "6": "08000000"
+      }
+    },
+    "first_zero_seed_mask": "0x49",
+    "flag_contract": "Prior flags are not restored from the 32-bit result bytes.",
+    "independent_encoded_success_and_sentinel": {
+      "first_72b_secded_sha256": "e3bc44dd17b25dbb139a55c34c5ef0557c2222f475908587aae093dc087d5300",
+      "first_decoded_sha256": "d36b920fe3910a2f5838c205ff37a3d6f72b0286d3cb2ccd2c1484388631f8fe",
+      "first_only_col3_retain_word": "c1100000",
+      "initial_72b_secded_sha256": "ed61a76db272ec620f869bcded0a08114c51a8473ab7bc8bddfc2050c20273b1",
+      "initial_decoded_sha256": "ba6da074ab341719b56145a8b614093bfff03754e3e9366e003ed08da50f9035",
+      "second_72b_secded_sha256": "cee4e19ad27e4df3ca31ecacbd480de56283c6ec25a6777d2c7259f2f348a694",
+      "second_decoded_sha256": "2e4bda17db13600ae5f3e6aeeedc4cac8c06bd3bf4d728a8343c9a94824a09d8"
+    },
+    "method": "Exact finite rational sums and integer min-subnormal units with nearest-even.",
+    "new_result_address": "0x1700",
+    "new_result_beat": 92,
+    "planned_af4s_372_sha256": "f57085335558559e2b696e6093ffaa611f4f3ce14853c892f8a07e3c2cb0d366",
+    "projected_guard_and_arithmetic": {
+      "all_finite_group_events": 44,
+      "first_K0_groups_per_sourced_plan": 12,
+      "logical_requests_by_port": [
+        48,
+        32,
+        32,
+        4,
+        4,
+        36,
+        4,
+        4,
+        2
+      ],
+      "logical_total": 166,
+      "modeled_native_total": 238,
+      "not_a_measured_result": true,
+      "physical_results_by_lane": [
+        158,
+        80
+      ],
+      "physical_writes": 72,
+      "read_modify_write_extra_reads": 72,
+      "second_good_K1_groups": 8,
+      "typed_modeled_errors": 2
+    },
+    "second_uses_actual_loaded_c_mask": "0x41",
+    "verified_host_b": {
+      "af4s_bytes": 372,
+      "af4s_sha256": "f57085335558559e2b696e6093ffaa611f4f3ce14853c892f8a07e3c2cb0d366",
+      "metadata_sha256": "1fd584d8ca0d0e7d72f51d096879ca35f379946224b397aa4653b97d64579e1b",
+      "raw_records": 15,
+      "scale_sha256": "1b4430329dc9c8f12e8ea0dc2261f19c550650626d9191da93296ad2b4bcbcd8",
+      "sparse_records": 10,
+      "weight_sha256": "a6b701fa0c137c2d60f5eade0e9d3ae1ff613a542150f8a9b05f57f22c68641b",
+      "zero_records": 7
+    }
+  },
+  "independent_ordered_initial_and_two_written_secded_codewords_sha256": "c03f94df9b6192a812278bb56e33fd970cbda32fbb76f10def05b19da58e5aa3",
+  "makefile_in_sha256": "866e0d5168af523d98f0c4d276f87b3d2b0094762ccf23e8a4de43b461d9782e",
+  "named_exact_inherited_diagnostics": {
+    "lint": {
+      "count": 342,
+      "counts_by_source": {
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": 330,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": 3
+      },
+      "normalized_sha256": "297f6388d7c1ac7d83f536b0367ffea5e29ed930b772ae06358ed44e96fc723e"
+    },
+    "translate": {
+      "count": 342,
+      "counts_by_source": {
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": 330,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": 3
+      },
+      "normalized_sha256": "297f6388d7c1ac7d83f536b0367ffea5e29ed930b772ae06358ed44e96fc723e"
+    }
+  },
+  "named_source": {
+    "revision": "d8000a7cb95f8bcec1ab9c6cae29b86aa73db769",
+    "summary_sha256": "cc491ae2bd907d922138a3ccccaa8efc481c8abaeff0c76ab93abde1eff3fed6",
+    "tree": "1ca738fc3acadd87c0edf1b5a2399f5f5880b17a"
+  },
+  "negative_controls": {
+    "flip_actual_selected_c_sign": {
+      "changed_behavior": "Change the sign bits of the actual acknowledged p8 data on selected C lanes while preserving the real read.",
+      "compile_log_sha256": "0652296dbc954f09c5a28263d49948e2696c2c5f31162a780ca4019a8a7b0ff9",
+      "cycle": 2570,
+      "exit_code": 1,
+      "lint_log_sha256": "8bfd14e25a623098cffa766da775498388ce0b761db7c329153941661bf8c02a",
+      "oracle": "actual K1 accepted C did not select exact stored prior FP32 bytes",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "a01e8e49d8eb5a017c10c6a3bcb48abef622830b512280802eecd40ce477ada9",
+      "simulate_log_sha256": "a43731efac7e633c66d93bd66acad09cba2e0bd5e577be1c452ef8715d2e1c8d",
+      "translate_log_sha256": "b5db2b558522c23f2c184d3378089d1c3d03de9a5f11978aec79af255167cebe"
+    },
+    "permit_due_c_media_error": {
+      "changed_behavior": "Treat the genuine matched uncorrected C READ error as usable C feedback.",
+      "compile_log_sha256": "465ee1b72a2d41a47c781d0d008aa18e6e37498c1155c9e50bd9ba7eb7c34036",
+      "cycle": 3081,
+      "exit_code": 1,
+      "lint_log_sha256": "88362bc03b0fc03576305ff64ba5a6d00060fc67a0d0ef1dcdf6e820b8bfc670",
+      "oracle": "reducer offer had wrong ownership or was attempted for rejected/failed work",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "ced555a7771ef259b00b14597608b603da579096178f7187852028b509e3fbae",
+      "simulate_log_sha256": "b2b1a2f82eaee1a4f5de2937915f1fc8c60bb50d4a5161ab4ddfd22fa0b59b89",
+      "translate_log_sha256": "f23953b501c6e3f5f9a34ae43104f898b37ea1cb25c66c597e06bcb8ab9c1bda"
+    },
+    "read_c_before_actual_first_store": {
+      "changed_behavior": "Offer the real p8 read from actual first reducer admission instead of its matched successful store acknowledgment.",
+      "compile_log_sha256": "5b404d5b59720f3e25bd95fa889633f400666c11d67ade0e827693c535c4904d",
+      "cycle": 2253,
+      "exit_code": 1,
+      "lint_log_sha256": "4e4c1d0a6e6e3fa1935ac597975b21e63d3c3120c73cc91f4ee3447662526721",
+      "oracle": "a p8 READ offer preceded genuine accepted first store ACK",
+      "outcome": "expected_compiled_simulation_failure",
+      "rtl_sha256": "0925c8806320b525c5b7f1f3a8f9a9a8490d1cf3a556099ed21530b517ffc554",
+      "simulate_log_sha256": "e477823d52ee2aa0030479f1838ce557177cb26e194eb86fb69744f84298a27c",
+      "translate_log_sha256": "8d1f9546b27699f47bb272e4a71cfc81c4d32f8380ae8403c9ac3ebb62c71fb6"
+    }
+  },
+  "schema_version": 1,
+  "scope": "guarded stored FP32 C feedback, two actual fixed N16/K64 masked reductions and their real store receipts, modeled dual PHY; no default/stock, unrestricted modes, coherence, rollback or physical qualification",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_de_fp4_b_guarded_c_feedback.py": "befdeed7388298433522fff34166ae8b3ef973dba46fcb773382382e9f16796a",
+    "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+    "hw/dv/hbm_de/tb_de_fp4_b_guarded_c_feedback.cpp": "c831e3f218197e7824c76395bd24cb659fcb30a6cd31ec2724951ea2ddb789b2",
+    "hw/dv/hbm_de/tb_de_fp4_b_guarded_c_feedback_top.sv": "1534ec6deed896816b93c48d8a29a3b691c13986fa4232f3bed99723e2d82d12",
+    "hw/dv/tcu_v2/sim/tcu_v2_golden_ref.cpp": "94205fe0905fabc2af36597d3ab45f61bc5eeedda654e076a72958bcd614eb79",
+    "hw/dv/tcu_v2/sim/tcu_v2_golden_ref.h": "63c338b638cda5780569103f240ebe93492e12e243589dcc6ba3912d00bff486",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/de/VX_de_fp4_b_publish.sv": "14facadce105296d577e1269371fd9f3fa35a9e3639af753fd7c8cab56c3fcc4",
+    "hw/rtl/de/VX_de_fp4_b_tile_reader.sv": "64959800efe80e01a0e02db7a028f141031223954a8d4263c36e4ba97bbd4eab",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_a_source.sv": "c255b9a17384f9473e95e8f0ab5d5d61b2f87be3867fc6a7d06a07e6c8f0e871",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_c_feedback.sv": "3bc9bf6afb43e29736f2140d527325688db156e72ca6fbe1823fd936e1cb4bee",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_mask_k_reduce.sv": "1c147ad747258070f244b579f893ea08869045bdfc23d14ffc43a9f49f9abf91",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_result_store.sv": "4eaa6f41ef908d75abddae6ad993d61e8898f17064e8dceba708421201ebfc0a",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_masked_tile_execute.sv": "22566a35dcf7fb3a9b54b6073f6c7b3a56ae4207ef14c50ebacfe6f43c5ea849",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_operand_groups.sv": "c639adbc1509d4a332a6973ca88983c32cda672c16b3ba6b7b6836b799f42f25",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_serial_accum.sv": "e17eb94dfa7c9626ebda51f81129d6b4eeecf8ee30a5b2a1705284e76a808da2",
+    "hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv": "d7365e7d0443f26dd3796a0a76db3648d015399d80c14f0e541fbef858fc568a",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": "fd46386aae004348ae64d325f0bc7e231753b06623971ed665803840106d7b64",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": "47e958e614524163ff247eb8a297be40c9d99757979d994bc4e9c00babd14176",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": "23164634118493d60ad22af4646de361e316f2f6691a6b163fa2455287e939fc",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": "af1323ab19cd068482b59ce57289c9a379c9bb00c161584112e238b8e2af3f87",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": "8d4c13427c5c3b0ea78cc95b546777b7995f0410245b39d1ffe8212ab2eb8d4d",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": "101a58f188d78c6b799db952bbaaee686aa2052367ca97f8ac9ca1c860ebbc89",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_block_align.sv": "db7576d003f5be64765e0998eee3c78e197afdde6dca5b4b6d1cadb63afe4a0b",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": "223c93088a3e6a75f1ac2e1cb66deabeb8253048781f47b867a59aac938b1acd",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fedp_align.sv": "95d2b3874b84e99ac6d02444ee1d8f177b234dfb2d3cea88d09a39d16280ea6b",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fp32_round.sv": "34fd53b112fe67897118244c3a561014fbea793062a153d9e1b7a32972ac5b4c",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lane_select.sv": "722173f3cdddc6a47e4e361e23f10233382d6e9e292d28f3954b39aa0ff40f5b",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lza_norm.sv": "922d6e2c047bf7b1fc75c912d88e246392d359533883c666f019bc4dc8f8d3a8",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_scale_decode.sv": "989ac2d0c3ee89eaf9506f40071ea63dc44166a2248f671db3e96197cd79ef94",
+    "hw/rtl/tcu/v2/ctrl/VX_tcu_v2_tile_prefetch_ctrl.sv": "ff3a01002d59b78e9343b99c0086ac9f458bb282fdb4811b88aef73ae7bebdf2",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f"
+  },
+  "target": "make wave16-mxfp4-guarded-c-feedback",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "b23162d88f2c4d0a389aa1faf9e03ff88fa8793634f8f632e23b18e3244f4eb2",
+    "classes_sha256": "73ac2ed0b850800d43cbbf28698afbb056154499029edebdfe2a4905aeb4168c",
+    "inherited_warning_baseline": {
+      "counts_by_source": {
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": 330,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": 3
+      },
+      "normalized_sha256": "297f6388d7c1ac7d83f536b0367ffea5e29ed930b772ae06358ed44e96fc723e",
+      "source_sha256": {
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": "fd46386aae004348ae64d325f0bc7e231753b06623971ed665803840106d7b64",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": "47e958e614524163ff247eb8a297be40c9d99757979d994bc4e9c00babd14176",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": "23164634118493d60ad22af4646de361e316f2f6691a6b163fa2455287e939fc",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": "af1323ab19cd068482b59ce57289c9a379c9bb00c161584112e238b8e2af3f87",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": "8d4c13427c5c3b0ea78cc95b546777b7995f0410245b39d1ffe8212ab2eb8d4d",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": "101a58f188d78c6b799db952bbaaee686aa2052367ca97f8ac9ca1c860ebbc89",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": "223c93088a3e6a75f1ac2e1cb66deabeb8253048781f47b867a59aac938b1acd"
+      },
+      "steps": [
+        "lint",
+        "translate"
+      ]
+    },
+    "rejected_parser_controls": 64,
+    "rejected_warning_controls": [
+      "added_record",
+      "removed_record",
+      "changed_record",
+      "changed_location",
+      "wrong_class",
+      "wrong_source",
+      "malformed_warning",
+      "ordinary_warning",
+      "error",
+      "fatal"
+    ],
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11018297344,
+      "last_sampled_available_bytes": 11006279680,
+      "minimum_sampled_available_bytes": 11006205952,
+      "peak_sampled_artifact_bytes": 12087296,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_checkout_inputs": [
+      "hw/dv/hbm_de/tb_de_fp4_b_guarded_c_feedback_top.sv",
+      "hw/rtl/VX_platform.vh",
+      "hw/rtl/VX_scope.vh",
+      "hw/rtl/de/VX_de_fp4_b_publish.sv",
+      "hw/rtl/de/VX_de_fp4_b_tile_reader.sv",
+      "hw/rtl/de/VX_de_fp4_native_stage.sv",
+      "hw/rtl/de/VX_de_fp4_plane_store.sv",
+      "hw/rtl/de/VX_de_fp4_sparse.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_controller.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_a_source.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_c_feedback.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_mask_k_reduce.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_guarded_result_store.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_masked_tile_execute.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_operand_groups.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_serial_accum.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_block_align.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fedp_align.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fp32_round.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lane_select.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lza_norm.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_scale_decode.sv",
+      "hw/rtl/tcu/v2/ctrl/VX_tcu_v2_tile_prefetch_ctrl.sv"
+    ],
+    "verilator_command_binding": {
+      "cpp_fixture_inputs": [
+        "hw/dv/hbm_de/tb_de_fp4_b_guarded_c_feedback.cpp",
+        "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp",
+        "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp",
+        "hw/dv/tcu_v2/sim/tcu_v2_golden_ref.cpp"
+      ],
+      "explicit_prefix": false,
+      "hdl_top": "tb_de_fp4_b_guarded_c_feedback_top"
+    },
+    "verilator_external_inputs": [
+      {
+        "label": "verilated_std.sv",
+        "sha256": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94"
+      },
+      {
+        "label": "verilated_std_waiver.vlt",
+        "sha256": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+      },
+      {
+        "label": "verilator_bin",
+        "sha256": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586"
+      }
+    ],
+    "verilator_manifest_sha256": "fe840ff31a1cf51d9d659b958e64a1d0f786fff98ad67845d6d4864a904d75fc",
+    "verilator_version": "5.050"
+  },
+  "verification_boundaries": {
+    "failed_media_address_post_read": false,
+    "preprovisioned_a_not_zlib_import": true,
+    "second_store_error_tested": false,
+    "usable_feedback_read_count": 1
+  }
+}

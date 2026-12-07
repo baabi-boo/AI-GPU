@@ -1333,6 +1333,19 @@ A readable normal-checksum frame with a last-row padding error issues
 no write. The wider allocation keeper is in DV, not the A publisher,
 and there is no stock/default or physical claim.
 
+## W16-MXFP4-GUARDED-C-FEEDBACK: re-use the first real stored result
+
+The [opt-in owner](../../hw/rtl/tcu/v2/MXFP4_C_FEEDBACK.md) admits two exact selected
+reductions only through their true result-store and feedback
+handshakes. The [receipt](evidence/b2-wave-16/w16-mxfp4-guarded-c-feedback.json) records **29,611 checks in
+3,395 cycles** through one shared guard and modeled PHY. The
+second pass receives C from the actual first store's backing,
+not a host-supplied result. Its subset write preserves the first
+pass's other selected word and all sentinels. A rejected mask,
+a matched first-store error, and a matched C-read error never
+start the second pass. No stock/default, coherent, rollback, or
+physical claim is made.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already
