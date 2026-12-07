@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`365e312`](https://github.com/baabi-boo/AI-GPU/commit/365e312d88d83517b81522dcf516a55bb0b6f07f)
-counts **78,292 / 500,000 production lines** (15.66%) and **39,727 separate verification lines**.
+The verified program snapshot at [`6ce6204`](https://github.com/baabi-boo/AI-GPU/commit/6ce6204f24a5a5941e928e1f16a18fde1b786b34)
+counts **78,362 / 500,000 production lines** (15.67%) and **40,293 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -59,9 +59,13 @@ from the stock doorbell register interface through both command rings, eight mod
 event acknowledgments and 16 completion acknowledgments for ordinary `EVENT_SIGNAL`.
 The [CP-local aperture geometry](evidence/b2-wave-17/w17-cp-queue-aperture.json) passed
 284,826 checks with an exhaustive 16-bit address sweep and an unchanged stock-register
-read comparison. The new decoder is unbound; it does not enable 64 queues or widen stock
-MMIO. The default build is unchanged, and Wave 17 remains `not_started`. The
-checkpoints do not verify a full CP, SoC or the wave's formal gates.
+read comparison. That geometry decoder is unbound. The optional
+[high-pair model](evidence/b2-wave-17/w17-cp-signal-queues-high.json) passed 14,721 checks
+over pairs 59/60, 61/62 and 0/63 using two execution paths and one 64-slot stock control
+bank. Programmed selected fields and the distinct 5/4 retirement sequences were checked;
+this does not activate 64 queues, widen stock MMIO, or change the default pair. The
+default build is unchanged and Wave 17 remains `not_started`. The checkpoints do not
+verify a full CP, SoC or the wave's formal gates.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and

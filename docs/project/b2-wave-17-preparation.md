@@ -102,6 +102,38 @@ also records separate compiled negatives for a clipped extent, unaligned
 global hit and high-bit alias. The optional decoder does not change the
 4 KiB default window, allocate queues, or attach a bus or runtime.
 
+## Two selected high QIDs in the `EVENT_SIGNAL` model
+
+The [opt-in wide-bank model](../../hw/dv/cp_b2/SIGNAL_QUEUES_HIGH.md)
+binds the two existing execution paths to selected IDs in one unchanged
+stock 64-slot control bank. It uses a separate modeled CP-local
+endpoint, not the stock root MMIO aperture. Unbound slots have no
+execution path; they retain stock configuration semantics. The
+standalone geometry decoder above is not instantiated in this model.
+
+The three asserted cases, **59/60, 61/62 and 0/63**, passed **4,907
+checks each**. Each observed 30 accepted control writes, nine ring
+reads, nine event acknowledgments and 18 completion acknowledgments.
+Posting one additional event to the first selected path distinguished
+its five retirements from the other path's four. The bench checks the
+programmed selected fields and sequences and sampled quiet defaults of
+the unbound slots, not every register word. The separate exact default
+0/1 receipt still passes its 1,883 checks with 4/4 retirements.
+
+```sh
+make wave17-cp-signal-queues-high W16_VERILATOR=/path/to/verilator
+```
+
+The out-of-tree target runs all three high pairs and writes fresh
+asserted Verilator receipts under `W17_CP_SIGNAL_QUEUES_HIGH_OUT`.
+See the [source-bound evidence](evidence/b2-wave-17/w17-cp-signal-queues-high.json).
+For pair 59/60 only, a separate coarse Yosys/Slang structural check
+reported no problems. Two separately compiled crossed bindings failed
+the intended sequence and ring routing checks. These are supplemental
+checks, not a mapped synthesis result or part of the named target.
+The three pairs are the tested scope; this does not validate arbitrary
+pairs, expose a runtime 64-queue capability, or change default behavior.
+
 ## Still open
 
 Use only ordinary `EVENT_SIGNAL`, configured aligned rings and independent
