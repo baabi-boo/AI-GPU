@@ -166,6 +166,28 @@ also binds a separately compiled early-report control. The control
 is not part of the named target. There is no mapped synthesis, stock
 binding, queue-wide drain, reset interlock, or host memory visibility result.
 
+## Opt-in typed AXI event service
+
+The [typed two-client service](../../hw/rtl/cp_b2/EVENT_SERVICE.md)
+pairs an aligned `EVENT_SIGNAL` with a bounded `EVENT_WAIT` on a dedicated
+modeled AXI memory port. It holds each result independently. A correctly
+attributed read miss counts one poll and yields to a waiting peer; a
+subsequent read sees the peer's actual successful signal write. The test
+also covers an exhausted wait, a zero budget that never accesses AXI,
+attributed read and write errors, and malformed read beats that cannot
+release an owed terminal response.
+
+```sh
+make -j1 wave17-cp-event-service W16_VERILATOR=/path/to/verilator
+```
+
+The out-of-tree target passed **2,857 checks in 197 cycles** over seven
+commands. The [source-bound receipt](evidence/b2-wave-17/w17-cp-event-service.json)
+also records three separately compiled causal controls and a separate
+generic wrapper mapping. These checks do not connect the service to
+the default CP, establish full-system WAIT liveness, change either wave's
+status, or prove host visibility.
+
 ## Still open
 
 The queue models use only ordinary `EVENT_SIGNAL`, configured aligned
@@ -173,7 +195,7 @@ rings and independent event/completion storage regions. Hold their bases
 until both modeled completion writes finish. The busy bit, sequence
 register and separate passive receipt are not proof of drain or shared
 memory visibility. Only coordinated reset is in scope, not queue-local
-MMIO reset or rollback. These checkpoints do not verify `EVENT_WAIT`
+MMIO reset or rollback. These checkpoints do not verify full-system `EVENT_WAIT`
 liveness, bus error/status propagation through the full CP or to the
 host, a device MMIO aperture, 64 active queues, persistent CTA dispatch,
 runtime changes, MIG, PCIe/IOMMU, a coherent SoC, or physical integration.
