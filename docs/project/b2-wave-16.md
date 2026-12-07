@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`3081b04`](https://github.com/baabi-boo/AI-GPU/commit/3081b046061b8a879391a543bfc050b10c316217):
-79,699 production lines and 50,041 separate verification lines. The earlier
+[`7749226`](https://github.com/baabi-boo/AI-GPU/commit/7749226d48ec4cdb7fe160bfd4529569a2cf639a):
+79,795 production lines and 50,865 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -786,6 +786,33 @@ make wave16-af4s-b-tile-reader W16_VERILATOR=/path/to/verilator
 See the [source-bound receipt](evidence/b2-wave-16/w16-af4s-b-tile-reader.json).
 This does not qualify arithmetic, stock kernels, general rollback, replay
 recovery, coherence, or physical memory.
+
+## W16-MXFP4-OPERAND-GROUPS: compact prefetch to eight-lane arithmetic
+
+The [grouper design](../../hw/rtl/tcu/v2/MXFP4_OPERAND_GROUPS.md) holds the
+selected K32 block and its original tags/scales and supplies four separate
+eight-lane raw-nibble groups. It does not perform arithmetic or change a
+default precision mode.
+
+The real compact prefetch and unchanged eight-lane FEDP composition passed
+**336 checks**: three tiles, 192 raw operand bytes, and twelve independently
+checked FP32 results (eight finite, four canonical quiet NaN). The bench
+checks stalls at raw and result boundaries, exact scale and identity pairing,
+and no refill on the final group edge. RNE, C=+0, and accumulation disabled
+keep these results separate; this is neither a fused K32 dot product nor a
+single HBM-to-arithmetic trace. Separate wrong-stride and wrong-scale source
+mutations compile and fail their own checks.
+
+```sh
+make wave16-mxfp4-operand-groups W16_VERILATOR=/path/to/verilator
+```
+
+The [source-bound receipt](evidence/b2-wave-16/w16-mxfp4-operand-groups.json)
+records 342 exact inherited arithmetic warning headers in each lint/translation
+phase and pins all seven unchanged files. Unexpected, missing, or changed
+warnings fail, and compile/simulation diagnostics are still rejected. This is
+not a warning-free composition, stock kernel, full-format certification,
+or physical qualification.
 
 ## Coherent SoC boundary
 

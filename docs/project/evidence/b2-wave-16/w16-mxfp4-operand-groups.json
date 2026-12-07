@@ -1,0 +1,175 @@
+{
+  "adr": "ADR-007",
+  "checkpoint": "W16-MXFP4-OPERAND-GROUPS",
+  "counts": {
+    "checks": 336,
+    "cycles": 34,
+    "finite_outputs": 8,
+    "fp32_outputs": 12,
+    "fp_hold": 8,
+    "g3_blocks": 2,
+    "groups": 12,
+    "identity_pairs": 12,
+    "prefetch_highwater": 2,
+    "prefetch_pops": 3,
+    "prefetch_pushes": 3,
+    "raw_hold": 8,
+    "raw_lanes": 192,
+    "scale_pairs": 12,
+    "special_outputs": 4
+  },
+  "direct_source_revision": "6bdfb67b46dd164fcea02b88da73fa1ad611aac2",
+  "direct_summary_sha256": "52e9397b1ed0457519473a33d0ec489dbb4ef43b75b42966299a1e46f4c0a104",
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "generic_leaf": {
+    "check_problems": 0,
+    "generic_cells": 2036,
+    "log_sha256": "477a8812db764d4d0c362172c046a897245ccd9907ac91a2fc1f6cb3ef995bf9",
+    "scope": "generic leaf only"
+  },
+  "hosted_governance_verified": false,
+  "named_source": {
+    "revision": "7749226d48ec4cdb7fe160bfd4529569a2cf639a",
+    "tree": "153a0b4543c0f8ef91c964fcfac4300bb0d92527"
+  },
+  "named_summary_sha256": "77ff8c9735a691edf2d8b210ba5abf1da1ef915d51b9457f58c655f18ae7e74e",
+  "negative_controls": {
+    "wrong_b_shift": {
+      "cycle": 5,
+      "mutated_rtl_sha256": "baff43333bfe2d9eed978377f3b6cf018eabcd1e0ab1f314fb55e045f80d5c35",
+      "oracle": "wrong nibble order or nonzero high lane bits",
+      "outcome": "expected_compiled_simulation_failure",
+      "simulate_log_sha256": "fd160319c42ac1b3ebb15cf6741793a5a890faeb5cfc4c767d448d35e72ef6d2",
+      "summary_sha256": "c834ab6d92904b7e53457ea61978221d7c9481f40a0d9ae6815102b80a879211"
+    },
+    "wrong_scale_index": {
+      "cycle": 4,
+      "mutated_rtl_sha256": "748403867c78fbfce9d0f52bf168f93d511d852115815028395fc67492de0750",
+      "oracle": "wrong raw scale or B column",
+      "outcome": "expected_compiled_simulation_failure",
+      "simulate_log_sha256": "9b795b19c00a661b8641b988124c1c3333c7ace5da1a1da78f811c9d3840fb4f",
+      "summary_sha256": "c0bce640afbfe62cfd0fe4a9dc6216c78748fb3f7ad3ea1751fc52babb9e496a"
+    }
+  },
+  "schema_version": 1,
+  "scope": "Opt-in groups from compact prefetch fixtures to actual unchanged eight-lane FEDP, no accumulated or fused K32 output, no combined publisher/HBM or stock/device/default integration.",
+  "silicon_measured": false,
+  "source_baseline": "d43433634f4a253e49fdb123adc61c6bca665a59",
+  "source_sha256": {
+    "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+    "hw/dv/tcu_v2/sim/run_mxfp4_operand_groups.py": "5041cdb041332a4a61fe097760d8fc7f6163cd9ff0ecf67909cd34c6e0893480",
+    "hw/dv/tcu_v2/sim/tb_mxfp4_operand_groups.cpp": "56a6eda33c157e551e00722fc70b608d15c9a1d6038d4b3fe4b5085673935267",
+    "hw/dv/tcu_v2/sim/tb_mxfp4_operand_groups.sv": "5e824693693201b281b6cbe9b1e7f1a0420b3279d0116fdda17b9808d3342da4",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_operand_groups.sv": "c639adbc1509d4a332a6973ca88983c32cda672c16b3ba6b7b6836b799f42f25",
+    "hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv": "d7365e7d0443f26dd3796a0a76db3648d015399d80c14f0e541fbef858fc568a",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": "fd46386aae004348ae64d325f0bc7e231753b06623971ed665803840106d7b64",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": "47e958e614524163ff247eb8a297be40c9d99757979d994bc4e9c00babd14176",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": "23164634118493d60ad22af4646de361e316f2f6691a6b163fa2455287e939fc",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": "af1323ab19cd068482b59ce57289c9a379c9bb00c161584112e238b8e2af3f87",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": "8d4c13427c5c3b0ea78cc95b546777b7995f0410245b39d1ffe8212ab2eb8d4d",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": "101a58f188d78c6b799db952bbaaee686aa2052367ca97f8ac9ca1c860ebbc89",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_block_align.sv": "db7576d003f5be64765e0998eee3c78e197afdde6dca5b4b6d1cadb63afe4a0b",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": "223c93088a3e6a75f1ac2e1cb66deabeb8253048781f47b867a59aac938b1acd",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fedp_align.sv": "95d2b3874b84e99ac6d02444ee1d8f177b234dfb2d3cea88d09a39d16280ea6b",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fp32_round.sv": "34fd53b112fe67897118244c3a561014fbea793062a153d9e1b7a32972ac5b4c",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lane_select.sv": "722173f3cdddc6a47e4e361e23f10233382d6e9e292d28f3954b39aa0ff40f5b",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lza_norm.sv": "922d6e2c047bf7b1fc75c912d88e246392d359533883c666f019bc4dc8f8d3a8",
+    "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_scale_decode.sv": "989ac2d0c3ee89eaf9506f40071ea63dc44166a2248f671db3e96197cd79ef94",
+    "hw/rtl/tcu/v2/ctrl/VX_tcu_v2_tile_prefetch_ctrl.sv": "ff3a01002d59b78e9343b99c0086ac9f458bb282fdb4811b88aef73ae7bebdf2"
+  },
+  "target": "make wave16-mxfp4-operand-groups",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "002d1acbc6974f6698e4d8266c039fa1cb59e2d5966e48fe6b85d6ea7e381660",
+    "inherited_warning_baseline": {
+      "counts_by_source": {
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": 330,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": 1,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": 3,
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": 3
+      },
+      "normalized_sha256": "297f6388d7c1ac7d83f536b0367ffea5e29ed930b772ae06358ed44e96fc723e",
+      "source_sha256": {
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv": "fd46386aae004348ae64d325f0bc7e231753b06623971ed665803840106d7b64",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv": "47e958e614524163ff247eb8a297be40c9d99757979d994bc4e9c00babd14176",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv": "23164634118493d60ad22af4646de361e316f2f6691a6b163fa2455287e939fc",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv": "af1323ab19cd068482b59ce57289c9a379c9bb00c161584112e238b8e2af3f87",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv": "8d4c13427c5c3b0ea78cc95b546777b7995f0410245b39d1ffe8212ab2eb8d4d",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv": "101a58f188d78c6b799db952bbaaee686aa2052367ca97f8ac9ca1c860ebbc89",
+        "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv": "223c93088a3e6a75f1ac2e1cb66deabeb8253048781f47b867a59aac938b1acd"
+      },
+      "steps": [
+        "lint",
+        "translate"
+      ]
+    },
+    "rejected_parser_controls": 24,
+    "rejected_warning_controls": [
+      "added_record",
+      "removed_record",
+      "changed_record",
+      "changed_location",
+      "wrong_class",
+      "wrong_source",
+      "malformed_warning",
+      "ordinary_warning",
+      "error",
+      "fatal"
+    ],
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_checkout_inputs": [
+      "hw/dv/tcu_v2/sim/tb_mxfp4_operand_groups.sv",
+      "hw/rtl/VX_platform.vh",
+      "hw/rtl/VX_scope.vh",
+      "hw/rtl/tcu/v2/VX_tcu_v2_mxfp4_operand_groups.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_fp6_fedp_unit.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_mul_lane.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp4_unpack.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e2m3_unpack.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_e3m2_unpack.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_fp6_mul_lane.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_block_align.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_csa_tree.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fedp_align.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_fp32_round.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lane_select.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_lza_norm.sv",
+      "hw/rtl/tcu/v2/arith/VX_tcu_v2_mx_scale_decode.sv",
+      "hw/rtl/tcu/v2/ctrl/VX_tcu_v2_tile_prefetch_ctrl.sv"
+    ],
+    "verilator_external_inputs": [
+      {
+        "label": "verilated_std.sv",
+        "sha256": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94"
+      },
+      {
+        "label": "verilated_std_waiver.vlt",
+        "sha256": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+      },
+      {
+        "label": "verilator_bin",
+        "sha256": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586"
+      }
+    ],
+    "verilator_manifest_sha256": "49220d9dff49da46110d966c67934c059a3973fda92b5a74751226d8e90b8c14",
+    "verilator_version": "5.050"
+  },
+  "tracker": {
+    "net_production_loc": 79795,
+    "net_verification_test_loc": 50865
+  },
+  "wave_id": "W16",
+  "wave_status": "in_progress"
+}

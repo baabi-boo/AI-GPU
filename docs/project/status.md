@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`3081b04`](https://github.com/baabi-boo/AI-GPU/commit/3081b046061b8a879391a543bfc050b10c316217)
-counts **79,699 / 500,000 production lines** (15.94%) and **50,041 separate verification lines**.
+The verified program snapshot at [`7749226`](https://github.com/baabi-boo/AI-GPU/commit/7749226d48ec4cdb7fe160bfd4529569a2cf639a)
+counts **79,795 / 500,000 production lines** (15.96%) and **50,865 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -92,6 +92,11 @@ real compact TCU prefetch. Only two valid tiles reached prefetch. Invalid
 leases or coordinates generated no tile-read traffic; a matched read error
 and valid-ECC bad padding each withheld the tile. No arithmetic or default
 stock path was exercised.
+
+The [MXFP4 operand grouper](evidence/b2-wave-16/w16-mxfp4-operand-groups.json)
+verifies exact raw nibble order and twelve independent eight-term FP32 results
+through the unchanged real prefetch/FEDP modules. The composition records the
+exact inherited arithmetic lint baseline; no stock arithmetic source changed.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock
