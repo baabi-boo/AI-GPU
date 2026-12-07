@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`d6272f5`](https://github.com/baabi-boo/AI-GPU/commit/d6272f5898a102b6d85c38eedffaf570695912bf):
-88,740 production lines and 108,963 separate verification lines. The earlier
+[`0dab2fb`](https://github.com/baabi-boo/AI-GPU/commit/0dab2fbc99c434d5316a0be554af8ffe9b4bc7b2):
+89,003 production lines and 110,198 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1516,6 +1516,17 @@ held, but the host still received the older result first. The
 same run verified cross-beat assembly, correction, media faults
 and an aperture reject with no lower traffic. The [design](../../hw/rtl/dxa/v2/HBM_TWO_SLOT_READ.md)
 limits this to the two opt-in read slots and modeled PHY. Wave 16 remains open.
+
+## W16-DXA-HBM-TWO-SLOT-FRAME-FEED: bounded read-ahead and ordered bytes
+
+The [DXA read-ahead frame feed](evidence/b2-wave-16/w16-dxa-hbm-two-slot-frame-feed.json) passed 5,033 checks.
+In one case, an error blocked a new request despite a free read
+slot. Other cases drained already accepted younger reads. Older
+clean bytes remained available and only the accepted prefix was
+reported. No bytes from a
+failed or discarded fragment were emitted. The [design](../../hw/rtl/dxa/v2/HBM_TWO_SLOT_FRAME_FEED.md)
+sets the held-byte and accepted-read limits. This modeled checkpoint
+does not close Wave 16.
 
 ## Coherent SoC boundary
 

@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d6272f5`](https://github.com/baabi-boo/AI-GPU/commit/d6272f5898a102b6d85c38eedffaf570695912bf)
-counts **88,740 / 500,000 production lines** (17.75%) and **108,963 separate verification lines**.
+The local verified program snapshot at [`0dab2fb`](https://github.com/baabi-boo/AI-GPU/commit/0dab2fbc99c434d5316a0be554af8ffe9b4bc7b2)
+counts **89,003 / 500,000 production lines** (17.80%) and **110,198 separate verification lines**.
+The [DXA read-ahead frame feed](evidence/b2-wave-16/w16-dxa-hbm-two-slot-frame-feed.json) passed 5,033 checks.
+In one case, an error blocked a new request despite a free read
+slot. Other cases drained already accepted younger reads. Older
+clean bytes remained available and only the accepted prefix was
+reported. No bytes from a
+failed or discarded fragment were emitted.
 The [two-slot DXA reader](evidence/b2-wave-16/w16-dxa-hbm-two-slot-read.json) passed 2,090 checks.
 A younger read became ready while an older physical return was
 held, but the host still received the older result first. The
