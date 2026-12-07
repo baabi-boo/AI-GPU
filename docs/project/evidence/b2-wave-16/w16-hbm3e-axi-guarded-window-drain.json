@@ -1,0 +1,180 @@
+{
+  "adr": "ADR-007",
+  "baseline": "7f6f4163d0d56950ef817db68a0277a543335625",
+  "checkpoint": "W16-HBM3E-AXI-GUARDED-WINDOW-DRAIN",
+  "counts": {
+    "ar": 2,
+    "aw": 2,
+    "b": 2,
+    "cfg_commands": 2,
+    "cfg_hold": 16,
+    "cfg_results": 2,
+    "checks": 2090,
+    "commits": 1,
+    "cycles": 128,
+    "final_r_hold": 8,
+    "front_req": 3,
+    "front_rsp": 3,
+    "idle_window_old_debt": 10,
+    "lane0": 3,
+    "lane1": 1,
+    "local_deny": 1,
+    "local_r_hold": 81,
+    "native_req": 4,
+    "native_rsp": 4,
+    "old_b_hold": 7,
+    "old_local_r": 3,
+    "old_nonfinal_r": 2,
+    "old_w_during_drain": 1,
+    "p0_req": 2,
+    "p0_rsp": 2,
+    "p1_req": 1,
+    "p1_rsp": 1,
+    "p31_configs": 2,
+    "peer_ar": 1,
+    "peer_before_write_ack": 1,
+    "peer_r": 1,
+    "phy_rd": 3,
+    "phy_rsp": 4,
+    "phy_wr": 1,
+    "queued_fence": 94,
+    "r": 4,
+    "rlast": 2,
+    "w": 2,
+    "write_hold": 8
+  },
+  "direct_source": {
+    "commit": "17924f1d34ccce05e808b794753016e70785aecc",
+    "raw_result_sha256": "c3c0577e4e5799818bab9f24b29a3c246b0d5617792348e15b942976d971f19d",
+    "tree": "3591432e355b859c19a7d96e7bcd7aa7e1bafe35"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "burst_atomicity": false,
+    "dynamic_runtime_revoke_tested": false,
+    "full_axi_compliance": false,
+    "global_isolation": false,
+    "physical_device": false,
+    "rollback": false,
+    "same_edge_last_read_and_b_tested": false,
+    "upstream_unaccepted_requests_drained": false
+  },
+  "makefile_in_sha256": "e08b872bf3983b854d1f9b0fdb6ebbdd326601271159aa3ee926c72d4fdfe92e",
+  "named_source": {
+    "commit": "b6a2e24076e29ab22b34c9c98980fe829aa41df0",
+    "summary_sha256": "c76ec451f637a9d9f3037f8cb2da0b18be9da4e17a16b6c83261293c39278e1c",
+    "tree": "a956d125312a20a73218fed917c4eee7089bb74f"
+  },
+  "negative_controls": {
+    "accept_cfg_before_host": {
+      "compile_log_sha256": "8280de30e0fc5238af704a91ea27946adbbf45725f2a60156ee463b7f2ff9dbb",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "a12d932a4aaa8d4f0ae3f0a017b4b8f7b83c196e50f6a68dcf00ac24557a4127",
+      "observed_failure": "tb_hbm3e_axi_guarded_window_drain: wrong held cfg owner/actual window receipt or detached acceptance at cycle 2",
+      "simulate_log_sha256": "0a11e82fbd7ed7634daf6b6016d7d91c5b34246394e2311f48e803d1457cb93e",
+      "translate_log_sha256": "6c4d7ede1adaa31f1ca3fd0b2a0c0074b4b00814bcd9ea2bed30bd697e870b41",
+      "variant_rtl_sha256": "038f0cba21e164855dba885f62cc047aefa91a8bd2d9f19fb2e6e5b28d1a5be9",
+      "witness_scope": "With the genuine configuration result VALID, private P31 READY incorrectly detached from the host READY before the sampling edge. No premature configuration receipt transfer or install was observed."
+    },
+    "b_valid_spends_debt": {
+      "compile_log_sha256": "765c88ab04485cfd8b66bdab8cf003f8bdf2d6bfb29a4e7b0c72cbf6d064ab9e",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "a7aa6d1d849b8fb41ef66f53d1f04c423b734ca0d3eb87508daf1ada6c4d7811",
+      "observed_failure": "tb_hbm3e_axi_guarded_window_drain: AXI owner pending lost original accepted AW or AR debt at cycle 79",
+      "simulate_log_sha256": "15c1835abb6f660fb1f3720912cbdde643692c9a98ad007448fd48f6c4ff484f",
+      "translate_log_sha256": "f84f32a2de95f13ecbd55346cd503d8fee9830af48a8bab24f083507bc3affd1",
+      "variant_rtl_sha256": "9362afa6f067f6c9890f6d91584bccd018a122d48119376593496df7493fa084"
+    },
+    "block_owed_write_during_drain": {
+      "compile_log_sha256": "a6f1ce35b9191cdf568fc7f439dd8d3c44cc8ea3cd8d145816aa4537285235a0",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "05778961425c3295a21985d5ef0d3c592bb298e38c77eb83187aa697d2fc7fff",
+      "observed_failure": "tb_hbm3e_axi_guarded_window_drain: already owed old W was blocked after the real management request accepted at cycle 13",
+      "simulate_log_sha256": "62c38eb7abcd17aa4adceee5bf940729012b92945562e14e1c13c3ca2c2ab6de",
+      "translate_log_sha256": "7e03b5c84c215a47a2c6e8953b160dd3836d8c5b253a28ee20b26e82b7df563c",
+      "variant_rtl_sha256": "4737eb091ca83450a681e69980221f8066e285db366b94a8d19b2884b73270ee"
+    },
+    "nonfinal_r_spends_debt": {
+      "compile_log_sha256": "a32d03063be48dd936ab7f41a1a0911deafd2e91b16a127913d9c41000fa1c12",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "68638864411e46476d8be51976fa8f8e15b057b35097a6773b1e73a203012664",
+      "observed_failure": "tb_hbm3e_axi_guarded_window_drain: AXI owner pending lost original accepted AW or AR debt at cycle 82",
+      "simulate_log_sha256": "59ca5b64beeb802e10f1bdaffecf8595c8e786e6f21c9ad0a150aad2a15c04ce",
+      "translate_log_sha256": "b0ebba775871036f1f3dbddac672603518d5236397705710f915825f03642ea9",
+      "variant_rtl_sha256": "320e4c5d55f5072934b32abde6d9d0c9a2d5c13dfbb1a37eb7f3ec2449221948"
+    }
+  },
+  "schema_version": 1,
+  "scope": "opt-in full-width AXI host drain across real B and final R before native grant replacement; unchanged guarded HBM and modeled PHY; no upstream queue flush, global isolation, rollback or physical qualification",
+  "scoped_fixture": {
+    "new_nonzero_write_denied_by_read_only_grant": true,
+    "new_read_from_actual_old_write": true,
+    "old_b_and_final_r_accepted_before_window_command": true,
+    "old_masked_write_uses_physical_rmw": true,
+    "old_r_is_local_invalid_size_no_media": true,
+    "separate_peer_completes_before_actual_old_write_ack": true
+  },
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_axi_guarded_window_drain.py": "51cb5490d008725c4adcdace58ae15c0bb765c1b5ee5c37fc2921145124e2df7",
+    "hw/dv/hbm_de/tb_hbm3e_axi_guarded_window_drain.cpp": "6a9c4a9f27e3fb2c2abf23bb758637428e3540c9ae3df44c71156713cdf32814",
+    "hw/dv/hbm_de/tb_hbm3e_axi_guarded_window_drain_top.sv": "ed0c76126794b50e590fbd5ed45bb3a6906d66d5c652c5cfefb4d8c792ca9ef3",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv": "48b35dd56cb67ee4fc81f8db5017df39dfda904fddc3d945cbb6067cccccb96d",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-hbm3e-axi-guarded-window-drain",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "a35398f14d4772f977e56b1d7cb5bbb9b0dde8806e81c739e9272ebb8e638608",
+    "classes_sha256": "e8ee627312c4a859db9c0ae17b894e1004121103e9eedcb154405e681331f493",
+    "rejected_parser_controls": 49,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11009368064,
+      "last_sampled_available_bytes": 11004387328,
+      "minimum_sampled_available_bytes": 11004387328,
+      "peak_sampled_artifact_bytes": 4976640,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_axi_guarded_window_drain.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_axi_guarded_window_drain_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_hbm3e_axi_guarded_window_drain_top.sv": "ed0c76126794b50e590fbd5ed45bb3a6906d66d5c652c5cfefb4d8c792ca9ef3",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv": "48b35dd56cb67ee4fc81f8db5017df39dfda904fddc3d945cbb6067cccccb96d",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv": "0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "2c884b73d685de5e40046b23ce26f1f5bf01b352f726c5b6139e0857bb5a0264",
+    "verilator_version": "5.050"
+  }
+}

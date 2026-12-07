@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`8fb4b17`](https://github.com/baabi-boo/AI-GPU/commit/8fb4b17d91c2fa387049b7807707e6c4b91c3322)
-counts **87,946 / 500,000 production lines** (17.59%) and **104,199 separate verification lines**.
+The local verified program snapshot at [`b6a2e24`](https://github.com/baabi-boo/AI-GPU/commit/b6a2e24076e29ab22b34c9c98980fe829aa41df0)
+counts **88,214 / 500,000 production lines** (17.64%) and **105,510 separate verification lines**.
+The [AXI window drain](evidence/b2-wave-16/w16-hbm3e-axi-guarded-window-drain.json) passed 2,090 checks.
+It waits for the host to accept the old write response and the
+last read beat before changing the native memory grant. The
+fixture checked an old masked write against later modeled
+readback, independent peer progress, and a write denied by the new
+read-only grant.
 The [guarded DXA service](evidence/b2-wave-16/w16-dxa-guarded-descriptor-service.json) passed 15,364 checks in 889 cycles.
 One trusted submission stays owned across metadata publication,
 the true CTA aggregate if a child accepted, and the final held

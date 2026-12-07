@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`8fb4b17`](https://github.com/baabi-boo/AI-GPU/commit/8fb4b17d91c2fa387049b7807707e6c4b91c3322):
-87,946 production lines and 104,199 separate verification lines. The earlier
+[`b6a2e24`](https://github.com/baabi-boo/AI-GPU/commit/b6a2e24076e29ab22b34c9c98980fe829aa41df0):
+88,214 production lines and 105,510 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1467,6 +1467,17 @@ bank writes and a genuine media failure that preserved the committed
 prefix. Publication alone cannot release that lease. The [design](../../hw/rtl/dxa/v2/GUARDED_DESCRIPTOR_SERVICE.md)
 explains the separate acknowledgments and externally held grants.
 This remains opt-in modeled verification, not completion of Wave 16.
+
+## W16-HBM3E-AXI-GUARDED-WINDOW-DRAIN: old host responses before a new grant
+
+The [AXI window drain](evidence/b2-wave-16/w16-hbm3e-axi-guarded-window-drain.json) passed 2,090 checks.
+It waits for the host to accept the old write response and the
+last read beat before changing the native memory grant. The
+fixture checked an old masked write against later modeled
+readback, independent peer progress, and a write denied by the new
+read-only grant. The [design](../../hw/rtl/hbm3e/AXI_GUARDED_WINDOW_DRAIN.md)
+sets the local accepted-traffic boundary. No upstream queue flush,
+physical qualification or Wave 16 completion is implied.
 
 ## Coherent SoC boundary
 
