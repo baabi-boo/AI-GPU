@@ -1,0 +1,176 @@
+{
+  "adr": "ADR-007",
+  "checkpoint": "W16-DE-ZLIB-GUARDED-SOURCE",
+  "counts": {
+    "bad_length": 1,
+    "bad_span": 1,
+    "beat10": 16,
+    "beat8": 8,
+    "beat9": 32,
+    "byte_errors": 1,
+    "byte_req": 56,
+    "byte_rsp": 56,
+    "checks": 29231,
+    "cycles": 2123,
+    "decode_error": 2,
+    "delay_armed": 1,
+    "guard_errors": 1,
+    "guard_req": 56,
+    "guard_rsp": 56,
+    "jobs": 6,
+    "lane0": 24,
+    "lane1": 32,
+    "native_errors": 1,
+    "native_req": 56,
+    "native_rsp": 56,
+    "ok": 1,
+    "out_last": 2,
+    "output_holds": 114,
+    "phy_errors": 1,
+    "phy_reads": 56,
+    "phy_returns": 56,
+    "phy_writes": 0,
+    "post_fault_hold": 8,
+    "pre_fault_hold": 9,
+    "private_resets": 1,
+    "provisional_bytes": 252,
+    "queued_handoffs": 5,
+    "raw_input_bytes": 267,
+    "raw_launches": 3,
+    "raw_output_bytes": 252,
+    "raw_retires": 2,
+    "response_holds": 48,
+    "results": 6,
+    "source_error": 1,
+    "source_failures": 1,
+    "uncertain_bytes": 156,
+    "zlib_input_bytes": 388,
+    "zlib_launches": 4,
+    "zlib_retires": 3
+  },
+  "direct_simulate_log_sha256": "4a60eff1cc9db7550d81c3c1d31d76590ade9f88597fb4734b68f00ff1475cd7",
+  "direct_source": {
+    "revision": "abaf931452672aebdc60f11ee0cc1264fac3455f",
+    "tree": "40a142f80287d7d757bc5455e695f5dd79a9805f"
+  },
+  "evidence_level": "rtl_verified",
+  "fixture": {
+    "normal_frame_sha256": "484f055d4d8aa3af13da74dd58134c50781eee84a35e4fe1d8d246c96daf710b",
+    "payload_sha256": "a2f7b2068067b700375c7b4592c282df27ba594bbc7ee03ad64690bb73356043",
+    "reference_clean_codewords_sha256": "5f6e2f37cf3d7eb1dfa8d9c0d90fee860427861cb8e378e7ed2e768dccf8ffb6"
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "makefile_in_sha256": "cfcbc96d5e50f6ee184d4b11526b6b5b16cbde10aac5ee892540489f8fc8a44b",
+  "named_source": {
+    "revision": "619a3fe684d51aecfcfb099a203c9c42854c582a",
+    "tree": "af7c95af3ca978af283ecb8c7803a10255077971"
+  },
+  "named_summary_sha256": "9e8e18f8d0f1fa326a9daf2adfd475b0fa0434372933ad63c491b094e62a6940",
+  "negative_controls": {
+    "drop_held_output_after_source_error": {
+      "case": "real-phy-error-held-byte",
+      "cycle": 1052,
+      "exit_code": 1,
+      "guard_phy_output_counts": [
+        11,
+        11,
+        59
+      ],
+      "mutated_behavior": "drop the previously offered held output byte after an authentic source failure",
+      "mutated_rtl_sha256": "29e8a56c294032fac02b7aadd4025f1a5532bad034bd93d0e1920110d5f9d7a3",
+      "oracle": "media fault withdrew held byte, reset early, offered new work or escaped into receipt",
+      "outcome": "expected_compiled_simulation_failure",
+      "simulate_log_sha256": "f5571f958e7bf6babf0a4dc3309031bb2a01a460d761fd50da239b880ca4e67a"
+    },
+    "forget_private_decoder_abort_reset": {
+      "case": "clean-recovery-no-global-reset",
+      "cycle": 9073,
+      "exit_code": 1,
+      "guard_phy_output_counts": [
+        0,
+        0,
+        0
+      ],
+      "mutated_behavior": "apply the private reset to the feeder but not the actual zlib decoder",
+      "mutated_rtl_sha256": "594a8d35a71a08e9784875da2d6d3af12575f3363d94bd9e8ef80588ab54afd6",
+      "oracle": "bounded wait for guarded-source typed result",
+      "outcome": "expected_compiled_simulation_failure",
+      "simulate_log_sha256": "4ee0a720613398b4dcbcb96f92ade38bb3da52214a29cbedfb21954f3db1bc81"
+    },
+    "ignore_trusted_window_end": {
+      "case": "one-byte-past-window",
+      "cycle": 2100,
+      "exit_code": 1,
+      "guard_phy_output_counts": [
+        0,
+        0,
+        0
+      ],
+      "mutated_behavior": "ignore only the trusted upper bound, still enforce physical aperture",
+      "mutated_rtl_sha256": "34d618477ee0ccbed33920a23915e84c6cf381db5db7fe2de5ef21c79e58e8f2",
+      "oracle": "invalid window/length or altered descriptor reached the real zlib launch",
+      "outcome": "expected_compiled_simulation_failure",
+      "simulate_log_sha256": "ae5f088a9b4e01fb067d1ddb2f2634fa08b57a29d397a5a6eab2635ab3fc814f"
+    }
+  },
+  "schema_version": 1,
+  "scope": "Opt-in bounded zlib source from actual guarded memory RTL and dual-channel modeled PHY; one stored RFC1950 fixture on this media path, not renewed all-codec coverage. Actual source failure can retain one already-offered output byte. No stock/default/host/coherent/hardware/rollback claim.",
+  "silicon_measured": false,
+  "source_baseline": "2742dade4d12b0fc318f1f08c4b0ebf492c2954e",
+  "source_sha256": {
+    "hw/dv/hbm_de/run_de_zlib_guarded_source.py": "31de1a5f5842c3ac0a3b2f3c64bf9166a31bee0cfea258e348999beec4c5ff90",
+    "hw/dv/hbm_de/tb_de_zlib_guarded_source.cpp": "bf42e624abc1ed8413d7e2f09c21fe34f85ecbb42d800f7fe2579c291c47d15a",
+    "hw/dv/hbm_de/tb_de_zlib_guarded_source_top.sv": "a8ef7b1f27d3af7f1813cbe2b0f6abeec8d82abf55d1b12dd4db4c6c81e01707",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/rtl/de/VX_de_zlib.sv": "61e46199ce57670b0bac80c3cfad08787c87d4bc8c715a3e09fe5c0aa3439032",
+    "hw/rtl/de/VX_de_zlib_guarded_source.sv": "0aaea0f347902c07694a42fee4ef2a464e190c7d5f5c7701d53ffd9d0a76650a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "structural_check": {
+    "check_problems": 0,
+    "full_logic_mapping": false,
+    "generic_cells_including_memories": 1432,
+    "log_sha256": "000335e451a9a157d25dfc5c69c96181f899ec452528605e623782c542e29b2f",
+    "retained_inferred_memories": 12,
+    "source_revision": "5469cde136735c4192aca1eadda959e67eee85e6"
+  },
+  "target": "make wave16-de-zlib-guarded-source",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "6d1115c9568a34c37ed6155dfe178232a846c49cc6920d5d27057e7cad1ee7e4",
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_de_zlib_guarded_source_top.sv": "a8ef7b1f27d3af7f1813cbe2b0f6abeec8d82abf55d1b12dd4db4c6c81e01707",
+      "source/hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "source/hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "source/hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "source/hw/rtl/de/VX_de_zlib.sv": "61e46199ce57670b0bac80c3cfad08787c87d4bc8c715a3e09fe5c0aa3439032",
+      "source/hw/rtl/de/VX_de_zlib_guarded_source.sv": "0aaea0f347902c07694a42fee4ef2a464e190c7d5f5c7701d53ffd9d0a76650a",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "5.050"
+  }
+}

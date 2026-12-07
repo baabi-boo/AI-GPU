@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`99def4e`](https://github.com/baabi-boo/AI-GPU/commit/99def4e1b5a0faa02f11dd27801c876bb5c07999)
-counts **82,201 / 500,000 production lines** (16.44%) and **68,548 separate verification lines**.
+The verified program snapshot at [`619a3fe`](https://github.com/baabi-boo/AI-GPU/commit/619a3fe684d51aecfcfb099a203c9c42854c582a)
+counts **82,460 / 500,000 production lines** (16.49%) and **69,923 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -151,6 +151,10 @@ this is not physical Chipkill or validation of stored format by inspection.
 The opt-in [zlib envelope](evidence/b2-wave-16/w16-de-zlib.json) passed 123,390 checks on exact frame
 validation and Adler-32. It accepts one dictionary-free member with a
 32 KiB declaration and keeps decoded bytes provisional until the final result.
+
+The opt-in [guarded zlib source](evidence/b2-wave-16/w16-de-zlib-guarded-source.json) passed 29,231 checks through
+the actual RTL memory path with a modeled PHY. A genuine read error stops
+new work without withdrawing a byte already offered to the consumer.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

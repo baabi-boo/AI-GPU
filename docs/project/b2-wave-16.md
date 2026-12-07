@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`99def4e`](https://github.com/baabi-boo/AI-GPU/commit/99def4e1b5a0faa02f11dd27801c876bb5c07999):
-82,201 production lines and 68,548 separate verification lines. The earlier
+[`619a3fe`](https://github.com/baabi-boo/AI-GPU/commit/619a3fe684d51aecfcfb099a203c9c42854c582a):
+82,460 production lines and 69,923 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1036,6 +1036,16 @@ support gzip, Bitcomp, concatenated members or stock runtime routing.
 The [receipt](evidence/b2-wave-16/w16-de-zlib.json) records **123,390 checks in 16,602 cycles**,
 including driven ready/valid stalls between the testbench and RTL.
 This is not hardware timing or a full mapped netlist.
+
+## W16-DE-ZLIB-GUARDED-SOURCE: checksummed frames from guarded memory
+
+The [source adapter](../../hw/rtl/de/ZLIB_GUARDED_SOURCE.md) binds one
+owned READ client and a bounded physical window to the existing byte
+reader, feeder, and zlib wrapper. The [receipt](evidence/b2-wave-16/w16-de-zlib-guarded-source.json) records
+**29,231 checks in 2,123 cycles**. Real modeled source error,
+checksum failure, and malformed header are separate cases. Held output
+is honored before private decoder reset, and successful subsequent
+reuse does not reset the shared guard or assert rollback.
 
 ## Coherent SoC boundary
 
