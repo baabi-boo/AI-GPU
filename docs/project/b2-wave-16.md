@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`c63c240`](https://github.com/baabi-boo/AI-GPU/commit/c63c240dd4252076b5e235b5befc5b1e9e76e008):
-90,462 production lines and 116,504 separate verification lines. The earlier
+[`0218286`](https://github.com/baabi-boo/AI-GPU/commit/0218286f36d9b3027b56dc74170e237af2a95b95):
+90,654 production lines and 117,760 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1563,6 +1563,14 @@ acknowledged 64-byte HBM beat. The two selected CTAs each
 received 48 bytes, including out-of-bounds fill. A wider
 descriptor span was rejected despite a larger write grant. The [design](../../hw/rtl/dxa/v2/GZIP_READAHEAD_TENSOR_IMPORT.md)
 describes the programmed extent, proof and recipient boundaries. Wave 16 remains open.
+
+## W16-HBM3E-GUARDED-RS-PATROL-SERVICE: real foreground and finite repair
+
+The [shared RS patrol service](evidence/b2-wave-16/w16-hbm3e-guarded-rs-patrol-service.json) passed 3,022 checks.
+A younger same-beat read waited for the actual modeled repair
+acknowledgment, while a disjoint AXI write and read both completed.
+A separate failed repair took precedence over STOP and earned no credit. The [design](../../hw/rtl/hbm3e/GUARDED_RS_PATROL_SERVICE.md)
+sets the mount, admission and model boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

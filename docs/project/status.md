@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`c63c240`](https://github.com/baabi-boo/AI-GPU/commit/c63c240dd4252076b5e235b5befc5b1e9e76e008)
-counts **90,462 / 500,000 production lines** (18.09%) and **116,504 separate verification lines**.
+The local verified program snapshot at [`0218286`](https://github.com/baabi-boo/AI-GPU/commit/0218286f36d9b3027b56dc74170e237af2a95b95)
+counts **90,654 / 500,000 production lines** (18.13%) and **117,760 separate verification lines**.
+The [shared RS patrol service](evidence/b2-wave-16/w16-hbm3e-guarded-rs-patrol-service.json) passed 3,022 checks.
+A younger same-beat read waited for the actual modeled repair
+acknowledgment, while a disjoint AXI write and read both completed.
+A separate failed repair took precedence over STOP and earned no credit.
 The [committed-beat tensor import](evidence/b2-wave-16/w16-dxa-gzip-readahead-tensor-import.json) passed 16,657 checks.
 Real metadata selects rank-five im2col and SW32 for the
 acknowledged 64-byte HBM beat. The two selected CTAs each

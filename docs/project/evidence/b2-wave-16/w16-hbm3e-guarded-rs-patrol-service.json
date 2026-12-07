@@ -1,0 +1,257 @@
+{
+  "adr": "ADR-007",
+  "baseline": "93116c86bcf0da34fcef3c44a5dd6e5df2fbcbe9",
+  "checkpoint": "W16-HBM3E-GUARDED-RS-PATROL-SERVICE",
+  "counts": {
+    "checks": 3022,
+    "clean_mounts": 1,
+    "closed_wait": 1,
+    "controls": 1,
+    "cycles": 613,
+    "failed_runs": 1,
+    "foreground_ar": 2,
+    "foreground_aw": 1,
+    "foreground_b": 1,
+    "foreground_r": 2,
+    "foreground_w": 1,
+    "good_runs": 1,
+    "held_failed": 10,
+    "held_repair": 196,
+    "held_run_rsp": 18,
+    "held_same_beat": 194,
+    "lane0": 5,
+    "lane1": 4,
+    "model_commits": 2,
+    "native_corrected": 2,
+    "native_errors": 1,
+    "native_reads": 6,
+    "native_returns": 9,
+    "native_writes": 3,
+    "no_retry": 18,
+    "p0": 1,
+    "p1": 2,
+    "p2": 3,
+    "peer_b_while_held": 1,
+    "peer_r_while_held": 1,
+    "phy_reads": 6,
+    "phy_returns": 9,
+    "phy_writes": 3,
+    "port_accepts": 3,
+    "port_returns": 3,
+    "prelude_ar": 1,
+    "run_accepts": 2,
+    "same_r_hold": 9,
+    "wrong_mounts": 1,
+    "wrong_wait": 9
+  },
+  "direct_source": {
+    "native_result_sha256": "1e91594c143fc16959ee44ed5431b57d67857d81917a7b6a5bad8ca455db7573",
+    "revision": "bd356fda418a8867b66cfae11ea9426ec90a2d5c",
+    "tree": "80f3a445d7cddde06f31e34e59a2094df45d115d"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "guard_clients": 3,
+  "hosted_governance_verified": false,
+  "independent_expected_fixture": {
+    "clean_sha256": "833ac1012737d07252365e240a0f143a23907bdf77bd2b24c4d68f5a3bf22c23",
+    "damaged_sha256": "d55f0a4fed10cec2e18865ae039392ab9cfffe904f81f74c428297d40509c851",
+    "damaged_syndromes_per_lane": [
+      [
+        74,
+        101,
+        104,
+        42
+      ],
+      [
+        53,
+        137,
+        189,
+        168
+      ]
+    ],
+    "generator_descending": [
+      1,
+      30,
+      216,
+      231,
+      116
+    ],
+    "method": "Systematic polynomial division over GF(256), primitive polynomial 0x11d, roots 2,4,8,16; alternate bytes across two shortened RS(36,32) lanes. Peer merge changes only the four enabled byte positions.",
+    "peer_changed_bytes": [
+      [
+        2,
+        104,
+        143
+      ],
+      [
+        17,
+        98,
+        100
+      ],
+      [
+        41,
+        250,
+        236
+      ],
+      [
+        63,
+        142,
+        190
+      ]
+    ],
+    "peer_mask": "8000020000020004",
+    "peer_merged_codeword_sha256": "2e39eb63348b2a5436722c39ab98aad560c3748b80d7413c072243731d258488",
+    "scope": "Analytical logical codeword reference, not a hardware result."
+  },
+  "limits": {
+    "autonomous_start": false,
+    "coherent_socs": false,
+    "default_route": false,
+    "global_exclusivity": false,
+    "live_format_conversion": false,
+    "physical_chipkill": false,
+    "physical_hardware": false,
+    "rollback": false
+  },
+  "makefile_in_sha256": "a4214fb5506d1ad74f5bc5daa5201743a94a41cfacb1760bbc7369e9412fdf0c",
+  "named_source": {
+    "revision": "0218286f36d9b3027b56dc74170e237af2a95b95",
+    "summary_sha256": "a0c0f6fa7aed9ac1d49f2b1e8ccd2977809ac7d1941b61fa0514fe7417dc1831",
+    "tree": "968f72ff463a9f9d139bf3d50d9d6ed705f8fa0a"
+  },
+  "negative_controls": {
+    "drop_same_beat_older_scrub_debt": {
+      "compile_log_sha256": "6457ecd5a7426751739628c94b37f451cf1065a195c69f60cbc6a80f2b1af832",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "1dab139611407e765cc85c10ee924ef263b33b02e898b8a72b231f4efe63115a",
+      "observation": "test_hbm3e_guarded_rs_patrol_service: same-beat foreground native READ offered before held real repair WRITE resolved at cycle 165 (mount=2, runs=1, PHY=1/0)",
+      "simulate_log_sha256": "35189c8b62b326c0ca3a09869ff63dde2a480c8677d62255753123f14868c665",
+      "source_variant_path": "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+      "source_variant_sha256": "19f45d7b8d123cf0b639f2e1df04e1496503acaa980e392e7d9c8ab61615506b",
+      "translate_log_sha256": "d06e2cdd2f33f7a195343a147fdb449250f5f6435609a4f458abb50849c84e88",
+      "witness_scope": "The same-beat foreground path offered a native read while the true older repair still owned the terminal. The observation does not claim premature physical read acceptance."
+    },
+    "give_repair_credit_on_actual_failure": {
+      "compile_log_sha256": "3d4ffa93f62f517c6ae089ee9bd08e54a3d8e553296080a508afedecece42a66",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "950abfb6f5ce8ed784b394ab221dca7bd17c46e2f61fb51783f5c74dea9bad1f",
+      "observation": "test_hbm3e_guarded_rs_patrol_service: actual patrol summary incorrect (matched media failure must outrank accepted STOP and grant no credit) at cycle 585 (mount=2, runs=2, PHY=5/4)",
+      "simulate_log_sha256": "83db1d072819c542a24e07b69d638df0f629e4ab4f51707adeca1cfc0ed1d339",
+      "source_variant_path": "hw/rtl/hbm3e/VX_hbm3e_guarded_rs_patrol_service.sv",
+      "source_variant_sha256": "a9a44a188ca9ac6894b7c91940a4595b8648ccf0d8c740373aae8d30843ccc8e",
+      "translate_log_sha256": "5ca85cd7797b0fc679a3ea49937ebc80e0ae444200658c8bc12963059a48abca",
+      "witness_scope": "After a genuine held repair media error with accepted STOP, the offered typed terminal incorrectly credited a repair. No failed-target probe or rollback is being demonstrated."
+    },
+    "lose_foreground_byte_mask": {
+      "compile_log_sha256": "aeed4dca68992e035676ebb568498c26d7fb36d788fa03c2d63c6fdbbb27400b",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "c47e1cc9ca290d7b098118a85115edcd261c6221fd97d0aba58f4f546f78fa3e",
+      "observation": "test_hbm3e_guarded_rs_patrol_service: actual real guard input data/strobe changed at cycle 167 (mount=2, runs=1, PHY=1/0)",
+      "simulate_log_sha256": "d25117f9f02a83c84603ad8f7feae280a24fa5e00deb66ed4d5bc49d4a9ddc1d",
+      "source_variant_path": "hw/rtl/hbm3e/VX_hbm3e_guarded_rs_patrol_service.sv",
+      "source_variant_sha256": "269ed727fc816b1da844728b3f0ade07328a1053581f191d165ad2a286cccb75",
+      "translate_log_sha256": "6fb662c6463cc2804eafb94e2a3c9fcc18a33fa356811a6af8800d200d07af6d",
+      "witness_scope": "The actual guarded foreground request offered a bad mask. No corrupted stored beat is claimed by this control."
+    },
+    "open_on_incompatible_media_declaration": {
+      "compile_log_sha256": "88c70a7983c9f7f1af1dd1a1cf33e6e7fe57339c99fa561832a48da57edfa733",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "54f374081f93f6beeab5c24827de9d03cb7c62513dddfe338b8c0ef978f8ced8",
+      "observation": "test_hbm3e_guarded_rs_patrol_service: closed/wrong media admitted actual foreground or patrol/data work at cycle 7 (mount=1, runs=0, PHY=0/0)",
+      "simulate_log_sha256": "68a93fc33fdf2e58e61947d16f38ce8b74a4fe92587747d8e577d09ddb74e15a",
+      "source_variant_path": "hw/rtl/hbm3e/VX_hbm3e_guarded_rs_patrol_service.sv",
+      "source_variant_sha256": "96cd9c57fe5447e649f0e6c2b678f2becd532baf25d937ca0c486ab0641b1c32",
+      "translate_log_sha256": "b59aa6c3402bf026dce04c28147657062529364abac32a263df5e1e7ed2f38cf",
+      "witness_scope": "The wrong declaration was actually accepted and OPEN was observed. The AXI adapter had buffered upstream AR. The checker stops before sampling any erroneous raw guard or patrol transfer; no erroneous modeled data CAS is claimed."
+    }
+  },
+  "observed": {
+    "actual_clean_same_beat_read_after_committed_repair": true,
+    "actual_failed_beat_reprobed": false,
+    "actual_failed_repair_error_wins_accepted_stop": true,
+    "actual_failed_stop_run_attempted_clean_repaired": [
+      1,
+      0,
+      0
+    ],
+    "actual_good_run_attempted_clean_repaired": [
+      2,
+      1,
+      1
+    ],
+    "actual_held_repair_ack_blocks_same_beat_native_offer": true,
+    "actual_peer_masked_write_and_read_retired_while_held": true,
+    "upstream_axi_read_buffered_before_open": true,
+    "wrong_media_declaration_no_service_admission_or_data_cas": true
+  },
+  "schema_version": 1,
+  "scope": "opt-in finite RS patrol and two real foreground endpoints on one modeled store; no default route, coherent SoC, physical Chipkill or rollback qualification",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_guarded_rs_patrol_service.py": "fa2d31ae9268f7204faf4cf2e596f3bd7db98cd284470b572ddeb68b2fb5a2b4",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_rs_patrol_service.cpp": "f884f7d6edfccd5b2575a7cbf3e4cbe2c86b10e40e5b6ce3a50322f39eace830",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_rs_patrol_service_top.sv": "4638533c731181bb57a7dd5b05847209223ed95b46621c2973a4dfd8fb79ab90",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_rs_patrol_service.sv": "e614467e756a203a3741cf82b4726c336b443cb7aa89d2955c0100052e7f5c84",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699"
+  },
+  "target": "make wave16-hbm3e-guarded-rs-patrol-service",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "99088ead1628ab167f49eec320bb8f1ba2f11364dee585ad9ae1608882590bf1",
+    "classes_sha256": "85e8577f824928bfc9e587296f44d5fae61771ac9f8165568ab1a9b02ffbc9d4",
+    "rejected_parser_controls": 50,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11017400320,
+      "last_sampled_available_bytes": 11011604480,
+      "minimum_sampled_available_bytes": 11011604480,
+      "peak_sampled_artifact_bytes": 5795840,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_guarded_rs_patrol_service.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_guarded_rs_patrol_service_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_hbm3e_guarded_rs_patrol_service_top.sv": "4638533c731181bb57a7dd5b05847209223ed95b46621c2973a4dfd8fb79ab90",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+      "source/hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+      "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+      "source/hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+      "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_rs_patrol_service.sv": "e614467e756a203a3741cf82b4726c336b443cb7aa89d2955c0100052e7f5c84",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "8d423d54632fde1c5c6875290025e40914a268b2de20b9967a4aa7715e04abea",
+    "verilator_version": "5.050"
+  }
+}
