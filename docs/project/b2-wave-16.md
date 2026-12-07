@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`0dab2fb`](https://github.com/baabi-boo/AI-GPU/commit/0dab2fbc99c434d5316a0be554af8ffe9b4bc7b2):
-89,003 production lines and 110,198 separate verification lines. The earlier
+[`24f39d4`](https://github.com/baabi-boo/AI-GPU/commit/24f39d430fc0fd9eb6f58ac13ea6b8dde98ef18f):
+89,297 production lines and 111,699 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1527,6 +1527,15 @@ reported. No bytes from a
 failed or discarded fragment were emitted. The [design](../../hw/rtl/dxa/v2/HBM_TWO_SLOT_FRAME_FEED.md)
 sets the held-byte and accepted-read limits. This modeled checkpoint
 does not close Wave 16.
+
+## W16-DE-GZIP-READAHEAD-RECORD: checked record without a memory write
+
+The [checked read-ahead gzip path](evidence/b2-wave-16/w16-de-gzip-readahead-record.json) passed 30,852
+checks. It exposes a 64-byte record only after both real success
+receipts. The fixture separates CRC, size and source failures
+and exercises both receipt orders. No destination write occurs. The [design](../../hw/rtl/de/GZIP_READAHEAD_RECORD.md)
+sets the accepted-receipt and private reset boundaries. Wave 16
+remains open; this does not qualify physical hardware.
 
 ## Coherent SoC boundary
 

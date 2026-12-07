@@ -1,0 +1,222 @@
+{
+  "adr": "ADR-007",
+  "baseline": "e5469cca96ba18f68f3dc47f0ed353715207ed94",
+  "checkpoint": "W16-DE-GZIP-READAHEAD-RECORD",
+  "counts": {
+    "checks": 30852,
+    "cycles": 1613,
+    "dual_codec_hold": 9,
+    "frames": 7,
+    "guard_corrected": 1,
+    "guard_reads": 65,
+    "guard_returns": 65,
+    "gzip_fails": 2,
+    "gzip_results": 5,
+    "gzip_starts": 7,
+    "gzip_terminal_hold": 9,
+    "inputs": 419,
+    "lane0": 40,
+    "lane1": 25,
+    "media_discards": 1,
+    "media_drain_hold": 9,
+    "media_errors": 1,
+    "narrow_corrected": 1,
+    "narrow_reads": 65,
+    "narrow_returns": 65,
+    "native_corrected": 1,
+    "native_reads": 65,
+    "native_returns": 65,
+    "next_command_hold": 9,
+    "phy_reads": 65,
+    "phy_returns": 65,
+    "phy_writes": 0,
+    "private_resets": 3,
+    "provisional": 312,
+    "provisional_lasts": 4,
+    "raw_inputs": 337,
+    "raw_results": 4,
+    "raw_starts": 5,
+    "read_ahead_hold": 9,
+    "receipt_hold": 63,
+    "receipts": 7,
+    "records": 2,
+    "source_fails": 3,
+    "source_results": 7,
+    "source_starts": 7,
+    "source_terminal_hold": 9,
+    "trailer_hold": 27,
+    "trailers": 32
+  },
+  "direct_source": {
+    "native_result_sha256": "9f462265214614793b9e4b043b908dcf17f0049653b797c133ca642256ccff00",
+    "revision": "957ce91356bae9563f1bea3775a61d04a3d0a337",
+    "tree": "29f55b2d074236ff1f0b3aaf66d9d6ef6d8e530d"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "independent_expected_fixture": {
+    "crc32": "5810cade",
+    "frame_sha256": {
+      "clean": "eb5aaf1ed885acd877af052188effce50df456aa8936f9920502a5a4c538bba4",
+      "crc_only_bad": "f41ab3b28e2aa359543096451c1e3464fc652a54779e40ba27835fc7f30e7c8c",
+      "decoded64": "8cc452a48ede786c6a7b2e2cf503f3911e81b1962942ef1c0247d00c10e4f92d",
+      "isize_only_bad": "3a181974593b396d82f76537e283f48623ec4d48bda0735e58fa8052f7713c40"
+    },
+    "late_source_error": {
+      "address": 696,
+      "declared_frame_bytes": 87,
+      "expected_private_output_prefix_bytes": 56,
+      "expected_private_output_prefix_sha256": "cdc5a6be5e45b1393708a7b7b0c4432ec3f908567e2774460f5f558cd4fb157a",
+      "source_prefix_bytes": 71,
+      "source_prefix_sha256": "5205febe88d99769c005e9b1220085d3c34cf1154c2b4b432ccabfd42bb8318d"
+    },
+    "logical_frame": [
+      625,
+      712
+    ],
+    "method": "Generate payload byte i as (73*i+0x29)&255 for i=0..63; add FLG=0 fixed header, one stored DEFLATE block, reflected CRC32 and little-endian ISIZE. Flip CRC bit31 or ISIZE bit24 separately. Compute the expected greedy requests without using the RTL.",
+    "scope": "Analytical conventional gzip stored-member reference, not a native-runtime counter or artifact hash.",
+    "source_grant": [
+      576,
+      768
+    ]
+  },
+  "limits": {
+    "default_route": false,
+    "full_gzip": false,
+    "global_grant": false,
+    "hardware_timing_or_speedup": false,
+    "same_tag_replay": false,
+    "storage_publication": false
+  },
+  "makefile_in_sha256": "cf43700a82a7f77c8fc88738a2db02e5aa9af56b07c544d10eabb5dfde2c2179",
+  "named_source": {
+    "revision": "24f39d430fc0fd9eb6f58ac13ea6b8dde98ef18f",
+    "summary_sha256": "3103c3f9088eee6110fc2953a7a0aaa82b92cc52b9dfda950783ec263817a8c3",
+    "tree": "3322a00d79ab31bae16a581d3b47c9d88ac1487f"
+  },
+  "negative_controls": {
+    "expose_provisional_record": {
+      "compile_log_sha256": "4078174f50d79923fafd934ea0283b2a495cf191a7765fe0a69f97a39bec9989",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "1bc0409c6cd310432127c81732cc019c5f50aa3ccc0b0d7c8d96aa198c13e24f",
+      "observation": "test_de_gzip_readahead_record: provisional or failed record data leaked at cycle 360 (job=1 read=13/12 gzip=79/64)",
+      "simulate_log_sha256": "9caf926f687afd47218dbc32ced2e781746638ba5ee9f5a353b0b828ecc9b7f9",
+      "source_variant_sha256": "e796ce75d7517bc0ab6652746dd67413977ce90cfdf7ba989b118db3501f88ba",
+      "translate_log_sha256": "a3f960b0e285278948a278bd54655f2f9196d8be38428c5b5e09a6f0ba9c495e",
+      "witness_scope": "The checker sees nonzero private bytes on the public pins before any verified record transfer; no accepted early record is claimed."
+    },
+    "ignore_failed_gzip_with_full_stage": {
+      "compile_log_sha256": "4b6491883d8b11bf22b97d27dee4d6c009919dd7e9bf34e5cfbf6cec83ba2584",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "3b44493c545abcf4869051da9d4f17bf050f783c41674bd06dc3985e11320e91",
+      "observation": "test_de_gzip_readahead_record: typed result emitted without both required genuine receipts or source-failure cleanup at cycle 737 (job=2 read=13/13 gzip=87/64)",
+      "simulate_log_sha256": "2b492bae542a299894dad071915646e8a0a3d917e99530484ceb11a70660fb6f",
+      "source_variant_sha256": "0d198d75816bae994c45697cd9b92be9e31e738672113aac3f93fb9dc672c1d8",
+      "translate_log_sha256": "cb29dfcb4152c326cc06ea5f80cf6623d0361d585428e07ebb75b56a17311f04",
+      "witness_scope": "The result carries the wrong status on the offered failed frame. The experiment does not demonstrate an accepted bad record."
+    },
+    "publish_before_source_result": {
+      "compile_log_sha256": "49cedd019f03300d42088b848399b43379b536b5f7a602c55137f6c1d23e9139",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "2189e23e9d5a04eedb2649c535a30db93e6f0b846455bd9792c879b761ccc637",
+      "observation": "test_de_gzip_readahead_record: public record escaped after gzip alone with genuine P47 terminal held at cycle 387 (job=1 read=13/13 gzip=87/64)",
+      "simulate_log_sha256": "b7409185cea77d1a5721f38955e45245913688f34174916cb02eca1166ff8734",
+      "source_variant_sha256": "c1557817cc7cc60a93bab0eef6a409ff93b9e4405e486ebe04197daf089b37eb",
+      "translate_log_sha256": "a15997d16bddbbf0d3ad3efef17a3fb05d570a15b86f876ad73cb3662f3f343b",
+      "witness_scope": "The checker sees an incorrect result offer before the actual source receipt. No premature host transfer is claimed."
+    },
+    "reset_before_held_gzip_result": {
+      "compile_log_sha256": "6853bc4f8237379cb6d9d5194a283346b227dfa54b21a192af2c8c0844c63a2c",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "3c997866dab01ffd7b75ce189854dcdc8fe63725c16b4ab7301929a8d0dcb55b",
+      "observation": "test_de_gzip_readahead_record: genuine gzip held terminal withdrew at cycle 1587 (job=6 read=0/0 gzip=0/0)",
+      "simulate_log_sha256": "0d847ff53f4a35a49f1e4412ae4b6bcb796960264dc302c9a2f39f9c0b938516",
+      "source_variant_sha256": "e7d61d2d71b1b611e7bdf5333e21d922f2c0f72c8d63cd5ccc1a0d8ff5283695",
+      "translate_log_sha256": "8b5d13e281f76c5e222061c5cec5394e6d4a8d809b704020ad57692640032ae3",
+      "witness_scope": "An actual gzip terminal previously held with READY low withdrew VALID before acceptance after premature private cleanup. No synthetic codec result or record transfer was observed."
+    }
+  },
+  "observed": {
+    "actual_writes": 0,
+    "codec_only_reset": true,
+    "genuine_bad_length_held_on_distinct_zero_input_bad_span_case": true,
+    "older_true_media_fault_while_younger_owed_then_drained": true,
+    "real_corrected_input_still_yields_exact_record": true,
+    "separate_crc_and_isize_rejections": true,
+    "source_and_gzip_acceptance_orders_both_exercised": true,
+    "truncated_source_has_no_gzip_terminal": true
+  },
+  "schema_version": 1,
+  "scope": "opt-in validated 64-byte gzip output through the real ordered read-ahead and modeled PHY; no storage publication, full gzip, default route, global grant, hardware or performance claim",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_de_gzip_readahead_record.py": "6a5f2a32a12b783e3bdce2a2b47a05cfcb46717492ef0c8d0643c63d2c160b09",
+    "hw/dv/hbm_de/tb_de_gzip_readahead_record.cpp": "57e61230a81ebde338baac5bb1a483a9b2b5911ace497928b69da3af139bda8b",
+    "hw/dv/hbm_de/tb_de_gzip_readahead_record_top.sv": "e1093d584bbb17e2936f472b8a364c825bf32d7728e5beedc841fcbaa5a5b3e5",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+    "hw/rtl/de/VX_de_gzip_readahead_record.sv": "4ce9ff0ddf6135ddcdf0c9c4b55f5867bb8cd7fa354dd46bb697a78ca78fad54",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv": "d6031f333edf2fbc848644d81ec8b86e97144cb7945064b9bdbe8777d73bb372",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-de-gzip-readahead-record",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "fefcf7a420e6132d1587c32d4ced0c7266326e6d789bde58589ac171a0c7987a",
+    "classes_sha256": "b96b6a9a8622f68c2fd6638532a269110b6afd91e60b6922b368902bfd6e634f",
+    "rejected_parser_controls": 53,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11015303168,
+      "last_sampled_available_bytes": 11010023424,
+      "minimum_sampled_available_bytes": 11010023424,
+      "peak_sampled_artifact_bytes": 5279744,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_de_gzip_readahead_record.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_de_gzip_readahead_record_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_de_gzip_readahead_record_top.sv": "e1093d584bbb17e2936f472b8a364c825bf32d7728e5beedc841fcbaa5a5b3e5",
+      "source/hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "source/hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+      "source/hw/rtl/de/VX_de_gzip_readahead_record.sv": "4ce9ff0ddf6135ddcdf0c9c4b55f5867bb8cd7fa354dd46bb697a78ca78fad54",
+      "source/hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "source/hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv": "d6031f333edf2fbc848644d81ec8b86e97144cb7945064b9bdbe8777d73bb372",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "1f97b544f638febc8f4ad715c011918c56e0eb4144a8bff607b56618bb65b4e7",
+    "verilator_version": "5.050"
+  }
+}

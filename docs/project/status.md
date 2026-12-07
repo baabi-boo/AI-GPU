@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`0dab2fb`](https://github.com/baabi-boo/AI-GPU/commit/0dab2fbc99c434d5316a0be554af8ffe9b4bc7b2)
-counts **89,003 / 500,000 production lines** (17.80%) and **110,198 separate verification lines**.
+The local verified program snapshot at [`24f39d4`](https://github.com/baabi-boo/AI-GPU/commit/24f39d430fc0fd9eb6f58ac13ea6b8dde98ef18f)
+counts **89,297 / 500,000 production lines** (17.86%) and **111,699 separate verification lines**.
+The [checked read-ahead gzip path](evidence/b2-wave-16/w16-de-gzip-readahead-record.json) passed 30,852
+checks. It exposes a 64-byte record only after both real success
+receipts. The fixture separates CRC, size and source failures
+and exercises both receipt orders. No destination write occurs.
 The [DXA read-ahead frame feed](evidence/b2-wave-16/w16-dxa-hbm-two-slot-frame-feed.json) passed 5,033 checks.
 In one case, an error blocked a new request despite a free read
 slot. Other cases drained already accepted younger reads. Older
