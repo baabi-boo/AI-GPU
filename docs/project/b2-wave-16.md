@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`e239f06`](https://github.com/baabi-boo/AI-GPU/commit/e239f06555aa3ea255b90799c5f80e7628b28e1d):
-81,361 production lines and 60,359 separate verification lines. The earlier
+[`0997ef1`](https://github.com/baabi-boo/AI-GPU/commit/0997ef12bda6400e6d819cdb6ca79fa5ea2b472f):
+81,657 production lines and 62,587 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -970,6 +970,27 @@ The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-mask-k-reduce.json) bin
 arithmetic warning headers for each lint and translation phase. The PHY
 is modeled, and the comparison does not certify other masks, hardware
 performance, a fused dot, or stock execution.
+
+## W16-AF4S-MXFP4-GUARDED-RESULT-STORE: selected FP32 writeback
+
+The [leased store](../../hw/rtl/tcu/v2/AF4S_MXFP4_GUARDED_RESULT_STORE.md)
+uses the actual held vector and the existing guard's partial-write path.
+It stores only selected 32-bit words inside a captured writable window.
+The vector launch and terminal remain part of the ownership contract.
+
+The actual modeled test passed **181,808 checks in 10,802 cycles**.
+It exercises an upstream A failure, a destination excluded by the lease,
+a failed read-before-write, a failed final write, and a successful delayed
+write acknowledgment. Actual write payloads are checked against a full
+independently merged and encoded beat; the unchanged bytes are verified
+in that payload, not via a subsequent readback.
+
+```sh
+make wave16-af4s-mxfp4-guarded-result-store W16_VERILATOR=/path/to/verilator
+```
+
+The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-result-store.json) binds exact inputs and the two adversarial controls.
+These results do not claim device timing, rollback, or stock DMA support.
 
 ## Coherent SoC boundary
 
