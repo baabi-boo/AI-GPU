@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`e80eda3`](https://github.com/baabi-boo/AI-GPU/commit/e80eda325dd54b78938f49e499d1e1d87d1706cd):
-81,002 production lines and 58,330 separate verification lines. The earlier
+[`e239f06`](https://github.com/baabi-boo/AI-GPU/commit/e239f06555aa3ea255b90799c5f80e7628b28e1d):
+81,361 production lines and 60,359 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -945,6 +945,31 @@ The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-k-tile-reduce-guarded-a.json) p
 in each lint/translation phase, and two causal compiled controls. Standalone
 A-leaf generic synthesis reports no structural errors; there is no claim
 about full system synthesis, physical timing or stock/device integration.
+
+## W16-AF4S-MXFP4-GUARDED-MASK-K-REDUCE: masked vectors across K32
+
+The [vector owner](../../hw/rtl/tcu/v2/AF4S_MXFP4_GUARDED_MASK_K_REDUCE.md)
+uses the unchanged guarded A reader and masked B executor. It updates the
+selected FP32 bank and flags only at the accepted complete K vector, holds
+the final vector until accepted, and never offers a later A tile after a
+failed K.
+
+The actual simulation passed **150,297 checks in 10,904 cycles**.
+The three-column grouped run used 3 A and 27 B modeled reads versus
+9 A and 81 B in three one-hot runs, with all 36 FEDP group results and
+the three terminal columns matching. A matched K2 A fault and a separate
+matched final K2 B fault each report one completed K tile and no K3.
+The A fault also prevents K2 B. The two compiled controls reject stale
+per-column C and requesting K3 after a genuine A failure.
+
+```sh
+make wave16-af4s-mxfp4-guarded-mask-k-reduce W16_VERILATOR=/path/to/verilator
+```
+
+The [receipt](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-mask-k-reduce.json) binds the exact sources and 342 inherited
+arithmetic warning headers for each lint and translation phase. The PHY
+is modeled, and the comparison does not certify other masks, hardware
+performance, a fused dot, or stock execution.
 
 ## Coherent SoC boundary
 

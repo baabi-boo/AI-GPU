@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`e80eda3`](https://github.com/baabi-boo/AI-GPU/commit/e80eda325dd54b78938f49e499d1e1d87d1706cd)
-counts **81,002 / 500,000 production lines** (16.20%) and **58,330 separate verification lines**.
+The verified program snapshot at [`e239f06`](https://github.com/baabi-boo/AI-GPU/commit/e239f06555aa3ea255b90799c5f80e7628b28e1d)
+counts **81,361 / 500,000 production lines** (16.27%) and **60,359 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -124,6 +124,11 @@ The [guarded A source](evidence/b2-wave-16/w16-af4s-mxfp4-k-tile-reduce-guarded-
 real read-only guard client 6 and a modeled PHY. The existing reducer
 receives the real corrected A block, and its B-correction flag stays
 clear. Neither failing A block enters B or arithmetic.
+
+The [guarded masked vector reducer](evidence/b2-wave-16/w16-af4s-mxfp4-guarded-mask-k-reduce.json) passed 150,297 checks.
+It combines real modeled A reads with one shared B tile per K and
+carries each selected FP32 result forward only after a complete tile.
+Two distinct K2 transport faults terminate with one credited tile.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock
