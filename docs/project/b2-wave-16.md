@@ -1427,6 +1427,16 @@ ABC flow. It preserves native simulation as separate evidence.
 No library-specific timing, controller/PHY mapping, default route
 or physical claim changes the wave status.
 
+## W16-HBM3E-GUARDED-SCRUB-PATROL-FORMAL: bounded command ownership
+
+The [opt-in formal target](../../hw/rtl/hbm3e/GUARDED_SCRUB_PATROL_FORMAL.md) checks the exact
+patrol and permit port at a two-beat geometry with an abstract
+registered guard and no fairness assumption. Its [receipt](evidence/b2-wave-16/w16-hbm3e-guarded-scrub-patrol-formal.json)
+binds 23 assertions, two source-hold assumptions, six separate
+reachable cases, and the actual deadline-counterexample control.
+Native SECDED and synthesis evidence stay separate. This does
+not change default routing or close Wave 16.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

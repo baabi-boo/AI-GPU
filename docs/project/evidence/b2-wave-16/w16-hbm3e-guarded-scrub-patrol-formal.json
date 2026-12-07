@@ -1,0 +1,328 @@
+{
+  "adr": "ADR-007",
+  "baseline": "93bfb42416b13b81a95f633e116bf773388be551",
+  "checkpoint": "W16-HBM3E-GUARDED-SCRUB-PATROL-FORMAL",
+  "covers": {
+    "cover_attempt_limit": {
+      "meaning": "successful first beat exhausts attempt cap, not the whole range",
+      "mode": "negated_final",
+      "observed_bit": 1,
+      "step": 32
+    },
+    "cover_done_priority": {
+      "meaning": "successful last beat wins a simultaneous stop/time/cap race",
+      "mode": "negated_final",
+      "observed_bit": 1,
+      "step": 32
+    },
+    "cover_media_priority": {
+      "meaning": "real matching media failure wins and retains the failed cursor",
+      "mode": "negated_final",
+      "observed_bit": 1,
+      "step": 32
+    },
+    "cover_stop_drain": {
+      "meaning": "STOP drains true admitted work rather than time or count expiry",
+      "mode": "negated_final",
+      "observed_bit": 1,
+      "step": 32
+    },
+    "cover_unused_revoke": {
+      "meaning": "installed permit revoked on time veto before any command",
+      "mode": "negated_final",
+      "observed_bit": 1,
+      "step": 32
+    },
+    "cover_yield_and_pace": {
+      "meaning": "separate gap and foreground deferrals precede a second grant",
+      "mode": "negated_final",
+      "observed_bit": 1,
+      "step": 32
+    }
+  },
+  "evidence_level": "rtl_verified",
+  "evidence_sha256": {
+    "baseline/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "baseline/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "baseline/baseline-elab.ys": "8912dbd104368f3a5455ae7e08b2f3bd1224826bcd9e73749901c345d428c34f",
+    "baseline/baseline-smt2.ys": "f2f440c76a16793417ad06d62b6fef40a905dda9e26c6cac0c6f2849580a899f",
+    "baseline/cover_attempt_limit.ys": "0b18132bec22e68f577eac6bb44269cee2972f825b11224f34c8721a0d5a9cfe",
+    "baseline/cover_done_priority.ys": "8dcf5fdfc344a93575ee10e68914ad0bd3a971df44e1da043e1eb55828653d28",
+    "baseline/cover_media_priority.ys": "2fe13329eed34a72979b803858c79c3a10e514520f9b31f012ef2770b8d07d05",
+    "baseline/cover_stop_drain.ys": "d9fcd1ab5a1305d77c511088feaee1c7b38ccccaba6182d4c8b5df24e047644d",
+    "baseline/cover_unused_revoke.ys": "db3853a0f1def4b32ba838c12bb9002154f7285629a927d3d3b0bf5d9ff77d08",
+    "baseline/cover_yield_and_pace.ys": "dd6f4584d0ef242ee7a54493e112058ecdea679cd7e45611058b5e258a877c32",
+    "baseline/design.smt2": "8c4922ecd5d80fb2c7e3ae5d67f1ab40d06398e90bf21e2df0b26db107262407",
+    "baseline/formal_hbm3e_guarded_scrub_patrol.sv": "49c0f1ec3aa14cb1aee90fbe35be6784ab28714cae351975598eb90dcff31bac",
+    "baseline/lowered.il": "67132eb229bf3cbdb1ca7edac9e273afda47f1d908bacf71477e6fd416b8482f",
+    "baseline/lowered.json": "26855aa68f83d20051292e436b6063f72dd7ba35bb2686d04a6b232f453a1934",
+    "logs/baseline-bmc.log": "8e7b92ea1bffab9221a3e68fb55ff164f1433ece98596f84101109482e3ab319",
+    "logs/baseline-elab.log": "19d32646a7de26e2ef8119e21a27f1f7be7375e4329b37336c460df34b89833e",
+    "logs/baseline-smt2.log": "139d3fbdb57cc8c0082f91ed5c1523d82f43d6817851690f84608211585fcd0f",
+    "logs/cover_attempt_limit.log": "93c4460214b264c4897461ec6ddca570240f991b26bf8c051576a0b1823a67c8",
+    "logs/cover_done_priority.log": "4d69c024ab91cab0bfd7c3c0d5a2780a2ab80d902a1b83b80eb10d2b7cf9f7e0",
+    "logs/cover_media_priority.log": "4fbac4eed2b3ab025cab30145017752deee0a28bfbfe66189f81818c230685ce",
+    "logs/cover_stop_drain.log": "e5f9f15feb591397fac1ae5350d965653bd91ec0dade52fb5abdbde29cfe30be",
+    "logs/cover_unused_revoke.log": "c486917ad968adc10e4fef4d7dd37199a95a131c07b761fac995c69a6ba151c9",
+    "logs/cover_yield_and_pace.log": "6a0989375dc5c0db28db9ef761c1dd4bc6e9fd66dbaa4748faae48f8e848c381",
+    "logs/mutant-bmc.log": "c4c3717187295c089f6fbcac974b3718f98f6592a9b1b49fd338a6662a74e4a3",
+    "logs/mutant-elab.log": "dc2c7bf71f8f4da06bfb888ab09afa24f01b0df9d4dc7e40b91d0858b5c85c34",
+    "logs/mutant-smt2.log": "7e893a18d0fcae236c957d33c3ac7a5c7c98f2208834558e7204747352c7088a",
+    "logs/yosys-version.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+    "mutant/VX_hbm3e_guarded_scrub_patrol.sv": "0b1a1029592267f0aeaf0a10a145f4d49ff1ef49e2c0cc2176fd520e7a14f878",
+    "mutant/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "mutant/design.smt2": "f79e0053e1dda4fd41a16521a9f6793deca705769cba6216fdda8de598afc5b3",
+    "mutant/formal_hbm3e_guarded_scrub_patrol.sv": "49c0f1ec3aa14cb1aee90fbe35be6784ab28714cae351975598eb90dcff31bac",
+    "mutant/lowered.il": "1692f858ab842b8ce06fd24b35079a0f1adc0bc74a4b2c4cc8d1a2ce2e05d62e",
+    "mutant/lowered.json": "2e2b715bb33724e8a64d4c043be6b2167652bdfdd9c1f2a7b484ca0906005f85",
+    "mutant/mutant-elab.ys": "8912dbd104368f3a5455ae7e08b2f3bd1224826bcd9e73749901c345d428c34f",
+    "mutant/mutant-smt2.ys": "f2f440c76a16793417ad06d62b6fef40a905dda9e26c6cac0c6f2849580a899f"
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "makefile_in_sha256": "1ccbc2e883254838a08b4372c0764b4fefc800bdb7d31eb0d06c1daff3ba5f36",
+  "named_source": {
+    "revision": "98376626a0f5343c243684fe3c2a189deec9a663",
+    "summary_sha256": "a037f3153eaf00d771898f12eb004f3b2817eee29c76bb0da5bb11483ac77591",
+    "tree": "e00ec673039a7ded70c88ea92c491d6ec4b62cf7"
+  },
+  "negative_control": {
+    "all_assert_failures": [
+      "Assert failed in formal_hbm3e_guarded_scrub_patrol: unused_grant_veto_is_revoke"
+    ],
+    "changed_source": "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv",
+    "first_failed_step": 6,
+    "matching_assertion": "Assert failed in formal_hbm3e_guarded_scrub_patrol: unused_grant_veto_is_revoke",
+    "mutation": "remove elapsed deadline veto from ARMED only",
+    "netlists_sha256": {
+      "design.smt2": "f79e0053e1dda4fd41a16521a9f6793deca705769cba6216fdda8de598afc5b3",
+      "lowered.il": "1692f858ab842b8ce06fd24b35079a0f1adc0bc74a4b2c4cc8d1a2ce2e05d62e"
+    },
+    "source_sha256": {
+      "hw/dv/hbm_de/formal_hbm3e_guarded_scrub_patrol.sv": "49c0f1ec3aa14cb1aee90fbe35be6784ab28714cae351975598eb90dcff31bac",
+      "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "0b1a1029592267f0aeaf0a10a145f4d49ff1ef49e2c0cc2176fd520e7a14f878",
+      "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5"
+    }
+  },
+  "proof": {
+    "checked_step_range": [
+      0,
+      32
+    ],
+    "exported_assertions": 23,
+    "exported_assumptions": 2,
+    "lowered_assertions": 23,
+    "lowered_assumptions": 2,
+    "netlists_sha256": {
+      "design.smt2": "8c4922ecd5d80fb2c7e3ae5d67f1ab40d06398e90bf21e2df0b26db107262407",
+      "lowered.il": "67132eb229bf3cbdb1ca7edac9e273afda47f1d908bacf71477e6fd416b8482f"
+    },
+    "presat": true,
+    "solver": "bitwuzla"
+  },
+  "runner_sha256": "c31aa74042e50441c9556507d7794be09e6edc7a04cf2a1b4dbbd6b6f39f3b60",
+  "schema_version": 1,
+  "scope": {
+    "address_bits_for_proof": 1,
+    "claim": "bounded controller safety on actual patrol and permit at the abstract registered guard boundary",
+    "external_partner_has_owned_registered_typed_responses": true,
+    "fairness_or_eventual_response_assumption": false,
+    "physical_or_default_route": false,
+    "real_hbm_controller_or_phy_in_formal_model": false,
+    "tag_bits_for_proof": 2,
+    "unbounded_proof": false
+  },
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/formal_hbm3e_guarded_scrub_patrol.sv": "49c0f1ec3aa14cb1aee90fbe35be6784ab28714cae351975598eb90dcff31bac",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5"
+  },
+  "steps": {
+    "baseline-bmc": {
+      "argv": [
+        "suite/bin/yosys-smtbmc",
+        "-s",
+        "bitwuzla",
+        "--presat",
+        "--noprogress",
+        "-m",
+        "formal_hbm3e_guarded_scrub_patrol",
+        "-t",
+        "33",
+        "design.smt2"
+      ],
+      "elapsed_seconds": 22.993,
+      "exit_code": 0,
+      "log_sha256": "8e7b92ea1bffab9221a3e68fb55ff164f1433ece98596f84101109482e3ab319"
+    },
+    "baseline-elab": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-m",
+        "suite/share/yosys/plugins/slang.so",
+        "-s",
+        "baseline-elab.ys"
+      ],
+      "elapsed_seconds": 0.215,
+      "exit_code": 0,
+      "log_sha256": "19d32646a7de26e2ef8119e21a27f1f7be7375e4329b37336c460df34b89833e"
+    },
+    "baseline-smt2": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "baseline-smt2.ys"
+      ],
+      "elapsed_seconds": 0.032,
+      "exit_code": 0,
+      "log_sha256": "139d3fbdb57cc8c0082f91ed5c1523d82f43d6817851690f84608211585fcd0f"
+    },
+    "cover_attempt_limit": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "cover_attempt_limit.ys"
+      ],
+      "elapsed_seconds": 6.087,
+      "exit_code": 0,
+      "log_sha256": "93c4460214b264c4897461ec6ddca570240f991b26bf8c051576a0b1823a67c8"
+    },
+    "cover_done_priority": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "cover_done_priority.ys"
+      ],
+      "elapsed_seconds": 5.182,
+      "exit_code": 0,
+      "log_sha256": "4d69c024ab91cab0bfd7c3c0d5a2780a2ab80d902a1b83b80eb10d2b7cf9f7e0"
+    },
+    "cover_media_priority": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "cover_media_priority.ys"
+      ],
+      "elapsed_seconds": 5.333,
+      "exit_code": 0,
+      "log_sha256": "4fbac4eed2b3ab025cab30145017752deee0a28bfbfe66189f81818c230685ce"
+    },
+    "cover_stop_drain": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "cover_stop_drain.ys"
+      ],
+      "elapsed_seconds": 5.582,
+      "exit_code": 0,
+      "log_sha256": "e5f9f15feb591397fac1ae5350d965653bd91ec0dade52fb5abdbde29cfe30be"
+    },
+    "cover_unused_revoke": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "cover_unused_revoke.ys"
+      ],
+      "elapsed_seconds": 5.534,
+      "exit_code": 0,
+      "log_sha256": "c486917ad968adc10e4fef4d7dd37199a95a131c07b761fac995c69a6ba151c9"
+    },
+    "cover_yield_and_pace": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "cover_yield_and_pace.ys"
+      ],
+      "elapsed_seconds": 4.928,
+      "exit_code": 0,
+      "log_sha256": "6a0989375dc5c0db28db9ef761c1dd4bc6e9fd66dbaa4748faae48f8e848c381"
+    },
+    "mutant-bmc": {
+      "argv": [
+        "suite/bin/yosys-smtbmc",
+        "-s",
+        "bitwuzla",
+        "--presat",
+        "--noprogress",
+        "-m",
+        "formal_hbm3e_guarded_scrub_patrol",
+        "-t",
+        "33",
+        "design.smt2"
+      ],
+      "elapsed_seconds": 0.365,
+      "exit_code": 1,
+      "log_sha256": "c4c3717187295c089f6fbcac974b3718f98f6592a9b1b49fd338a6662a74e4a3"
+    },
+    "mutant-elab": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-m",
+        "suite/share/yosys/plugins/slang.so",
+        "-s",
+        "mutant-elab.ys"
+      ],
+      "elapsed_seconds": 0.215,
+      "exit_code": 0,
+      "log_sha256": "dc2c7bf71f8f4da06bfb888ab09afa24f01b0df9d4dc7e40b91d0858b5c85c34"
+    },
+    "mutant-smt2": {
+      "argv": [
+        "suite/bin/yosys",
+        "-Q",
+        "-T",
+        "-s",
+        "mutant-smt2.ys"
+      ],
+      "elapsed_seconds": 0.064,
+      "exit_code": 0,
+      "log_sha256": "7e893a18d0fcae236c957d33c3ac7a5c7c98f2208834558e7204747352c7088a"
+    },
+    "yosys-version": {
+      "argv": [
+        "suite/bin/yosys",
+        "-V"
+      ],
+      "elapsed_seconds": 0.008,
+      "exit_code": 0,
+      "log_sha256": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91"
+    }
+  },
+  "target": "make wave16-hbm3e-scrub-patrol-formal",
+  "tool_sha256": {
+    "bin/bitwuzla": "c431fcbda03829b2e06955be1b52186de2fcbd40415e86abad4704fb994bf40a",
+    "bin/tabbypy3": "76e89d5ea37ccf68a852116ed48c364e28cc69e193b769faa431bec7f7883684",
+    "bin/yosys": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+    "bin/yosys-smtbmc": "1eaa8457ba53f48df9c7023f2eac3a40022ddb005401a6214f25b7be364b6b08",
+    "lib/ld-linux-x86-64.so.2": "c5e80a563850d6ab5c2f2482e4202d9c1b71fbf44854b8c399e63527202c64e1",
+    "lib/libpython3.11.so.1.0": "1ef266e67e06b47f522e6c5fb47612f5cb9a73e9d647573d43c5d9f48970a9a2",
+    "libexec/python3.11": "851b1c9d27609b8ff34a9ca77d28d52a45be6fd1508dd8124ba5fdefde6b5dd9",
+    "libexec/yosys": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+    "libexec/yosys-smtbmc": "c6936cc0ffcfabc9eeef4a7158844e5908d72805f2d988fb5501898f55462692",
+    "share/yosys/plugins/slang.so": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+    "share/yosys/python3/smtio.py": "f8d67fd1626fbdf611aa4f34885206d0336aa7ef5193bc84d6926f0f515e0d88",
+    "share/yosys/python3/ywio.py": "537d38a17af01d67c4ff4c5e6fb88f01b4dad7d0f9f6cb5cd13e2429036d5cfb"
+  },
+  "verification_only_no_production_source_change": true,
+  "yosys_version": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang clang++ 21.1.8)"
+}
