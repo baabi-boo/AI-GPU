@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`055eb7f`](https://github.com/baabi-boo/AI-GPU/commit/055eb7f32654364d6b0bcebd4765a3da87ffda21):
-88,573 production lines and 107,958 separate verification lines. The earlier
+[`d6272f5`](https://github.com/baabi-boo/AI-GPU/commit/d6272f5898a102b6d85c38eedffaf570695912bf):
+88,740 production lines and 108,963 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1507,6 +1507,15 @@ matched all four path-normalized design and flow fingerprints.
 This adds verification, not production lines or physical results. The [design](../../hw/rtl/hbm3e/AXI_WINDOW_SYNTHESIS.md)
 separates the mapped hierarchy from the controller-only cases.
 Wave 16 remains open.
+
+## W16-DXA-HBM-TWO-SLOT-READ: concurrent memory, ordered result
+
+The [two-slot DXA reader](evidence/b2-wave-16/w16-dxa-hbm-two-slot-read.json) passed 2,090 checks.
+A younger read became ready while an older physical return was
+held, but the host still received the older result first. The
+same run verified cross-beat assembly, correction, media faults
+and an aperture reject with no lower traffic. The [design](../../hw/rtl/dxa/v2/HBM_TWO_SLOT_READ.md)
+limits this to the two opt-in read slots and modeled PHY. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

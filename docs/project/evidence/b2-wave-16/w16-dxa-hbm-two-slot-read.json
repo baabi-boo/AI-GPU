@@ -1,0 +1,172 @@
+{
+  "adr": "ADR-007",
+  "baseline": "654066590aa530952fae125ece657d18bf32df8d",
+  "checkpoint": "W16-DXA-HBM-TWO-SLOT-READ",
+  "counts": {
+    "aperture_admitted_under_hold": 1,
+    "aperture_behind_younger": 11,
+    "aperture_rejected": 1,
+    "checks": 2090,
+    "child_requests": 5,
+    "child_responses": 5,
+    "corrected_guard": 2,
+    "corrected_native": 2,
+    "cycles": 177,
+    "first_error_tail_quiet": 5,
+    "full_offer_hold": 61,
+    "guard_errors": 2,
+    "guard_reads": 6,
+    "guard_returns": 6,
+    "host_corrected": 1,
+    "host_errors": 3,
+    "host_hold": 51,
+    "host_requests": 5,
+    "host_responses": 5,
+    "lane0": 3,
+    "lane1": 3,
+    "media_errors": 2,
+    "native_reads": 6,
+    "native_returns": 6,
+    "no_same_edge_refill": 1,
+    "old_phy_held": 34,
+    "phy_reads": 6,
+    "phy_returns": 6,
+    "phy_writes": 0,
+    "split_ok": 1,
+    "younger_child_valid_before_old": 10
+  },
+  "direct_source": {
+    "native_result_sha256": "3e867538fb39b61388c3248190df35d80f1bb5ad02afc230e8fe75a31a495790",
+    "revision": "126d52389ecd072b46ef63e3b3f82e739de3ea41",
+    "tree": "c3762f185a105b56ccad7f3a62d8291c0e2aff80"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "cache": false,
+    "default_route": false,
+    "device_throughput": false,
+    "fairness": false,
+    "global_grant": false,
+    "malformed_replies_in_native_fixture": false,
+    "same_tag_replay": false
+  },
+  "makefile_in_sha256": "d154d92cabf0763fdcbb2fc475b67e42b076a0436f269aeb0f085d52fd205316",
+  "named_source": {
+    "revision": "d6272f5898a102b6d85c38eedffaf570695912bf",
+    "summary_sha256": "6579491df0851fcb8bd8056d04bbab61d7a7bc5b6ebef9817240875e4dfcec68",
+    "tree": "ce3408648c15d544137298c0f028060c7d3a1e7f"
+  },
+  "negative_controls": {
+    "credit_a_full_retirement_edge": {
+      "compile_log_sha256": "74f8f9861302f32240213621b5a82924d42605954f3e2401e252b441df1c6e09",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "d2e3782897c912618d76506886b288a56a39460045434725523c5344deb58ee9",
+      "observed_failure": "test_dxa_v2_hbm_two_slot_read: host acceptance is not one actual frozen-reader request at cycle 80 (host 2/0, raw 3/3, native 3/3)",
+      "simulate_log_sha256": "9844aaa98d34f7e0bf54f47ae7894dab10151b34a7e7a76ba48b3c953a0bccfe",
+      "source_variant_sha256": "49534828e05e15d8759549c719d76f6aa6790519eb2ac059e0ad77dfaa039512",
+      "translate_log_sha256": "f2ddbd12d12d3d6925d1dbb09870b88a918f217f1f3c0e0d41c1a84d894faa20",
+      "witness_scope": "The signals would credit a host request without a matching frozen reader request on the full retirement edge; the checker rejected the pre-edge observation."
+    },
+    "early_valid_on_younger_completion": {
+      "compile_log_sha256": "6d473dd63bba6224c3b8e297fda20604abda71ccf027f610b9962e839c48d88e",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "51c52be91c0bca4e87d6c116026497334e9366ac17e00b7fcc4a00af489ff1bb",
+      "observed_failure": "test_dxa_v2_hbm_two_slot_read: later true narrow result escaped ahead of the held older physical READ at cycle 42 (host 2/0, raw 2/1, native 2/1)",
+      "simulate_log_sha256": "712cc0deb7921817f3dc60831c245e66b18f6dabb7325b90870bf91ee97eb209",
+      "source_variant_sha256": "cf5bec479d284cd27a951658fb8f69201ee5b06b9abad865391cac058d3075a5",
+      "translate_log_sha256": "8ac37013808978f14eb08ea7fe74f0ab87925449c90d767b7fe6ea9f89fafe84",
+      "witness_scope": "The public result VALID became visible before the older read finished. A wrong host transfer is not claimed."
+    },
+    "lose_slot_one_correction": {
+      "compile_log_sha256": "3acd2736cf82ec0bc63025599559814f1c2b646c34f5523f973afe4e9c79bc07",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "068ef367ef8fb862f7dbfcb50e810c52c83fb4abb7f0094d49ead1bc35379584",
+      "observed_failure": "test_dxa_v2_hbm_two_slot_read: actual child narrow payload or sidebands mismatch at cycle 42 (host 2/0, raw 2/1, native 2/1)",
+      "simulate_log_sha256": "d5b43627324c2d08e9912e75eacdf69289f4db17cba2606351e58d2bed0176f6",
+      "source_variant_sha256": "fb72b1c442124e055b383a27f8cb50bf0639e1564b16732ba0a23740adcedcbc",
+      "translate_log_sha256": "38a176d6b7b5ff4765b969c7cdbbb44aac7773841cb3c90144746a83c5817fcd",
+      "witness_scope": "The checker observed a mismatch on the genuine younger child's corrected sideband, not a corrupted byte or an accepted erroneous host result."
+    },
+    "select_other_host_tag": {
+      "compile_log_sha256": "1e1beae33e858788bfb86daa7c9d592ce23218457b3daac55d13c12b090ea395",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "a6e63a9b7a3f1e2f75130c0076768042de78a5d750f47ad7739be8cf6adda95a",
+      "observed_failure": "test_dxa_v2_hbm_two_slot_read: host reordered or changed an opaque request tag at cycle 70 (host 2/0, raw 3/3, native 3/3)",
+      "simulate_log_sha256": "cd5bbe3d879e6160ce0be305a9588d69f3d091542b7ef2da90bf7f9817685578",
+      "source_variant_sha256": "87f270b0d4cfbb460afd26b6e40e56a216cc8e59585325bf78fbb71483df3286",
+      "translate_log_sha256": "36abf36eac45b38dc32d735146b83c16875f3d4aa890e8875c1b860742371e14",
+      "witness_scope": "The checker observed the wrong tag at the presented host result, before the incorrect result could transfer."
+    }
+  },
+  "observed": {
+    "actual_write_count": 0,
+    "aperture_reject_without_guard_or_phy": true,
+    "first_fault_skips_second_beat": true,
+    "full_no_same_edge_refill": true,
+    "matched_first_and_second_media_errors": true,
+    "second_fault_suppresses_prior_correction": true,
+    "two_lane_split_stitch": true,
+    "younger_child_valid_before_held_older_media_without_host_reordering": true
+  },
+  "schema_version": 1,
+  "scope": "opt-in two ordered DXA read slots over two dedicated real guard clients and modeled PHY; no default route, global grant, replay, cache or hardware qualification",
+  "silicon_measured": false,
+  "source_sha256": {
+    "hw/dv/hbm_de/run_dxa_v2_hbm_two_slot_read.py": "235a89ed26188a6f8b87599d7d3d01cc5ac37c354475427db30a3c051f6f5ded",
+    "hw/dv/hbm_de/tb_dxa_v2_hbm_two_slot_read.cpp": "feb0f706ff21af3f5ad2af29e1cb55501f1aed3bbcf2a69b2b4a31662bf44dd4",
+    "hw/dv/hbm_de/tb_dxa_v2_hbm_two_slot_read_top.sv": "fbaadddd86b30a4bea80c6c937ed24d035e672e96071c36868cb3b2983f8cfd5",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-dxa-v2-hbm-two-slot-read",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "f2f274ac08c81a23ccee96abf121c599a191c08e840e0d8d539096bb45198797",
+    "classes_sha256": "9fdde154090f4ea235bb096489a7bc544e85b40e19dcb78b9fd98c9e50958188",
+    "rejected_parser_controls": 41,
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11008585728,
+      "last_sampled_available_bytes": 11004170240,
+      "minimum_sampled_available_bytes": 11004170240,
+      "peak_sampled_artifact_bytes": 4407296,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_dxa_v2_hbm_two_slot_read.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_dxa_v2_hbm_two_slot_read_top"
+    },
+    "verilator_input_sha256": {
+      "source/hw/dv/hbm_de/tb_dxa_v2_hbm_two_slot_read_top.sv": "fbaadddd86b30a4bea80c6c937ed24d035e672e96071c36868cb3b2983f8cfd5",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+      "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+      "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "source/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "source/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "c348d15484a83ecbecacc90e891b1a69565d75a8ee39c4c44e2180750602f7f9",
+    "verilator_version": "5.050"
+  }
+}
