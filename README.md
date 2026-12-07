@@ -29,7 +29,7 @@ The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`87,525`** (`17.51%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`87,525`** (`17.50%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
 | — `rtl_silicon` *(SystemVerilog RTL)* | `78,372` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |

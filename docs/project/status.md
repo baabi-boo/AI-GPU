@@ -6,7 +6,7 @@
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
 The local verified program snapshot at [`a1077a0`](https://github.com/baabi-boo/AI-GPU/commit/a1077a0513d75dc3813b0e54fd7a7c1fd03feb45)
-counts **87,525 / 500,000 production lines** (17.51%) and **102,349 separate verification lines**.
+counts **87,525 / 500,000 production lines** (17.50%) and **102,349 separate verification lines**.
 The [guarded gzip record](evidence/b2-wave-16/w16-de-gzip-guarded-record-commit.json) passed 21,359 checks. It stages
 one 64-byte record privately, rejects separate late CRC32 and ISIZE
 failures without a destination write, and credits bytes only after
