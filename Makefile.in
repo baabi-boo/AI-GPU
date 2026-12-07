@@ -1,7 +1,7 @@
 include config.mk
 
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard wave16-symbol-ecc wave16-axi-guarded
-.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer
+.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane
 
 all: third_party hardware software tests
 
@@ -82,6 +82,17 @@ wave16-af4s-producer:
 	@set -eu; mkdir -p "$(W16_AF4S_OUT)/producer"; evidence=$$(mktemp -d "$(W16_AF4S_OUT)/producer/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s_roundtrip.py" \
 		--out-dir "$$evidence" --cxx "$(W16_AF4S_CXX)" --verilator "$(W16_VERILATOR)"
+
+W16_AF4S_PLANE_OUT ?= $(CURDIR)/wave16-af4s-plane
+wave16-af4s-plane:
+	@set -eu; mkdir -p "$(W16_AF4S_PLANE_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_PLANE_OUT)/run.XXXXXX"); \
+	export PYTHONDONTWRITEBYTECODE=1; \
+	python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_plane_store.py" \
+		--out-dir "$$evidence/plane" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)" --negative; \
+	python3 "$(VORTEX_HOME)/sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s_roundtrip.py" \
+		--out-dir "$$evidence/producer" --cxx "$(W16_AF4S_CXX)"; \
+	python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_w16_af4s_plane_cross.py" \
+		--out-dir "$$evidence/cross" --plane-run "$$evidence/plane" --producer-run "$$evidence/producer"
 
 clean:
 	$(MAKE) -C sw clean

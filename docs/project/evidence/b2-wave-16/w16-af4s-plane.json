@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AF4S-PLANE",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Opt-in AF4S decoder-to-two-private-modeled-sinks adapter, separate packed weights and opaque scales, commit-gated terminal response. No real load path or destination rollback.",
+  "source_baseline": "b9905a6217bbca7bf5c12824ee8b0a18b081a67c",
+  "native_target": "make wave16-af4s-plane",
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "cxx": "g++ (Debian 14.2.0-19) 14.2.0"
+  },
+  "source_sha256": {
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/dv/hbm_de/tb_de_fp4_plane_store.cpp": "792d8e2d2498999f8895c4923f2c2311e95652acc0f8839486b8b48d91a9b577",
+    "hw/dv/hbm_de/de_fp4_vectors.py": "8456ba3aa6a68e5850e4bbba21a41486007e3fe65a50a966c64577e6d9bb4e1a",
+    "hw/rtl/de/FP4_SPARSE_V1.md": "362071cda011b9c6d85601fb64199f30c4e3f114a28caa15cc80d9e34fab49fb",
+    "hw/rtl/de/FP4_PLANE_STORE.md": "0c83b49eb9d4d67830f786386fe8234419673ebc16daf8ac502b890e0b93016c",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_de_fp4_plane_store.py": "c39f54e091887501969c7c1e663aacd4539509fb39ee00833d8180531d8049f6",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s_tool.cpp": "b46efd4f3bcf6ae00f401364cd25178b95b1e94bf05d342698c3ce71efa6cfaa",
+    "sw/libs/aigpu_quant/fp4_sparse/README.md": "d1a301ce9ce558caf843b95a9160824c6142a7571f536be35faa22346d93fe76",
+    "sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s.cpp": "6e90ab037cc7a98e4894653b9ca67a5ab6d24a8fef984dda9d8d2dbd0ec0d227",
+    "sw/libs/aigpu_quant/fp4_sparse/tests/test_af4s_roundtrip.py": "43303fe7de80c4a370fc05888d8342e62f67a724a6a7b596f6af86e9d18ac00e",
+    "hw/dv/hbm_de/run_w16_af4s_plane_cross.py": "248cd7d1fddf7382fdccd81c704a5270bf11fb3629f7d6ff1c7e8c3336dcb49d"
+  },
+  "standalone": {
+    "outcome": "pass",
+    "simulator_assertions_enabled": true,
+    "counters": {
+      "checks": 234250,
+      "jobs": 105,
+      "successful": 75,
+      "unsuccessful": 30,
+      "blocks": 2063,
+      "bytes_consumed": 14833,
+      "weight_stalls": 2475,
+      "scale_stalls": 10546,
+      "weight_ahead": 1489,
+      "scale_ahead": 45,
+      "ack_wait": 2069,
+      "zero_latency": 1336,
+      "response_stalls": 525,
+      "reset_aborts": 1,
+      "cycles": 55044
+    },
+    "corpus_sha256": "1d10cbc55ec0b68ac9ff39b15570319091d4021ef8773ff76dedae4fcebf391f",
+    "binary_sha256": "3933e3ec9aa662bd3da9d878ca26b98a8678e0f1d8095ab7bd51bc37ac232f02",
+    "raw_log_sha256": {
+      "verilator": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "fixtures": "fbab10d01d524f43a5210a405229f3e9bc206c484cf6e18fee7777c4c8173119",
+      "lint": "5936fcd616e922946ea1878835fbefcab080042bf18bbab07d1afce7f2094d32",
+      "lint_small_aperture": "798444f1449f665aa79246f4623622c040f05a201ada086464b4acb000d43006",
+      "build_reference": "5fa1cc214766b0b2fb77c9f6a4e48ff14cfe16884820d2e01a2daabc3bb5336b",
+      "simulate": "10402f6f07afd5d807bff7389d3ef5e84f2f6f5ddbaa3c72b303322f26d8535e",
+      "mapped_synth": "8264fdacc735f547fb842fa4047521219f5d00f45d0bd3400ba0b30f5a00466d",
+      "build_reply_before_destination": "589d6b4da939314bd63a2a9145fda61c863b28254cefe8cfc48e65d505881c0c",
+      "build_flip_scale_high_bit": "26fc54ac78cbacc621efe6815d39e2fae68449d0391e94d5814ea75426782b7e"
+    },
+    "small_aperture": {
+      "address_bits": 11,
+      "max_blocks": 31,
+      "lint_only": true
+    },
+    "rejected_parser_controls": 9,
+    "generic_mapped_synthesis": {
+      "outcome": "pass",
+      "scope": "Default standalone decoder and plane adapter only",
+      "check_problems": 0
+    },
+    "live_negative_controls": {
+      "reply_before_destination": {
+        "returncode": 1,
+        "expected_detail": "result published before terminal staging completion",
+        "rtl_sha256": "ef00b317510128d1d45cff8c0cde0550c7661d57099b0c8cfc38d28bb6e1ca73",
+        "binary_sha256": "9fe3df84cb992fcd98346163c7bd0c58170fcb5f6f7aa05b1ec60befb3914992",
+        "log_sha256": "ba3736fa03fb587e40a731baf1c883e4ab46dbd9a4e29031ba16a98433619c3d"
+      },
+      "flip_scale_high_bit": {
+        "returncode": 1,
+        "expected_detail": "opaque scale byte mismatch",
+        "rtl_sha256": "789c99e5684437f5987ec81ba729fa7e9fe8c9e9e25b0b712f60085d11674754",
+        "binary_sha256": "326bfd09ba377928ca213272386c0635d6584666b28aedfc3ff4b943a52ca400",
+        "log_sha256": "e0e24fd83fe1b3183811ddf959a7d3995126e90569fb191c4ad23e57f605b740"
+      }
+    }
+  },
+  "actual_producer_cross_check": {
+    "outcome": "pass",
+    "counts": {
+      "checks": 337199,
+      "jobs": 108,
+      "successful": 78,
+      "unsuccessful": 30,
+      "blocks": 3092,
+      "bytes_consumed": 17262,
+      "weight_stalls": 3689,
+      "scale_stalls": 16907,
+      "weight_ahead": 2383,
+      "scale_ahead": 48,
+      "ack_wait": 2157,
+      "zero_latency": 2025,
+      "response_stalls": 540,
+      "reset_aborts": 1,
+      "cycles": 70207
+    },
+    "additional_cli_decoded_blocks": 1029,
+    "scope": "Three real CLI frames appended to the baseline corpus; actual writes scored against original input weights and scales",
+    "producer_binary_sha256": "106f9048a52bf865a23934b8b3df16ab0621cd4345356503df14149bd028fde1",
+    "producer_summary_sha256": "12f18a99a0ff4edc908d566a2cb358a30cfe958604b8157e89874f3ce5861052",
+    "plane_summary_sha256": "46c861a66684cd0f427d80e466caa24faf34c8deb70f664c3db7c2ee5a085bf3",
+    "baseline_binary_sha256": "3933e3ec9aa662bd3da9d878ca26b98a8678e0f1d8095ab7bd51bc37ac232f02",
+    "combined_corpus_sha256": "a75c2918a7fdc268008fbdc4cfe94b5043c04e4679f897e3cd31f6b740d99744",
+    "sim_log_sha256": "be89083360268bb00599ee909911724c51b653225d9d22323908103836552850",
+    "cli_cases": {
+      "sparse_example": {
+        "blocks": 1,
+        "plain_bytes": 17,
+        "frame_bytes": 16,
+        "weights_sha256": "1a8209c3ded642e950947c70bc0157208c0e49e55ce4398841ffd36bc5d94fe9",
+        "scale_sha256": "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89",
+        "af4s_sha256": "a351ed426d57d47e005307cc9b5ad272ccd8195efc8c1effd90cce8697246a38"
+      },
+      "mixed_records": {
+        "blocks": 4,
+        "plain_bytes": 68,
+        "frame_bytes": 63,
+        "weights_sha256": "7a2ba3a592ab6916d466d47f4fc324a869f667f806c8633b1aa784e77fcf5aca",
+        "scale_sha256": "c57902c30b0caf40ee0fd4079728140e2c85ad80e086f23d6ff8e4a18d537482",
+        "af4s_sha256": "18a0789a68ddbee00ef36cb7f5bbc51079368bef7aca08e97b671038d46a4f72"
+      },
+      "maximum_frame": {
+        "blocks": 1024,
+        "plain_bytes": 17408,
+        "frame_bytes": 2350,
+        "weights_sha256": "5e28abc279f937764a1651906774b7456adfe7ad3570da691dd534a4174e9f8e",
+        "scale_sha256": "84a9662c35ff52f61e5ff2e3d11cd879d685bd10ded972dffe3ae0611c407f3c",
+        "af4s_sha256": "144e17bea86f3f89fd1f8dc9c43d7b145487e97ee4a4a07ec99ca4358190da2b"
+      }
+    }
+  },
+  "unchanged_scope": {
+    "upstream_af4s": "b9905a6217bbca7bf5c12824ee8b0a18b081a67c",
+    "raw_de_codec_id_3": "unsupported"
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact two-sink contract and frozen adapter, bounded range/disjointness, ordered data and commit-gated response, live early-publication/scale failure controls, independently reconstructed actual CLI bytes and original-plane expectations"
+  },
+  "remaining_scope": [
+    "Callers must keep destinations private, retire an accepted write only on a truthful terminal acknowledgment, and co-reset/flush on cancellation. No automatic publication or rollback.",
+    "No native HBM source reader, coherent SoC/TCU path, numeric/throughput qualification, Bitcomp, or complete Wave 16."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

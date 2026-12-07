@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-AXI-GUARDED](https://github.com/baabi-boo/AI-GPU/commit/eaaca351797810a79cbbd362aed1000d05c4dac5):
-76,650 production lines and 34,022 separate verification lines. Wave 16 adds
+[W16-AF4S](https://github.com/baabi-boo/AI-GPU/commit/b9905a6217bbca7bf5c12824ee8b0a18b081a67c):
+77,160 production lines and 35,085 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -331,6 +331,41 @@ generic-mapped decoder. See the [source-bound evidence](evidence/b2-wave-16/w16-
 The raw DE ABI and unsupported codec ID 3 are unchanged. This is not Bitcomp,
 an OCP interchange container, the separate FP4 plane adapter, an HBM/DXA/TCU
 integration, a model-weight compression benchmark, or physical qualification.
+
+## W16-AF4S-PLANE: opt-in storage into two private planes
+
+The [plane adapter](../../hw/rtl/de/FP4_PLANE_STORE.md) connects the existing
+AF4S decoder to separate opt-in weight and scale sinks. Weights use 16
+packed bytes per block; scales use one exact byte per block. The adapter
+rejects intersecting or out-of-range destination spans before reading the
+frame. Each sink provides one ordered terminal result per accepted write.
+Input acceptance at a FIFO or switch is not a completed write.
+
+A successful terminal response comes only after exact decode and both
+staging planes have completed. The caller still owns publication: keep the
+planes private until successful response. A failure can leave partial writes
+and returns zero published lengths. This adapter neither rolls back memory
+nor automatically publishes a tile. Reset requires both endpoints to flush
+pending writes and completions with the adapter.
+
+The asserted standalone bench passed **234,250 checks** across 105 jobs,
+including two live mutations rejected for early completion and altered scale
+data. With the three actual C++ CLI frames appended, the same RTL bench passed
+**337,199 checks** across 108 jobs and compared 3,092 blocks, 1,029 of them
+from those frames. The cross-check reconstructs expected bytes from the
+original CLI inputs, not from the decoder outputs. See the
+[source-bound evidence](evidence/b2-wave-16/w16-af4s-plane.json).
+
+```sh
+make wave16-af4s-plane W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build. The target builds the asserted
+RTL and the C++ producer, seals both source sets, checks the standalone
+decoder-plus-adapter with generic Yosys mapping, and replays CLI bytes into
+modeled private sinks. It retains fresh receipts under `W16_AF4S_PLANE_OUT`.
+This is neither an HBM source adapter nor a wired TCU, SoC, or physical
+memory datapath. Legacy raw DE and its unsupported selector 3 are unchanged.
 
 ## Coherent SoC boundary
 
