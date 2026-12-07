@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`6ce6204`](https://github.com/baabi-boo/AI-GPU/commit/6ce6204f24a5a5941e928e1f16a18fde1b786b34)
-counts **78,362 / 500,000 production lines** (15.67%) and **40,293 separate verification lines**.
+The verified program snapshot at [`34eefdb`](https://github.com/baabi-boo/AI-GPU/commit/34eefdb401c06f34c89b818ba2860c3bd372bad7)
+counts **78,388 / 500,000 production lines** (15.68%) and **40,520 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -48,7 +48,13 @@ handshakes. The [native-source checkpoint](evidence/b2-wave-16/w16-af4s-native.j
 There is no real TCU/SoC attachment, physical PHY qualification, change to legacy DE, or Bitcomp.
 The [host MXFP4 B layout](evidence/b2-wave-16/w16-mxfp4-b-layout.json) matches the stock host
 packer word-for-word over 646 cases and a separate 128-byte fixture. The actual stock TFR
-kernel, SimX, and RTL simulation are outside that CPU-only evidence.
+kernel, SimX, and RTL simulation are outside that CPU-only evidence. The
+[AF4S B publication boundary](evidence/b2-wave-16/w16-af4s-b-publish.json) passed
+12,348 checks with the actual loader and repack RTL at a five-port memory model.
+Two descriptors were published after terminal plane and metadata acknowledgments
+and 14 commands returned no descriptor. The published five-client guard had a
+separate lint-only check, not a functional run here. No mapped synthesis, physical
+memory, or stock-kernel execution was qualified.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

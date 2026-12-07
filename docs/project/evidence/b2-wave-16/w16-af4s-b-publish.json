@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AF4S-B-PUBLISH",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "34eefdb401c06f34c89b818ba2860c3bd372bad7",
+  "native_target": "make wave16-af4s-b-publish",
+  "scope": "Single-job AF4S B publication for N=16/logical K=64 after both original private planes and derived metadata are acknowledged. Actual publisher and native-stage RTL at modeled guarded-client ports. No actual guard in functional simulation.",
+  "source_sha256": {
+    "hw/rtl/de/VX_de_fp4_b_publish.sv": "cf8eb035be75f45964d45f7220da530dda8e922eb081b7a8054202a61cd6f65c",
+    "hw/dv/hbm_de/tb_de_fp4_b_publish.cpp": "289e786dc7ce9c55eff83d7eaaec6d97e64673e333db5d43b585fe2f8afe2d6f",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+    "hw/rtl/de/FP4_B_PUBLISH.md": "a73c088a357ee5c0d0ef2d605014556557fb1b1483d64afd209772994c4b641a",
+    "hw/dv/hbm_de/run_de_fp4_b_publish.py": "8db4b72a9415605fc715c1516e20046dc6db887e3762f0b616bc95cceb4fb24a",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8"
+  },
+  "unchanged_parent_sha256": {
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "docs/project/b2_program_ledger.json": "430a335748fa43364066ad678173114aea87a1771850546312cd1fc875d2a8b2"
+  },
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "96deacfac92ff929cc6d04b5d4cbb567a3e730eb393b159d684a9a375c88f69b",
+    "generated_makefile_sha256": "740858c60eea83d224a3931e25bbd835da5ac3f31ba7bf36b6c8eec3175283e1",
+    "summary_sha256": "23dead24609bb09460a52f6d4f904aa03cf087da427572fb0cdf8b22afb2d292",
+    "run_log_sha256": "6d2318d99c83b1664df9cd2e696d533ae3a77f012451ee7f16a20a1a930a38ca",
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "lint_publisher.log": "8373c5a670cc40e67dd81dec55fe86a98112a13e21ad90a803b3949d19939329",
+      "lint_published_five_client_guard.log": "82eb50d4b4499fa6bb6c478eebf3f6e1363ac67ff17f6f00f5ccc1bd68a7ab02",
+      "translate_functional.log": "58fb1b0973af44794880b4bfdb1666ee142fa5b96bc6d71855331381681d0522",
+      "compile_functional.log": "6eae5a317d7afd47c0d67b9751fc73b546cc16619af621d800c7fc0ad4e18bbf",
+      "simulate.log": "12843f641f567420163557f53826bd4b1ab3a3f87f91bfadf922e864af5fc3eb",
+      "translate_early_metadata_ingress.log": "66913e69d1e7be0151ef808e623b527d89fd34fa70fbeba53027e76688748561",
+      "compile_early_metadata_ingress.log": "1946e42a4cf09b24c7f462875a56bf3a75d9e93eb4ce2c35dde1f742adf3fba7",
+      "simulate_early_metadata_ingress.log": "242419d50a4a035f1072206db099ea275dd0cd6e4b3f34d2e7ef61bbeff8f33b"
+    },
+    "functional_and_mutant_build_inputs": {
+      "functional": {
+        "verilator_manifest_sha256": "e315d838d8f1978c975258a2c3da929556500b674421f6c2706eb1c2d0dcabc2",
+        "parsed_rtl_and_tool_inputs_sha256": {
+          "source/hw/rtl/de/VX_de_fp4_b_publish.sv": "cf8eb035be75f45964d45f7220da530dda8e922eb081b7a8054202a61cd6f65c",
+          "source/hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+          "source/hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+          "source/hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+          "source/hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+          "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        },
+        "host_dependency_logs_sha256": {
+          "af4s.d": "b017f99be57597fae26ed77140bdf41c4d42c8e6483b17c55446c649d0f4cd7b",
+          "mxfp4_b_layout.d": "d0df2b54d458300a326b92cf25e52550959c709e11b2e3bb622a3eb40226fb4c",
+          "tb_de_fp4_b_publish.d": "69e3c7ed42cf7b125278dd91eeb6337f94f65edf518886bd58e99b39eb67b3b6"
+        }
+      },
+      "early_metadata_ingress": {
+        "verilator_manifest_sha256": "364b497f4b4e53b205370877ed4feb2d473cd7b90ce682a9ce970dc16043b6f4",
+        "parsed_rtl_and_tool_inputs_sha256": {
+          "negative/VX_de_fp4_b_publish.sv": "ea159e1cca5fc46b2d774d0a2a33fb1131720c0a4a903a706e7cd28d8ee2d491",
+          "source/hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+          "source/hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+          "source/hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+          "source/hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+          "source/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        },
+        "host_dependency_logs_sha256": {
+          "af4s.d": "b017f99be57597fae26ed77140bdf41c4d42c8e6483b17c55446c649d0f4cd7b",
+          "mxfp4_b_layout.d": "d0df2b54d458300a326b92cf25e52550959c709e11b2e3bb622a3eb40226fb4c",
+          "tb_de_fp4_b_publish.d": "69e3c7ed42cf7b125278dd91eeb6337f94f65edf518886bd58e99b39eb67b3b6"
+        }
+      }
+    },
+    "maximum_build_artifacts_bytes": 134217728,
+    "max_observed_allocated_artifacts_bytes": 3108864,
+    "min_observed_raw_available_bytes": 11861512192,
+    "no_pch_build": true
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "host_cxx_standard": "C++20"
+  },
+  "strict_lint": {
+    "outcome": "pass",
+    "publisher_with_actual_stage_rtl": true,
+    "separate_published_guard_only": {
+      "outcome": "pass",
+      "clients": 5,
+      "client_tag_bits": 8,
+      "native_tag_bits": 8,
+      "instantiated_in_functional_test": false
+    },
+    "flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ]
+  },
+  "simulation": {
+    "outcome": "pass",
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "counts": {
+      "checks": 12348,
+      "commands": 16,
+      "published": 2,
+      "rejected": 14,
+      "exact_bytes": 1344,
+      "masked_puts": 526,
+      "plane_fences": 2,
+      "terminal_meta_fences": 1,
+      "wrong_echoes": 2,
+      "blocked_commands": 13,
+      "held_offer": 187,
+      "held_result": 103,
+      "cycles": 8125
+    },
+    "binary_sha256": "e1803b69f4c45cf6388d1df9e64d3f19ced475578769ea84f8339c398c7690be",
+    "model": "Five separately modeled guarded-client ports, actual AF4S producer/host metadata packer and an independent byte predicate. Exact modeled bytes comprise two sets of 512 B weights, 32 private raw scales, and 128 B metadata.",
+    "output_scope": "After terminal weight/scale/metadata acknowledgments, descriptor includes B and MX_B only. Wrong echoes do not complete an accepted operation. Some failed jobs can leave private data; no rollback.",
+    "observed_nonpublication_split": {
+      "preflight": 8,
+      "runtime": 6
+    }
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "not_run",
+    "scope": "No synthesis claim for the publisher or five-client binding."
+  },
+  "negative_controls": {
+    "rejected_result_parser_controls": 7,
+    "early_metadata_ingress": {
+      "outcome": "expected_failure",
+      "cycle": 1048,
+      "returncode": 1,
+      "expected_detail": "published before all terminal guarded plane acknowledgments",
+      "binary_sha256": "2a7647272b8f38e27234c6fba7c65031ff479d82258262d17f76304ddd5508d6",
+      "rtl_sha256": "ea159e1cca5fc46b2d774d0a2a33fb1131720c0a4a903a706e7cd28d8ee2d491",
+      "log_sha256": "242419d50a4a035f1072206db099ea275dd0cd6e4b3f34d2e7ef61bbeff8f33b"
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_additions_patch_sha256": "0aa3a4940e5d825189a305a041b98cf835a8dd2c5d139a0e3c8942de445a84cf",
+    "reviewed_owner_manifest_sha256": "d939ca4340d9692ecc1a3f4f3893c1efa933fbbecc986b42bafd9b5c825ed7c5",
+    "reviewed_owner_final_sha256": "c8b09a1851f56e3d8dee8070c9c216cb156eef80dbca5051bf1583691c3830ba",
+    "reviewed_owner_static_sha256": "85673e8f36488abf15762773451808c929d2bd54a876ecf7911170ddb295f2f7",
+    "scope": "Exact add-only publisher, modeled terminal acknowledgments, memory bytes, published descriptor and one live output-early control. Fresh exact source, inputs and counters repeat owner; separate current binary digests retained."
+  },
+  "remaining_scope": [
+    "Private fixed B-side shape only, no allocator/lifetime guarantees or arbitrary B layouts.",
+    "No functional runtime TCU, stock kernel, five-client guard composition, PHY, device memory visibility, coherence, timing or rollback.",
+    "No Bitcomp compatibility or whole Wave 16 closure."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

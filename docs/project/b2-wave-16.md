@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`365e312`](https://github.com/baabi-boo/AI-GPU/commit/365e312d88d83517b81522dcf516a55bb0b6f07f):
-78,292 production lines and 39,727 separate verification lines. Wave 16 adds
+[`34eefdb`](https://github.com/baabi-boo/AI-GPU/commit/34eefdb401c06f34c89b818ba2860c3bd372bad7):
+78,388 production lines and 40,520 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -567,6 +567,37 @@ its fresh evidence directory and leaves the ordinary kernel unchanged.
 This is **CPU layout evidence only**. There is no simulated or actual
 kernel launch, arithmetic comparison, DMA or cache visibility, or TCU/SoC
 attachment. Stock TFR execution remains a separate test milestone.
+
+## W16-AF4S-B-PUBLISH: modeled B and metadata publication
+
+The [opt-in publisher](../../hw/rtl/de/FP4_B_PUBLISH.md) consumes one AF4S B
+frame for **N=16, logical K=64**. It uses the existing native loader and
+waits for both private planes' terminal write acknowledgments. It then
+reads the 32 opaque raw scales and writes four 32-byte metadata tiles,
+with eight scale bytes and 24 bytes of zero padding per tile. Only after
+all metadata writes are acknowledged may a requester acquire the
+versioned descriptor for 512 packed weight bytes and 128 metadata bytes.
+The raw scale buffer remains private.
+
+The asserted model passed **12,348 checks** across 16 commands, including
+two exact publications and 14 nonpublication outcomes. It used the real
+C++ producer and existing metadata helper, an independent byte predicate,
+and compared 1,344 model bytes across the two successes, including private
+scales. The bench held plane and final metadata acknowledgments, checked
+failed or contradictory terminal results and rejected the live mutation
+that published at final write ingress. See the
+[source-bound evidence](evidence/b2-wave-16/w16-af4s-b-publish.json).
+
+```sh
+make wave16-af4s-b-publish W16_VERILATOR=/path/to/verilator
+```
+
+The out-of-tree target retains fresh receipts under `W16_AF4S_B_PUBLISH_OUT`.
+The functional bench uses modeled guarded-client ports. The published
+five-client guard is linted separately and is not instantiated in the
+functional model. There is no mapped synthesis, stock kernel/TCU runtime
+attachment, cache/coherence or PHY claim. A canceled or failed job can
+leave private data; no rollback or allocation guarantee is implied.
 
 ## Coherent SoC boundary
 

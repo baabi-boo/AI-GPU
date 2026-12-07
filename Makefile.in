@@ -1,7 +1,7 @@
 include config.mk
 
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard wave16-symbol-ecc wave16-axi-guarded
-.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native
+.PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish
 .PHONY: wave16-mxfp4-b-layout wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high
 
@@ -125,6 +125,12 @@ wave16-af4s-native:
 	@set -eu; mkdir -p "$(W16_AF4S_NATIVE_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_NATIVE_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_native_stage.py" \
 		--out-dir "$$evidence" --cxx "$(W16_AF4S_CXX)" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)" --negative
+
+W16_AF4S_B_PUBLISH_OUT ?= $(CURDIR)/wave16-af4s-b-publish
+wave16-af4s-b-publish:
+	@set -eu; mkdir -p "$(W16_AF4S_B_PUBLISH_OUT)"; evidence=$$(mktemp -d "$(W16_AF4S_B_PUBLISH_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_fp4_b_publish.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --negative
 
 W16_MXFP4_B_LAYOUT_OUT ?= $(CURDIR)/wave16-mxfp4-b-layout
 wave16-mxfp4-b-layout:
