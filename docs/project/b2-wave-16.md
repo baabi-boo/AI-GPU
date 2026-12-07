@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-GUARD](https://github.com/baabi-boo/AI-GPU/commit/4b946d7692eebf822ceb248d6ba2898959217576):
-76,373 production lines and 33,094 separate verification lines. Wave 16 adds
+[W16-SYMBOL-ECC](https://github.com/baabi-boo/AI-GPU/commit/8ddb0313ee6c5a43c1c4260519a47cfcc6076f3a):
+76,547 production lines and 33,602 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -261,6 +261,37 @@ Run from an out-of-tree configured build. Pinned Verilator lint and assertion
 tests leave a fresh receipt under `W16_SYMBOL_OUT`. There is no control-pipeline
 or controller integration, physical DRAM map, Chipkill qualification, PPA or
 silicon implication in this checkpoint.
+
+## W16-AXI-GUARDED: opt-in byte-masked writes
+
+The [optional AXI wrapper](../../hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv) extends
+the aligned, unlocked, full-width INCR subset with real byte-enable masks.
+It captures the mask on the same handshake as the write data, then holds it
+under guard backpressure. The shared guard, not the wrapper, orders accesses
+to a normalized physical beat and performs the read/merge/write. All clients
+of the addressed beat must use that guard, without a bypass. Address-channel
+acceptance alone does not order independent AXI read and write channels.
+
+The default AXI bridge remains byte-identical and still rejects nonzero
+partial strobes. The optional wrapper keeps zero-mask no-ops and does not
+add narrow or unaligned beats, exclusive/atomic commands, transaction-wide
+atomicity or hardware rollback after a failure. A simulated write failure
+with no model store is not evidence about physical memory commit behavior.
+
+The directed bench passed **158 checks** with actual wrapper, guard, native
+controller, scheduler and SECDED RTL plus a simulated dual-channel PHY. It
+includes seven guard writes, nine held-mask cycles, eleven B responses, seven
+R beats, and one corrected masked write. Two alternate geometries were linted,
+not simulated. See the [source-bound evidence](evidence/b2-wave-16/w16-axi-guarded.json).
+
+```sh
+make wave16-axi-guarded W16_VERILATOR=/path/to/verilator
+```
+
+Run from an out-of-tree configured build with pinned Verilator 5.050. The
+target retains lint, asserted simulation and binary fingerprints under
+`W16_AXI_GUARDED_OUT`. This is not full AXI4 conformance, P2 or coherent
+SoC integration, a physical PHY or a mapped synthesis result for this composition.
 
 ## Coherent SoC boundary
 

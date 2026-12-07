@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-AXI-GUARDED",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "8ddb0313ee6c5a43c1c4260519a47cfcc6076f3a",
+  "native_target": "make wave16-axi-guarded",
+  "scope": "Opt-in aligned full-width INCR byte-mask wrapper attached to one client of the actual shared native beat guard, controller and SECDED RTL. PHY endpoints are modeled.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/dv/hbm_de/tb_hbm3e_axi_guarded.sv": "cdf8c617d1eead1c1fb03a60d382e1a53c29f30611322a62b4eb25e4e574d62d",
+    "hw/dv/hbm_de/run_hbm_axi_guarded.sh": "912ab75a9a6e756ae8dd53e8eca7d5736d5c11b6ef61712ee3ebdd7da5603d43"
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "simulator_assertions_enabled": true,
+    "counts": {
+      "checks": 158,
+      "guard_writes": 7,
+      "held_mask_cycles": 9,
+      "b_responses": 11,
+      "r_beats": 7,
+      "corrected_writes": 1
+    },
+    "binary_sha256": "984cc57786b2ffb5191998f27bab572feb0811d0f76ae39669e0a26626762062",
+    "raw_log_sha256": {
+      "build.log": "cb23e5cae64a3d259e3b2a349b7ae4e35f8c53ee591c7c7791ce9df36c48fc3b",
+      "sim.log": "350ce1a4890889c53e3567231478bda9c15c04f0832258d0e38f6d2aa5112a80",
+      "result.json": "ec0d139bf1cf76e23fb451607acfadd706f0f7e1210aa93d729f9e0f096f6711",
+      "source-check.log": "f2f409d0f11d0da4b4f4b86d31b08999a48c20543e0e94f1aa79f9b3aece084d"
+    }
+  },
+  "lint": {
+    "outcome": "pass",
+    "default_composition_log_sha256": "5d04f4a2190bf8d81ce01706bf297344ef83e9eb67c406640d2af674ad704d91",
+    "alternate_geometries": [
+      {
+        "axi_byte_address_bits": 12,
+        "guard_beat_address_bits": 6,
+        "raw_log_sha256": "3ee27baf0e7b95075e52a5e3ae446caa5d6a2d7a7753cdbfce3d96315f22a85a"
+      },
+      {
+        "axi_byte_address_bits": 18,
+        "guard_beat_address_bits": 15,
+        "data_bits": 64,
+        "guard_tag_bits": 1,
+        "raw_log_sha256": "023c5b83c8643ea31f87f0bb43bfd1ed7ad5d66b20cdd857cd2bb6eecaff8264"
+      }
+    ],
+    "alternate_geometries_simulated": false
+  },
+  "rejected_counter_controls": [
+    "check_failure",
+    "contradictory",
+    "duplicate",
+    "sva_failure",
+    "wrong_tuple"
+  ],
+  "legacy_axi": {
+    "outcome": "unchanged",
+    "baseline": "f9a79ecbe17b81fedd4a141a09fe7a79ba9088ef",
+    "exact_regression_inputs_unchanged": 11,
+    "regression_receipt": "w16-axi.json"
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact opt-in wrapper and actual guarded RTL composition, saved strobes and beat ordering under backpressure, with default AXI and its tests left byte-identical"
+  },
+  "remaining_scope": [
+    "All clients of one physical beat must go through the shared guard. No new address-channel ordering before admission or burst-wide atomicity is promised.",
+    "Failed physical writes are not required to roll back. No narrow, unaligned, exclusive or atomic AXI features, hardware PHY, full conformance, coherent SoC or mapped composition qualification."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
