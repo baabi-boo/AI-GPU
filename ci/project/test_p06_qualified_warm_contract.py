@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 import p06_qualified_warm_contract as contract
+from test_p06_pinned_measurement_fixture import QUALIFIED_WARM, descriptor, source_body
 
 
 ROOT = contract.ROOT
@@ -28,16 +29,23 @@ class QualifiedWarmContractTests(unittest.TestCase):
         self.assertEqual(len(new), 69)
         self.assertEqual(self.proof["premises"], list(contract.PREMISE_IDS))
 
-    def test_current_source_projection_passes_but_historical_one_rejects(self):
-        rows = []
-        for expected in self.proof["measurement_sources"]:
-            body = (ROOT / expected["path"]).read_bytes()
-            rows.append({"path": expected["path"], "sha256": hashlib.sha256(body).hexdigest(),
-                         "size_bytes": len(body)})
+    def test_pinned_warm_projection_passes_but_historical_one_rejects(self):
+        names = [row["path"] for row in self.proof["measurement_sources"]]
+        rows = [descriptor(name, source_body(name, route=QUALIFIED_WARM)) for name in names]
         result = contract.verify_source_projection(self.proof, rows)
         self.assertEqual(result["measurement_sources_checked"], 69)
-        with self.assertRaisesRegex(ValueError, "projection differs"):
+        with self.assertRaisesRegex(ValueError, "projection differs at tests/regression/ai_counter_preflight/main\\.cpp"):
             contract.historical.verify_source_projection(contract.base_proof(), rows)
+
+    def test_live_checkout_does_not_satisfy_either_frozen_proof(self):
+        # Deliberately bypass test material: live admission must still reject
+        # the post-TraceOwner source at its first mismatched measurement.
+        names = [row["path"] for row in self.proof["measurement_sources"]]
+        rows = [descriptor(name, (ROOT / name).read_bytes()) for name in names]
+        for verifier, proof in ((contract, self.proof), (contract.historical, contract.base_proof())):
+            with self.subTest(contract=verifier.CONTRACT_ID), self.assertRaisesRegex(
+                    ValueError, r"source projection differs at sim/simx/core\.cpp"):
+                verifier.verify_source_projection(proof, rows)
 
     def test_source_substitution_omission_and_duplicates_reject(self):
         for change in ("changed", "unchanged", "omitted", "duplicate", "unsorted"):

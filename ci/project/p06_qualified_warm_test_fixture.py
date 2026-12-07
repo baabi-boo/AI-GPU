@@ -9,6 +9,7 @@ from p06_counter_qualification_test_fixture import (
     CONTROL_PATH, DIAGNOSTIC_PATH, SyntheticQualificationPacket,
 )
 from test_p06_dependency_native_replay import MemoryView, descriptor, digest
+from test_p06_pinned_measurement_fixture import QUALIFIED_WARM, source_body
 from test_p06_qualified_warm_records import raw_records, render_log
 
 
@@ -23,11 +24,10 @@ class SyntheticQualifiedWarmPacket(SyntheticQualificationPacket):
         required = (set(replay.RUNNER_HELPERS) | set(replay.ADMISSION_HELPERS)
             | set(replay.contract.SOURCE_FILES)
             | {row["path"] for row in self.proof["measurement_sources"]})
-        names = set(self.sources) | required
         for name in required:
-            self.put("artifacts/source/" + name, (replay.ROOT / name).read_bytes())
+            self.put("artifacts/source/" + name, source_body(name, route=QUALIFIED_WARM))
         self.source["files"] = [descriptor(name, self.files["artifacts/source/" + name])
-                                for name in sorted(names)]
+                                for name in sorted(set(self.sources) | required)]
         self.sources = {row["path"]: row for row in self.source["files"]}
         self.report["retained_sources"] = [dict(row, path="artifacts/source/" + row["path"])
                                             for row in self.source["files"]]

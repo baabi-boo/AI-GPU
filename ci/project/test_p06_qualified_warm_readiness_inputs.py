@@ -14,6 +14,7 @@ from unittest import mock
 
 import p06_qualified_warm_readiness as readiness
 import test_p06_dependency_sources as dependency_fixtures
+from test_p06_pinned_measurement_fixture import QUALIFIED_WARM, source_body
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,7 +48,7 @@ class ContractInputTests(unittest.TestCase):
         for name in paths:
             target = self.source / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, target)
+            target.write_bytes(source_body(name, route=QUALIFIED_WARM))
 
     def observe(self):
         checks = readiness._Checks()

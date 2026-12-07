@@ -4,13 +4,13 @@
 from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 from unittest import mock
 
 import p06_qualified_warm_admission as admission
 import p06_qualified_warm_contract as contract
+from test_p06_pinned_measurement_fixture import QUALIFIED_WARM, source_body
 from test_p06_counter_qualification_admission import AdmissionInputs
 
 
@@ -26,7 +26,7 @@ class WarmAdmissionInputs(AdmissionInputs):
         for name in {row["path"] for row in rows}:
             destination = self.source / name
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, destination)
+            destination.write_bytes(source_body(name, route=QUALIFIED_WARM))
         self.proof_path = self.source / contract.SOURCE_PROOF_PATH
 
     def patches(self):

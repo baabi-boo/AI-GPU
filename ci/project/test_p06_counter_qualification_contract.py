@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 import p06_counter_qualification_contract as contract
-from p06_counter_qualification_historical_fixture import source_body
+from test_p06_pinned_measurement_fixture import QUALIFIED_WARM, source_body
 
 
 class FrozenProofTests(unittest.TestCase):
@@ -40,10 +40,10 @@ class FrozenProofTests(unittest.TestCase):
         self.assertEqual(summary["measurement_sources_checked"], 69)
         self.assertEqual(summary["premises"], list(contract.PREMISE_IDS))
 
-    def test_current_warm_caller_is_not_admitted_by_historical_proof(self):
+    def test_pinned_warm_caller_is_not_admitted_by_historical_proof(self):
         rows = []
         for expected in self.proof["measurement_sources"]:
-            body = (contract.ROOT / expected["path"]).read_bytes()
+            body = source_body(expected["path"], route=QUALIFIED_WARM)
             rows.append({"path": expected["path"], "sha256": hashlib.sha256(body).hexdigest(),
                          "size_bytes": len(body)})
         with self.assertRaisesRegex(ValueError, "ai_counter_preflight/main.cpp"):
