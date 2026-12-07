@@ -502,6 +502,32 @@ interface only. No maintenance-walker qualification, cross-channel
 coherence, native-controller replacement, AXI or DMA binding, real PHY,
 hardware rollback, Chipkill or measured timing is implied.
 
+## W16-CODEWORD-RS-SCRUB: directed on-demand repair and clean readback
+
+The [directed repair test](../../hw/rtl/hbm3e/RS_SCRUB_READBACK.md)
+uses guard control opcode 2 and the unchanged opt-in codeword top in
+explicit RS mode. The modeled media starts with persistent corruption.
+The test requires the exact 72-byte repair write and matching successful
+modeled acknowledgment before counting the repair. A younger read
+returns the original data without correction while the older scrub
+result is held. An independent lane completes while the write is held;
+clean and uncorrectable scrubs do not rewrite media.
+
+The asserted simulation passed **3,876 checks in 442 cycles**.
+The [source-bound receipt](evidence/b2-wave-16/w16-codeword-rs-scrub.json)
+records all 23 counters, updates to modeled media, actual commands and
+acknowledgments at the modeled PHY interface, and two separately
+compiled causal controls. It does not claim visibility into internal
+offers hidden by channel backpressure.
+
+```sh
+make -j1 wave16-codeword-rs-scrub W16_VERILATOR=/path/to/verilator
+```
+
+This is one finite manual repair, not a background scrub walker,
+default-path qualification, real device coverage, Chipkill, or
+hardware rollback. Wave 16 remains open.
+
 ## W16-AXI-GUARDED: opt-in byte-masked writes
 
 The [optional AXI wrapper](../../hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv) extends

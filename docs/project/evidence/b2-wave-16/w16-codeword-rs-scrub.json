@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-CODEWORD-RS-SCRUB",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "a0d647ab94d2fda7db615ce2b0ed0a3c90da81f4",
+  "direct_test_source": "faf6cf87e6a4d123fa812f1c4282cc8cd4e432e8",
+  "native_target": "make -j1 wave16-codeword-rs-scrub",
+  "scope": "finite client-requested RS repair using the published opt-in guard and modeled encoded stores; no background walker, default path, physical reliability, or rollback claim",
+  "ecc_format": 1,
+  "guard_clients": 3,
+  "modeled_phy_channels": 2,
+  "assertion_flags": [
+    "--assert",
+    "-DASSERTIONS"
+  ],
+  "assertions_enabled": true,
+  "verilator_version": "5.050",
+  "frozen_dependency_sha256": "84eb6bd1312b03ed3407e18afe7d4980196247693d5cff9adc3b3ec60476f9c8",
+  "verilator_input_sha256": {
+    "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+    "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "source/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+    "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+    "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+  },
+  "verilator_manifest_sha256": "f88849c815176bc85316c593793746b4076047596877ccd8579731cbbb5970d0",
+  "classes_sha256": "b72d600974755a33a1336509e4b8775cd7ab1ca648dcc6d31771851231fb935e",
+  "tool_launcher_sha256": {
+    "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+    "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+    "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d"
+  },
+  "binary_sha256": "dce6e9b5060712d30096059087233735ba6720f242e64773f5f1078694148614",
+  "counts": {
+    "checks": 3876,
+    "cycles": 442,
+    "format": 1,
+    "accepted": 5,
+    "retired": 5,
+    "scrub_requests": 3,
+    "foreground_requests": 2,
+    "phy_reads": 5,
+    "phy_writes": 1,
+    "phy_returns": 6,
+    "lane0": 4,
+    "lane1": 2,
+    "corrected_scrub": 1,
+    "clean_scrub": 1,
+    "ue_scrub": 1,
+    "clean_reads": 2,
+    "old_read_hold": 9,
+    "write_hold": 71,
+    "response_hold": 71,
+    "scrub_busy": 60,
+    "queued_before_read": 1,
+    "peer_progress": 1,
+    "clean_after_ack": 1
+  },
+  "rejected_parser_controls": 33,
+  "outcome": "pass",
+  "source_sha256": {
+    "Makefile.in": "a2eb3556ea0268238e5d7ee0df6138f3b139a97ccfdb15aef1d2920fc8ec4665",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_guarded_rs_scrub.cpp": "de09552352c001dec4a1cb1390599a65db880f8c165b2b5b71774561a2a3763c",
+    "hw/dv/hbm_de/run_hbm3e_codeword_guarded_rs_scrub.py": "9b92fe992b8b2622c13bbc64c7951ad016b10dbc97a91ce4dedb5bf9ec71b766"
+  },
+  "native_raw_sha256": {
+    "verilator.version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+    "lint": "753f21e0a00f1702f79077408a11e2717fd1bb7a9724cc7cf548301ea9976287",
+    "translate": "aec70eb11c6a7c163357f5a7fdde2c956184ca8e869813c3c3c22c1bca7d07e3",
+    "compile": "b9d66dc498b29e11a2ccea4a360a278ae7ad20c7db0c64e91079ae1c72d0a324",
+    "simulate": "5d2cf926d8599fab759fcced3b7761b83a86fdce8e90b27a1987517cda0a811e"
+  },
+  "native_summary_sha256": "6ba2fc60f81ae80d6e9413842b4c32044e8bb69e62f297db127ca629cba93e0a",
+  "modeled_media_fixture": {
+    "clean_a_b_c_216_sha256": "899827ecd92308ffb1918c13b4caf9cbdb36fac6147c8c7bb4cedde70be4e3cd",
+    "seeded_a_b_c_216_sha256": "d9484874d26414ac99aba6c3a355d1370da0efc13edeaab3064c4782691fb029",
+    "final_a_b_c_216_sha256": "c4354faa1ffc8ee00edf7355e9454bef9d720e3c542458a46e850c9ffc7e2c74",
+    "actual_repair_a_stored_72_sha256": "833ac1012737d07252365e240a0f143a23907bdf77bd2b24c4d68f5a3bf22c23",
+    "unchanged_uncorrectable_c_72_sha256": "2ab6b8b4b42f241d73f01450b8534b6fe4ccb0bfb6eedab5518ae8b2f09237a1"
+  },
+  "causal_controls": {
+    "scope": "Separate strict builds of one private guard edit at a time. The fail-closed Parse controls are distinct.",
+    "controls": {
+      "skip_corrected_scrub_write": {
+        "changed_guard_rtl_sha256": "e6d2fdf69af9101b29fd71d6bc73dd46faabe1f30cf68ea491cad6f7da152c58",
+        "mutation_sha256": "ec386aa3aef7f0ee82fe30400454c0f6ae802a49402fc3e25afac88afe45b2c0",
+        "compile_sha256": "77b0dc92db1a82d7e19f06b705a5fbdb6f32425dd4f159d4325cfc45e08611cf",
+        "simulate_sha256": "da6c71d9ba1442a6608e33dd2e40928f8fd39e14a34fab5a69434273dc21ab1f",
+        "exit_code": 1,
+        "first_failed_check": "scrub/foreground response published before genuine matched physical terminal",
+        "cycle": 102,
+        "accepted_cas_by_lane": [
+          1,
+          0
+        ]
+      },
+      "release_same_beat_after_scrub_read": {
+        "changed_guard_rtl_sha256": "cad5360e675ee13d4a5c285e156bc33b9f09502a248c02b9b24f9b8dc938eea5",
+        "mutation_sha256": "eda1655451d4fa36d788b8bef2602ad63559d8a7bb4215ee4cc82d4b79bff3d9",
+        "compile_sha256": "bf603f73e46d787a5c68a29bfd07909796d4056836e5e92586eabd44d50431ce",
+        "simulate_sha256": "0de8e2879e957736ec51ab8b4ec312791a9e7903c1e9901bafd562f323db927f",
+        "exit_code": 1,
+        "first_failed_check": "younger actual same-beat READ offered before matched repair WRITE ACK",
+        "cycle": 105,
+        "accepted_cas_by_lane": [
+          1,
+          0
+        ]
+      }
+    }
+  },
+  "limits": [
+    "External modeled PHY CAS and guard requester traffic only; not an internal native-offer timing result.",
+    "One successful directed requested repair and clean/uncorrectable no-write paths; failed repair WRITE not tested.",
+    "No background policy, default path, real hardware or timing, Chipkill, physical device coverage, or rollback.",
+    "No new production RTL or Wave 16 closeout."
+  ]
+}
