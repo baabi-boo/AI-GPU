@@ -1308,6 +1308,18 @@ returns exactly its three error beats. Two matched modeled media
 errors remain errors. This does not establish general AXI compliance,
 coherence, physical timing, or rollback.
 
+## W16-DE-MXFP4-ZLIB-A-IMPORT: consume a verified physical record
+
+The [opt-in owner](../../hw/rtl/de/MXFP4_ZLIB_A_IMPORT.md) authorizes the existing MXFP4
+publisher/reader/reducer launch only after a true 64-byte write
+acknowledgment. The [receipt](evidence/b2-wave-16/w16-de-mxfp4-zlib-a-import.json) records **42,393 checks in
+4,171 cycles**: real guard port 6 reads two native A rows from the
+same backing updated by port 8, with 18 separate B reads, 24 actual
+arithmetic groups and three exact output columns. A live prep success
+describes the acknowledged write and joined launch, not the arithmetic
+result. Separate overlap, checksum, and failed WRITE cases do not
+launch. No stock/default, coherent, rollback, or physical claim.
+
 ## Coherent SoC boundary
 
 The [coherent SoC](../../hw/rtl/ucie/bridge/VX_p2_coherent_soc_top.sv) already

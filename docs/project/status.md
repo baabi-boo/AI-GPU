@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`1f1006a`](https://github.com/baabi-boo/AI-GPU/commit/1f1006a6a6fe08bc48414fe9342efdf63983136e)
-counts **84,324 / 500,000 production lines** (16.86%) and **84,827 separate verification lines**.
+The local verified program snapshot at [`7db9053`](https://github.com/baabi-boo/AI-GPU/commit/7db905394e6b32a00c3bdde3fa1e6cf465850d52)
+counts **84,682 / 500,000 production lines** (16.94%) and **86,730 separate verification lines**.
+The [validated zlib-to-MXFP4 import](evidence/b2-wave-16/w16-de-mxfp4-zlib-a-import.json) passed 42,393
+checks. The existing compute path read the two native A rows from
+the actual acknowledged write, then matched all 24 arithmetic groups
+and three independently checked output columns. Bad checksum,
+overlapping ranges, and a matched A write error never launched the
+consumer. This is an opt-in, modeled pre-silicon checkpoint.
 The [aligned 64-bit AXI bridge](evidence/b2-wave-16/w16-hbm3e-axi-scalar.json) passed 1,634
 checks with the real HBM guard and a modeled PHY. Its masked write
 preserves neighboring bytes, and reads return data to its original
