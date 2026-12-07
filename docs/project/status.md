@@ -5,7 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The controller/data return path, streaming codecs and 5D DXA/TMA are not yet qualified.
+The verified W16-A snapshot at [`237c109`](https://github.com/baabi-boo/AI-GPU/commit/237c109b022b3b787a82229f42d9956b81700ace)
+counts **73,311 / 500,000 production lines** (14.66%) and **28,379 separate verification lines**.
+The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
+35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
+check, not mapped synthesis. The controller/data-return path and integrated 5D DXA/TMA
+remain open here, as do Bitcomp and full-wave qualification.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and

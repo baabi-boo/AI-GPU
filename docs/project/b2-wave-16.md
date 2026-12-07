@@ -1,11 +1,11 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. The published baseline is the
-[Wave 15 closure](https://github.com/baabi-boo/AI-GPU/commit/f6665aa09ee85f4e31a434849461cedc3ca4fdcd):
-72,931 production lines and 27,920 separate verification lines. Wave 16 adds
+Wave 16 is **in progress**. The verified LOC snapshot is pinned to
+[W16-A](https://github.com/baabi-boo/AI-GPU/commit/237c109b022b3b787a82229f42d9956b81700ace):
+73,311 production lines and 28,379 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
-tensor transfers. The standalone scheduler and SECDED exercises establish an
-initial, narrower test scope. They do not certify the complete memory path.
+tensor transfers. The standalone checkpoints do not certify the complete
+memory path.
 
 ## W16-A: standalone checkpoint
 
@@ -35,8 +35,41 @@ provides the Slang plugin. This named build target creates a new evidence
 directory per run and leaves the default legacy GPU build unchanged. It
 fails on a failed process, a simulator warning or error, an invalid test
 counter record, or an input changing during the run. It doesn't mark the
-wave complete. The Wave 16 integrated controller, DE and DXA/TMA tests
-remain separate checkpoints.
+wave complete. The integrated controller and DXA/TMA tests remain separate
+from the standalone checkpoints.
+
+## W16-DE: standalone raw decompression checkpoint
+
+The [byte-stream engine](../../hw/rtl/de/README.md) accepts raw LZ4 blocks,
+raw Snappy blocks with a 64 KiB default history, and raw RFC 1951 DEFLATE
+(stored, fixed and dynamic blocks). A descriptor gives exact compressed and
+expected decoded byte counts. There is no container, checksum, or external
+dictionary support. Codec ID 3 is reserved and returns unsupported; this
+checkpoint provides no Bitcomp or vendor-format compatibility.
+
+Independent liblz4, libsnappy and zlib reference fixtures drove 221 jobs
+(186 expected successes and 35 expected rejections). The C++ scoreboard
+compared 947,124 decoded bytes and passed 8,043,766 checks in the
+assertion-enabled simulator. A deliberate held-output mutation failed the
+named RTL assertion; the original reached and passed the tested stall. The
+runner also rejects ambiguous result counters and malformed corpus records.
+The [source-bound evidence](evidence/b2-wave-16/w16-de.json) records the
+corpus hash, exact inputs and gate scope.
+
+From an out-of-tree configured build, with native liblz4, libsnappy, zlib,
+and a C++ compiler available, run:
+
+```sh
+make wave16-de W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+The target retains a fresh per-run directory (configurable with `W16_DE_OUT`)
+and leaves the default build unchanged. It uses Verilator 5.050 for strict
+lint and assertion-enabled simulation. Yosys checks frontend elaboration and
+inferred memory structure, not mapped area, timing or a hardware throughput
+target. The test is isolated from HBM and 5D DXA/TMA. Decoded bytes can stream
+before the final response; a downstream destination must not treat them as
+committed on a decode failure.
 
 ## Native memory boundary
 

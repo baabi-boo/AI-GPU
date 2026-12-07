@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-DE",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Default-parameter standalone streaming DE RTL for raw LZ4, raw Snappy and raw RFC 1951 DEFLATE, with provisional output and one descriptor at a time",
+  "source_baseline": "237c109b022b3b787a82229f42d9956b81700ace",
+  "native_target": "make wave16-de",
+  "source_identity": "SHA-256 fingerprints for all seven analyzed runner, RTL and test inputs from the fresh configured Make run",
+  "source_sha256": {
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/dv/hbm_de/de_vectors.py": "f2cbc467f48018ae31af52ae3080b756b8f476f1ff9ec1f0e79283986da6547c",
+    "hw/dv/hbm_de/tb_de_stream.cpp": "cef5120fcf3a3d037eb792832113a7119021d2b87a2facbafa83e8227a464dc7",
+    "hw/dv/hbm_de/tb_de_assertion_smoke.sv": "1623d833fd91f4a74302bd2eec0216ee043f02bc6f29267d6d44c03deb01e331",
+    "hw/dv/hbm_de/run_de.py": "662b62e44bd77133b666040ed1560aa0ecfdd7535255248a02a38d3a7685f041"
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27)",
+    "yosys_frontend": "native read_verilog -sv",
+    "fixture_oracles": ["liblz4", "libsnappy", "Python zlib"]
+  },
+  "corpus": {
+    "sha256": "182adb8841ad507dbe68f1e56de40413461b9053127c707529dab3ed622777e8",
+    "jobs": 221,
+    "successful_jobs": 186,
+    "expected_rejection_jobs": 35,
+    "jobs_by_codec_id": {"lz4": 47, "snappy": 47, "deflate": 126, "unsupported": 1},
+    "decoded_bytes_checked": 947124,
+    "input_bytes": 495606,
+    "stall_cycles": 1169688,
+    "testbench_cycles": 3530252
+  },
+  "steps": {
+    "lint": {
+      "outcome": "pass",
+      "verilator_flags": ["-Wall", "--assert", "-DASSERTIONS"],
+      "raw_log_sha256": "4c980dd656e6d5d48b84270f248c6469f2b39e410434071d3934c0b54a036461"
+    },
+    "build": {
+      "outcome": "pass",
+      "raw_log_sha256": "87abd6ca1c36783276631b69249732195effd4909b08b638ec3cbc23ba48e53f"
+    },
+    "simulate": {
+      "outcome": "pass",
+      "simulator_assertions_enabled": true,
+      "checks_passed": 8043766,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "raw_log_sha256": "c7e3ab64f364eabef5f9ce863e879a9cd7ae366f623ab5b77a6cf4ff075e7746"
+    },
+    "synthesis_frontend_and_structure": {
+      "outcome": "pass",
+      "scope": "Elaborate, lower processes, optimize, infer/collect memory and run check -assert. No technology mapping or PPA.",
+      "check_problems": 0,
+      "observed_warning": "The native frontend lowers the DEFLATE sort_cursor array to registers.",
+      "raw_log_sha256": "2b8574093f446236e49560ca1fe627b6fa980c1a06672d4de1d33d080618bf8d"
+    },
+    "assertion_negative": {
+      "outcome": "expected_failure",
+      "assertion": "a_output_held",
+      "baseline_reached_stall": true,
+      "baseline_log_sha256": "19fa1d0a082062e186a110d7e64848316784ac1943ee057e223c9e4ff11563f8",
+      "mutation_log_sha256": "f6537b2b7a8c5f03bc61356ae2bce1d08d2ddcecb977f8fb3a5c7cbf95ae40df"
+    },
+    "harness_rejection_controls": {
+      "outcome": "pass",
+      "counter_records_rejected": ["contradictory", "duplicate", "malformed_extra", "missing", "partial", "sva_failed", "zero"],
+      "fixture_records_rejected": ["bad_hex", "invalid_codec", "invalid_status", "negative_uint", "numeric_suffix", "odd_hex", "partial_final", "trailing_field", "uint32_overflow", "wrong_expected_length"]
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Exact standalone RTL, independent fixture oracle, scoreboard, runner guards and cold configured Make evidence"
+  },
+  "remaining_scope": [
+    "HBM and DXA/TMA integration, including destination publication and error propagation",
+    "Other planned format compatibility, including Bitcomp; codec ID 3 remains reserved",
+    "Full-wave verification, mapped synthesis, performance and physical qualification"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

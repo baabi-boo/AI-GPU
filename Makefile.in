@@ -1,6 +1,6 @@
 include config.mk
 
-.PHONY: third_party hardware software tests wave16-a
+.PHONY: third_party hardware software tests wave16-a wave16-de
 
 all: third_party hardware software tests
 
@@ -26,6 +26,12 @@ wave16-a:
 	@set -eu; mkdir -p "$(W16_OUT)"; evidence=$$(mktemp -d "$(W16_OUT)/run.XXXXXX"); \
 	python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_w16_a.py" --out-dir "$$evidence" \
 		--verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)"
+
+W16_DE_OUT ?= $(CURDIR)/wave16-de
+wave16-de:
+	@set -eu; mkdir -p "$(W16_DE_OUT)"; evidence=$$(mktemp -d "$(W16_DE_OUT)/run.XXXXXX"); \
+	python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de.py" --out-dir "$$evidence" \
+		--verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)" --negative
 
 clean:
 	$(MAKE) -C sw clean
