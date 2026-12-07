@@ -1,7 +1,7 @@
-# Wave 17 preparation: event ownership, two modeled queues, and local address geometry
+# Wave 17 preparation: event ownership, modeled queues, and completion observation
 
-These checkpoints verify optional event-ownership, two-queue logic and
-an independent combinational local address decoder.
+These checkpoints verify optional event ownership, two-queue logic, an
+independent combinational local address decoder, and a passive completion observer.
 **Wave 16 remains `in_progress`, and Wave 17 remains `not_started`** in the
 [program ledger](b2_program_ledger.json). The default GPU and stock command
 processor do not instantiate these optional modules.
@@ -134,13 +134,46 @@ checks, not a mapped synthesis result or part of the named target.
 The three pairs are the tested scope; this does not validate arbitrary
 pairs, expose a runtime 64-queue capability, or change default behavior.
 
+## Passive completion observer on the stock writer's modeled AXI port
+
+The [passive observer](../../hw/dv/cp_b2/COMPLETION_OBSERVER.md) sees two
+retire inputs and the unchanged stock completion writer's dedicated AXI
+write port. It captures the queue, caller-supplied generation, sequence
+and completion base at first valid, then tracks accepted retirements.
+It reports a per-source latest receipt on the second matched write
+response only; both response codes are retained, and success requires
+two OKAY responses. This non-backpressuring snapshot is not a journal
+or proof that every earlier report succeeded.
+
+The asserted model passed **2,656 checks**: 14 accepted retirements,
+28 AW, 28 W, and 27 B handshakes, 13 completed pairs, and ten trusted
+reports (three with non-OKAY responses). The bench checked real writer
+pressure, retained first-valid fields after the offered base and
+generation changed, independent handshake stalls, and new retirement
+admission on the same edge as the prior final response. Two deliberately
+contradictory inputs invalidated receipt trust without changing the
+writer; coordinated fixture reset canceled one pending second response.
+
+```sh
+make wave17-cp-completion-observer W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+The out-of-tree target retains strict Verilator lint, asserted behavior
+and a coarse Yosys/Slang check of the modeled writer and observer under
+`W17_CP_COMPLETION_OBSERVER_OUT`. The
+[source-bound evidence](evidence/b2-wave-17/w17-cp-completion-observer.json)
+also binds a separately compiled early-report control. The control
+is not part of the named target. There is no mapped synthesis, stock
+binding, queue-wide drain, reset interlock, or host memory visibility result.
+
 ## Still open
 
-Use only ordinary `EVENT_SIGNAL`, configured aligned rings and independent
-event/completion storage regions, and hold bases until both modeled
-completion writes finish. The busy bit and sequence register are not
-proof of drain or shared memory visibility. Only coordinated top-level
-reset is in scope, not queue-local MMIO reset or rollback. These
-checkpoints do not verify `EVENT_WAIT` liveness, bus error/status propagation,
-a device MMIO aperture, 64 queues, persistent CTA dispatch, runtime
-changes, MIG, PCIe/IOMMU, a coherent SoC, or physical integration.
+The queue models use only ordinary `EVENT_SIGNAL`, configured aligned
+rings and independent event/completion storage regions. Hold their bases
+until both modeled completion writes finish. The busy bit, sequence
+register and separate passive receipt are not proof of drain or shared
+memory visibility. Only coordinated reset is in scope, not queue-local
+MMIO reset or rollback. These checkpoints do not verify `EVENT_WAIT`
+liveness, bus error/status propagation through the full CP or to the
+host, a device MMIO aperture, 64 active queues, persistent CTA dispatch,
+runtime changes, MIG, PCIe/IOMMU, a coherent SoC, or physical integration.

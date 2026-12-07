@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W17",
+  "checkpoint": "W17-CP-COMPLETION-OBSERVER",
+  "checkpoint_kind": "preparatory",
+  "wave_status": "not_started",
+  "prior_wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "2da1921e25d2d64e81fab23eac7911727054c64c",
+  "native_target": "make wave17-cp-completion-observer",
+  "scope": "Opt-in passive per-source terminal receipt on an unchanged stock completion writer with two retire inputs, a stock four-entry FIFO, one dedicated AXI write port and a modeled responder.",
+  "source_sha256": {
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "hw/dv/cp_b2/COMPLETION_OBSERVER.md": "3a2d315196a64ee97d68325f8dc13ca122cb7af92d1b214bed246ef0a948c077",
+    "hw/dv/cp_b2/tb_cp_b2_completion_observer.sv": "e82c415bfe85d394792019f0f23a496b7953d79e9e418abc78634ee725b4ecff",
+    "hw/dv/cp_b2/test_cp_b2_completion_observer.cpp": "96a83480ba051200862da47c20084af9579f941bfb7624433ad8183e4c67aa0f",
+    "hw/dv/cp_b2/test_cp_b2_completion_observer.py": "05309e98a7427a5fa76e0e9d91a4c960b7739df07d58e003c7ff8bfd0c81a116",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/cp/VX_cp_completion.sv": "ac98bdd3532592078065a0e5d976e4626afffb5a9b54a59e03ebced8cf53fb17",
+    "hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+    "hw/rtl/cp_b2/VX_cp_b2_completion_observer.sv": "395c042dc23dc75a5f2ce127190d50a10cb62d7fc9bc064942c5ec531bcb12cd",
+    "hw/rtl/mem/VX_mem_axi_if.sv": "9b33dd939afa98fcd454f708cf07cfd7989d42ac59a9b962bccc6ab4d1909f3f",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42"
+  },
+  "unchanged_parent_sha256": {
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/cp/VX_cp_completion.sv": "ac98bdd3532592078065a0e5d976e4626afffb5a9b54a59e03ebced8cf53fb17",
+    "hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+    "hw/rtl/mem/VX_mem_axi_if.sv": "9b33dd939afa98fcd454f708cf07cfd7989d42ac59a9b962bccc6ab4d1909f3f",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42"
+  },
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "2d62c57541eaabe8d912351711983a2c6b3d8cebf1124f4d899ca00184ff7a40",
+    "generated_makefile_sha256": "ff326f4d52c3fa630f9e86eca96180b0696c5781e2a7ca6d24b2170d61a29e3e",
+    "summary_sha256": "60f351406b94da9daf40f98e273bf9f9a62bd43aa22cf94add3f6f7a5758d9ec",
+    "run_log_sha256": "193b50a3209f302d6735e8eb54f34f2afb873fad91d114b1c2c311b82704517a",
+    "verilator_manifest_sha256": "ea7ffb5c729d2a7e119f8348fcc8cc43540d93e522836360a679b98d784ff3da",
+    "generated_header_sha256": {
+      "VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120"
+    },
+    "source_and_tool_inputs_from_actual_verilator_manifest_sha256": {
+      "generated/VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "generated/VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120",
+      "source/hw/dv/cp_b2/tb_cp_b2_completion_observer.sv": "e82c415bfe85d394792019f0f23a496b7953d79e9e418abc78634ee725b4ecff",
+      "source/hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+      "source/hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+      "source/hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+      "source/hw/rtl/cp/VX_cp_completion.sv": "ac98bdd3532592078065a0e5d976e4626afffb5a9b54a59e03ebced8cf53fb17",
+      "source/hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+      "source/hw/rtl/cp_b2/VX_cp_b2_completion_observer.sv": "395c042dc23dc75a5f2ce127190d50a10cb62d7fc9bc064942c5ec531bcb12cd",
+      "source/hw/rtl/mem/VX_mem_axi_if.sv": "9b33dd939afa98fcd454f708cf07cfd7989d42ac59a9b962bccc6ab4d1909f3f",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "logs_sha256": {
+      "build.log": "12544caf4711a6fa7c88fdd249c8820b8daa42afd74c080ae1bfdd36c7660f66",
+      "configure.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lint.log": "49050b8fe96b5be2330f30c59fb8018f3ce6fa0b7d35aac62dcabe301a5a3d75",
+      "structural.log": "c354a4234c8795869c7138639f29db9405628fecdc27cba33bbf7cd22d8cbb8a",
+      "test.log": "193b50a3209f302d6735e8eb54f34f2afb873fad91d114b1c2c311b82704517a",
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91"
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "Slang"
+  },
+  "asserted_simulation": {
+    "outcome": "pass",
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "lint_diagnostics": 0,
+    "verilator_flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "counts": {
+      "checks": 2656,
+      "cycles": 225,
+      "accepted": 14,
+      "aw": 28,
+      "w": 28,
+      "b": 27,
+      "paired": 13,
+      "reports": 10,
+      "errors": 3,
+      "retargets": 1,
+      "simultaneous": 1,
+      "full_debt": 2,
+      "blocked_offer": 18,
+      "aw_hold": 11,
+      "w_hold": 12,
+      "first_b_hold": 26,
+      "second_b_hold": 34,
+      "faults": 2,
+      "cancelled": 1
+    },
+    "binary_sha256": "7785560ec6b0275051259a3f6c4327e26b9b85da3125f8337f90735c01d4ec56",
+    "counts_notes": "Fourteen retirements accepted by the actual writer, 13 completed two-response pairs and one coordinated cancellation. Ten trusted terminal reports include three non-OKAY outcomes; the bench separately injects two receipt-invalidating faults."
+  },
+  "coarse_structure": {
+    "outcome": "pass",
+    "reported_problems": 0,
+    "generic_mapped_synthesis": false,
+    "scope": "Modeled stock writer and observer pin wrapper: Yosys/Slang hierarchy check, process lowering, local optimization and check -assert."
+  },
+  "separate_developer_control": {
+    "included_in_configured_target": false,
+    "outcome": "expected_reject",
+    "summary_sha256": "04c09a0dbf9fb64c513adf8554344c2f4481edf33b9cf5aa8c46851526e283b6",
+    "baseline_summary_sha256": "a0ec0c325f3ab0a91275fdf0dae8997d1ff14c1bff52c2f5bfb63a2ac681ecab",
+    "original_rtl_sha256": "395c042dc23dc75a5f2ce127190d50a10cb62d7fc9bc064942c5ec531bcb12cd",
+    "mutated_rtl_sha256": "1dbad80ac9bcdafab1d73871f79e296c85bd1eb9ec9636100cbfc3e54edc7f4a",
+    "mutation_diff_sha256": "7333febee8ad59967b05b52bcce9401dd9bd55adfe1f2388a9c0f85a02e8609c",
+    "mutation": "Pulse watermark update on the first accepted B before the matched second response, in an out-of-tree copy only.",
+    "actual_verilator_input_difference": [
+      "source/hw/rtl/cp_b2/VX_cp_b2_completion_observer.sv"
+    ],
+    "manifest_sha256": "e966672873853bb6970aa1bf55cecb9e83a9ccc9610cc0daa911ac3c68454aee",
+    "binary_sha256": "8393c7ee99b8bb7ca3360fa9cded5fbe76da703d819552c6638833740ec03b68",
+    "logs_sha256": {
+      "build.log": "69f4c098675ed1fb8503173c2d4e050725fc0b6bb32146327e6bf999e807a68b",
+      "lint.log": "f96cd8ad85f24b3d0ef9ce6550367f1c85f47460bce16c4b4acf16273d140be6",
+      "test.log": "643b70bbf49bd29422cc339e79d24a6ee277c90beae394c13f33b3a1c541be5a"
+    },
+    "lint_exit": 0,
+    "build_exit": 0,
+    "test_exit": 1,
+    "cycle": 28,
+    "diagnostic": "test_cp_b2_completion_observer: unexpected, early or misrouted watermark update at cycle 28"
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_baseline_summary_sha256": "a0ec0c325f3ab0a91275fdf0dae8997d1ff14c1bff52c2f5bfb63a2ac681ecab",
+    "configured_counts_and_binary_match_reviewed_baseline": true,
+    "scope": "Exact passive RTL and unchanged dedicated stock writer, source and actual compiler inputs, per-source snapshots on two modeled sources, independent paired AXI scoreboard, stalls and fault behavior."
+  },
+  "remaining_scope": [
+    "Dedicated writer ACK observations only. No host memory visibility, queue-wide drain, event or other-memory completion, reset interlock, queue-local restart, rollback, or control backfeed.",
+    "Caller-supplied generation identity and coordinated reset; no unbounded receipt history or runtime epoch allocator.",
+    "No legacy/default binding, full CP, expanded active queues, EVENT_WAIT, PCIe/IOMMU, SoC, physical timing, or whole-wave qualification."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}

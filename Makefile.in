@@ -3,7 +3,7 @@ include config.mk
 .PHONY: third_party hardware software tests wave16-a wave16-de wave16-native wave16-axi wave16-dxa wave16-guard wave16-symbol-ecc wave16-axi-guarded
 .PHONY: wave16-af4s wave16-af4s-leaf wave16-af4s-producer wave16-af4s-plane wave16-af4s-native wave16-af4s-b-publish
 .PHONY: wave16-mxfp4-b-layout wave16-codeword-port wave16-codeword-channel wave16-codeword-array wave16-codeword-guarded
-.PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high
+.PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
 
 all: third_party hardware software tests
 
@@ -165,6 +165,13 @@ wave17-cp-signal-queues-high:
 	@set -eu; mkdir -p "$(W17_CP_SIGNAL_QUEUES_HIGH_OUT)"; evidence=$$(mktemp -d "$(W17_CP_SIGNAL_QUEUES_HIGH_OUT)/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/cp_b2/test_cp_b2_signal_queues_high.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+# Passive receipt of the dedicated modeled stock AXI writer; not queue drain.
+W17_CP_COMPLETION_OBSERVER_OUT ?= $(CURDIR)/wave17-cp-completion-observer
+wave17-cp-completion-observer:
+	@set -eu; mkdir -p "$(W17_CP_COMPLETION_OBSERVER_OUT)"; evidence=$$(mktemp -d "$(W17_CP_COMPLETION_OBSERVER_OUT)/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/cp_b2/test_cp_b2_completion_observer.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --yosys "$(W16_YOSYS)"
 
 clean:
 	$(MAKE) -C sw clean

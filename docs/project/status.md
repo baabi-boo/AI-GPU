@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`34eefdb`](https://github.com/baabi-boo/AI-GPU/commit/34eefdb401c06f34c89b818ba2860c3bd372bad7)
-counts **78,388 / 500,000 production lines** (15.68%) and **40,520 separate verification lines**.
+The verified program snapshot at [`2da1921`](https://github.com/baabi-boo/AI-GPU/commit/2da1921e25d2d64e81fab23eac7911727054c64c)
+counts **78,664 / 500,000 production lines** (15.73%) and **41,153 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -70,7 +70,12 @@ read comparison. That geometry decoder is unbound. The optional
 over pairs 59/60, 61/62 and 0/63 using two execution paths and one 64-slot stock control
 bank. Programmed selected fields and the distinct 5/4 retirement sequences were checked;
 this does not activate 64 queues, widen stock MMIO, or change the default pair. The
-default build is unchanged and Wave 17 remains `not_started`. The checkpoints do not
+separate [passive completion observer](evidence/b2-wave-17/w17-cp-completion-observer.json)
+passed 2,656 checks using the unchanged stock writer and a modeled AXI responder.
+Ten trusted terminal receipts included three errors; a receipt required both
+responses. The coarse structural result is not mapped synthesis. The observer
+does not change the writer, drain a queue, or prove host visibility. The default
+build is unchanged and Wave 17 remains `not_started`. These checkpoints do not
 verify a full CP, SoC or the wave's formal gates.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
