@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified LOC snapshot is pinned to
-[W16-AXI](https://github.com/baabi-boo/AI-GPU/commit/f9a79ecbe17b81fedd4a141a09fe7a79ba9088ef):
-74,719 production lines and 30,700 separate verification lines. Wave 16 adds
+[W16-DXA](https://github.com/baabi-boo/AI-GPU/commit/a44e416cec5279ccf51ee97179b7a00456bf78b9):
+75,950 production lines and 32,034 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -190,6 +190,45 @@ writes; a consumer must not use the tile as complete unless terminal status
 is successful. The endpoint alone does not isolate temporary bytes, roll
 back a failed transfer, or implement the coherent SoC adapter, actual CTA
 barrier delivery, Bitcomp or physical PHY support.
+
+## W16-GUARD: shared native beat ordering and repair
+
+[`VX_hbm3e_beat_guard`](../../hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv) compares
+normalized physical beat numbers across client ports. Requests to the same
+beat serialize; requests to other beats can advance. A masked write holds
+its reservation across read, merge, and real write completion. A client
+scrub reads the beat and rewrites only if corrected; a failed read cannot
+trigger either writeback. The published AXI subset still rejects nonzero
+partial strobes.
+
+A direction-mismatched reply with the active token is a protocol fault, not
+completion. The guard holds the same-beat reservation until a conforming
+reply arrives and then reports a tagged error. Coordinated reset instead
+cancels the operation and flushes both ends. The guarantee requires all
+clients for that physical beat to use the same guard, one truthful completion
+per operation, and no bypass. Upstream components must translate poison to an
+error when using the native status interface. Finite tokens are not replay
+protection across arbitrary wrap; an error does not imply write rollback.
+
+The [guarded native top](../../hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv) wires
+the guard to the actual native HBM controller without exposing its private
+native port. The bench uses a dual-channel simulated PHY. Standalone and
+composition benches passed 8,793 and 2,578 checks. The Yosys SAT run checks
+31 steps of a directed small-geometry trace, with symbolic mask/data and
+read faults. Four reachability queries produce concrete witnesses and
+three temporary RTL mutations produce real counterexamples. This is not a
+proof over arbitrary backpressure, reset timing, or corruption. Generic
+mapped synthesis and `check -assert` cover the standalone default guard only.
+See the [source-bound evidence](evidence/b2-wave-16/w16-guard.json).
+
+```sh
+make wave16-guard W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+Run from an out-of-tree configured build with pinned Verilator and
+slang-enabled Yosys. The command retains fresh evidence under `W16_GUARD_OUT`.
+No background scrub walker, masked AXI extension, P2 coherent adapter, or
+physical timing/PHY certification is included.
 
 ## Coherent SoC boundary
 

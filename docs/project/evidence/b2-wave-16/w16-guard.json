@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-GUARD",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "scope": "Shared native beat-ordering guard, masked-write merge and client-requested scrub, independently reviewed on exact RTL and checked in a native controller composition with modeled PHY",
+  "source_baseline": "a44e416cec5279ccf51ee97179b7a00456bf78b9",
+  "native_target": "make wave16-guard",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/dv/hbm_de/formal_hbm3e_beat_guard.sv": "9bbc47e2dc045096339bc8ea7dca73d2c0d1e7c340ff0ccf00bf3ef0b24a69d1",
+    "hw/dv/hbm_de/tb_hbm3e_beat_guard.cpp": "9331d15d792a53efb01dcb46eeeb40b573a389dbcc27041d911ebde00fc2fe0a",
+    "hw/dv/hbm_de/run_hbm_guarded_top.sh": "6884cab12e72538840be66411c0dcef6454e51fb33d71b8b94cf2a2e55620970",
+    "hw/dv/hbm_de/run_w16_guard.py": "1cff4d2ecb0afc7d350257529d03c26db608993ec99e3ecb82d5d20801499ffd",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_top.cpp": "9c87d53061071e04e98b8a167cc1b403dccccf76add53c0a640e715b0d4876a9",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226"
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang 21.1.8)",
+    "formal_engine": "Yosys SAT with Slang frontend"
+  },
+  "targets": {
+    "standalone": {
+      "counters": {
+        "checks": 8793,
+        "requests": 186,
+        "native_reads": 141,
+        "native_writes": 129,
+        "overlapping_beats": 237
+      },
+      "binary_sha256": "ad5399e7a9e2d48a7e6be4e076f951bbd67be293413c1b470d6c65ce1ac282c3",
+      "simulator_assertions_enabled": true,
+      "raw_log_sha256": {
+        "lint": "2c6b5255357562a591417410a94c1ed1177d63b2592031c5cd431282c66e510b",
+        "build": "ba700023f6d1ef658226759b375f9b11db7a0000075161506bdde75b9ccac44e",
+        "simulate": "b0d7c06bf9209f837908f2c902f01c85abb3a290159ca7493a38dd3c04c8d92c"
+      }
+    },
+    "guarded_native_model": {
+      "counters": {
+        "checks": 2578,
+        "terminal_responses": 14,
+        "phy_returns_ch0": 10,
+        "phy_returns_ch1": 6,
+        "corrected_scrubs": 1
+      },
+      "binary_sha256": "b15ce87e656cff2b06562058f9e6d1c21ecd7a70383acb71b490ca5b4282607d",
+      "simulator_assertions_enabled": true,
+      "raw_log_sha256": {
+        "lint.log": "7180822f31504216eb9e4c03dc93518d90c4a25d17bbe207f7ac31640d275c49",
+        "build.log": "d2b8434f88dabb9eedad19ff397c6d92b5af51c7d4762bb418e1d21f01f4b0fc",
+        "sim.log": "6af1ef881fe6fadc4888d191b4a2ad3f977f180d789b9363f3bbdd79a5c511d3",
+        "result.json": "46c645d0bc0fdbface1e53e3572175f6bce34042633424f5515dd42ad03017b4"
+      }
+    }
+  },
+  "total_simulator_checks": 11371,
+  "default_guard_generic_mapping": {
+    "outcome": "pass",
+    "scope": "Standalone default guard only; generic Yosys mapping and check -assert, no mapped composition or physical timing",
+    "check_problems": 0,
+    "raw_log_sha256": "eb3209b24a3cd978ddca106dfaa0131fbf4a28a4600aa63b12672c353f16ea06"
+  },
+  "bounded_formal": {
+    "outcome": "pass",
+    "scope": "Fixed request/completion timing in a three-entry/64-bit trace with always-ready native port; symbolic partial mask, data, read error/correction and direction-mismatched echo. No arbitrary reset/backpressure proof.",
+    "proof_log_sha256": "b8387f708e8b0f9784e04ce78d9fb62248edb5831cf6a27056702d73e1c8a579",
+    "elab_log_sha256": "165153aae14ef55aeeac72678f0b0742814c8b3305dd0454f7a59c3a4064458b",
+    "reached_witnesses": {
+      "repaired_case": {
+        "step_bound": 31,
+        "raw_log_sha256": "89c7cd4a4abc64644f299f3282eeeba6bdaeb903958d4cecd90ed6118094230f"
+      },
+      "rejected_case": {
+        "step_bound": 31,
+        "raw_log_sha256": "1914fe7aeff7667adb84a1ac0052aa1b02906eecd1a3bb6312ab5bfd247c09c1"
+      },
+      "unrelated_progress": {
+        "step_bound": 9,
+        "raw_log_sha256": "a13b500b7662f4b3de0147b6d3049b012c246cbb8f2f686e3fda8f2c3c60a383"
+      },
+      "quarantined_case": {
+        "step_bound": 31,
+        "raw_log_sha256": "7d674673692b79c0a3a011b6d9151d925a8ed856c5e6e15de7dfa0e996e85c59"
+      }
+    },
+    "negative_controls": {
+      "early_release": {
+        "rtl_sha256": "e04734be37b99ea4cd23deeacd34fbe8ad7724031d34fabca430fc7fd90f9061",
+        "diff_sha256": "7e41da0b1e545f6379e0bb734b8c9ed769ac833ac935f8aea31a10108e43e2f3",
+        "outcome": "counterexample",
+        "raw_log_sha256": "d67c54b4b9b8ab7f86ce7e2e2fb9ce3441cd58ed04bd4187cca327e2f91f1fb9"
+      },
+      "rewrite_invalid": {
+        "rtl_sha256": "6d8c46c7e150569bcab3cfa88d3ca8c34bccf73c8829d647395adcc794d59cac",
+        "diff_sha256": "064af899be63f81945d0143c5166f80c9e85730891acdcb6a40bd746a4619176",
+        "outcome": "counterexample",
+        "raw_log_sha256": "dd144f6ce50927e80efb3cc241d67edce99c8b9dd3e78f5e8dec7c91230aea8d"
+      },
+      "retire_malformed": {
+        "rtl_sha256": "98ba260ab22ad3ddf0242365d270b4318414bc6cbf412d7dc8ff20db777cf041",
+        "diff_sha256": "1100dd1622a7f10c2ac9291cc0d2705aa1bd5aa930a47fffda303616138419af",
+        "outcome": "counterexample",
+        "raw_log_sha256": "8849e8ef21924bc1fb2d9ad0c0a97f599acda418b906b9b7824d4242f0ebb981"
+      }
+    },
+    "step_bound": 31
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "scope": "Byte-identical guard V2 with independent directed 24-clock reservation/quarantine probe, frozen harness and reproducible proofs, and audited private guard-to-native composition; no native bypass or program-wide proof."
+  },
+  "remaining_scope": [
+    "Coherent routing, poison-to-error encoding, and preserving one normalized physical-key reservation across every actual client",
+    "Masked AXI extension and background scrub walker are not in this slice",
+    "Exact-once proper returns and coordinated reset/flush are required; arbitrary wraparound replays, physical rollback, and measured PHY/PPA are not qualified"
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
