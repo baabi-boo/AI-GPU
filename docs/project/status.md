@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`ac0d366`](https://github.com/baabi-boo/AI-GPU/commit/ac0d366aaf06aabb1ab75cfbd6a1e904afa05875)
-counts **78,273 / 500,000 production lines** (15.65%) and **39,379 separate verification lines**.
+The verified program snapshot at [`365e312`](https://github.com/baabi-boo/AI-GPU/commit/365e312d88d83517b81522dcf516a55bb0b6f07f)
+counts **78,292 / 500,000 production lines** (15.66%) and **39,727 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -32,7 +32,11 @@ passed 5,528 checks and two generic synthesis jobs with the actual scheduler and
 port against modeled encoded storage. The separate
 [two-channel array](evidence/b2-wave-16/w16-codeword-array.json) passed 1,336 checks and
 two generic mapped synthesis runs for its address routing, live tag ownership and response
-selection against two modeled stores. The native controller and default paths remain
+selection against two modeled stores. The separate
+[shared-guard composition](evidence/b2-wave-16/w16-codeword-guarded.json) passed 2,531
+checks for ordinary full and masked writes and reads across the two modeled lanes.
+It preserves same-beat order through terminal write acknowledgment while allowing the
+tested independent peer progress. The native controller and default paths remain
 unchanged. These checks do not qualify a physical PHY, device mapping, or Chipkill. The
 [AF4S checkpoint](evidence/b2-wave-16/w16-af4s.json) adds a project-specific weight-block
 container, C++ producer and standalone RTL decoder. The separate

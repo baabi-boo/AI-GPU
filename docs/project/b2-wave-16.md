@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`920ca5b`](https://github.com/baabi-boo/AI-GPU/commit/920ca5bbdb43c2e90594fe035ef0c9185209be3f):
-78,155 production lines and 38,785 separate verification lines. Wave 16 adds
+[`365e312`](https://github.com/baabi-boo/AI-GPU/commit/365e312d88d83517b81522dcf516a55bb0b6f07f):
+78,292 production lines and 39,727 separate verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
@@ -367,6 +367,39 @@ are not interchangeable, and there is no dynamic detection, media
 migration, cross-channel coherence, guard or AXI integration. The
 existing native controller and default GPU are unchanged. This is not a
 drop-in PHY, physical Chipkill, timing, or throughput qualification.
+
+## W16-CODEWORD-GUARDED: shared beat guard over the modeled array
+
+The [opt-in composition](../../hw/rtl/hbm3e/CODEWORD_GUARDED_TOP.md) wires the
+published shared beat guard directly to the two independent codeword lanes.
+Ordinary full writes skip the read; masked writes read, merge and re-encode
+under one same-beat reservation through the real modeled terminal write
+acknowledgment. A failing prerequisite read does not write. A zero mask
+is a local no-op. Every requester of that beat must use the same guard.
+In the test a younger eligible read could proceed once the write had
+committed even while the old client held its response. The tested peer
+progress does not remove all head-of-line blocking.
+
+Two asserted simulations passed **2,531 checks**: 1,019 default SECDED
+and 1,512 explicit symbol ECC, each with one fixed format on both lanes.
+Each run retired eight client operations and observed six modeled reads
+and three modeled write commits. The scoreboard checked exact encoded
+media and a 16-byte mask across all eight 64-bit groups. It checked
+preservation of a repaired unmasked SECDED byte; the symbol test saw
+correction during its merge with the affected byte itself masked. Both
+generic mapped synthesis jobs passed, and out-of-tree lane-routing and
+correction-status mutations failed their named checks.
+See the [source-bound evidence](evidence/b2-wave-16/w16-codeword-guarded.json).
+
+```sh
+make wave16-codeword-guarded W16_VERILATOR=/path/to/verilator W16_YOSYS=/path/to/yosys
+```
+
+The out-of-tree target retains evidence under `W16_CODEWORD_GUARDED_OUT`.
+This verifies the ordinary modeled read, full-write and masked-write
+interface only. No maintenance-walker qualification, cross-channel
+coherence, native-controller replacement, AXI or DMA binding, real PHY,
+hardware rollback, Chipkill or measured timing is implied.
 
 ## W16-AXI-GUARDED: opt-in byte-masked writes
 

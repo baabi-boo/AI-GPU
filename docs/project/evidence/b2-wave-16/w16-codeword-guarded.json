@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W16",
+  "checkpoint": "W16-CODEWORD-GUARDED",
+  "wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "365e312d88d83517b81522dcf516a55bb0b6f07f",
+  "native_target": "make wave16-codeword-guarded",
+  "scope": "Optional shared beat guard composed with the two-channel codeword array and separately modeled encoded stores. Ordinary full reads and full/masked writes only; no stock or default path change.",
+  "source_sha256": {
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+    "hw/dv/hbm_de/tb_hbm3e_codeword_guarded_top.cpp": "0ab75c6f6d4026461ff67b8ec5d01c3c0ca2bec39c1220feccdc5bf3a3134da7",
+    "hw/rtl/hbm3e/CODEWORD_GUARDED_TOP.md": "30bf444e271db0c5b565388c09c5e506e15544c7a656c5fb2af13a38317efda0",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/dv/hbm_de/run_hbm3e_codeword_guarded_top.py": "3362f3793d4b5fecfe620899569e8a2f371a072ef2d6b4328e388c90f5fd3106"
+  },
+  "unchanged_parent_sha256": {
+    "docs/project/b2_program_ledger.json": "430a335748fa43364066ad678173114aea87a1771850546312cd1fc875d2a8b2",
+    "hw/dv/hbm_de/run_w16_a.py": "92935c66a3ab0ceb0776b1a3a5b60a6b2ccb57261a4b7e85323b7fc706de32d8",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699"
+  },
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "fe64f83630b20b46b9a1261a158fa0e7c7c50ce35c1612a4527796987f581600",
+    "generated_makefile_sha256": "f9da257d93cc153dcf98efa74980ff099e08642b0fabbba3a20915c758bc6506",
+    "summary_sha256": "c8b738d5f663873709c15fe03fc5dd4d97418bc5ee9ee7e735ddaf29415d0fc7",
+    "run_log_sha256": "a757bb9d3e5cb60082e96f0cd75ef164b1875dd0bc893d95b4dc26aef5b6d97f",
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "lint_default_secded.log": "9c581c9bb767ebf97262cc555c69095bfaab52598e9bd59a1058abe9aac36cc3",
+      "build_default_secded.log": "bf9c22ef0e8628fe9354008352d81a0be7961bf688375e1bda2a230a002864f3",
+      "simulate_default_secded.log": "ad03556e0010ac620446eb858312c8b9a507693a3c2eb3c39d75369fa5d27cdf",
+      "synthesize_default_secded.log": "013f26011e3f76e030beaa5dbadefc7d7a4e936bb6c584010141aa718112c16c",
+      "lint_explicit_symbol.log": "2ade5562c368b62e41494db80fddd0b83bab0f153688ce74d9f2fcf87915e02c",
+      "build_explicit_symbol.log": "fc7dcdc2df162306a73f3d120b5e8a7b24d932296a616bad50dfe904cdde493d",
+      "simulate_explicit_symbol.log": "e4dde15194faf40484c6e0402e7f977702a6a6a92ca68af6c4ad7c876e40835d",
+      "synthesize_explicit_symbol.log": "51c9393b239d8eefc0aa6b16f09c4a9f95e588ca0ae28888fbfaa07b209690d1",
+      "build_xor_physical_lane.log": "ab95a42acfae7b2650de29f6b24a46255763a9980eac330c0390ea3474b40b1a",
+      "build_suppress_read_correction.log": "24d330823cb2c73b881dda020712470645f365f76a2a94c810b98efce7cb27f1",
+      "simulate_xor_physical_lane.log": "3fb3c91e14cd8f811d6749a902eae78e7ba77e1fa339ecd57a4d434a32408b90",
+      "simulate_suppress_read_correction.log": "1228d80c1b6e4651f0bb3fb2c7843248a41996716465a4bcd57ea41e5ffd8c6e"
+    },
+    "selected_verilator_inputs": {
+      "default_secded": {
+        "verilator_manifest_sha256": "6cba3d0c84b092653cc46c36c3a6a8f2422aceb1338d3124733a9048bd31b90e",
+        "source_and_tool_input_sha256": {
+          "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+          "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+          "source/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        }
+      },
+      "explicit_symbol": {
+        "verilator_manifest_sha256": "2b1e5f023eea2931124de711a7826b6cf2aeb48d495538e5463e3c4f2abe833a",
+        "source_and_tool_input_sha256": {
+          "source/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_array.sv": "7c9dab86f45ab776265ce525912a19a8f3ba25a89390bbacf6ebedbcd55909c9",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_guarded_top.sv": "f5fba4cadaede35b99304e9c1e7e105b317dbcc4f3fdf2c5261846840e84a1bf",
+          "source/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+          "source/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+          "source/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+          "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+          "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+          "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+        }
+      }
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "read_slang"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "checks": 2531,
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "verilator_flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "totals_across_separate_formats": {
+      "accepted": 16,
+      "retired": 16,
+      "reads_0": 6,
+      "reads_1": 6,
+      "commits_0": 2,
+      "commits_1": 4,
+      "peer_progress": 4
+    },
+    "cases": {
+      "default_secded": {
+        "counts": {
+          "format": 0,
+          "checks": 1019,
+          "accepted": 8,
+          "retired": 8,
+          "reads_0": 3,
+          "reads_1": 3,
+          "commits_0": 1,
+          "commits_1": 2,
+          "corrected": 1,
+          "failed": 1,
+          "zero_noops": 1,
+          "stalled_commands": 17,
+          "held_client_cycles": 71,
+          "simultaneous_holds": 11,
+          "withheld_reads": 12,
+          "withheld_writes": 31,
+          "peer_progress": 2,
+          "refresh_0": 8,
+          "refresh_1": 8,
+          "cycles": 410
+        },
+        "binary_sha256": "40c866200c35c611b2ec30944aa2574220dc39450e3b76f73d08b843a499b3b7",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "generic_mapped_synthesis": "pass"
+      },
+      "explicit_symbol": {
+        "counts": {
+          "format": 1,
+          "checks": 1512,
+          "accepted": 8,
+          "retired": 8,
+          "reads_0": 3,
+          "reads_1": 3,
+          "commits_0": 1,
+          "commits_1": 2,
+          "corrected": 1,
+          "failed": 1,
+          "zero_noops": 1,
+          "stalled_commands": 17,
+          "held_client_cycles": 108,
+          "simultaneous_holds": 11,
+          "withheld_reads": 12,
+          "withheld_writes": 31,
+          "peer_progress": 2,
+          "refresh_0": 15,
+          "refresh_1": 15,
+          "cycles": 727
+        },
+        "binary_sha256": "24eba881a95a337580b029f4e21c65cbec00eb7d36cc5b1140408a552d327cd6",
+        "selected_leaf": "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "generic_mapped_synthesis": "pass"
+      }
+    },
+    "scope": "Same-beat reservation until matching native terminal acknowledgment, 16-byte masked merge across eight groups, strict encoded byte oracle, zero-mask no-op and failed read with no rewrite. Tested independent peer progress is not a general absence of head-of-line blocking.",
+    "correction_scope": "SECDED retains a repaired unmasked byte. Symbol correction is observed during a successful merge with the injected byte masked; unmasked symbol preservation was not independently witnessed here."
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "configurations": {
+      "default_secded": {
+        "generic_cells": 71348
+      },
+      "explicit_symbol": {
+        "generic_cells": 66890
+      }
+    },
+    "structural_problems": 0,
+    "scope": "This opt-in guard/array/selected-codec composition only, generic mapping. No physical area, timing or stock integration."
+  },
+  "negative_controls": {
+    "rejected_result_parser_controls": 8,
+    "live": {
+      "xor_physical_lane": {
+        "outcome": "expected_failure",
+        "cycle": 15,
+        "returncode": 1,
+        "expected_detail": "unexpected physical CAS order, lane or address",
+        "rtl_sha256": "c3182d0b518f5ce87d7528cf140e738f9b4cae99a5c21ff8cee6a906da911542",
+        "binary_sha256": "554fb055129169af0aa8ac6b979043f82ea6bf44b196aaea6faf28be945c72a1",
+        "log_sha256": "3fb3c91e14cd8f811d6749a902eae78e7ba77e1fa339ecd57a4d434a32408b90"
+      },
+      "suppress_read_correction": {
+        "outcome": "expected_failure",
+        "cycle": 193,
+        "returncode": 1,
+        "expected_detail": "wrong selected correction or error status",
+        "rtl_sha256": "161e3186900108987f106d432004bed5e110c3e375ec6a5355076ffecb738030",
+        "binary_sha256": "f8b9805cf194ec2198a6b48e60f3996ff90ce200d3df00c3b703ed3ee9aac703",
+        "log_sha256": "1228d80c1b6e4651f0bb3fb2c7843248a41996716465a4bcd57ea41e5ffd8c6e"
+      }
+    }
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_additions_patch_sha256": "578f1da8ee9fa2a306dd0367003045d95eba9061f954d16a620ba46e9e38aad9",
+    "reviewed_owner_summary_sha256": "220ddfbfea02c2359e8ad3259e46fbc3f26afe7f93dfdad25f03b2a98cbd8a71",
+    "reviewed_owner_manifest_sha256": "c84c4882b46df7c806687ab77af8a5d86ba319a3c62ab723a149006194f3d4c6",
+    "scope": "Exact add-only RTL and guard/array signal routing, independent mask and literal media checks over both selected formats, real modeled terminal acknowledgments and two compiled controls. Fresh configured input sets/counts/diagnostics repeat owner evidence."
+  },
+  "remaining_scope": [
+    "Every requester for a physical beat must traverse the same guard. Modeled lanes require lane-local no-stale returns, one immutable preprovisioned codec and coordinated reset/flush.",
+    "No AXI/DMA/default/native-controller binding, maintenance-walker qualification, alternate media format migration, cross-channel memory coherence or arbitrary progress.",
+    "No hardware rollback, physical PHY, DRAM-device mapping, Chipkill, latency, throughput or hardware measurement."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
