@@ -1,0 +1,313 @@
+{
+  "adr": "ADR-007",
+  "bounded_formal": {
+    "byte_count_bits": 3,
+    "coverage_notes": {
+      "cover_simultaneous": "same-owner arm and terminal; the arm need not otherwise be valid",
+      "cover_stale_then_success": "foreign traffic may coincide with the owned terminal"
+    },
+    "covers": {
+      "cover_bad_arm_protocol": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_full_transfer": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_held_error": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_held_success": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_partial_transfer": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_preflight": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_reuse": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_simultaneous": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_single_cta": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_stale_then_success": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_success": {
+        "observed_bit": 1,
+        "step": 32
+      },
+      "cover_zero_transfer": {
+        "observed_bit": 1,
+        "step": 32
+      }
+    },
+    "default_geometry_proved": false,
+    "depth": 32,
+    "geometry": {
+      "cta_counts": [
+        1,
+        3
+      ],
+      "lmem_address_bits": 2,
+      "tag_bits": 2
+    },
+    "launch_tag_bits": 2,
+    "liveness_proved": false,
+    "negative_controls": {
+      "ignore_terminal_tag": {
+        "assertion_cells": 26,
+        "assertion_imports": 832,
+        "diff_sha256": "8c745a7951eebb9303f950748a30cb0436ed289b67ddf698ee52db3028a4051b",
+        "mutated_rtl_sha256": "4aec4d6104d7b5a88ea6e0230024092146675fa7dd41042a530c8a9f8dcec180",
+        "outcome": "expected_counterexample",
+        "rtlil_sha256": "dfd425f51b5f147dbacf59922ee0bf0aa25be4d65df5a896e9a0209f3a61cae5",
+        "source_line": 84
+      },
+      "retire_while_armed": {
+        "assertion_cells": 26,
+        "assertion_imports": 832,
+        "diff_sha256": "52c6d2014449240c07fa697d653876b32fe68b00e97059acbff5b9e8c8bbaa9f",
+        "mutated_rtl_sha256": "1ebd79b18dbfd383dfc455b6666e23ea981bac96e043abe80ef543d5c8aab31e",
+        "outcome": "expected_counterexample",
+        "rtlil_sha256": "c741d1c6c53a0548c9618e321139639043dd5d77623e12ecaf9dc5e90f790b1a",
+        "source_line": 76
+      }
+    },
+    "proof": {
+      "assertion_cells": 26,
+      "assertion_imports": 832,
+      "rtlil_sha256": "8584b799530b03e2b178f423615aea442565b2f3c2ef695ba89b2a5eef88d7f3"
+    },
+    "source_sha256": {
+      "hw/dv/hbm_de/formal_dxa_v2_completion_receiver.sv": "7e9b67491056e3961ce4e86be112cfc64e4519a7329ce53a070d97e0bdaee1f8",
+      "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+      "hw/dv/hbm_de/run_dxa_v2_completion_receiver_formal.py": "f2f24690529eed270ce0674bb9fee00dc6dcfa7545b2b8d0b46a6bbb78254dd3",
+      "hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b"
+    },
+    "steps": {
+      "baseline.elaborate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "c2bb835e672be7e6aa0c0747090896f646ecbcc58dfdbda12206f0e424671385",
+        "seconds": 0.167
+      },
+      "baseline.proof": {
+        "exit_code": 0,
+        "limit_seconds": 180,
+        "log_sha256": "241153e3ec18bc42d514a2614baddd35e585dac105e8d45df353e76cc8f6412a",
+        "seconds": 144.792
+      },
+      "cover_bad_arm_protocol": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "08866b67920d68e1f4ee2cc2354ec05aa130da2d797904f5efb0d9df6d3095a1",
+        "seconds": 1.47
+      },
+      "cover_full_transfer": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "d0807bf2c84905943d98df1b1c2e500ccc8fb50ed218d110863381cffc3cd105",
+        "seconds": 1.606
+      },
+      "cover_held_error": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "af5f6219847ef57a1596fdc4a47fa0285e34fad60b715f292d550da558e7ddeb",
+        "seconds": 1.369
+      },
+      "cover_held_success": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "a4fa9aa46bd04f993b34134f74428737d6591b2db16be316364855f6c5ed11e6",
+        "seconds": 1.52
+      },
+      "cover_partial_transfer": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "6771e7bcd36172e9b6d71edc0747fe130968354d4176743d4c351017de88cea2",
+        "seconds": 1.405
+      },
+      "cover_preflight": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "59c00b20bf813736efffe192d9f97b93492bebc679205ac7a5d61f72efaa6506",
+        "seconds": 1.571
+      },
+      "cover_reuse": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "09d9453372b7e8ae03ca2cb7727cfdba9108dbac83c8dcbcc078cb1e889ceedf",
+        "seconds": 1.414
+      },
+      "cover_simultaneous": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "e56acb8ce07fdb8ab7edf3b46a6855db85d00596a31505102733bb05c2f8e2fe",
+        "seconds": 1.607
+      },
+      "cover_single_cta": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "68d12e1ff9a86eb64630ed4bc8d47a07faae1cb037b5149b0ab72e29bab0e199",
+        "seconds": 1.414
+      },
+      "cover_stale_then_success": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "40bd3a101972d7d0133ba3b2724ba8d7ca9789e2693bcec133b88da1a9ad1979",
+        "seconds": 1.421
+      },
+      "cover_success": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "858c193b9e7790cc230899224b7609edfd9800605b8169a1e008540bf9e4698d",
+        "seconds": 1.672
+      },
+      "cover_zero_transfer": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "0a37009d95dfe7b2afbe7e8a1e1dfc208a13ca71103b5ac98852ef0b8e1536d7",
+        "seconds": 1.375
+      },
+      "ignore_terminal_tag.counterexample": {
+        "exit_code": 1,
+        "limit_seconds": 180,
+        "log_sha256": "c1b45c8ccc81754e72776208f7836b978d44fbe584e12bbf4c9e4badbe711e9b",
+        "seconds": 1.321
+      },
+      "ignore_terminal_tag.elaborate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "5c749d80c6ec95c85b0d8dcad4686480c2f9fa313176ecd358cc499db38bd757",
+        "seconds": 0.166
+      },
+      "retire_while_armed.counterexample": {
+        "exit_code": 1,
+        "limit_seconds": 180,
+        "log_sha256": "e0cbe39f69b54f8f144a959a13174b637222809c513b62ac31187e9ab6085dde",
+        "seconds": 1.272
+      },
+      "retire_while_armed.elaborate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "25e08a93437beb66ed04c29d5a8287a65f0fe0e345dd1bc824dc4afe503c1485",
+        "seconds": 0.166
+      },
+      "yosys.version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log_sha256": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+        "seconds": 0.04
+      }
+    },
+    "summary_sha256": "bc3726c1719294739df836a0dcd1ae865d2b9c740dd28a553cbb91732013c2fb",
+    "target": "make wave16-dxa-completion-receiver-formal",
+    "tool_sha256": {
+      "slang_plugin": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+      "yosys_backend": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+      "yosys_launcher": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6"
+    },
+    "yosys": {
+      "git_revision": "bc7e35f27",
+      "version": "0.71+211"
+    }
+  },
+  "checkpoint": "W16-DXA-COMPLETION-RECEIVER",
+  "direct": {
+    "assertions_enabled": true,
+    "binary_sha256": "bc4bc7ce52929f46973a6a959d08dc558dd7cf9c8c7ced1c832c1670da91c425",
+    "counts": {
+      "checks": 1823,
+      "cycles": 359,
+      "engine_arms": 3,
+      "engine_done": 4,
+      "engine_done_held": 32,
+      "engine_jobs": 4,
+      "engine_retire_held": 32,
+      "engine_retires": 4,
+      "gmem_reads": 6,
+      "injected_jobs": 16,
+      "injected_preflight": 1,
+      "injected_protocol": 11,
+      "injected_retire_held": 128,
+      "injected_success": 2,
+      "injected_transfer": 2,
+      "lmem_commits": 9,
+      "lmem_requests": 10,
+      "stale_drains": 6
+    },
+    "manifest_sha256": "2d9416620e361d6081257bf7c2346fab09429a1fcc6affb7cef5364ffd45cb82",
+    "source_sha256": {
+      "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+      "hw/dv/hbm_de/tb_dxa_v2_completion_receiver.cpp": "b32924e17446b3f10d4f9e6004b4a652558fc95886e4c1865ce4bbc810610b45",
+      "hw/dv/hbm_de/tb_dxa_v2_completion_receiver.sv": "12f3536c0bace82baf74ed67f0d505341b839e550536663e72fc886b3b888526",
+      "hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b",
+      "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+      "hw/rtl/dxa/v2/VX_dxa_v2_engine.sv": "27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59",
+      "hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv": "ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a"
+    },
+    "summary_sha256": "2695082d5c3e9b975d874b9f5298214673f6830b093ae4e3b22dd56d9aa62234",
+    "target": "make wave16-dxa-completion-receiver",
+    "tool_launcher_sha256": {
+      "host/c++": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "host/make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "tool/verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_input_sha256": {
+      "repository/hw/dv/hbm_de/tb_dxa_v2_completion_receiver.sv": "12f3536c0bace82baf74ed67f0d505341b839e550536663e72fc886b3b888526",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_engine.sv": "27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv": "ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a",
+      "tool/verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "tool/verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "tool/verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+  },
+  "evidence_level": "rtl_verified",
+  "generic_leaf_synthesis": {
+    "check_problems": 0,
+    "generic_cells": 2319,
+    "scope": "generic untechnology-mapped leaf only",
+    "source_sha256": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b",
+    "yosys_log_sha256": "d7dff5df6e30772de35bbe9404d431d8af0df2a73f4ef9afd7c40949f0f4532d"
+  },
+  "limitations": {
+    "foundry_signoff": false,
+    "fpga_measured": false,
+    "full_hosted_governance_verified": false,
+    "retire_is_not_barrier_release": true,
+    "rollback_claimed": false,
+    "same_tag_replay_detection": false,
+    "silicon_measured": false
+  },
+  "schema_version": 1,
+  "scope": "Opt-in single-owner local receiver only, with unchanged real DXA engine and modeled memory responses in directed verification. No stock barrier/default binding, end-to-end kernel or hardware.",
+  "source_baseline": "1e6fbe394efa3521c1feba3b3d10ba50068f6e3a",
+  "tracker": {
+    "net_production_loc": 79267,
+    "net_verification_test_loc": 47233
+  },
+  "verified_named_source": {
+    "commit": "f10f056a4a434b3d05c90adea694b0c33bd54ea7",
+    "tree": "5e435895ab0f4d2bf3467dfc1facd0e1b4ea74b1"
+  },
+  "wave_id": "W16",
+  "wave_status": "in_progress"
+}

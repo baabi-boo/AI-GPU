@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`b5e18e2`](https://github.com/baabi-boo/AI-GPU/commit/b5e18e2ac8c5342bcc9d2ea99de5c987860f7058)
-counts **79,120 / 500,000 production lines** (15.82%) and **45,736 separate verification lines**.
+The verified program snapshot at [`f10f056`](https://github.com/baabi-boo/AI-GPU/commit/f10f056a4a434b3d05c90adea694b0c33bd54ea7)
+counts **79,267 / 500,000 production lines** (15.85%) and **47,233 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -28,7 +28,10 @@ bank write strobes and actual LSU readback. The separate
 [combined HBM-to-LMEM test](evidence/b2-wave-16/w16-dxa-hbm-cta-lmem.json)
 passed 64,093 checks through the actual guard/controller, bridge and stock LMEMs,
 with nine modeled PHY returns, 18 true bank writes and 770 LSU readbacks.
-The transfer does not establish consumer barrier release. The
+The transfer does not establish consumer barrier release. The separate
+[opt-in completion receiver](evidence/b2-wave-16/w16-dxa-completion-receiver.json)
+checks committed-byte totals and emits a held, typed success or failure without
+changing the default hardware or binding the stock barrier. The
 [shared native beat guard](evidence/b2-wave-16/w16-guard.json) passed 8,793 standalone and
 2,578 composed simulation checks, plus a bounded proof (31 steps, four reached covers,
 three deliberate RTL mutations rejected). The separate

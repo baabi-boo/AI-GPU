@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b5e18e2`](https://github.com/baabi-boo/AI-GPU/commit/b5e18e2ac8c5342bcc9d2ea99de5c987860f7058):
-79,120 production lines and 45,736 separate verification lines. The earlier
+[`f10f056`](https://github.com/baabi-boo/AI-GPU/commit/f10f056a4a434b3d05c90adea694b0c33bd54ea7):
+79,267 production lines and 47,233 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -195,6 +195,31 @@ writes; a consumer must not use the tile as complete unless terminal status
 is successful. The endpoint alone does not isolate temporary bytes, roll
 back a failed transfer, or implement the coherent SoC adapter, actual CTA
 barrier delivery, Bitcomp or physical PHY support.
+
+## W16-DXA-COMPLETION-RECEIVER: owned retirement
+
+The [receiver design](../../hw/rtl/dxa/v2/COMPLETION_RECEIVER.md) adds an opt-in
+single-owner leaf that accepts the engine's real expectation and terminal
+interface and emits one held, typed result. It fails closed on malformed
+matching events and rejects stale different-tag traffic without replacing the
+owner. A matching replay after tag reuse is not distinguishable without a
+carried epoch or a separately guaranteed drain. No stock barrier, default ISA
+path or physical interface changes. The evidence remains scoped to local
+RTL and modeled memory responses.
+
+The direct run passed **1,823 checks** across four real-engine cases and 16
+injected receiver cases. The separate depth-32 leaf proof covers symbolic
+3-CTA and 1-CTA instances with two-bit tags and three-bit counts. All 12
+reachability goals have concrete models, and removing the terminal-tag
+check or exposing retirement before the terminal produces a counterexample.
+The bounded proof is not an unbounded, default-width, or liveness result.
+
+```sh
+make wave16-dxa-completion-receiver W16_VERILATOR=/path/to/verilator
+make wave16-dxa-completion-receiver-formal W16_YOSYS=/path/to/yosys     W16_SLANG_PLUGIN=/path/to/slang.so
+```
+
+See the [source-bound verification](evidence/b2-wave-16/w16-dxa-completion-receiver.json).
 
 ## W16-DXA-HBM-CTA-LMEM: combined modeled-PHY transfer
 

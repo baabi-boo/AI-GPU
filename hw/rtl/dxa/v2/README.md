@@ -133,3 +133,7 @@ structural synthesis check while preserving the codec history memory.
 A private RTL mutation flips the held HBM response byte and must trip
 the actual stability assertion; the unmodified baseline must retire
 the response after six stalled clocks.
+
+The opt-in [owned completion receiver](COMPLETION_RECEIVER.md) verifies exact
+committed-byte counts before issuing a held success or failure record. It
+is not wired into the stock barrier or default engine path.
