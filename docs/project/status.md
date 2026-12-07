@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified program snapshot at [`f10f056`](https://github.com/baabi-boo/AI-GPU/commit/f10f056a4a434b3d05c90adea694b0c33bd54ea7)
-counts **79,267 / 500,000 production lines** (15.85%) and **47,233 separate verification lines**.
+The verified program snapshot at [`617c116`](https://github.com/baabi-boo/AI-GPU/commit/617c11673b8a8a9ef1346b34bb17c9d93a61c754)
+counts **79,522 / 500,000 production lines** (15.90%) and **48,355 separate verification lines**.
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines.
 The [scoped governance repair](evidence/governance/rtl-export-p06-fixtures.json)
 keeps historical P06 inputs authenticated, retains fail-closed admission for
@@ -82,6 +82,13 @@ default regressions reproduced their previous transcripts exactly. The separate
 [guarded multi-shape test](evidence/b2-wave-16/w16-af4s-b-publish-multishape-guarded.json)
 now covers one positive opt-in N24/K160 job through real guard/controller RTL and
 modeled PHY: 46,447 checks, 703 matched PHY returns and 2,520 exact plane bytes.
+
+The [AF4S B tile reader](evidence/b2-wave-16/w16-af4s-b-tile-reader.json) passed
+51,378 checks across the actual publisher, native guard with modeled PHY, and
+real compact TCU prefetch. Only two valid tiles reached prefetch. Invalid
+leases or coordinates generated no tile-read traffic; a matched read error
+and valid-ECC bad padding each withheld the tile. No arithmetic or default
+stock path was exercised.
 
 **[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
 passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock

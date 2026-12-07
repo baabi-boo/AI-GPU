@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`f10f056`](https://github.com/baabi-boo/AI-GPU/commit/f10f056a4a434b3d05c90adea694b0c33bd54ea7):
-79,267 production lines and 47,233 separate verification lines. The earlier
+[`617c116`](https://github.com/baabi-boo/AI-GPU/commit/617c11673b8a8a9ef1346b34bb17c9d93a61c754):
+79,522 production lines and 48,355 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -736,6 +736,29 @@ through the guard, an injected-fault proof, stock kernel, or physical PHY.
 ```sh
 make wave16-af4s-b-publish-multishape-guarded W16_VERILATOR=/path/to/verilator
 ```
+
+## W16-AF4S-B-TILE-READER: owned read-side integration
+
+The [reader design](../../hw/rtl/de/FP4_B_TILE_READER.md) binds tile geometry
+to an actual accepted publisher command and owns one immutable layout-v1
+lease until idle release. It uses a dedicated read-only guard client and
+exposes only complete tiles. It does not replace the default accelerator path.
+
+The integration test passed **51,378 checks** across 13 tile commands. Two
+valid N24/K160 tiles traversed the actual native guard, a modeled dual PHY, and
+real compact TCU prefetch (M1/N8/K4), with exact weight and opaque scales at
+prefetch output. The test checked 36 matched reader returns, zero reader writes,
+one corrected read, nine zero-traffic preflight failures, and suppression
+after both a matching final read error and an ECC-valid bad padding byte.
+The column-stride mutation is rejected by the independent address oracle.
+
+```sh
+make wave16-af4s-b-tile-reader W16_VERILATOR=/path/to/verilator
+```
+
+See the [source-bound receipt](evidence/b2-wave-16/w16-af4s-b-tile-reader.json).
+This does not qualify arithmetic, stock kernels, general rollback, replay
+recovery, coherence, or physical memory.
 
 ## Coherent SoC boundary
 

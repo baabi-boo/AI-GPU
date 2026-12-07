@@ -1,0 +1,139 @@
+{
+  "adr": "ADR-007",
+  "canonical_sorted_source_sha256": "6df0d9ac653adae5311c259635b8b39b5b568a6bee70e061f632603627a984b3",
+  "causal_control": {
+    "change": "Subtract one from the column-block stride increment in a test-only out-of-tree copy; stock and published sources unchanged.",
+    "cycle": 8001,
+    "mutated_rtl_sha256": "e1d80f679af6ac6d98caf28b91ad8127311ba5694677fa8e7447be307f05889c",
+    "oracle": "reader stride or selected tile beat differs from launch oracle",
+    "outcome": "expected_compiled_simulation_failure",
+    "simulation_log_sha256": "1371c32ca8a184f20ec31f8fc05a60e544ac99e3468025fdff616ad2b600ca80",
+    "summary_sha256": "716940c15d8ccd281e4d010b74a6fe2b1a27670b7c96d722d7f270afc68cec80"
+  },
+  "checkpoint": "W16-AF4S-B-TILE-READER",
+  "checks": {
+    "b_bytes": 256,
+    "checks": 51378,
+    "cycles": 8594,
+    "injected_leases": 6,
+    "padding_bytes": 48,
+    "phy_reader_0": 18,
+    "phy_reader_1": 18,
+    "positive_reads": 18,
+    "prefetch_hold": 8,
+    "prefetch_max_occupancy": 2,
+    "prefetch_pops": 2,
+    "prefetch_pushes": 2,
+    "publications": 1,
+    "publisher_hold": 16,
+    "publisher_jobs": 2,
+    "reader_corrected": 1,
+    "reader_hold": 104,
+    "reader_requests": 36,
+    "reader_responses": 36,
+    "reader_writes": 0,
+    "scale_bytes": 16,
+    "tile_jobs": 13,
+    "tile_padding_error": 1,
+    "tile_preflight_fail": 9,
+    "tile_read_error": 1,
+    "tile_success": 2
+  },
+  "direct_source_revision": "7e9517f8dead26c4cd43ba0c7b27733f10c84176",
+  "direct_summary_sha256": "2f1f7c9048b74fa09015fdeb3240430b44a4695b1a0da8c83ba081d0cbaf67f6",
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "generic_leaf_synthesis": {
+    "generic_cells": 7535,
+    "log_sha256": "8e82fc8148258c5a17177faa568a4b243ae1d72bd478bfaba684c166857d8375",
+    "scope": "generic logic only; no mapped technology or timing qualification"
+  },
+  "named_source": {
+    "revision": "617c11673b8a8a9ef1346b34bb17c9d93a61c754",
+    "tree": "b428c72fa95a5cd30586347791964896ab4e9b6d"
+  },
+  "named_summary_sha256": "a0d68aee089f5c23f2e0c6e6ef7ec1050a90a20cc031fb3eb93833363edf5b86",
+  "schema_version": 1,
+  "scope": "Opt-in AF4S lease reader with unchanged publisher, guard/controller and compact TCU prefetch RTL using a modeled dual PHY. No arithmetic, default selection, stock kernel execution, replay recovery, rollback, coherence, physical memory, or hosted closure.",
+  "silicon_measured": false,
+  "source_baseline": "d2e25198a4e9fffbc8fb94d1b39bdf8e7fd2cbc4",
+  "source_sha256": {
+    "hw/dv/hbm_de/run_de_fp4_b_tile_reader.py": "cbd9cffeb7e6b25ff91e74df1674e768a0c8c98233ff08fb551bf06ea0724712",
+    "hw/dv/hbm_de/run_dxa_v2_completion_receiver.py": "ce67a26ca7eb4724879937d30b170a4d4775c08af7caa3ea5b6dadd257667a86",
+    "hw/dv/hbm_de/tb_de_fp4_b_tile_reader.cpp": "00fab913b934a5263e83c4f577ba5d33a7169dcb4cd9afe2fadba6c68fb4a221",
+    "hw/dv/hbm_de/tb_de_fp4_b_tile_reader_top.sv": "58a568eb8eeafa9213c558eb1a76813f0591bfc55b7781d65ed07f2fe4adb843",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/de/VX_de_fp4_b_publish.sv": "14facadce105296d577e1269371fd9f3fa35a9e3639af753fd7c8cab56c3fcc4",
+    "hw/rtl/de/VX_de_fp4_b_tile_reader.sv": "64959800efe80e01a0e02db7a028f141031223954a8d4263c36e4ba97bbd4eab",
+    "hw/rtl/de/VX_de_fp4_native_stage.sv": "3a952b861a3925377e637548c29672136a9429bb29a5ff7f75d2c53c25458b50",
+    "hw/rtl/de/VX_de_fp4_plane_store.sv": "6ac02a8e3a2f578a53c10390c474e7893541cd3b8e5aad8d7c03c852e11681dc",
+    "hw/rtl/de/VX_de_fp4_sparse.sv": "11a4fc90b000bdf95d4381b618a48d5cbf90cf6ca987a0cbe239bfddd936feab",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv": "d7365e7d0443f26dd3796a0a76db3648d015399d80c14f0e541fbef858fc568a",
+    "hw/rtl/tcu/v2/ctrl/VX_tcu_v2_tile_prefetch_ctrl.sv": "ff3a01002d59b78e9343b99c0086ac9f458bb282fdb4811b88aef73ae7bebdf2",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.cpp": "1481f58952b4500cf7048016a49b0df4ff67d21272605b65d3a826c755bc6995",
+    "sw/libs/aigpu_quant/fp4_sparse/af4s.hpp": "2dbb1435cfb6a4dbc50acceb054e3ab1b32407103606458a72020ede473ba4ec",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.cpp": "2b1622ae696d2bc8994c2acbf3d48e6d217ad6a18c13b288f4f4819fb717dfb6",
+    "sw/libs/aigpu_quant/fp4_sparse/tcu_layout/mxfp4_b_layout.hpp": "ccf24ab1cfee0451f8742891342e60921f59a2169213bd576be2f3e7ba601e0f"
+  },
+  "target": "make wave16-af4s-b-tile-reader",
+  "tools": {
+    "assertions_enabled": true,
+    "binary_sha256": "47986ac857b60c4efb97bec32e7df11a270b817e51f96e4235017e83b1521e81",
+    "rejected_parser_controls": 20,
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_checkout_inputs": [
+      "hw/dv/hbm_de/tb_de_fp4_b_tile_reader_top.sv",
+      "hw/rtl/VX_platform.vh",
+      "hw/rtl/VX_scope.vh",
+      "hw/rtl/de/VX_de_fp4_b_publish.sv",
+      "hw/rtl/de/VX_de_fp4_b_tile_reader.sv",
+      "hw/rtl/de/VX_de_fp4_native_stage.sv",
+      "hw/rtl/de/VX_de_fp4_plane_store.sv",
+      "hw/rtl/de/VX_de_fp4_sparse.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv",
+      "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_controller.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+      "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+      "hw/rtl/tcu/v2/VX_tcu_v2_pkg.sv",
+      "hw/rtl/tcu/v2/ctrl/VX_tcu_v2_tile_prefetch_ctrl.sv"
+    ],
+    "verilator_external_inputs": [
+      {
+        "label": "verilated_std.sv",
+        "sha256": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94"
+      },
+      {
+        "label": "verilated_std_waiver.vlt",
+        "sha256": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+      },
+      {
+        "label": "verilator_bin",
+        "sha256": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586"
+      }
+    ],
+    "verilator_manifest_sha256": "badab549557a096e74e2b11b9c66b81c9e32fad8f5de3c35dc3a39ef464fa50e",
+    "verilator_version": "5.050"
+  },
+  "tracker": {
+    "net_production_loc": 79522,
+    "net_verification_test_loc": 48355
+  },
+  "wave_id": "W16",
+  "wave_status": "in_progress"
+}
