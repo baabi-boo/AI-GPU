@@ -12,6 +12,7 @@ include config.mk
 .PHONY: wave16-af4s-mxfp4-guarded-result-axi-readback
 .PHONY: wave16-dxa-guarded-cta-service
 .PHONY: wave16-axi-codeword
+.PHONY: wave16-de-zlib
 .PHONY: wave17-cp-event-owner wave17-cp-signal-queues wave17-cp-queue-aperture wave17-cp-signal-queues-high wave17-cp-completion-observer
 
 all: third_party hardware software tests
@@ -344,6 +345,17 @@ wave16-axi-codeword:
 		"$(VORTEX_HOME)" "$(W16_AXI_CODEWORD_OUT)"); \
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_codeword.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
+
+# Opt-in checksummed zlib framing for the existing raw DEFLATE decoder.
+W16_DE_ZLIB_OUT ?= $(CURDIR)/wave16-de-zlib
+wave16-de-zlib:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_DE_ZLIB_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_DE_ZLIB_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_de_zlib.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)"
 
 # Preparatory leaf and stock event-unit test only; not full Wave 17 qualification.
