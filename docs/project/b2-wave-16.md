@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`7749226`](https://github.com/baabi-boo/AI-GPU/commit/7749226d48ec4cdb7fe160bfd4529569a2cf639a):
-79,795 production lines and 50,865 separate verification lines. The earlier
+[`15ba0b7`](https://github.com/baabi-boo/AI-GPU/commit/15ba0b754c2800a97649f65775cb5d86880f2f5b):
+79,927 production lines and 51,747 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -813,6 +813,34 @@ phase and pins all seven unchanged files. Unexpected, missing, or changed
 warnings fail, and compile/simulation diagnostics are still rejected. This is
 not a warning-free composition, stock kernel, full-format certification,
 or physical qualification.
+
+## W16-MXFP4-SERIAL-ACCUM: sequential FP32 feedback
+
+The [serial accumulator](../../hw/rtl/tcu/v2/MXFP4_SERIAL_ACCUM.md) consumes
+one packed tile and one FP32 seed, uses the unchanged grouper and real
+eight-lane FEDP, and waits for each rounded return before issuing the next
+group. It exposes no output before the fourth return. It holds a tagged
+result and cumulative arithmetic flags under backpressure.
+
+The configured gate passed **1,006 checks in 112 cycles** on four compact
+prefetch tiles, all 16 real group issues/returns, 16 C dependencies and
+256 raw lane bytes. Fixed expected FP32 words and ExactWideAcc agree
+with the arithmetic. The 2^24 seed with four +1 groups demonstrates
+round-to-nearest ties-to-even that is observably different from a fused
+K32 result. A signaling NaN tests sticky invalid; a reserved scale tests
+canonical quiet NaN. The two separately compiled controls detect dropped
+intermediate C and lost sticky flags.
+
+```sh
+make wave16-mxfp4-serial-accum W16_VERILATOR=/path/to/verilator
+```
+
+The [source-bound receipt](evidence/b2-wave-16/w16-mxfp4-serial-accum.json) records the exact 342 inherited
+arithmetic warning headers in each lint and translation phase, with the
+seven unchanged source files pinned. Compile and simulation reject fresh
+diagnostics. This tests the prefetch-to-arithmetic handoff only. It does
+not qualify mid-transaction reset, a fused K32 dot, an AF4S HBM-to-arithmetic
+trace, default/stock-kernel integration, or a physical device.
 
 ## Coherent SoC boundary
 
