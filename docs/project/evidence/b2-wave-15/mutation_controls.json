@@ -1,0 +1,30 @@
+{
+  "corrupt_slot_accept": {
+    "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+    "outcome": "expected failure",
+    "signature": "model found: FAIL!",
+    "negative_control_diff": "--- a/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv\n+++ b/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv\n@@ -74,7 +74,7 @@\n     assign rx_seq_match_w   = (rx_chk_flit.hdr.seq_num == rx_exp_seq_q);\n \n     // Only data-bearing flits that pass CRC and match rx_exp_seq_q advance to the deframer\n-    assign rx_accept_en_w  = rx_chk_valid && !rx_any_crc_err_w && rx_has_data_w && rx_seq_match_w;\n+    assign rx_accept_en_w  = rx_chk_valid && rx_has_data_w && rx_seq_match_w;\n     assign rx_accept_valid = rx_accept_en_w;\n     assign rx_accept_flit  = rx_chk_flit;\n     assign rx_chk_ready    = rx_accept_en_w ? rx_accept_ready : 1'b1;\n",
+    "raw_log_sha256": "bb24b5f4dc21dfba582622978403c5e9046c2d1c85368a16e4b37bc853eec25a"
+  },
+  "lose_credit_return": {
+    "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+    "outcome": "expected failure",
+    "signature": "model found: FAIL!",
+    "negative_control_diff": "--- a/hw/rtl/ucie/link/VX_ucie_credit_mgr.sv\n+++ b/hw/rtl/ucie/link/VX_ucie_credit_mgr.sv\n@@ -97,7 +97,7 @@\n                 logic [CNT_W:0]          rx_sum;\n \n                 dec_en   = tx_consume_en && (tx_consume_vc == VC_W'(v)) && (tx_cred_q[v] != {CNT_W{1'b0}});\n-                inc_val  = rx_ret_valid ? {1'b0, rx_ret_credits[v]} : {CNT_W{1'b0}};\n+                inc_val  = '0;\n                 tx_sum   = {1'b0, tx_cred_q[v]} + {1'b0, inc_val} - {{CNT_W{1'b0}}, dec_en};\n \n                 if (tx_consume_en && (tx_consume_vc == VC_W'(v)) && (tx_cred_q[v] == {CNT_W{1'b0}})) begin\n",
+    "raw_log_sha256": "91318bf5aec35c21f3b17643aba662c234f6ba7059a74ea1297f51c3fcd05f7e"
+  },
+  "disable_replay_steering": {
+    "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+    "outcome": "expected failure",
+    "signature": "Cumulative ACK did not steer replay",
+    "negative_control_diff": "--- a/hw/rtl/ucie/link/VX_ucie_replay_buf.sv\n+++ b/hw/rtl/ucie/link/VX_ucie_replay_buf.sv\n@@ -96,7 +96,7 @@\n \n     assign rptr_off_w     = replay_ptr_q - tail_ptr_q;\n     assign rptr_retired_w = ack_advances_w && ({1'b0, rptr_off_w} < retire_cnt_w);\n-    assign cur_rptr_w     = rptr_retired_w ? (tail_ptr_q + retire_cnt_w[PTR_W-1:0]) : replay_ptr_q;\n+    assign cur_rptr_w     = replay_ptr_q;\n     assign cur_occ_w      = ack_advances_w ? (occ_cnt_q - retire_cnt_w) : occ_cnt_q;\n \n     assign replay_valid  = replay_mode_q && (cur_occ_w != {(PTR_W+1){1'b0}});\n",
+    "raw_log_sha256": "1013855e5a219f4126ad84c3ef8bf809a5cb434e07bdb3c4f3ef62510cf9f05f"
+  },
+  "duplicate_replay_credit": {
+    "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+    "outcome": "expected failure",
+    "signature": "bad payload must not grant its header delta",
+    "negative_control_diff": "--- a/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv\n+++ b/hw/rtl/ucie/link/VX_ucie_ack_nak_ctrl.sv\n@@ -86,8 +86,7 @@\n     assign peer_nak_seq        = rx_chk_flit.hdr.ack_seq;\n     // A replay preserves the original credit-return delta. Retire the\n     // delta only with accepted data, or with a standalone control header.\n-    assign peer_cred_ret_valid = rx_chk_valid && rx_chk_ready && !rx_hdr_crc_err &&\n-                                 (!rx_has_data_w || rx_accept_en_w);\n+    assign peer_cred_ret_valid = rx_chk_valid && rx_chk_ready && !rx_hdr_crc_err;\n     assign peer_cred_ret_vec   = rx_chk_flit.hdr.credit_return;\n \n     // Piggyback ACK onto outgoing TX data flits whenever available\n",
+    "raw_log_sha256": "5be4f2cabb4d5e1ba36c23d107444ac56e29516c5bb71067d97e43696f87b897"
+  }
+}

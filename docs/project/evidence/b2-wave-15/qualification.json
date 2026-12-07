@@ -1,0 +1,67 @@
+{
+  "candidate_tree": "95a4d9a6f5623dce0417f0105ec856c42343a73f",
+  "qualifications": {
+    "lint_targets": 7,
+    "sim_checks_passed": 8102,
+    "sim_targets": 11,
+    "formal_harnesses": 10,
+    "covers_reached": 70,
+    "leaf_synthesis": 8
+  },
+  "simulation_source_boundary": "Transferred rows have test and tool dependencies byte-identical to candidate; changed coherence dependencies were rebuilt.",
+  "independent_review": [
+    {
+      "role": "primary coherence RTL",
+      "scoped_verdict": "APPROVE",
+      "reviewed_source": "b9562dd51501fd4ab3b0d4d9434873f7e3d5bfd3",
+      "independent_report_sha256": "5fba3594e11e1d6d7adadc9b76e07c3c395d888f02632aed69c1cf490a946713"
+    },
+    {
+      "role": "secondary fabric RTL",
+      "scoped_verdict": "APPROVE",
+      "reviewed_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "independent_report_sha256": "24d3333caf5ddc7d41e06a9415dd8aff26962e3a037e30d365647da18404e301"
+    },
+    {
+      "role": "adversarial verification",
+      "scoped_verdict": "CONFIRM",
+      "reviewed_source": "b9562dd51501fd4ab3b0d4d9434873f7e3d5bfd3",
+      "independent_report_sha256": "a27fe1810e55b378fb308ed50d3f5cb7794083494cc412373ea22251e35479cf"
+    },
+    {
+      "role": "evidence integrity",
+      "scoped_verdict": "CLEAN (completed attributable evidence)",
+      "reviewed_source": "b9562dd51501fd4ab3b0d4d9434873f7e3d5bfd3",
+      "independent_report_sha256": "199a28349f098a63875a81aa6cb431f8298e6468c487045b53d25472d4dfe8ee",
+      "full_system_receipt_audit_sha256": "8b5ed1e2d353c201a4dfd2815cdac5a50105229a53efb0bd969f33434a1efb8f"
+    }
+  ],
+  "rtl_simulated_only": true,
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "loc_metrics": {
+    "anti_bloat_warnings": [],
+    "base_commit": "96424fa",
+    "changed_files_count": 261,
+    "frozen_path_violations": [],
+    "net_production_loc": 72931,
+    "net_verification_test_loc": 27920,
+    "production_loc_by_bucket": {
+      "bootstrap": 8812,
+      "compiler": 0,
+      "driver_runtime": 0,
+      "frameworks_tools": 0,
+      "kernels": 0,
+      "rtl_silicon": 64119,
+      "simx": 0
+    },
+    "production_progress_pct": 14.59,
+    "target_min_production_loc": 500000,
+    "wave_status_counts": {
+      "complete": 2,
+      "in_progress": 1,
+      "not_started": 17
+    }
+  }
+}

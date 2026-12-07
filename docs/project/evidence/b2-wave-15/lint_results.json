@@ -9,7 +9,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 7.496
+      "elapsed_sec": 4.818
     },
     {
       "target": "noc_mesh",
@@ -17,7 +17,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 36.727
+      "elapsed_sec": 21.238
     },
     {
       "target": "l2_slc_datapath",
@@ -25,7 +25,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 17.006
+      "elapsed_sec": 8.677
     },
     {
       "target": "l2_moesi_cluster",
@@ -33,7 +33,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 73.743
+      "elapsed_sec": 37.802
     },
     {
       "target": "ucie_d2d_link",
@@ -41,7 +41,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 17.371
+      "elapsed_sec": 9.987
     },
     {
       "target": "p2_coherent_soc",
@@ -49,7 +49,7 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 122.689
+      "elapsed_sec": 60.584
     },
     {
       "target": "p2_coh_sva_wrap",
@@ -57,7 +57,9 @@
       "mode": "lint",
       "returncode": 0,
       "verdict": "PASS",
-      "elapsed_sec": 118.689
+      "elapsed_sec": 61.325
     }
-  ]
+  ],
+  "tested_tree": "95a4d9a6f5623dce0417f0105ec856c42343a73f",
+  "raw_artifact_sha256": "1f417cbc101db667dc1653b4960bd86be00880bc511c2989dfb8d71dbe1db077"
 }

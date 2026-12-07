@@ -1,10 +1,7 @@
 {
   "schema_version": 1,
   "lint_only": false,
-  "overall_verdict": "FAIL",
-  "total_checks_passed": 4366,
-  "total_checks_failed": 5,
-  "total_sva_failures": 0,
+  "overall_verdict": "PASS",
   "targets": [
     {
       "target": "noc_router",
@@ -16,10 +13,13 @@
       "checks_passed": 3531,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 0.515,
+      "counter_record_valid": true,
+      "elapsed_sec": 31.18,
       "stdout_lines": [
         "[tb_noc_router] CHECKS_PASSED=3531 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=4"
-      ]
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "effb88a39a5e99cb1fc9623bbfa68126985538aabb46aa97892ad5fbc95180da"
     },
     {
       "target": "noc_mesh",
@@ -31,30 +31,195 @@
       "checks_passed": 481,
       "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 42.74,
+      "counter_record_valid": true,
+      "elapsed_sec": 101.112,
       "stdout_lines": [
         "[tb_noc_mesh] CHECKS_PASSED=481 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=58"
-      ]
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "885af73257a7dae9664cd8f6e7d28d9ace37ecd846b1322858ab582f7a38623e"
     },
     {
       "target": "l2_slc_datapath",
       "top": "VX_l2_slc_datapath_top",
       "mode": "sim",
       "assertions_enabled": true,
-      "returncode": 1,
-      "verdict": "FAIL",
-      "checks_passed": 354,
-      "checks_failed": 5,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 361,
+      "checks_failed": 0,
       "sva_failures": 0,
-      "elapsed_sec": 52.452,
+      "counter_record_valid": true,
+      "elapsed_sec": 47.405,
       "stdout_lines": [
-        "[tb_l2_slc_datapath] FAIL: FP16 subnormal 0x0001 + 0.0 == 0x0001",
-        "[tb_l2_slc_datapath] FAIL: FP16 subnormal 0x0200 + 0.0 == 0x0200",
-        "[tb_l2_slc_datapath] FAIL: FP16 max subnormal 0x03FF + 0.0 == 0x03FF",
-        "[tb_l2_slc_datapath] FAIL: FP16 subnormal 0x0001 + 0x0001 == 0x0002",
-        "[tb_l2_slc_datapath] FAIL: FP16 RNE tie-to-even (odd LSB 0x3801 + half-ULP -> 0x3802)",
-        "[tb_l2_slc_datapath] CHECKS_PASSED=354 CHECKS_FAILED=5 SVA_FAILURES=0 cycles=8"
-      ]
+        "[tb_l2_slc_datapath] CHECKS_PASSED=361 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=8"
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "84ce35163eb438a6a08a038d073a592da4066f5729bc7e59d4591473be00ba0f"
+    },
+    {
+      "target": "moesi_coherence",
+      "top": "VX_l2_moesi_cluster_top",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 204,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 157.562,
+      "stdout_lines": [
+        "[tb_moesi_coherence] CHECKS_PASSED=204 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=344"
+      ],
+      "tested_source": "b9562dd51501fd4ab3b0d4d9434873f7e3d5bfd3",
+      "raw_artifact_sha256": "3feab5d54d309ace6a8ae8026ffea9c999a8ff1fd911be1230fec738c22dd580"
+    },
+    {
+      "target": "ucie_d2d_link",
+      "top": "VX_ucie_d2d_top",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 2890,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 56.713,
+      "stdout_lines": [
+        "[tb_ucie_d2d_link] CHECKS_PASSED=2890 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=1832"
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "bae0fbe02922c7ffbb0e25ccc75eefae15b3ed1e5941c186b2b1b7fce9d36ed0"
+    },
+    {
+      "target": "dual_die_mesh_stress",
+      "top": "VX_p2_coherent_soc_top",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 150,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 288.903,
+      "stdout_lines": [
+        "[tb_dual_die_mesh_stress] CHECKS_PASSED=150 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=4018"
+      ],
+      "tested_source": "b9562dd51501fd4ab3b0d4d9434873f7e3d5bfd3",
+      "raw_artifact_sha256": "331fd9480c0c5ec6fe98bbec57333fbb93efee141718a54212adf41f76611d62"
+    },
+    {
+      "target": "p2_sva_integration",
+      "top": "VX_p2_coh_sva_wrap",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 64,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 274.425,
+      "stdout_lines": [
+        "[tb_p2_sva_integration] CHECKS_PASSED=64 CHECKS_FAILED=0 SVA_FAILURES=0 cycles=1218"
+      ],
+      "tested_source": "b9562dd51501fd4ab3b0d4d9434873f7e3d5bfd3",
+      "raw_artifact_sha256": "8686d57373da2707206eeca6eb0b663bb8ee4842014ba2acf50ae59dcdd09655"
+    },
+    {
+      "target": "ucie_replay_wrap",
+      "top": "tb_ucie_replay_wrap",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 394,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 7.251,
+      "stdout_lines": [
+        "[tb_ucie_replay_wrap] PASS: stalled replay preserved the surviving flit across cumulative ACK",
+        "[tb_ucie_replay_wrap] CHECKS_PASSED=394 CHECKS_FAILED=0 SVA_FAILURES=0",
+        "- <checkout>/hw/dv/noc_coherence/sim/tb_ucie_replay_wrap.sv:121: Verilog $finish",
+        "- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01",
+        "- Verilator: $finish at 1ns; walltime 0.000 s; speed 3.886 us/s",
+        "- Verilator: cpu 0.000 s on 1 threads; allocated 6 MB"
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "fec7e57f0aa6cf64d03a1ffed8b1ec43e051c60ffee5d12b77bc99a38ba54fb7"
+    },
+    {
+      "target": "noc_collective_framing",
+      "top": "tb_noc_collective_framing",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 11,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 29.511,
+      "stdout_lines": [
+        "CHECKS_PASSED=11 CHECKS_FAILED=0 SVA_FAILURES=0",
+        "- <checkout>/hw/dv/noc_coherence/sim/tb_noc_collective_framing.sv:88: Verilog $finish",
+        "- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01",
+        "- Verilator: $finish at 60ps; walltime 0.000 s; speed 805.672 ns/s",
+        "- Verilator: cpu 0.000 s on 1 threads; allocated 6 MB"
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "c502206bf07afa0ff72af12d09ad2a2f8ed6e36f4a68c7aaedb2c77a1eadfa01"
+    },
+    {
+      "target": "moesi_order_handshake",
+      "top": "tb_moesi_order_handshake",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 6,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 13.632,
+      "stdout_lines": [
+        "CHECKS_PASSED=6 CHECKS_FAILED=0 SVA_FAILURES=0",
+        "- <checkout>/hw/dv/noc_coherence/sim/tb_moesi_order_handshake.sv:72: Verilog $finish",
+        "- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01",
+        "- Verilator: $finish at 23ps; walltime 0.000 s; speed 364.126 ns/s",
+        "- Verilator: cpu 0.000 s on 1 threads; allocated 6 MB"
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "c1652ee9045bee4be35dc10fbbbac73b0ff735eb17ee4a3a7cb9edaffa065a08"
+    },
+    {
+      "target": "ucie_replay_credit",
+      "top": "tb_ucie_replay_credit",
+      "mode": "sim",
+      "assertions_enabled": true,
+      "returncode": 0,
+      "verdict": "PASS",
+      "checks_passed": 10,
+      "checks_failed": 0,
+      "sva_failures": 0,
+      "counter_record_valid": true,
+      "elapsed_sec": 7.778,
+      "stdout_lines": [
+        "CHECKS_PASSED=10 CHECKS_FAILED=0 SVA_FAILURES=0",
+        "- <checkout>/hw/dv/noc_coherence/sim/tb_ucie_replay_credit.sv:97: Verilog $finish",
+        "- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01",
+        "- Verilator: $finish at 44ps; walltime 0.000 s; speed 701.934 ns/s",
+        "- Verilator: cpu 0.000 s on 1 threads; allocated 6 MB"
+      ],
+      "tested_source": "c1f41611013c708920fc43fb77e396c974207cbd",
+      "raw_artifact_sha256": "36c236287da5b49e082cde76e836be9d4cdf3ea5c188e26ffa1bc045270f7dba"
     }
-  ]
+  ],
+  "total_checks_passed": 8102,
+  "total_checks_failed": 0,
+  "total_sva_failures": 0
 }
