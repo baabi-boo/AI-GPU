@@ -5,8 +5,8 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The verified W16-MXFP4-B-LAYOUT snapshot at [`f2b451b`](https://github.com/baabi-boo/AI-GPU/commit/f2b451bb3f16c3125a73a40ffb60c299a408b7b2)
-counts **77,655 / 500,000 production lines** (15.53%) and **36,554 separate verification lines**.
+The verified W16-CODEWORD-PORT snapshot at [`dcb49e7`](https://github.com/baabi-boo/AI-GPU/commit/dcb49e7c5b16db04f7cb0138d80af57788be9035)
+counts **77,775 / 500,000 production lines** (15.55%) and **36,978 separate verification lines**.
 The [standalone DE checkpoint](evidence/b2-wave-16/w16-de.json) passed 221 jobs (186 successful,
 35 expected rejections) for raw LZ4, Snappy and DEFLATE. Its Yosys result is a structural
 check, not mapped synthesis. The [native HBM controller checkpoint](evidence/b2-wave-16/w16-native.json)
@@ -40,6 +40,13 @@ There is no real TCU/SoC attachment, physical PHY qualification, change to legac
 The [host MXFP4 B layout](evidence/b2-wave-16/w16-mxfp4-b-layout.json) matches the stock host
 packer word-for-word over 646 cases and a separate 128-byte fixture. The actual stock TFR
 kernel, SimX, and RTL simulation are outside that CPU-only evidence.
+
+**[Wave 17 preparation](b2-wave-17-preparation.md):** the optional two-client event owner
+passed [10,029 checks](evidence/b2-wave-17/w17-cp-event-owner.json) against actual stock
+`EVENT_SIGNAL` RTL and a modeled AXI partner. The 75 real stock terminal pulses followed
+modeled AXI write acknowledgments, not request selection. The stock command processor
+and default build are unchanged. Wave 17 remains `not_started`: this does not verify
+the ring/doorbell path, whole command processor, integration formal gates, or a SoC.
 
 **ADR-006 Pre-Silicon Tapeout Readiness Tracks A–F (Waves 8–12) and P06 are
 `complete`; `P01` remains `blocked` on `P01-A03` (vendor XRT `hw_emu`), and

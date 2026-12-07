@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-007",
+  "wave_id": "W17",
+  "checkpoint": "W17-CP-EVENT-OWNER",
+  "checkpoint_kind": "preparatory",
+  "wave_status": "not_started",
+  "prior_wave_status": "in_progress",
+  "evidence_level": "rtl_verified",
+  "source_baseline": "dcb49e7c5b16db04f7cb0138d80af57788be9035",
+  "native_target": "make wave17-cp-event-owner",
+  "scope": "Two-client ownership of an exclusive unchanged stock event unit, ordinary EVENT_SIGNAL, successful modeled AXI write acknowledgments. No change to the stock CP, runtime or default GPU.",
+  "source_sha256": {
+    "hw/rtl/cp_b2/VX_cp_b2_event_owner.sv": "140c69f540fd5abce980c20559ac3f89fde762df11b0a60e80c898a4e86eb0cd",
+    "hw/dv/cp_b2/tb_cp_b2_event_owner.sv": "687fd3fdf53aa573488ecb89faf8b4a132c7cc08e9c9b1bc3984b7f760e4c641",
+    "hw/dv/cp_b2/test_cp_b2_event_owner.cpp": "2a4a62bf68dceafc5b3a115e044ec76fdcb7149bd7cafc77ad570b497a46a5c0",
+    "hw/dv/cp_b2/README.md": "4bb24dc3a57dda7ea705ee4af23c8d1fe34a324a8c65fea95f737309e89629d1",
+    "hw/dv/cp_b2/test_cp_b2_event_owner.py": "3e22eec3b7d3d2f337b3f1acf3d632a07963824f9bd5bc2be647fceb0fcb3886",
+    "hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+    "hw/rtl/mem/VX_mem_axi_if.sv": "9b33dd939afa98fcd454f708cf07cfd7989d42ac59a9b962bccc6ab4d1909f3f",
+    "hw/rtl/libs/VX_rr_arbiter.sv": "f201d241be65f955bc565d28d6a2af588a2542f504031805ad0703b9ccd24c0f",
+    "hw/rtl/cp/VX_cp_event_unit.sv": "5dfbcbb936a4de0278186fc4a7d838382a6e08a10192335e031ae6e658ee3278",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/libs/VX_demux.sv": "49a5e32d4b422d5b44dd9138394a850d9e2da05ae5eeb88b827345ba283cf8fc",
+    "hw/rtl/libs/VX_onehot_encoder.sv": "0a6126e4509848399439ce33e06c04ed9ca3a971b9a941a522e2056d4a7ecada"
+  },
+  "unchanged_parent_inputs": [
+    "VERSION",
+    "VX_config.toml",
+    "VX_types.toml",
+    "ci/gen_config.py",
+    "configure",
+    "hw/rtl/VX_define.vh",
+    "hw/rtl/VX_platform.vh",
+    "hw/rtl/VX_scope.vh",
+    "hw/rtl/cp/VX_cp_event_unit.sv",
+    "hw/rtl/cp/VX_cp_pkg.sv",
+    "hw/rtl/libs/VX_demux.sv",
+    "hw/rtl/libs/VX_onehot_encoder.sv",
+    "hw/rtl/libs/VX_rr_arbiter.sv",
+    "hw/rtl/mem/VX_mem_axi_if.sv",
+    "profiles/aigpu-b2-tile.json",
+    "vortex_opae.toml"
+  ],
+  "configured_run": {
+    "xlen": 64,
+    "profile": "aigpu-b2-tile",
+    "configure_os_override": "ubuntu/focal",
+    "makefile_template_sha256": "4ac9f25d665ee5564ce4821989dcc68daff74f7c38f40f9cce96d79eb5411478",
+    "generated_makefile_sha256": "b5224b079a1deb12f30ff1927eda699da979185f488ac0eb64371e15f30f6083",
+    "summary_sha256": "d073ea33f2a9a95a0f81fe602bfd8ea1038f242cfb1376138712d2a669c4dad3",
+    "run_log_sha256": "da8acb863cd58b1418525f204a4e79aaf1a722389ea0a6c006cb2adf04757f95",
+    "source_and_tool_inputs_from_actual_verilator_manifest_sha256": {
+      "generated/VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "generated/VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120",
+      "source/hw/dv/cp_b2/tb_cp_b2_event_owner.sv": "687fd3fdf53aa573488ecb89faf8b4a132c7cc08e9c9b1bc3984b7f760e4c641",
+      "source/hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+      "source/hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+      "source/hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+      "source/hw/rtl/cp/VX_cp_event_unit.sv": "5dfbcbb936a4de0278186fc4a7d838382a6e08a10192335e031ae6e658ee3278",
+      "source/hw/rtl/cp/VX_cp_pkg.sv": "21d5be8df5ec62034bce5eaf6975a43aa2c85cbc5f4676fba36cfae8075274b0",
+      "source/hw/rtl/cp_b2/VX_cp_b2_event_owner.sv": "140c69f540fd5abce980c20559ac3f89fde762df11b0a60e80c898a4e86eb0cd",
+      "source/hw/rtl/libs/VX_demux.sv": "49a5e32d4b422d5b44dd9138394a850d9e2da05ae5eeb88b827345ba283cf8fc",
+      "source/hw/rtl/libs/VX_onehot_encoder.sv": "0a6126e4509848399439ce33e06c04ed9ca3a971b9a941a522e2056d4a7ecada",
+      "source/hw/rtl/libs/VX_rr_arbiter.sv": "f201d241be65f955bc565d28d6a2af588a2542f504031805ad0703b9ccd24c0f",
+      "source/hw/rtl/mem/VX_mem_axi_if.sv": "9b33dd939afa98fcd454f708cf07cfd7989d42ac59a9b962bccc6ab4d1909f3f",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_manifest_sha256": "97cb76492472f3d1eaa06a0da4c113d3763a1c5b508b916889ab65a1bca14e22",
+    "generated_header_sha256": {
+      "VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120"
+    },
+    "logs_sha256": {
+      "verilator.log": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+      "yosys.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+      "configure.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lint.log": "ed61384f1e23e48d06341507b67359ea3f4c120aeb972d8efae20dc7f3453945",
+      "build.log": "5460c5f7fa105c235dd0527e4acb235e380dccdce931163e2c1ef9990e7b65fe",
+      "test.log": "facb4f1e94e8bfd1fa335c55d7a62eea106e2bd7f67933fee675262a7acfabde",
+      "synthesis.log": "a1b0b536959ea6fc3f1fade4df74871da897630bbfa65670326f839476652a7c"
+    }
+  },
+  "tools": {
+    "verilator": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "yosys_frontend": "read_slang"
+  },
+  "simulation": {
+    "outcome": "pass",
+    "assertions_enabled": true,
+    "assertion_failures": 0,
+    "clients": 2,
+    "event_command": "EVENT_SIGNAL",
+    "axi_model_response": "OKAY",
+    "flags": [
+      "-Wall",
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "lint_diagnostics": 0,
+    "binary_sha256": "9a91d60fe711880c3d9e7e2825bc2dc2598ac750d9da70dfe076aedf54ea26c5",
+    "counts": {
+      "checks": 10029,
+      "accepted": 76,
+      "writes": 76,
+      "acks": 75,
+      "stock_done": 75,
+      "responses": 74,
+      "held_offer": 20,
+      "held_axi_b": 81,
+      "held_rsp": 25,
+      "reset_cancelled": 1,
+      "reset_pending": 1
+    },
+    "count_scope": "Writes means both AW and W transfers observed (not storage visibility). ACKs means modeled B transfer. Reset canceled one outstanding active owner before B and one already-done unconsumed response."
+  },
+  "generic_mapped_synthesis": {
+    "outcome": "pass",
+    "check_problems": 0,
+    "scope": "Default two-client owner and its arbiter only, not the stock event unit or full command processor. ABC reported combinational-network warnings; the final structural check reported zero problems. No physical area or timing claim."
+  },
+  "independent_review": {
+    "outcome": "approve",
+    "reviewed_rtl_sha256": "140c69f540fd5abce980c20559ac3f89fde762df11b0a60e80c898a4e86eb0cd",
+    "reviewed_original_summary_sha256": "6725ac262049a626efd5b9af3801c2218ae58e0f08d3b0c18f4125fb99e394b0",
+    "dependency_closed_owner_summary_sha256": "2ac35d08836a5ec9e10afaeba157ef55ecb32f9b15d09144e79c569de4ef9e66",
+    "configured_binary_equals_owner": true,
+    "scope": "Exact two-client owner and unchanged stock EVENT_SIGNAL path, ordinary AXI OKAY model; ownership, bounded contention, response backpressure and coordinated reset checked. Final runner only expanded consumed-source provenance."
+  },
+  "remaining_scope": [
+    "No stock MMIO, queue doorbells, rings, fetch, architectural completion writer, or device-runtime integration.",
+    "No EVENT_WAIT liveness, bus error classification, transaction rollback, 64-queue support, persistent CTA dispatch, MIG, PCIe/IOMMU or coherent SoC integration.",
+    "No whole-wave formal/integration sign-off or FPGA, silicon or foundry qualification."
+  ],
+  "fpga_measured": false,
+  "silicon_measured": false,
+  "foundry_signoff": false,
+  "physical_gates_unwaived": true
+}
