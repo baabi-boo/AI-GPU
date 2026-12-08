@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`3a881f2`](https://github.com/baabi-boo/AI-GPU/commit/3a881f27c08d720c7590290f0d1c340e44fc12a4):
-92,054 production lines and 124,312 separate verification lines. The earlier
+[`c057dd1`](https://github.com/baabi-boo/AI-GPU/commit/c057dd1cf32345fe969118adac952c75d51a0f44):
+92,054 production lines and 124,512 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1607,6 +1607,15 @@ modeled shared-source read failure left 24 bytes in each selected
 local memory, and both programs reported the error without loading
 it. Both owners had to drain before the next group could start.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_CTA_PAIR_SERVICE.md) sets the private ownership limits. Wave 16 remains open.
+
+## W16-HBM3E-RS-SLICE-SYNTHESIS: standalone generic mapping
+
+The [RS slice synthesis checkpoint](evidence/b2-wave-16/w16-hbm3e-rs-slice-synthesis.json) reproduced three
+generic netlists and passed 17 bounded SAT checks. At the leaf
+interface, falsely corrected full- and zero-strobe write replies
+could not retire an outstanding request. A later canonical reply
+returned poison, while a genuinely partial write allowed correction.
+The [design](../../hw/rtl/hbm3e/RS_SLICE_SYNTHESIS.md) explains the checked bounds. Production LOC is unchanged and Wave 16 remains open.
 
 ## Coherent SoC boundary
 

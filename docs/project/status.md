@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`3a881f2`](https://github.com/baabi-boo/AI-GPU/commit/3a881f27c08d720c7590290f0d1c340e44fc12a4)
-counts **92,054 / 500,000 production lines** (18.41%) and **124,312 separate verification lines**.
+The local verified program snapshot at [`c057dd1`](https://github.com/baabi-boo/AI-GPU/commit/c057dd1cf32345fe969118adac952c75d51a0f44)
+counts **92,054 / 500,000 production lines** (18.41%) and **124,512 separate verification lines**.
+The [RS slice synthesis checkpoint](evidence/b2-wave-16/w16-hbm3e-rs-slice-synthesis.json) reproduced three
+generic netlists and passed 17 bounded SAT checks. At the leaf
+interface, falsely corrected full- and zero-strobe write replies
+could not retire an outstanding request. A later canonical reply
+returned poison, while a genuinely partial write allowed correction.
 The [paired guarded RV64 CTA service](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-pair-service.json) passed 36,324 checks.
 Two independent stock programs consumed one rank-five transfer. A real
 modeled shared-source read failure left 24 bytes in each selected

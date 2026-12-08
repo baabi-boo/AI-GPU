@@ -1,0 +1,344 @@
+{
+  "adr": "ADR-007",
+  "baseline": "95074f4a591c71a9184ffcc85dac9ff6a91f960b",
+  "checkpoint": "W16-HBM3E-RS-SLICE-SYNTHESIS",
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "actual_phy_requests": false,
+    "p2_coherent_integration": false,
+    "physical_hardware": false,
+    "technology_mapping": false,
+    "timing": false,
+    "unbounded_equivalence": false
+  },
+  "makefile_in_sha256": "977c949c5625b50d5ea1bbff5183bc251c86282fb3e8b6e8fe84b65e2e4f092a",
+  "named_source": {
+    "revision": "c057dd1cf32345fe969118adac952c75d51a0f44",
+    "summary_sha256": "99bdb14dfc1b86b533b1695769dbf413fb77a2313f04c4507bde5d1e789a6e3b",
+    "tree": "8e900dfa2cc88673fd3d42808e47c6d11d000b2e"
+  },
+  "observed": {
+    "bounded_miter_compare_steps": [
+      2,
+      3,
+      4
+    ],
+    "bounded_miter_reset_step": 1,
+    "bounded_sat_results": 17,
+    "corrected_full_or_zero_strobe_cannot_pay_owned_debt": true,
+    "first_outside_aperture_address": "0x000080000000",
+    "generic_mapping_profiles": 3,
+    "last_aligned_request_address": "0x00007fffffc0",
+    "later_canonical_echo_after_false_correction_poisoned": true,
+    "nonzero_partial_correction_allowed": true,
+    "separate_maps": 6
+  },
+  "result": {
+    "cases": {
+      "default_inert": {
+        "bounded_sat": {
+          "inert_admissions": {
+            "address": null,
+            "command_sha256": "45d33b69df076d78d77edbe1f8801dba061331882fcd67f4f5734b4ddf50145f",
+            "log_sha256": "d8d8d9230e5a7c473c4be243dafdeb1865445f62cb3f0b6f5af22d3a96fcc41c",
+            "reset_step": 1,
+            "steps": 4
+          },
+          "mapped_vs_elaborated": {
+            "address": null,
+            "command_sha256": "b52059a5077a49181c03e05843e166f733c877106086f84773e8b25f3993782f",
+            "log_sha256": "a6fcd2db4a2a664386cf9a9925e2893aa76be50a1e5226bd7dfd300f8f394255",
+            "reset_step": 1,
+            "steps": 4
+          }
+        },
+        "exact_repeat": true,
+        "flip_flops": 517,
+        "generic_cells": 1574,
+        "maps": {
+          "abc": {
+            "bound_source_scripts": 4,
+            "check_problems": 0,
+            "executed": 4,
+            "generic_library_loads": 4,
+            "reintegrations": 4,
+            "starts": 4
+          },
+          "elaborated": {
+            "cell_histogram": {
+              "$eq": 3,
+              "$logic_and": 11,
+              "$logic_not": 6,
+              "$logic_or": 2,
+              "$mux": 5,
+              "$ne": 3,
+              "$not": 2,
+              "$pmux": 1,
+              "$reduce_and": 3,
+              "$sdffe": 5
+            },
+            "ports": 34,
+            "sha256": "535b06ae63c93c8611ff830f5d670eb725a5b4fbcd47d6ec7cef27db4b79e0b3"
+          },
+          "mapped": {
+            "cell_histogram": {
+              "$_ANDNOT_": 518,
+              "$_AND_": 268,
+              "$_NAND_": 4,
+              "$_NOR_": 260,
+              "$_NOT_": 1,
+              "$_ORNOT_": 1,
+              "$_OR_": 5,
+              "$_SDFFE_PP0P_": 517
+            },
+            "ports": 34,
+            "sha256": "74b00170f6890c8c6b0b41aa10dd1825f4dfe26894dc2c6328015f3045cc1659"
+          }
+        }
+      },
+      "end_of_aperture": {
+        "bounded_sat": {
+          "beyond_aperture": {
+            "address": 2147483648,
+            "command_sha256": "6ef28d619f603fba3156c05f3d248d7ace32d1ecaf2e2cc19b3735daf82a27d7",
+            "log_sha256": "99c692b874c1915526e2631a4aedf6c3a011925c62a534c87aa46a1f1b5e36c6",
+            "reset_step": 1,
+            "steps": 4
+          },
+          "full_false_correction_does_not_retire": {
+            "address": 2147483584,
+            "command_sha256": "6b072164ac623720ad4d30e9cbe5ff991c24a99721364f20d77e031488e73683",
+            "log_sha256": "e005cc4b06334c91aa0998c38b291c017fc4bb63bb987b2a197bf5267bdf34e5",
+            "reset_step": 1,
+            "steps": 6
+          },
+          "full_matching_echo_retires_with_poison": {
+            "address": 2147483584,
+            "command_sha256": "bbc608ef79e333634fab2f0174500a1d9130dcd77649579c5cd717fa3fed0a44",
+            "log_sha256": "f2350a5feddf1f1c476e742030a2865b13262a198e285c431b95fb0a3b407453",
+            "reset_step": 1,
+            "steps": 6
+          },
+          "full_write_admitted": {
+            "address": 2147483584,
+            "command_sha256": "8b4d6c755346713e8be5e90d9491ef3afdda0d306c7d39d7d33cda1dbaccc9c1",
+            "log_sha256": "70538f2d7c038d97bbf195d60e17c69d574d10a0e39df6332b02aef55fafe18f",
+            "reset_step": 1,
+            "steps": 3
+          },
+          "high_alias": {
+            "address": 17594333528000,
+            "command_sha256": "355e8e0a75a4da293efa8b67bdc6a276c64c9a04047c596d0a382b64906336b4",
+            "log_sha256": "0efe26a7d42031096e849a5879bd3282827e7692bb4ac9b5cc4c09d030011e52",
+            "reset_step": 1,
+            "steps": 4
+          },
+          "last_legal": {
+            "address": 2147483584,
+            "command_sha256": "751239ec8a06aa6d8e9714a26ffeffea2e1bb377e32c3cd27630b2dd8c1255d7",
+            "log_sha256": "830d3c201f087b126fbcea5ec579325d9fc06163bf98bc1de2a9c81ebcc5fcdc",
+            "reset_step": 1,
+            "steps": 4
+          },
+          "mapped_vs_elaborated": {
+            "address": null,
+            "command_sha256": "b52059a5077a49181c03e05843e166f733c877106086f84773e8b25f3993782f",
+            "log_sha256": "d6cfc26dd03c5722299d6b777e6d70b7a8c909a997badd2af1ef0e20c8f32d45",
+            "reset_step": 1,
+            "steps": 4
+          },
+          "noop_false_correction_does_not_retire": {
+            "address": 2147483584,
+            "command_sha256": "4e196161ba6b8aab7cd9fb1c6e7136a0f0f69b57c3cbc4dfdc4c64efb15947eb",
+            "log_sha256": "f45c8d0bc598f8bde3fa27164616a0316b8cf4f2272197277087df463e1531b3",
+            "reset_step": 1,
+            "steps": 6
+          },
+          "noop_matching_echo_retires_with_poison": {
+            "address": 2147483584,
+            "command_sha256": "377e873131e4775b89dc0c58411e14ade5f341a94072ecdd0ef2ca9a33449f49",
+            "log_sha256": "c4c1c5059a502bf44da10a913fb88e3c1e616b747eb1cbfd7b810bec35023957",
+            "reset_step": 1,
+            "steps": 6
+          },
+          "noop_write_admitted": {
+            "address": 2147483584,
+            "command_sha256": "e9f6451b8e855d101c948dc58143b26f2556e9a06bc0607a561b67c3a0a3a0f7",
+            "log_sha256": "a22eb22b43d0b92cf14559d60961d0d8b630663024c93868815eb0413b0af707",
+            "reset_step": 1,
+            "steps": 3
+          },
+          "partial_corrected_result": {
+            "address": 2147483584,
+            "command_sha256": "4fee86b83da2f8b8e8728d75142b8493b1c1264a07efaf6b3322ab46d72519aa",
+            "log_sha256": "a0d709f14b68fddfed4c892bf3adf3a8d246b4d862fcb3b7f964dc845c49c3a8",
+            "reset_step": 1,
+            "steps": 6
+          },
+          "partial_write_admitted": {
+            "address": 2147483584,
+            "command_sha256": "9ad7da5ac354f2d14f063c5330d725fd1a624932a5ae68721f6802f027792343",
+            "log_sha256": "be2c218bceed7aa97dfb880251505a4a4d68f39ed11bfe6655e50608204de8d7",
+            "reset_step": 1,
+            "steps": 3
+          },
+          "prepoisoned_read": {
+            "address": 2147483584,
+            "command_sha256": "c406debce35bad891316a35f31d867db4628ce52ca2ac04ca1bf2b9dfd532e1f",
+            "log_sha256": "6e84e441ec94f08c76ccc0ebc49a7677e70e1b8a0efbc580886a6867fe0411f6",
+            "reset_step": 1,
+            "steps": 4
+          },
+          "wrong_partition": {
+            "address": 2147483584,
+            "command_sha256": "7e030652541d90660d9fb333e172ddc198048cd0bd62378798490d87bdfd2343",
+            "log_sha256": "c4415f2177f337738e10fc21659efbe995a25eb7b6f585fb3e8caac334c8dded",
+            "reset_step": 1,
+            "steps": 4
+          }
+        },
+        "exact_repeat": true,
+        "flip_flops": 1175,
+        "generic_cells": 3127,
+        "maps": {
+          "abc": {
+            "bound_source_scripts": 5,
+            "check_problems": 0,
+            "executed": 5,
+            "generic_library_loads": 5,
+            "reintegrations": 5,
+            "starts": 5
+          },
+          "elaborated": {
+            "cell_histogram": {
+              "$add": 1,
+              "$eq": 6,
+              "$ge": 1,
+              "$le": 1,
+              "$logic_and": 23,
+              "$logic_not": 10,
+              "$logic_or": 5,
+              "$mux": 18,
+              "$ne": 4,
+              "$pmux": 3,
+              "$reduce_and": 4,
+              "$reduce_bool": 1,
+              "$reduce_or": 1,
+              "$sdff": 1,
+              "$sdffe": 10
+            },
+            "ports": 34,
+            "sha256": "42336aaa8d9832a64215026ae2724bdcc919534852ac11699677f6796b0776be"
+          },
+          "mapped": {
+            "cell_histogram": {
+              "$_ANDNOT_": 11,
+              "$_AND_": 1557,
+              "$_MUX_": 4,
+              "$_NAND_": 24,
+              "$_NOR_": 289,
+              "$_NOT_": 6,
+              "$_ORNOT_": 3,
+              "$_OR_": 43,
+              "$_SDFFE_PP0P_": 1174,
+              "$_SDFF_PP0_": 1,
+              "$_XNOR_": 6,
+              "$_XOR_": 9
+            },
+            "ports": 34,
+            "sha256": "d90986fca51e7a85bf65d211d07fdad4633cb4522ec6b316d190b1cbfd371a21"
+          }
+        }
+      },
+      "local_wide": {
+        "bounded_sat": {
+          "mapped_vs_elaborated": {
+            "address": null,
+            "command_sha256": "b52059a5077a49181c03e05843e166f733c877106086f84773e8b25f3993782f",
+            "log_sha256": "eb6c21a141a2856362c163e824298f28925d39160cb1f684deed0383be1a5023",
+            "reset_step": 1,
+            "steps": 4
+          }
+        },
+        "exact_repeat": true,
+        "flip_flops": 1175,
+        "generic_cells": 3182,
+        "maps": {
+          "abc": {
+            "bound_source_scripts": 5,
+            "check_problems": 0,
+            "executed": 5,
+            "generic_library_loads": 5,
+            "reintegrations": 5,
+            "starts": 5
+          },
+          "elaborated": {
+            "cell_histogram": {
+              "$add": 1,
+              "$eq": 6,
+              "$ge": 1,
+              "$le": 2,
+              "$logic_and": 23,
+              "$logic_not": 10,
+              "$logic_or": 5,
+              "$mux": 18,
+              "$ne": 4,
+              "$pmux": 3,
+              "$reduce_and": 4,
+              "$reduce_bool": 1,
+              "$reduce_or": 1,
+              "$sdff": 1,
+              "$sdffe": 10
+            },
+            "ports": 34,
+            "sha256": "4020ef7ea03e9bb516f78e8344ebe8d74a0c9c304c19a9c4cbec4896fa732ce3"
+          },
+          "mapped": {
+            "cell_histogram": {
+              "$_ANDNOT_": 16,
+              "$_AND_": 1554,
+              "$_MUX_": 8,
+              "$_NAND_": 39,
+              "$_NOR_": 303,
+              "$_NOT_": 6,
+              "$_ORNOT_": 7,
+              "$_OR_": 50,
+              "$_SDFFE_PP0P_": 1174,
+              "$_SDFF_PP0_": 1,
+              "$_XNOR_": 13,
+              "$_XOR_": 11
+            },
+            "ports": 34,
+            "sha256": "4ee57d3fad4b324ed498409e5cf7155c73963baa9e7d88f323d2948f72d49def"
+          }
+        }
+      }
+    },
+    "outcome": "pass",
+    "rtl_sha256": "d80d67a91c51ea6b37a0cabafac4c11206fd0069c60da753991ad530af3a99c8",
+    "schema_version": 1,
+    "scope": "generic standalone leaf mapping and bounded three-to-six-step SAT, not P2/physical/timing",
+    "self_sha256": "12bc5a3431fc9e69bb809335ee301d72b91b5c78938563a8167a1d75d9d7f35d",
+    "support_sha256": "4106dd85cd90fdf07371fea3a5329b8b31a8a46c6bb07874be466b2eb98f1232",
+    "tools": {
+      "bin/yosys": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+      "bin/yosys-abc": "9a47b87ed0f705246d61b289669c5540a42f31203da2c7971e35baed9fdfb4cf",
+      "lib/ld-linux-x86-64.so.2": "c5e80a563850d6ab5c2f2482e4202d9c1b71fbf44854b8c399e63527202c64e1",
+      "libexec/yosys": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+      "libexec/yosys-abc": "6438c9642b5d1e4423f8a8e933518cc9937292e12e4f32654c0370d8cf3b5ea7",
+      "share/yosys/plugins/slang.so": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+      "share/yosys/techmap.v": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847"
+    },
+    "versions": {
+      "abc": "UC Berkeley, ABC 1.01 (compiled Dec  6 2026 08:06:22)",
+      "exact_yosys_version_sha256": "ca063508cfaf7b94a5fc0c21c1e7a45b1eff25d57c19e760b75924bd75f5ca0a",
+      "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang clang++ 21.1.8)"
+    }
+  },
+  "schema_version": 1,
+  "silicon_measured": false,
+  "target": "make wave16-hbm3e-rs-slice-synthesis"
+}
