@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`17a087d`](https://github.com/baabi-boo/AI-GPU/commit/17a087d659a4c03ad24f5cede9ec72c3e1387b22):
-101,981 production lines and 177,066 separate verification lines. The earlier
+[`26ea9f0`](https://github.com/baabi-boo/AI-GPU/commit/26ea9f0eaff782304541c02f867b41f5fa0b6648):
+101,981 production lines and 178,320 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2028,6 +2028,19 @@ peer's genuine repair write to finish. The rejected format accepted
 no span or demand operation while all four lanes refreshed.
 
 The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_SPAN_SERVICE.md) states the individual lane and aggregate limits. Wave 16 remains open.
+
+## W16-AXI-BANKED-GUARDED-RS-SPAN-TOP: host traffic and maintenance together
+
+The [combined AXI and RS patrol path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-top.json) passed **12,971**
+checks while mounted and **1,314** when the first format
+declaration was rejected. An older read waited for its beat's repair.
+A younger guard read and a separate masked write completed while that
+repair was owed, without letting the younger AXI response pass the older
+one. Later, one new read address and four ordered read responses were
+accepted while the completed span result stayed held. The rejected format
+accepted neither AXI nor maintenance work; all four lanes still refreshed.
+
+The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_TOP.md) states the exact shared-domain boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

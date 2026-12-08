@@ -28,4 +28,24 @@ physical Chipkill, default SoC wiring, generalized AXI support,
 coherence, or reset recovery. Generated RTL is not counted as
 checked-in production code.
 
-Directed native evidence is pending.
+## Configured modeled evidence
+
+The [combined AXI and RS patrol path](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-top.json) passed **12,971**
+checks while mounted and **1,314** when the first format
+declaration was rejected. An older read waited for its beat's repair.
+A younger guard read and a separate masked write completed while that
+repair was owed, without letting the younger AXI response pass the older
+one. Later, one new read address and four ordered read responses were
+accepted while the completed span result stayed held. The rejected format
+accepted neither AXI nor maintenance work; all four lanes still refreshed.
+
+```sh
+make wave16-hbm3e-axi-banked-guarded-rs-span-top W16_VERILATOR=/path/to/verilator
+```
+
+The older burst's last response was accepted before the later address
+was admitted. The actual uncorrectable read returned zero-data SLVERR.
+The three selected lanes' results remained distinct; the genuine
+earlier failed result could not publish the aggregate while an
+independent repair still owed. Generic Slang/Yosys checks reported
+zero structural problems, not measured area or timing.
