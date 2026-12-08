@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`79f4e65`](https://github.com/baabi-boo/AI-GPU/commit/79f4e655229432af2bdc3d00c063d67a0454307b)
-counts **98,189 / 500,000 production lines** (19.64%) and **151,699 separate verification lines**.
+The local verified program snapshot at [`02dcec8`](https://github.com/baabi-boo/AI-GPU/commit/02dcec813683900ddb0fefbbb819294aa10d3c15)
+counts **98,576 / 500,000 production lines** (19.72%) and **152,823 separate verification lines**.
+The [guarded AXI read-ahead endpoint](evidence/b2-wave-16/w16-hbm3e-axi-guarded-read-ahead.json) passed **1,670 checks**.
+It gathered two real reads through one guard and a modeled PHY. The younger
+completion arrived first, but the host received the original order;
+24 cycles with RVALID held and RREADY low did not free a third credit. The same
+run checked real masked-write completion and readback, a matching
+read error reported as zero/SLVERR, and three aligned geometry rejections (4 KiB crossing, high start,
+and high end) with six zero response beats and no physical read.
 The [paired RV64 instruction media-failure test](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-media.json) passed
 **72,268 checks**. A matching physical failure on the
 role-1 instruction read produced one held, typed fault and no stock

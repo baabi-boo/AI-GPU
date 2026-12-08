@@ -49,3 +49,25 @@ This is not full AXI4 compatibility, transaction-wide atomicity,
 a coherent/default route, or device validation. Timing is exercised
 only at the modeled PHY boundary. The stock controller's physical
 geometry, ECC policy and maintenance remain unchanged.
+
+## Configured modeled-relationship evidence
+
+The [guarded AXI read-ahead endpoint](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-axi-guarded-read-ahead.json) passed **1,670 checks**.
+It gathered two real reads through one guard and a modeled PHY. The younger
+completion arrived first, but the host received the original order;
+24 cycles with RVALID held and RREADY low did not free a third credit. The same
+run checked real masked-write completion and readback, a matching
+read error reported as zero/SLVERR, and three aligned geometry rejections (4 KiB crossing, high start,
+and high end) with six zero response beats and no physical read.
+
+```sh
+make wave16-hbm3e-axi-guarded-read-ahead W16_VERILATOR=/path/to/verilator \
+  W16_HBM3E_AXI_GUARDED_READ_AHEAD_YOSYS=/path/to/yosys
+```
+
+The run includes zero Verilator warnings and a generic Yosys leaf
+check. The receipt separately binds the exact five array replacement
+warnings and the exact 17 ABC combinational notices. No physical timing,
+bandwidth or device result is claimed. This workload does not exercise clean-corrected forwarding, foreign or
+malformed lower returns, an accepted same-edge lower return, or malformed
+AXI shapes beyond the three aligned geometry failures.

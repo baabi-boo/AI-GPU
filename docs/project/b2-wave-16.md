@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`79f4e65`](https://github.com/baabi-boo/AI-GPU/commit/79f4e655229432af2bdc3d00c063d67a0454307b):
-98,189 production lines and 151,699 separate verification lines. The earlier
+[`02dcec8`](https://github.com/baabi-boo/AI-GPU/commit/02dcec813683900ddb0fefbbb819294aa10d3c15):
+98,576 production lines and 152,823 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1809,6 +1809,17 @@ already-issued role-0 EXIT read completed normally. The fixture left
 a separate genuine D write and the failed instruction's stock debt
 outstanding; it did not certify group retirement or reset recovery.
 See the [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_EXEC_TILE.md) for the scoped test and limitations. Wave 16 remains open.
+
+## W16-HBM3E-AXI-GUARDED-READ-AHEAD: ordered read credits
+
+The [guarded AXI read-ahead endpoint](evidence/b2-wave-16/w16-hbm3e-axi-guarded-read-ahead.json) passed **1,670 checks**.
+It gathered two real reads through one guard and a modeled PHY. The younger
+completion arrived first, but the host received the original order;
+24 cycles with RVALID held and RREADY low did not free a third credit. The same
+run checked real masked-write completion and readback, a matching
+read error reported as zero/SLVERR, and three aligned geometry rejections (4 KiB crossing, high start,
+and high end) with six zero response beats and no physical read.
+The [design](../../hw/rtl/hbm3e/AXI_GUARDED_READ_AHEAD.md) records the declared host subset and remaining scope. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

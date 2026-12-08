@@ -1,0 +1,349 @@
+{
+  "adr": "ADR-007",
+  "baseline": "636d8a78a8ca70f2f7ad76fa4c45f8e4e3bddf01",
+  "checked_source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_axi_guarded_read_ahead.py": "f4b49708d2aba8abc953fe6062a0d1b1fc007cd0766f6dce6b528d90cd3bf54f",
+    "hw/dv/hbm_de/tb_hbm3e_axi_guarded_read_ahead.cpp": "eb579608314090f7602637ec26f559f263cb13dfee019d283f54b386adca6a43",
+    "hw/dv/hbm_de/tb_hbm3e_axi_guarded_read_ahead_top.sv": "68a9d28c5f17cc0386938f279306cca35053e4fb247f34bff4a83a0e7a48e529",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead_top.sv": "417997ae18b3fea8a3d3ba442e82480850f64651d5054db7716c2f70e09d6803",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "checkpoint": "W16-HBM3E-AXI-GUARDED-READ-AHEAD",
+  "compiled_controls": {
+    "misreport-matching-media-error": {
+      "compile_log_sha256": "d1710cf299165b78205c68d7b95a6ff33df3ab2135e38b2e9f60b84500821e6b",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "d6fe9c3a565e07115db8bdffe4eb9d86c529dfb9548d372c00809536e99fe3aa",
+      "mutation": {
+        "changed": [
+          [
+            "wire clean_response = paid_response && !guard_rsp_error && !axi_protocol_fault && !protocol_now;",
+            "wire clean_response = paid_response && !axi_protocol_fault && !protocol_now;"
+          ]
+        ],
+        "file": "VX_hbm3e_axi_guarded_read_ahead.sv",
+        "source_sha256": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+        "variant_sha256": "a3c3145d66068389c79b79023607d154dd83de256c2142465d31e44aad33ae6e"
+      },
+      "observation": "FAIL hbm3e_axi_guarded_read_ahead cycle 134: AXI R order, full data, status, ID or last beat differed",
+      "scope": "The genuine matched media-error beat must remain ordered, contain zero, and be marked SLVERR rather than OKAY.",
+      "simulate_log_sha256": "0b0c7ff46bbb53d5997f90d0408f43f2209f2741ef7d11bdb0eaded0f4d6e7eb",
+      "translate_log_sha256": "7716b2ebe732ac537cdd6846f2b90d3aae05fff61afff94f5100f335627834e0"
+    },
+    "publish-younger-read-ahead": {
+      "compile_log_sha256": "ce4aa3a1a1a9bdf4bcd02a57a860a7769e8fd7824b864dc8d6cc8a70e7052521",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "bc1cbc3b075fa363ae376f22f8248318e52a7b3ebdb94dd32e1e9a3838bc0cc2",
+      "mutation": {
+        "changed": [
+          [
+            "assign s_rvalid = !reset && active_q && state_q[head_q] == COMPLETE;",
+            "wire selected_r_slot = state_q[head_q] == COMPLETE ? head_q : !head_q;\n    assign s_rvalid = !reset && active_q && state_q[selected_r_slot] == COMPLETE;"
+          ],
+          [
+            "s_rvalid ? result_q[head_q]",
+            "s_rvalid ? result_q[selected_r_slot]"
+          ],
+          [
+            "s_rvalid ? status_q[head_q]",
+            "s_rvalid ? status_q[selected_r_slot]"
+          ]
+        ],
+        "file": "VX_hbm3e_axi_guarded_read_ahead.sv",
+        "source_sha256": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+        "variant_sha256": "433ad23a1ceeb9881628f13bd6e53b44ffe20719bc82e16f09bc75e4b9c8f335"
+      },
+      "observation": "FAIL hbm3e_axi_guarded_read_ahead cycle 27: real second channel was not observably complete while the older native token was still owed",
+      "scope": "Presenting a completed younger word before its older owed predecessor violates the observed ordered response boundary.",
+      "simulate_log_sha256": "96a476402fbc88312bd30f5eaf4178afa4df214b1a3d8d5e29ee97c8848c7f2d",
+      "translate_log_sha256": "6bb9674e0b3b5a54d38b635554d582efb695c21ae500321a532fc0447ef46a55"
+    },
+    "recycle-lower-complete-credit": {
+      "compile_log_sha256": "dec85a589a95907fac335184c76a9f9d017ed671be6cf44f6e5e2c7853476f69",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "471e75ccabd199ae47473bdc9c5e9075765e502bdc67a02ac4582c54665ce2f9",
+      "mutation": {
+        "changed": [
+          [
+            "!offer_live && state_q[tail_q] == EMPTY;",
+            "!offer_live && (state_q[tail_q] == EMPTY || state_q[tail_q] == COMPLETE);"
+          ]
+        ],
+        "file": "VX_hbm3e_axi_guarded_read_ahead.sv",
+        "source_sha256": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+        "variant_sha256": "ce67a751a5a97671d3bb051213e4636298f6c4da4749c40a770f36834c55537f"
+      },
+      "observation": "FAIL hbm3e_axi_guarded_read_ahead cycle 94: third read credit offered before actual AXI R handshake",
+      "scope": "Releasing credit on physical completion offers a third guard read before a genuine host R handshake. The checker stopped before any third guard acceptance.",
+      "simulate_log_sha256": "e65ee48cd4d1b8adee6bd575cc6b1f5b7abedca0029c222e938584cd71d5bd55",
+      "translate_log_sha256": "d865f554791e390d82ab17ce82beac7af9ce31bd30624f87ad348d24f471e589"
+    }
+  },
+  "counts": {
+    "axi_ar": 5,
+    "axi_b": 1,
+    "axi_r": 11,
+    "checks": 1670,
+    "cycles": 219,
+    "geometry": 6,
+    "guard_read": 5,
+    "guard_write": 1,
+    "head_hold": 24,
+    "phy_rd_ch0": 2,
+    "phy_rd_ch1": 4,
+    "phy_wr": 1,
+    "slave_media": 1,
+    "younger_first": 1
+  },
+  "direct_source": {
+    "revision": "067c0355e9fafd673c66b9669a0fbad323a1d8f9",
+    "tree": "795520d305045bf0304dbff9ae7c9283a7585a46"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "correctable_read_exercised_in_this_fixture": false,
+    "cross_channel_aw_ar_ordering_promised": false,
+    "default_or_coherent": false,
+    "full_axi4": false,
+    "modeled_phy": true,
+    "opt_in_one_burst_two_credits": true,
+    "write_concurrency_increased": false
+  },
+  "makefile_in_sha256": "6109b0a9ef1db7b5c017eb943412c4e85e21604f346a6de25cd0958897e134a9",
+  "named_source": {
+    "revision": "02dcec813683900ddb0fefbbb819294aa10d3c15",
+    "tree": "0e809abca570b9673cba022d7a4a3a1d93ae2642"
+  },
+  "named_summary_sha256": "c22e760faa9ccd64f8a1467c447f167d08ea4a89ad143b32eca5b1375a4be714",
+  "raw_native_result_sha256": "8b1c384686c616c1fd5bd35b073b834e584e63502e5df5c004c918cfd86834e0",
+  "schema_version": 1,
+  "scope": "opt-in guarded AXI read-ahead: two bounded lower credits, younger physical completion before the held head with oldest-first AXI R, selected media and geometry responses, and the real serialized masked writer. Separate generic leaf synthesis only. Modeled PHY, not coherent/default AXI, timing or silicon.",
+  "silicon_measured": false,
+  "target": "make wave16-hbm3e-axi-guarded-read-ahead",
+  "tool_receipt": {
+    "assertion_flags": [
+      "-DASSERTIONS",
+      "--assert"
+    ],
+    "assertions_enabled": true,
+    "binary_sha256": "a20a5dc788033b4df6815e2da2876b4ceaba25b832346e02c53cfe144ef8ee5e",
+    "bound_direct_model_sha256": "a20a5dc788033b4df6815e2da2876b4ceaba25b832346e02c53cfe144ef8ee5e",
+    "bound_direct_stdout_sha256": "8b1c384686c616c1fd5bd35b073b834e584e63502e5df5c004c918cfd86834e0",
+    "bound_direct_tree": "795520d305045bf0304dbff9ae7c9283a7585a46",
+    "class_manifest_sha256": "614f0f7bef11a1a04d073b4b9d461352fc64d03626a2cd8c18a17a9919113f0c",
+    "frozen_dependency_sha256": "2efaf3f0825962b034230e943e640ee7a91714171b2b12a5d5ab912eb2353bf8",
+    "opened_input_ledger_sha256": "7a3dd8d9f68bb0b7df9293a0c9efc7c1d041d0b270cf5f98e05a9bae6a5d2ec2",
+    "rejected_manifest_controls": [
+      "wrong_actual_top",
+      "wrong_actual_cpp",
+      "reordered_actual_hdl",
+      "extra_actual_command",
+      "extra_actual_open",
+      "missing_actual_open"
+    ],
+    "rejected_result_controls": [
+      "empty",
+      "duplicate",
+      "missing_line_end",
+      "crlf",
+      "extra_failure",
+      "wrong_model",
+      "unknown_field",
+      "duplicate_field",
+      "reordered_fields",
+      "noncanonical_zero",
+      "signed_number",
+      "alter_checks",
+      "alter_cycles",
+      "alter_axi_ar",
+      "alter_axi_r",
+      "alter_axi_b",
+      "alter_guard_read",
+      "alter_guard_write",
+      "alter_phy_rd_ch0",
+      "alter_phy_rd_ch1",
+      "alter_phy_wr",
+      "alter_slave_media",
+      "alter_head_hold",
+      "alter_younger_first",
+      "alter_geometry"
+    ],
+    "rejected_strict_diagnostic_controls": [
+      "verilator_warning",
+      "verilator_error",
+      "verilator_fatal",
+      "host_warning"
+    ],
+    "rejected_synthesis_controls": [
+      "extra_yosys_warning",
+      "extra_abc_notice",
+      "missing_measured_abc_notice",
+      "missing_replacement",
+      "changed_replacement",
+      "missing_explicit_assert",
+      "nonzero_problems",
+      "fatal"
+    ],
+    "schema_version": 1,
+    "source_ledger_sha256": "6957c5e1d685b9848d5178d095e2ed466251a84aa6ec76a24544e917f63c8e8b",
+    "steps": {
+      "compile": {
+        "exit_code": 0,
+        "limit_seconds": 200,
+        "log_sha256": "1f28180c13d771e05a4120ed8134f3acea24f073b6abd9f078f58f6f5656e983",
+        "seconds": 13.773
+      },
+      "leaf-synthesis": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "3ae7b31c9de9ec0589c43a97d241322299f95fc73bca647729fe21cf8722cde2",
+        "seconds": 0.634
+      },
+      "lint": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "4914e956e55b5d772df8ba6ed8bb6c01a64707199e777ec75f12e4b66dad3164",
+        "seconds": 0.315
+      },
+      "simulate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "8b1c384686c616c1fd5bd35b073b834e584e63502e5df5c004c918cfd86834e0",
+        "seconds": 0.008
+      },
+      "translate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "8eda2c62c5ac3a4b407a8a5bc2807e7f98464a4be7d1bc65d3863423b2ed1b3d",
+        "seconds": 0.365
+      },
+      "verilator-version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log_sha256": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+        "seconds": 0.064
+      },
+      "yosys-version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log_sha256": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91",
+        "seconds": 0.016
+      }
+    },
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11278274560,
+      "last_sampled_available_bytes": 11273187328,
+      "maximum_sampled_artifact_bytes": 5087232,
+      "minimum_sampled_available_bytes": 11273187328,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "synthesis": {
+      "abc_notice_count": 17,
+      "exact_abc_notice": "ABC: Warning: The network is combinational (run \"fraig\" or \"fraig_sweep\").",
+      "explicit_checks_with_assert": 2,
+      "generic_cells": 3907,
+      "leaf": "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv",
+      "leaf_sha256": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+      "memory_replacement_warnings": [
+        {
+          "line": 213,
+          "register": "status_q"
+        },
+        {
+          "line": 212,
+          "register": "result_q"
+        },
+        {
+          "line": 211,
+          "register": "token_q"
+        },
+        {
+          "line": 210,
+          "register": "beat_q"
+        },
+        {
+          "line": 209,
+          "register": "state_q"
+        }
+      ],
+      "template": "yosys/share/yosys/techmap.v",
+      "template_sha256": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847",
+      "zero_problem_checks": [
+        "5",
+        "6.4",
+        "6.26",
+        "7"
+      ]
+    },
+    "tool_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+      "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+      "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+      "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+      "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e",
+      "yosys/bin/yosys": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+      "yosys/bin/yosys-abc": "9a47b87ed0f705246d61b289669c5540a42f31203da2c7971e35baed9fdfb4cf",
+      "yosys/lib/ld-linux-x86-64.so.2": "c5e80a563850d6ab5c2f2482e4202d9c1b71fbf44854b8c399e63527202c64e1",
+      "yosys/libexec/yosys": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+      "yosys/libexec/yosys-abc": "6438c9642b5d1e4423f8a8e933518cc9937292e12e4f32654c0370d8cf3b5ea7",
+      "yosys/share/yosys/techmap.v": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847"
+    },
+    "verfiles_sha256": "cb5c29ecaf6914e881fb548258b7dfdbe7446ac98418be2b2652a013529fcc7e",
+    "verilator_command_binding": {
+      "cpp": "hw/dv/hbm_de/tb_hbm3e_axi_guarded_read_ahead.cpp",
+      "cpp_sha256": "eb579608314090f7602637ec26f559f263cb13dfee019d283f54b386adca6a43",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_axi_guarded_read_ahead_top",
+      "ordered_hdl": [
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_controller.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead_top.sv",
+        "hw/dv/hbm_de/tb_hbm3e_axi_guarded_read_ahead_top.sv"
+      ]
+    },
+    "verilator_input_sha256": {
+      "repository/hw/dv/hbm_de/tb_hbm3e_axi_guarded_read_ahead_top.sv": "68a9d28c5f17cc0386938f279306cca35053e4fb247f34bff4a83a0e7a48e529",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead_top.sv": "417997ae18b3fea8a3d3ba442e82480850f64651d5054db7716c2f70e09d6803",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050",
+    "yosys_version": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang clang++ 21.1.8)",
+    "yosys_version_text_sha256": "ca063508cfaf7b94a5fc0c21c1e7a45b1eff25d57c19e760b75924bd75f5ca0a"
+  }
+}
