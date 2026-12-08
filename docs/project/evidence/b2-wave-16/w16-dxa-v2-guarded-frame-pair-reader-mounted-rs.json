@@ -1,0 +1,495 @@
+{
+  "actual_opened_sources": {
+    "generated-board/tb_dxa_v2_guarded_frame_pair_reader_mounted_rs_top.sv": "4295e77b6d6b67c68710387c49a92db52d41d6cb495b62f65be164baeee10c3f",
+    "generated-rs-span/VX_hbm3e_banked_guarded_rs_span_service.sv": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+    "repository/hw/rtl/dxa/v2/VX_dxa_v2_guarded_frame_pair_reader.sv": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "repository/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+    "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+    "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+  },
+  "assertion_flags": [
+    "-DASSERTIONS",
+    "--assert"
+  ],
+  "compiled_mounted_controls": {
+    "let-last-end-exceed-grant": {
+      "archive_sha256": "206e7298854ade82003237289b578bc80988b212f45cf4a5ede3a3591ded69a4",
+      "compiled_input_manifest_sha256": "aef52978fbaedf66b9e33b18a855481cdb3d088fdc31f56c0728a2d3dfb763a4",
+      "cycle": 3,
+      "elf_sha256": "96ca991bf40c13f844db0070f85dde476538f1508c86352aeea485df621a5caa",
+      "exit": 1,
+      "mode": "bad-span",
+      "modified_sha256": "28bb353084b37115280068ca971d624f47ad7c8bcf3aaf66988d2a0d59aeb9e6",
+      "old_sha256": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+      "one_changed_rtl": "VX_dxa_v2_guarded_frame_pair_reader.sv",
+      "raw_line": "FAIL guarded_frame_pair_mounted accepted whole frame straddles protected exclusive end: unowned/duplicated/mutated original c6 READ at cycle 3",
+      "raw_sha256": "5cff33ea45d31731af597a444cd359aeaf257c26456e7e97fc40c52ecd790a6c",
+      "scope": "The original command was accepted locally while its whole byte span exceeded the exclusive grant by one. The calibrated control incorrectly registers a prospective READ of the still-in-window aligned upper beat while trying to cover the invalid whole frame. The checker stops before any c6 bus or physical-model READ acceptance, stream output, or error receipt. No out-of-grant physical address was sampled."
+    },
+    "report-before-upper-drain": {
+      "archive_sha256": "f00c08012df3265c132ec10d5b528c181cd4e9052b85c43a07e687832e6a1695",
+      "compiled_input_manifest_sha256": "d8a33742a67b4bd319c3471174563e0f2ff68ce4abd96dc9a391c2387d31c2ef",
+      "cycle": 28,
+      "elf_sha256": "c3095ddb2bdbea9daa91bb366d34a9ea19283f81bdd18dde00b21a89ba3d4422",
+      "exit": 1,
+      "mode": "lower-error",
+      "modified_sha256": "ef8dd5495ec3919b044f505ecff72c1986069ec924b8404379c0f37ac19b5c1b",
+      "old_sha256": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+      "one_changed_rtl": "VX_dxa_v2_guarded_frame_pair_reader.sv",
+      "raw_line": "FAIL guarded_frame_pair_mounted real lower media error leaves previously accepted upper READ still owed: lower media error skipped actual upper drain or exposed payload at cycle 28",
+      "raw_sha256": "942b9484f77a6631b992d637aff7982f75043b84f150091f66c886c3034211d6",
+      "scope": "The matching modeled lower PHY error truly paid back to the original c6 return while a second accepted upper token remained withheld and owed. The control registered an early terminal offer with upper debt still owed; the checker stops before receipt READY or consumption, upper completion or a stream response."
+    },
+    "unmasked-output-bytes": {
+      "archive_sha256": "f67339b01688091d9c0ea896a962a4a8a4c68ea1c6e0808be8779e93cd755ef2",
+      "compiled_input_manifest_sha256": "b1f2f2c6ee2d32731a2892a5f8b125980745a617d04303869887ff2e37c76f30",
+      "cycle": 121,
+      "elf_sha256": "2b3f541a1b03e0230989b6e79a2b66184c64455543a05f1e55422f8cd02139df",
+      "exit": 1,
+      "mode": "mounted",
+      "modified_sha256": "41b888348402c4f187860b29fddeed104c451d26bf8e04c3d6e9d9f3b1abf1da",
+      "old_sha256": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+      "one_changed_rtl": "VX_dxa_v2_guarded_frame_pair_reader.sv",
+      "raw_line": "FAIL guarded_frame_pair_mounted real older output prefix before any usable younger output: ordered output carried wrong data or nonzero masked bytes at cycle 121",
+      "raw_sha256": "b18d41b953c98828ef46d0da4200e0e74266e2e27bfd662a22307cfa13ff61d2",
+      "scope": "The truly paid earlier lower foreground return supplies the real first output while the prior real upper read already paid. The control writes artificial 0xFF (not backing-memory bytes) into strobe-off positions instead of zero. The checker stops before any wrong output is sampled by the consumer."
+    },
+    "younger-data-first": {
+      "archive_sha256": "5cae119344f80a188046e61e8126e3d1119ed1af18198d1863f29ff6ba1a09dd",
+      "compiled_input_manifest_sha256": "cc8f4f444b05be4adf6e9ef792157fe96a9d8ef5da1b9fdd53b4000f83da7343",
+      "cycle": 69,
+      "elf_sha256": "096a8f6a41a19f64a44d43d4d014a974b3002c7249528cfd0820171bf1f6a91e",
+      "exit": 1,
+      "mode": "mounted",
+      "modified_sha256": "7ebda1cdd84710d5c7f0e117897e71be44ea323386a352c2157402944d3e0474",
+      "old_sha256": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+      "one_changed_rtl": "VX_dxa_v2_guarded_frame_pair_reader.sv",
+      "raw_line": "FAIL guarded_frame_pair_mounted true upper physical completion pays first while older READ remains owed: early upper reply leaked out of order or spent lower debt at cycle 69",
+      "raw_sha256": "bbd1d61306702d362770bc7bbae069cb293fec17bed4b7527c1424ef0979ed6f",
+      "scope": "Both actual requests were already accepted and the genuine upper PHY/native/c6 reply paid first while the accepted lower token remained owed. The control exposes the upper output before it owns the oldest address position. That wrong offer is visible while output READY is low; wrong stream acceptance or lower retirement did not occur."
+    }
+  },
+  "compiler_dependency_sha256": {
+    "driver": "864eba7310879dfd1fe836166938a77d56e5d9bde9baf42e9c0ddc600393f628",
+    "unity": "98444240ba9bbfca483534ba381439bbdac563c6f32d72733645fdea1287dae7"
+  },
+  "direct_source": {
+    "archive_sha256": "7e76fde954589cd87052987be6374187f90cd64d5954ec603c07b98d78ee0822",
+    "binary_sha256": "fc517068523171710094ea6a62c87cd4e51ae7b039303fc48b812297329df372",
+    "modes": {
+      "bad-span": {
+        "counts": {
+          "both_phy_before_pay": 0,
+          "checks": 72,
+          "cmd": 1,
+          "corrected_mask": 0,
+          "cycles": 12,
+          "drain_held": 0,
+          "guard": 0,
+          "older_held": 0,
+          "output_held": 0,
+          "outputs": 0,
+          "paid": 0,
+          "phy": 0,
+          "prefix": 0,
+          "receipt_held": 8,
+          "ref": 0,
+          "returns": 0,
+          "second_with_older": 0,
+          "status": 1
+        },
+        "named_stdout_sha256": "21e93356f8277af1157df856419e6dd0566b2856baff42662db6d6a7211be5d3",
+        "raw_sha256": "21e93356f8277af1157df856419e6dd0566b2856baff42662db6d6a7211be5d3"
+      },
+      "corrected-final": {
+        "counts": {
+          "both_phy_before_pay": 1,
+          "checks": 856,
+          "cmd": 1,
+          "corrected_mask": 2,
+          "cycles": 179,
+          "drain_held": 0,
+          "guard": 2,
+          "older_held": 8,
+          "output_held": 16,
+          "outputs": 2,
+          "paid": 2,
+          "phy": 2,
+          "prefix": 70,
+          "receipt_held": 8,
+          "ref": 12,
+          "returns": 2,
+          "second_with_older": 1,
+          "status": 0
+        },
+        "named_stdout_sha256": "efde60e6d7584393517a5ace63c350b4d0a03ee2d3f76ac2219eadc2fd35fc1a",
+        "raw_sha256": "efde60e6d7584393517a5ace63c350b4d0a03ee2d3f76ac2219eadc2fd35fc1a"
+      },
+      "lower-error": {
+        "counts": {
+          "both_phy_before_pay": 1,
+          "checks": 425,
+          "cmd": 1,
+          "corrected_mask": 0,
+          "cycles": 89,
+          "drain_held": 8,
+          "guard": 2,
+          "older_held": 0,
+          "output_held": 0,
+          "outputs": 0,
+          "paid": 2,
+          "phy": 2,
+          "prefix": 0,
+          "receipt_held": 8,
+          "ref": 4,
+          "returns": 2,
+          "second_with_older": 1,
+          "status": 2
+        },
+        "named_stdout_sha256": "82e88111bfed7da403cc8ab5d53d974aaacd4292476eb31cbcb38c4da4d3dd21",
+        "raw_sha256": "82e88111bfed7da403cc8ab5d53d974aaacd4292476eb31cbcb38c4da4d3dd21"
+      },
+      "mounted": {
+        "counts": {
+          "both_phy_before_pay": 1,
+          "checks": 744,
+          "cmd": 1,
+          "corrected_mask": 0,
+          "cycles": 151,
+          "drain_held": 0,
+          "guard": 2,
+          "older_held": 8,
+          "output_held": 16,
+          "outputs": 2,
+          "paid": 2,
+          "phy": 2,
+          "prefix": 70,
+          "receipt_held": 8,
+          "ref": 12,
+          "returns": 2,
+          "second_with_older": 1,
+          "status": 0
+        },
+        "named_stdout_sha256": "718af61b0363afa2faa3edd9b8272f3d1967f8606a308751f1203bb38f0b06f7",
+        "raw_sha256": "718af61b0363afa2faa3edd9b8272f3d1967f8606a308751f1203bb38f0b06f7"
+      },
+      "scope-loss-under-last": {
+        "counts": {
+          "both_phy_before_pay": 1,
+          "checks": 796,
+          "cmd": 1,
+          "corrected_mask": 0,
+          "cycles": 158,
+          "drain_held": 0,
+          "guard": 2,
+          "older_held": 8,
+          "output_held": 24,
+          "outputs": 2,
+          "paid": 2,
+          "phy": 2,
+          "prefix": 70,
+          "receipt_held": 8,
+          "ref": 12,
+          "returns": 2,
+          "second_with_older": 1,
+          "status": 3
+        },
+        "named_stdout_sha256": "4e449de61dcb9cc4b41b9130f1097a9c379cec62de22bfcc166b8ed14e86bb47",
+        "raw_sha256": "4e449de61dcb9cc4b41b9130f1097a9c379cec62de22bfcc166b8ed14e86bb47"
+      },
+      "upper-error": {
+        "counts": {
+          "both_phy_before_pay": 1,
+          "checks": 508,
+          "cmd": 1,
+          "corrected_mask": 0,
+          "cycles": 101,
+          "drain_held": 0,
+          "guard": 2,
+          "older_held": 8,
+          "output_held": 8,
+          "outputs": 1,
+          "paid": 2,
+          "phy": 2,
+          "prefix": 40,
+          "receipt_held": 8,
+          "ref": 8,
+          "returns": 2,
+          "second_with_older": 1,
+          "status": 2
+        },
+        "named_stdout_sha256": "52dbcc183c90b09283d5b8c37ba0002442be9919189f6dd9509519a5e2c59d60",
+        "raw_sha256": "52dbcc183c90b09283d5b8c37ba0002442be9919189f6dd9509519a5e2c59d60"
+      }
+    },
+    "parent": "4d1a2586ab49b558a463d0e1d9a66382a3816238",
+    "source": "0f3f2d6a7a18c9ad605be0c231413c1ccf5855ae",
+    "total_checks": 3401,
+    "tree": "45f14f2bac3eb7a6243cb70b6b393af1321f40c4"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "generated_sources": {
+    "generated-board/tb_dxa_v2_guarded_frame_pair_reader_mounted_rs_top.sv": "4295e77b6d6b67c68710387c49a92db52d41d6cb495b62f65be164baeee10c3f",
+    "generated-rs-span/VX_hbm3e_banked_guarded_rs_span_service.sv": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+    "generated-rs-span/banked-guarded-rs-span.json": "75387a253921deb8c320b8096da3f03b35d657840fe9dce9903bfe3746618878"
+  },
+  "hosted_governance_verified": false,
+  "immutable_sources": {
+    "hw/dv/hbm_de/derive_p110_mounted_board.py": "5569741daca5ae01ada2998e958e3318bf24a63995313897dd9a79c4162bdc7d",
+    "hw/dv/hbm_de/run_dxa_v2_guarded_frame_pair_reader.py": "b28ff137f46b81c5f99e58ea7e6a91afaa93c4b591764758d8040164f63a671c",
+    "hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_span_service.py": "7fba9731d3b351133c268258972c62a8f7ba99fe45d0121ce1370135a9bb3660",
+    "hw/dv/hbm_de/tb_dxa_v2_guarded_frame_pair_reader.cpp": "3b70510c9e3b9a48e7522833153600ac85b20bc877aef087e30193a5eb036622",
+    "hw/dv/hbm_de/tb_dxa_v2_guarded_frame_pair_reader_mounted_rs_top.cpp": "d135dd0d0bece9b3cbaa994d258dfb133be34ef38b0c2acb8103ad984a7fc12e",
+    "hw/rtl/dxa/v2/VX_dxa_v2_guarded_frame_pair_reader.sv": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_secded_span_service.sv": "362191d2a97d78c58ceb44d479bac8ca6a2f93e7d20aa48b7691173f9cfa2566",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/scripts/derive_hbm3e_banked_guarded_rs_span.py": "a2a7a564eda007a968ac600b0338074466d3f417a21120c9addb3245d38348e3"
+  },
+  "isolated_boundary": {
+    "named": {
+      "actual_opened_inputs": {
+        "repository/hw/rtl/dxa/v2/VX_dxa_v2_guarded_frame_pair_reader.sv": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+        "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+        "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+        "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+      },
+      "archive_sha256": "21c3f045d5777477edbd54b67734b43b3d5b3c48a98b6f0be9163469696504b0",
+      "binary_sha256": "9a86f73ea9065520b4cc08b035120878f78e93b38dd2842725d0b292f612ac65",
+      "modes": {
+        "bad-heads": {
+          "binary_sha256": "9a86f73ea9065520b4cc08b035120878f78e93b38dd2842725d0b292f612ac65",
+          "counts": {
+            "cases": 3,
+            "checks": 42,
+            "commands": 3,
+            "cycles": 33,
+            "issues": 3,
+            "outputs": 0,
+            "receipts": 0,
+            "replies": 0
+          },
+          "stdout_sha256": "adcbb77491251ee4fdc3ed06f32205d05c0ef6095b832c585036943d3abf7437"
+        },
+        "early-held-head": {
+          "binary_sha256": "9a86f73ea9065520b4cc08b035120878f78e93b38dd2842725d0b292f612ac65",
+          "counts": {
+            "cases": 1,
+            "checks": 22,
+            "commands": 1,
+            "cycles": 16,
+            "issues": 1,
+            "outputs": 0,
+            "receipts": 0,
+            "replies": 0
+          },
+          "stdout_sha256": "5284f24f443caf94150d42b54afd54a56cf6ad8b580a237f059614cc544accd7"
+        },
+        "full": {
+          "binary_sha256": "9a86f73ea9065520b4cc08b035120878f78e93b38dd2842725d0b292f612ac65",
+          "counts": {
+            "cases": 6,
+            "checks": 255,
+            "commands": 9,
+            "cycles": 181,
+            "issues": 13,
+            "outputs": 7,
+            "receipts": 9,
+            "replies": 13
+          },
+          "stdout_sha256": "42d88cc4bfe931aff57e96daa9d54b3f823b06c68aa0b53b6eb769b2558d42e6"
+        },
+        "stale-group": {
+          "binary_sha256": "9a86f73ea9065520b4cc08b035120878f78e93b38dd2842725d0b292f612ac65",
+          "counts": {
+            "cases": 1,
+            "checks": 21,
+            "commands": 1,
+            "cycles": 18,
+            "issues": 0,
+            "outputs": 0,
+            "receipts": 1,
+            "replies": 0
+          },
+          "stdout_sha256": "c03f0ac21f6b206ab97e7aa53eba7a7bfca5754867d8c2df24ed0163c3447178"
+        }
+      }
+    },
+    "positive": {
+      "archive_sha256": "1719581f7e4a4c8bd651fcd9f9969b063363cc4c4402642942d9558e5fdf96e0",
+      "binary_sha256": "310839dc85b2d3807a46d27ef857fea9b8ddb6d15fd2bdaefd7770563ed05e64",
+      "inputs": {
+        "VX_dxa_v2_guarded_frame_pair_reader.sv": "16a9416c5f4b43beceb609540691eee8505367df1a1cdad693bf7581e0968852",
+        "tb_dxa_v2_guarded_frame_pair_reader.cpp": "3b70510c9e3b9a48e7522833153600ac85b20bc877aef087e30193a5eb036622"
+      },
+      "modes": {
+        "bad-heads": {
+          "counts": {
+            "cases": 3,
+            "checks": 42,
+            "commands": 3,
+            "cycles": 33,
+            "issues": 3,
+            "outputs": 0,
+            "receipts": 0,
+            "replies": 0
+          },
+          "exit": 0,
+          "raw_sha256": "adcbb77491251ee4fdc3ed06f32205d05c0ef6095b832c585036943d3abf7437"
+        },
+        "early-held-head": {
+          "counts": {
+            "cases": 1,
+            "checks": 22,
+            "commands": 1,
+            "cycles": 16,
+            "issues": 1,
+            "outputs": 0,
+            "receipts": 0,
+            "replies": 0
+          },
+          "exit": 0,
+          "raw_sha256": "5284f24f443caf94150d42b54afd54a56cf6ad8b580a237f059614cc544accd7"
+        },
+        "full": {
+          "counts": {
+            "cases": 6,
+            "checks": 255,
+            "commands": 9,
+            "cycles": 181,
+            "issues": 13,
+            "outputs": 7,
+            "receipts": 9,
+            "replies": 13
+          },
+          "exit": 0,
+          "raw_sha256": "42d88cc4bfe931aff57e96daa9d54b3f823b06c68aa0b53b6eb769b2558d42e6"
+        },
+        "stale-group": {
+          "counts": {
+            "cases": 1,
+            "checks": 21,
+            "commands": 1,
+            "cycles": 18,
+            "issues": 0,
+            "outputs": 0,
+            "receipts": 1,
+            "replies": 0
+          },
+          "exit": 0,
+          "raw_sha256": "c03f0ac21f6b206ab97e7aa53eba7a7bfca5754867d8c2df24ed0163c3447178"
+        }
+      },
+      "mounted": false
+    },
+    "previous-refused-head-requalifies": {
+      "archive_sha256": "920a0299aa61d39a45c05037669cdfb5c2866c8c7901abd496fccfa609771b03",
+      "binary_sha256": "575955e6a9de0d855259c245d1e4e5cc22f37a8e8b5697f1fd545c354f541c36",
+      "causality": "The original old held request later truly took at the isolated boundary. The earlier refused, still held response only prospectively regained READY in the mutant. No invalid return was sampled.",
+      "inputs": {
+        "VX_dxa_v2_guarded_frame_pair_reader.sv": "5553d063f3aa847ba552979464d7f2f466d37e065e5e3eba25b91e16832c7904",
+        "tb_dxa_v2_guarded_frame_pair_reader.cpp": "3b70510c9e3b9a48e7522833153600ac85b20bc877aef087e30193a5eb036622"
+      },
+      "modes": {
+        "early-held-head": {
+          "exit": 1,
+          "raw_sha256": "2faa35c27c8715216a67b91ad81a2d4647cc255b37fb38912169da1b9368279b",
+          "scope": "held early shape-identical echo cannot acquire ownership after old guard take cycle 8 check 14: same held early echo was later upgraded to the original return"
+        }
+      },
+      "mounted": false
+    },
+    "same-group-can-reacquire": {
+      "archive_sha256": "7bf03c8aa1c8eb0cb64e55280d7902bf5606ef963aec153e7458abcc204f055e",
+      "binary_sha256": "0c703accfbad7fe17c4d95046e3c05852f0ed1e8e4b9e047d8f3215adf6afed3",
+      "causality": "A real local BAD_SPAN command and receipt spent the full group without any lower work. The mutant then prospectively reopened command READY for that group after changing the source epoch. No stale command or fabricated receipt was sampled.",
+      "inputs": {
+        "VX_dxa_v2_guarded_frame_pair_reader.sv": "7fa88d4d5c3e23f0c959900fe36564a83a267c7f751629fc2c41a1db834cd512",
+        "tb_dxa_v2_guarded_frame_pair_reader.cpp": "3b70510c9e3b9a48e7522833153600ac85b20bc877aef087e30193a5eb036622"
+      },
+      "modes": {
+        "stale-group": {
+          "exit": 1,
+          "raw_sha256": "f019a6039265c982dcc5bf8aed0b60cba3660638c4c4752574211215d76c7b35",
+          "scope": "accepted BAD_SPAN spends its full group; same old group offer remains refused cycle 8 check 11: backpressured stale group became a command or created false receipt"
+        }
+      },
+      "mounted": false
+    }
+  },
+  "limits": {
+    "decoder_connection": false,
+    "default_route": false,
+    "external_lease_revocation_measured": false,
+    "finite_tag_replay_protection": false,
+    "malformed_device_recovery": false,
+    "modeled_memory": true,
+    "opt_in": true,
+    "physical_hbm": false,
+    "repair_write": false,
+    "stock_pipeline": false,
+    "throughput_measured": false,
+    "transparent_prefetch": false
+  },
+  "mode_order": [
+    "mounted",
+    "upper_error",
+    "lower_error",
+    "corrected_final",
+    "bad_span",
+    "scope_loss_under_last"
+  ],
+  "named_source": {
+    "archive_sha256": "4ba40b11bd726d8f58f85ad20bbc0db5b0d43860ee877419365f894461a0484a",
+    "binary_sha256": "9275cc815f864d820e179a1cf6773989d87cc180c192c87c19dbb22a34fb513a",
+    "revision": "022f4fda0eb605b29ec0b34a32d544c9093835ee",
+    "step_count": 26,
+    "summary_sha256": "4daece7712f0e6d57b6f7ba181cf6272015388bf958962be2fbfecb2c1556bc1",
+    "tree": "bbe98650405bc61247b3e8bde2e36bdabfb07dba"
+  },
+  "scope": "One optional explicit protected whole-frame demand on one modeled P91 foreground client6. The accepted 70-byte frame touches two physical stripes and acquires two same-client actual guard, native and physical-model READ debts with distinct original client tags. Both physical READ CASs are accepted before either return pays; the upper-first completion does not outrun the old owed lower output. Ordered 40+30 byte strobes preserve lane positions and zero unrequested output. Matching modeled PHY error flags are distinct from RS corruption: upper media returns 40/no success LAST; lower media retains real upper debt until matching drain and returns zero prefix. A one-bit upper modeled return is corrected with usable final LAST and corrected mask, not a repair WRITE. Accepted BAD_SPAN performs no lower work. Late trusted scope_transport_fault preserves already-offered usable LAST through eight further hold samples; exact 70-byte paid prefix is reported with TRANSPORT, not success. Separate isolated unit tests cover healthy behavior and invalid held boundary cases; they do not qualify mounted malformed-device recovery.",
+  "silicon_measured": false,
+  "target": "make wave16-dxa-guarded-frame-pair-reader",
+  "tool_sha256": {
+    "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+    "git": "bdb8478c6eee234a588a583721a9aa99f0731e450fb458a1fd67b57c38bf2711",
+    "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+    "python": "23bc148d2b48964b621c5561ff2b81c1d9c7b717967a7491efbf12f4304882b5",
+    "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+    "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+    "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+    "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+    "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+    "verilator/share/verilator/include/verilated.mk": "cb5f4e411dccaea1123e96fd7994c6879c38c1b3b1fdc1346bb7ef527d8aef0f",
+    "verilator/share/verilator/include/verilated_config.h": "70022b780e3a096bb00de054014abce44651bf4d588c60b6994c82451c3742f6",
+    "verilator/share/verilator/include/verilated_funcs.h": "d5ded32979d550ffcd00dc12131a805999d8529ad6c45f2ae8b16b343d017f89",
+    "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+    "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+    "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+    "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e",
+    "verilator/share/verilator/include/verilatedos.h": "c84ffea20b12f0dab05260d4e64e1e7e8f99ba9eae4152ceb329c56e3590d1e7"
+  },
+  "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+}

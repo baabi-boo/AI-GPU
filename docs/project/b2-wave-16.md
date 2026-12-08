@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`3930ac7`](https://github.com/baabi-boo/AI-GPU/commit/3930ac754e97425bed526f634cc1563626445c41):
-104,925 production lines and 206,503 separate verification lines. The earlier
+[`022f4fd`](https://github.com/baabi-boo/AI-GPU/commit/022f4fda0eb605b29ec0b34a32d544c9093835ee):
+105,211 production lines and 208,259 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2425,6 +2425,32 @@ refused the tested data and stock offers, and observed one refresh
 on each modeled lane.
 
 The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_RESIDENT_MIXED_BUFFERED_SNAPPY_TILE.md) specifies private bulk ownership, local scalar denial and the separate audit. The composition reuses existing RTL instead of counting copied modules. Wave 16 remains open.
+
+## W16-DXA-V2-GUARDED-FRAME-PAIR-READER-MOUNTED-RS: ordered whole-frame transport
+
+The [bounded frame reader](evidence/b2-wave-16/w16-dxa-v2-guarded-frame-pair-reader-mounted-rs.json) passed
+**3,401** checks across six mounted model cases.
+The normal 70-byte command accepted two distinct READs on the same
+foreground client. Both modeled physical requests were outstanding
+before either paid. The upper return arrived first, but the reader
+waited for the earlier beat and delivered 40 lower bytes, then 30
+upper bytes, with correct lane positions and zero unrequested bytes.
+
+A matching modeled upper media error still allowed the 40-byte lower
+prefix, without a success LAST. A matching modeled lower media error
+delivered zero bytes and the truly outstanding upper request still
+drained. The media test drove each matched model error flag, not a
+claim about uncorrectable RS corruption. In the corrected case,
+one perturbed bit in the returned upper codeword yielded the correct
+data with a usable LAST and explicit correction status. An accepted
+bad span produced no memory work. When the trusted scope fault input
+was asserted late, an already-offered LAST remained stable
+and was accepted unchanged, while the complete request's terminal receipt
+reported TRANSPORT and the 70 bytes already delivered. The receipt,
+not the previously offered LAST alone, reports overall success.
+Separately, all **340** isolated unit checks passed.
+
+The [design](../../hw/rtl/dxa/v2/GUARDED_FRAME_PAIR_READER.md) specifies exact frame admission, ordered masked output and separate terminal status. The reader adds 286 counted production RTL lines. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

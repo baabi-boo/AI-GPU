@@ -5,8 +5,30 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`3930ac7`](https://github.com/baabi-boo/AI-GPU/commit/3930ac754e97425bed526f634cc1563626445c41)
-counts **104,925 / 500,000 production lines** (20.98%) and **206,503 separate verification lines**.
+The local verified program snapshot at [`022f4fd`](https://github.com/baabi-boo/AI-GPU/commit/022f4fda0eb605b29ec0b34a32d544c9093835ee)
+counts **105,211 / 500,000 production lines** (21.04%) and **208,259 separate verification lines**.
+The [bounded frame reader](evidence/b2-wave-16/w16-dxa-v2-guarded-frame-pair-reader-mounted-rs.json) passed
+**3,401** checks across six mounted model cases.
+The normal 70-byte command accepted two distinct READs on the same
+foreground client. Both modeled physical requests were outstanding
+before either paid. The upper return arrived first, but the reader
+waited for the earlier beat and delivered 40 lower bytes, then 30
+upper bytes, with correct lane positions and zero unrequested bytes.
+
+A matching modeled upper media error still allowed the 40-byte lower
+prefix, without a success LAST. A matching modeled lower media error
+delivered zero bytes and the truly outstanding upper request still
+drained. The media test drove each matched model error flag, not a
+claim about uncorrectable RS corruption. In the corrected case,
+one perturbed bit in the returned upper codeword yielded the correct
+data with a usable LAST and explicit correction status. An accepted
+bad span produced no memory work. When the trusted scope fault input
+was asserted late, an already-offered LAST remained stable
+and was accepted unchanged, while the complete request's terminal receipt
+reported TRANSPORT and the 70 bytes already delivered. The receipt,
+not the previously offered LAST alone, reports overall success.
+Separately, all **340** isolated unit checks passed.
+
 The [mixed protected-stock ingress](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-mixed-buffered-snappy-tile.json) passed
 **346,447** checks across four modeled cases. In each
 mounted run, a true scalar masked write to the protected B upload
