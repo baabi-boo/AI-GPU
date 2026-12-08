@@ -37,8 +37,8 @@ RTL = (
     *(DE / f"VX_de_{n}.sv" for n in ("lz_parser","deflate_parser","top","gzip")),
     VERIFIED, PRODUCT, BENCH_RTL,
 )
-FROZEN_SHA256 = 'ed8058b5a15edd3d62c87b7f2af4516125abfc4125a6ac404f74870a401ecb37'
-RTL_SHA256 = 'b84720060d18fc6136f029d0888b9c5a4759cdda50b62ed53327f0a0dcbf0124'
+FROZEN_SHA256 = '0d939d44564ca1b5b5289ad8e75ad2f0a05b34146ae31a866fd51729457bf337'
+RTL_SHA256 = 'db9edce0f2a9bd0d68eab5b6961b2c6fc1537fe297cc799913cc99297e48257c'
 FROZEN_PINS = {
     'hw/rtl/hbm3e/VX_hbm3e_scheduler.sv': '3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68',
     'hw/rtl/hbm3e/VX_hbm3e_secded.sv': 'fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024',
@@ -52,10 +52,10 @@ FROZEN_PINS = {
     'hw/rtl/de/VX_de_deflate_parser.sv': 'fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803',
     'hw/rtl/de/VX_de_top.sv': 'bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3',
     'hw/rtl/de/VX_de_gzip.sv': '9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe',
-    'hw/rtl/de/VX_de_gzip_readahead_record.sv': '4ce9ff0ddf6135ddcdf0c9c4b55f5867bb8cd7fa354dd46bb697a78ca78fad54',
+    'hw/rtl/de/VX_de_gzip_readahead_record.sv': '903b7365ae2c1fce8cf909de29519e157f3a7099acac33e6911c28b3194356f3',
 }
 NEW_PINS = {
-    'hw/rtl/de/VX_de_gzip_readahead_store.sv': '05fc79367f3b0ae5979ff2fc56e9229916b67868cd1525cb4ffc848f6bf52091',
+    'hw/rtl/de/VX_de_gzip_readahead_store.sv': '37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21',
     'hw/dv/hbm_de/tb_de_gzip_readahead_store_top.sv': 'bd42567fea0ab6ed8aa6f8e773371350ce1d05d05a4ea6800755e0d3f301359a',
     'hw/dv/hbm_de/tb_de_gzip_readahead_store.cpp': 'cc692a8cfe40e36f4e738a6b3af35ff254126577900dcffed15ad8ef3c255d41',
 }

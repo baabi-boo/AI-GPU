@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// One verified 64-byte gzip record from the actual read-ahead byte source.
+// One verified 64-byte (default) or 128-byte gzip record from the real read-ahead source.
 // The source and codec each own a real request and terminal. The only
 // public record is a held OK result after both have actually completed.
 // There is no write path, provisional consumer output, or undo claim.
@@ -14,7 +14,10 @@ module VX_de_gzip_readahead_record #(
     parameter integer JOB_TAG_BITS = 8,
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [GUARD_TAG_BITS-1:0] READ_TAG = GUARD_TAG_BITS'(8'hd0),
-    localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
+    parameter integer RECORD_BYTES = 64,
+    localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7,
+    localparam integer RECORD_WIDTH = RECORD_BYTES == 128 ? 1024 : 512,
+    localparam integer RECORD_COUNT_BITS = $clog2(RECORD_WIDTH / 8 + 1)
 ) (
     input  wire                                     clk,
     input  wire                                     reset,
@@ -36,7 +39,7 @@ module VX_de_gzip_readahead_record #(
     input  wire                                     rsp_ready,
     output logic [JOB_TAG_BITS-1:0]                 rsp_tag,
     output logic [1:0]                              rsp_status,
-    output wire [511:0]                             rsp_record,
+    output wire [RECORD_WIDTH-1:0]                   rsp_record,
     output logic                                    rsp_source_valid,
     output logic [1:0]                              rsp_source_status,
     output logic [31:0]                             rsp_source_bytes,
@@ -44,7 +47,7 @@ module VX_de_gzip_readahead_record #(
     output logic                                    rsp_gzip_valid,
     output logic [2:0]                              rsp_gzip_status,
     output logic [2:0]                              rsp_raw_error,
-    output wire [6:0]                               rsp_staged_bytes,
+    output wire [RECORD_COUNT_BITS-1:0]              rsp_staged_bytes,
 
     output wire [1:0]                               guard_req_valid,
     input  wire [1:0]                               guard_req_ready,
@@ -67,7 +70,12 @@ module VX_de_gzip_readahead_record #(
     localparam [1:0] OK = 2'd0, SOURCE_FAIL = 2'd1, GZIP_FAIL = 2'd2, PROTOCOL_FAIL = 2'd3;
     localparam [1:0] SOURCE_OK = 2'd0, SOURCE_BAD_SPAN = 2'd1, SOURCE_READ_ERROR = 2'd2;
     localparam [2:0] GZIP_OK = 3'd0, GZIP_RAW_ERROR = 3'd4;
-    localparam [6:0] RECORD_BYTES = 7'd64;
+    localparam bit RECORD_GEOMETRY_OK = (RECORD_BYTES == 64 || RECORD_BYTES == 128);
+    localparam [RECORD_COUNT_BITS-1:0] RECORD_LENGTH = RECORD_COUNT_BITS'(RECORD_BYTES);
+
+    if (!RECORD_GEOMETRY_OK) begin : g_bad_record_geometry
+        initial $fatal(1, "VX_de_gzip_readahead_record: RECORD_BYTES must be 64 or 128");
+    end
 
     typedef enum logic [2:0] {
         S_IDLE, S_RUN, S_ABORT_DRAIN, S_ABORT_RESET, S_HELD, S_QUARANTINE
@@ -78,12 +86,12 @@ module VX_de_gzip_readahead_record #(
     logic [32:0] source_bytes_q;
     logic source_last_q, source_discarded_q, attempt_bad_q;
     logic source_paid_q, gzip_paid_q;
-    logic [511:0] staged_data_q;
-    logic [6:0] staged_bytes_q;
+    logic [RECORD_WIDTH-1:0] staged_data_q;
+    logic [RECORD_COUNT_BITS-1:0] staged_bytes_q;
     logic staged_last_q;
 
     wire feed_cmd_ready, gzip_req_ready;
-    wire open_for_launch = !reset && state_q == S_IDLE;
+    wire open_for_launch = !reset && RECORD_GEOMETRY_OK && state_q == S_IDLE;
     wire feed_cmd_valid = open_for_launch && cmd_valid && gzip_req_ready;
     wire gzip_req_valid = open_for_launch && cmd_valid && feed_cmd_ready;
     assign cmd_ready = open_for_launch && feed_cmd_ready && gzip_req_ready;
@@ -120,11 +128,11 @@ module VX_de_gzip_readahead_record #(
     wire gzip_out_ready = run || abort_drain;
     wire gzip_out_fire = gzip_out_valid && gzip_out_ready;
     wire collect_fire = run && !gzip_paid_q && gzip_out_fire;
-    wire stage_byte = collect_fire && staged_bytes_q < RECORD_BYTES;
-    wire [6:0] staged_after = staged_bytes_q + 7'(stage_byte);
-    wire last_record_byte = stage_byte && staged_after == RECORD_BYTES;
+    wire stage_byte = collect_fire && staged_bytes_q < RECORD_LENGTH;
+    wire [RECORD_COUNT_BITS-1:0] staged_after = staged_bytes_q + RECORD_COUNT_BITS'(stage_byte);
+    wire last_record_byte = stage_byte && staged_after == RECORD_LENGTH;
     wire staged_last_after = staged_last_q || (last_record_byte && gzip_out_last);
-    wire exact_record_after = staged_after == RECORD_BYTES && staged_last_after;
+    wire exact_record_after = staged_after == RECORD_LENGTH && staged_last_after;
     wire bad_codec_byte = (collect_fire && (!stage_byte || gzip_out_last != last_record_byte))
                         || (run && gzip_paid_q && gzip_out_valid);
 
@@ -180,7 +188,7 @@ module VX_de_gzip_readahead_record #(
     VX_de_gzip u_gzip (
         .clk, .reset(private_codec_reset),
         .req_valid(gzip_req_valid), .req_ready(gzip_req_ready),
-        .req_input_bytes(cmd_bytes), .req_output_bytes(32'd64),
+        .req_input_bytes(cmd_bytes), .req_output_bytes(32'(RECORD_BYTES)),
         .in_valid(gzip_in_valid), .in_ready(gzip_in_ready), .in_data(feed_out_data),
         .out_valid(gzip_out_valid), .out_ready(gzip_out_ready), .out_data(gzip_out_data), .out_last(gzip_out_last),
         .rsp_valid(gzip_rsp_valid), .rsp_ready(gzip_rsp_ready), .rsp_status(gzip_rsp_status),
@@ -221,7 +229,7 @@ module VX_de_gzip_readahead_record #(
                 source_discarded_q <= source_discarded_after;
             end
             if (stage_byte) begin
-                staged_data_q[{staged_bytes_q[5:0], 3'b000} +: 8] <= gzip_out_data;
+                staged_data_q[{staged_bytes_q[RECORD_COUNT_BITS-2:0], 3'b000} +: 8] <= gzip_out_data;
                 staged_bytes_q <= staged_after;
                 staged_last_q <= staged_last_after;
             end
@@ -325,7 +333,7 @@ module VX_de_gzip_readahead_record #(
     assert property (@(posedge clk) disable iff (reset)
         rsp_valid && rsp_status == OK |-> rsp_source_status == SOURCE_OK
         && rsp_gzip_valid && rsp_gzip_status == GZIP_OK && rsp_raw_error == 0
-        && staged_bytes_q == RECORD_BYTES && staged_last_q && codec_frame_fed);
+        && staged_bytes_q == RECORD_LENGTH && staged_last_q && codec_frame_fed);
     assert property (@(posedge clk) disable iff (reset)
         rsp_valid && !rsp_ready |=> rsp_valid &&
         $stable({rsp_tag, rsp_status, rsp_record, rsp_source_valid, rsp_source_status, rsp_source_bytes,

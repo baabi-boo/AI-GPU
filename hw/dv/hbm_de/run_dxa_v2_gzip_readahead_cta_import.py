@@ -69,8 +69,8 @@ FROZEN_PINS = {
     'hw/rtl/VX_scope.vh': '14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008',
     'hw/rtl/de/VX_de_deflate_parser.sv': 'fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803',
     'hw/rtl/de/VX_de_gzip.sv': '9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe',
-    'hw/rtl/de/VX_de_gzip_readahead_record.sv': '4ce9ff0ddf6135ddcdf0c9c4b55f5867bb8cd7fa354dd46bb697a78ca78fad54',
-    'hw/rtl/de/VX_de_gzip_readahead_store.sv': '05fc79367f3b0ae5979ff2fc56e9229916b67868cd1525cb4ffc848f6bf52091',
+    'hw/rtl/de/VX_de_gzip_readahead_record.sv': '903b7365ae2c1fce8cf909de29519e157f3a7099acac33e6911c28b3194356f3',
+    'hw/rtl/de/VX_de_gzip_readahead_store.sv': '37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21',
     'hw/rtl/de/VX_de_lz_parser.sv': 'a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066',
     'hw/rtl/de/VX_de_top.sv': 'bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3',
     'hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv': '3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b',
@@ -126,8 +126,8 @@ NEW_PINS = {
     'hw/dv/hbm_de/tb_dxa_v2_gzip_readahead_cta_import_top.sv': '215ad38bc379eabcc62b9d5d662f569c87b8d776390e25bdec4e88afac6d632f',
     'hw/rtl/dxa/v2/VX_dxa_v2_gzip_readahead_cta_import.sv': '26e5a3221429b5bbbe870416e98c1fc87b1493828de9084d7db4a6df241e9cf7',
 }
-FROZEN_SHA256 = 'df2181001841c1ac9dc588d4b620efce4eb3fd1bc0088da3f490701eb6d85b01'
-RTL_SHA256 = '2527338183347334c664d3f50bbff356167e2ee821f48867b5323d2544364b13'
+FROZEN_SHA256 = '22c5648cb27d3132b3a5159ac79580035e4d0024414aed12ec9c1227089ec2e7'
+RTL_SHA256 = 'bff26ee8216179857b2380d31201eead4f92148e553e976decdeafa44e71c52b'
 CONFIGURED_HEADER_SHA256 = {
     'VX_config.vh': 'd9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508',
     'VX_types.vh': '1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120',
