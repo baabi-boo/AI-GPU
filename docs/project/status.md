@@ -5,8 +5,20 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`3d0e60c`](https://github.com/baabi-boo/AI-GPU/commit/3d0e60cea98b0540161c96a2204de36863be6898)
-counts **110,287 / 500,000 production lines** (22.06%) and **244,641 separate verification lines**.
+The local verified program snapshot at [`4c8b8e3`](https://github.com/baabi-boo/AI-GPU/commit/4c8b8e3d5975aaec70b6e92af3689c8666e28936)
+counts **110,491 / 500,000 production lines** (22.10%) and **247,277 separate verification lines**.
+The [optional upper clean P2 mesh](evidence/b2-wave-16/w16-p2-upper-clean-guarded-rs-soc.json) passed **17,237** checks
+in each of two fresh mounted builds, including
+`make wave16-p2-upper-clean-guarded-rs-soc`. Two real RTL mesh paths
+carried equal-ID upper reads from separate modeled core ports. The
+younger port's public response paid while the older modeled READ was
+still owed.
+Two later warm upper requests used actual SRAM rows without a new
+backing READ. A separate matched modeled upper READ error returned a
+clean NACK without installing a row. This is an opt-in upper GETS
+profile, not default routing, release, writes, snoop service, or
+physical HBM qualification.
+
 The [optional failed-pair receipt detachment](evidence/b2-wave-16/w16-dxa-stock-failed-pair-receipt-detachment.json) passed
 **1,432,858** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-failed-pair-receipt-detachment`. The actual original

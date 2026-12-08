@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "milestone": "P129",
+  "evidence_level": "rtl_verified",
+  "scope": "opt-in upper-only GETS through real two-node P2 RTL and paired SRAM/model RS, exact core and registered home, no PUTS/writes/lower/snoops/default or hardware",
+  "direct_source": "4f90504d743124c6a5473c6a8f5e4c762479aa90",
+  "direct_tree": "4b8f10bb093311e2af77538ca438e315128e77a8",
+  "named_source": "4c8b8e3d5975aaec70b6e92af3689c8666e28936",
+  "named_tree": "c1b647568aebccc6a2901ab6f943a4748da0736a",
+  "production_loc": 110491,
+  "production_delta": 204,
+  "verification_loc_separate": 247277,
+  "production_remaining": 389509,
+  "checks_in_each_of_two_mounted_builds": 17237,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 13375,
+      "cycles": 491,
+      "stdout_sha256": "074c1d9fa5fdaef5ab6f348cef3718b4a3887ac30b8a83965d2c25519f7eff24"
+    },
+    "upper-media-error": {
+      "checks": 2443,
+      "cycles": 102,
+      "stdout_sha256": "91d898619ea36c9cfc54c034c10fadadb34f3f3c035a73f20c90d3ebf89eba81"
+    },
+    "wrong-first": {
+      "checks": 1419,
+      "cycles": 64,
+      "stdout_sha256": "abe9e46139bc50e5087196689169c70989abb5d0591a7cac366b23e40c5e3e6c"
+    }
+  },
+  "direct_archive_sha256": "b22ca0d4531ea7473a3300f1a386b9ab2e978ede54bea862aae05bff602865dc",
+  "direct_archive_members": 113,
+  "named_summary_sha256": "fc990c50c68dc5c87cb1f28b19d96bfb47f0a6f1e6bf84e012c0b183fd3b68d0",
+  "named_binary_sha256": "62ee19f31ceffe200f7ca57fffec99f82a35b6c96f191e78764f3709403939e3",
+  "named_archive_sha256": "beceb7826dbce0c4c16e3e2d340d5fd8c8ccd473cfec09a77c8340879e45039d",
+  "named_archive_members": 146,
+  "named_actual_steps": 28,
+  "named_tracked_source_roles": 108,
+  "mounted": {
+    "actual_legal_upper_gets": 4,
+    "distinct_actual_read_lanes_mask": 10,
+    "modeled_backing_reads": 2,
+    "genuine_bank_writes": 2,
+    "genuine_later_warm_bank_reads": 2,
+    "older_phy_hold_cycles": 16,
+    "peer_public_paid_while_older_phy_owed": true,
+    "old_public_hold_after_order_retire_cycles": 8,
+    "pending_warm_denial_samples": 9,
+    "last_high_upper_exclusive_end": 4294967296,
+    "local_errors": 9,
+    "matched_upper_media_error": {
+      "modeled_phys_reads": 1,
+      "matched_errors": 1,
+      "canonical_invalidations": 1,
+      "bank_installs": 0,
+      "scope": "clean no-data NACK; not a genuine SRAM UE"
+    }
+  },
+  "isolated_ingress": {
+    "modes": 8,
+    "checks": 14526,
+    "cycles": 819,
+    "cases": 56,
+    "archive_sha256": "8869647d6a4c031d45dc99772fb05f1b3d52eec6198677c42b78224c1c3b61a4",
+    "generic_ports": 15,
+    "generic_cells": 355,
+    "generic_structure_sha256": "dcff7b5407c126e7c20488d3a948ad2949539e5bfc48c58b1865c9cf2159b54f",
+    "scope": "modeled pin-level home/line/core lifetimes and typed data/NACK/UE-shaped ERR, not an injected storage UE"
+  },
+  "isolated_causal_control": {
+    "actual_exit": 1,
+    "cycle": 7,
+    "stdout_sha256": "7e3a1bf5a6c2f5c4ad77d17f707b936e3f56c392cc6b44d3811cdc29409b2e00",
+    "archive_sha256": "c31712775eb69c0806e08de0c65466300ef7fc8274957b8aa213d23c6c887ecd",
+    "scope": "only premature home transfer lifetime changed; prospective erroneous peer readiness before any wrong sampled capture"
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}
