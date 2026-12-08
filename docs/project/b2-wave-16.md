@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`c057dd1`](https://github.com/baabi-boo/AI-GPU/commit/c057dd1cf32345fe969118adac952c75d51a0f44):
-92,054 production lines and 124,512 separate verification lines. The earlier
+[`74c5bf0`](https://github.com/baabi-boo/AI-GPU/commit/74c5bf013e75017a906e986c231ff852248a18c2):
+92,054 production lines and 126,489 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1616,6 +1616,15 @@ interface, falsely corrected full- and zero-strobe write replies
 could not retire an outstanding request. A later canonical reply
 returned poison, while a genuinely partial write allowed correction.
 The [design](../../hw/rtl/hbm3e/RS_SLICE_SYNTHESIS.md) explains the checked bounds. Production LOC is unchanged and Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-CTA-PAIR-LZ4: raw codec conformance
+
+The [paired raw LZ4 conformance gate](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-pair-lz4.json) passed 34,927
+checks. The unchanged guarded path decoded 48 bytes into each
+selected SRAM. A separate decoder failure retained 32 bytes per
+recipient while the underlying memory operations all completed
+cleanly. Both stock programs reported the error and skipped LMEM.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_CTA_PAIR_LZ4.md) records the actual modeled memory and program observations. No production LOC change. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

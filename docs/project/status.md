@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`c057dd1`](https://github.com/baabi-boo/AI-GPU/commit/c057dd1cf32345fe969118adac952c75d51a0f44)
-counts **92,054 / 500,000 production lines** (18.41%) and **124,512 separate verification lines**.
+The local verified program snapshot at [`74c5bf0`](https://github.com/baabi-boo/AI-GPU/commit/74c5bf013e75017a906e986c231ff852248a18c2)
+counts **92,054 / 500,000 production lines** (18.41%) and **126,489 separate verification lines**.
+The [paired raw LZ4 conformance gate](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-pair-lz4.json) passed 34,927
+checks. The unchanged guarded path decoded 48 bytes into each
+selected SRAM. A separate decoder failure retained 32 bytes per
+recipient while the underlying memory operations all completed
+cleanly. Both stock programs reported the error and skipped LMEM.
 The [RS slice synthesis checkpoint](evidence/b2-wave-16/w16-hbm3e-rs-slice-synthesis.json) reproduced three
 generic netlists and passed 17 bounded SAT checks. At the leaf
 interface, falsely corrected full- and zero-strobe write replies
