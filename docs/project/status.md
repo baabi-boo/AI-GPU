@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`02dcec8`](https://github.com/baabi-boo/AI-GPU/commit/02dcec813683900ddb0fefbbb819294aa10d3c15)
-counts **98,576 / 500,000 production lines** (19.72%) and **152,823 separate verification lines**.
+The local verified program snapshot at [`b4e7f60`](https://github.com/baabi-boo/AI-GPU/commit/b4e7f6035e52c93587afa648814c788fbf4ee35e)
+counts **98,670 / 500,000 production lines** (19.73%) and **153,961 separate verification lines**.
+The [128-byte guarded gzip store](evidence/b2-wave-16/w16-de-gzip-readahead-store-128.json) passed **26,343 checks**.
+It held the true footer after all output bytes were staged, waited
+for real full-beat write acknowledgments, and read back both beats
+through a separate guard client. A bad CRC caused no writes. An
+upper write error returned only 64 acknowledged bytes, not full
+success. All four existing 64-byte gzip workloads reproduced their
+prior output exactly.
 The [guarded AXI read-ahead endpoint](evidence/b2-wave-16/w16-hbm3e-axi-guarded-read-ahead.json) passed **1,670 checks**.
 It gathered two real reads through one guard and a modeled PHY. The younger
 completion arrived first, but the host received the original order;

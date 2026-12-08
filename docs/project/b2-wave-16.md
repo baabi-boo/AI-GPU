@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`02dcec8`](https://github.com/baabi-boo/AI-GPU/commit/02dcec813683900ddb0fefbbb819294aa10d3c15):
-98,576 production lines and 152,823 separate verification lines. The earlier
+[`b4e7f60`](https://github.com/baabi-boo/AI-GPU/commit/b4e7f6035e52c93587afa648814c788fbf4ee35e):
+98,670 production lines and 153,961 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1820,6 +1820,17 @@ run checked real masked-write completion and readback, a matching
 read error reported as zero/SLVERR, and three aligned geometry rejections (4 KiB crossing, high start,
 and high end) with six zero response beats and no physical read.
 The [design](../../hw/rtl/hbm3e/AXI_GUARDED_READ_AHEAD.md) records the declared host subset and remaining scope. Wave 16 remains open.
+
+## W16-DE-GZIP-READAHEAD-STORE-128: exact two-beat guarded write completion
+
+The [128-byte guarded gzip store](evidence/b2-wave-16/w16-de-gzip-readahead-store-128.json) passed **26,343 checks**.
+It held the true footer after all output bytes were staged, waited
+for real full-beat write acknowledgments, and read back both beats
+through a separate guard client. A bad CRC caused no writes. An
+upper write error returned only 64 acknowledged bytes, not full
+success. All four existing 64-byte gzip workloads reproduced their
+prior output exactly.
+The [design](../../hw/rtl/de/GZIP_READAHEAD_STORE_128.md) records the fixed-size record and confirmed prefix boundary. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

@@ -1,0 +1,396 @@
+{
+  "adr": "ADR-007",
+  "baseline": "3ff00e771360e5e44486b77b3b227a919d648b85",
+  "checked_source_sha256": {
+    "hw/dv/hbm_de/derive_p75_gzip_readahead_store_128_dv.py": "4ec54bf56c180912234ff04b4dd5db118574f47de14b7e46bd5b8c2db2ff9d3f",
+    "hw/dv/hbm_de/run_de_gzip_readahead_store_128.py": "56ca29327549b4335a33faa842fbca080ea9a2b2460d8784bcbb8247d15e7bea",
+    "hw/dv/hbm_de/tb_de_gzip_readahead_store.cpp": "cc692a8cfe40e36f4e738a6b3af35ff254126577900dcffed15ad8ef3c255d41",
+    "hw/dv/hbm_de/tb_de_gzip_readahead_store_top.sv": "bd42567fea0ab6ed8aa6f8e773371350ce1d05d05a4ea6800755e0d3f301359a",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+    "hw/rtl/de/VX_de_gzip_readahead_record.sv": "903b7365ae2c1fce8cf909de29519e157f3a7099acac33e6911c28b3194356f3",
+    "hw/rtl/de/VX_de_gzip_readahead_store.sv": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv": "d6031f333edf2fbc848644d81ec8b86e97144cb7945064b9bdbe8777d73bb372",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "checkpoint": "W16-DE-GZIP-READAHEAD-STORE-128",
+  "compatibility_source": {
+    "revision": "f0ba2407fa52b2c0c0ea3dfdeb6a0561de2ce3f6",
+    "tree": "c08109d5850a91c98f3fb0ab32b3825fbedf76f5"
+  },
+  "compiled_controls": {
+    "credit-upper-media-failure": {
+      "compile_log_sha256": "5a2f924583ed8dce73baca99c2f8ebf0905b422f8bd427ea09c94756c16599e4",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "f3e751f6612c670932f72807efb68a35899cd49a157de32d3ba420844ef77082",
+      "mutation": {
+        "changed": [
+          [
+            "wire write_confirms_beat = write_owned_terminal && !wr_rsp_error && !suspect_q && !current_fault;",
+            "wire write_confirms_beat = write_owned_terminal && (!wr_rsp_error || (TWO_BEATS && owed_upper))\n                             && !suspect_q && !current_fault;"
+          ]
+        ],
+        "file": "VX_de_gzip_readahead_store.sv",
+        "source_sha256": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+        "variant_sha256": "f55732f4dd240cddf0e2c6f3699ddfab4b3386148c58133405e2db851ab60844"
+      },
+      "observation": "de_gzip_readahead_store_128: held typed result was early, stale or lacked the matching required physical ACKs at cycle 1687 (job=3, source=21/21, compressed=151, staged=128)",
+      "scope": "The genuine matched upper media error cannot be used as a successful second acknowledgment.",
+      "simulate_log_sha256": "93beea2aad22eda1b812e2d325776427b3bedbc041df746d01d48a5339ce2088",
+      "translate_log_sha256": "b46a714af1901e9bc8648b649ef1d6579782f489b59dbf9678fac965a724c5d2"
+    },
+    "finish-on-first-write-ack": {
+      "compile_log_sha256": "24d0cd3bd8452c28d8bb3f6dc047a6815f6f4bec742261137e072f633f89c87a",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "1843143ae066728f567e10b4bf27753ebbe65bbcaf065a33530431fff75b9afe",
+      "mutation": {
+        "changed": [
+          [
+            "wire write_confirms_record = write_confirms_beat && (!TWO_BEATS || owed_upper);",
+            "wire write_confirms_record = write_confirms_beat;"
+          ],
+          [
+            "if (TWO_BEATS && write_confirms_beat && !owed_upper) begin",
+            "if (TWO_BEATS && write_confirms_beat && owed_upper) begin"
+          ]
+        ],
+        "file": "VX_de_gzip_readahead_store.sv",
+        "source_sha256": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+        "variant_sha256": "c1d9c2f6d6b22d6782f239b7a213c8f6875a0c3f43aecaa63ad727140c18d5e4"
+      },
+      "observation": "de_gzip_readahead_store_128: held typed result was early, stale or lacked the matching required physical ACKs at cycle 1056 (job=2, source=21/21, compressed=151, staged=128)",
+      "scope": "The lower write's matching acknowledgment is not credit for the entire two-beat record.",
+      "simulate_log_sha256": "bc7335fdd929a6067ff2ca805cf2cd37d6ec77d22f18fbec6149681eb8238d59",
+      "translate_log_sha256": "6b4b975b760d147688f93b10160d6bb3d2d8febf358320933f3daffa8759e2b9"
+    },
+    "snapshot-wrong-upper-word": {
+      "compile_log_sha256": "b8a7f66c9b93bf854579f2b21a9605195641254626e7572790a1ebcf1b0bf150",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "9d5906b5ed52eafdc94940a28ab8c93101a0603bae15c72ddf2a80bdb2f36605",
+      "mutation": {
+        "changed": [
+          [
+            "upper_record_q <= verify_rsp_record[RECORD_WIDTH-1 -: 512];",
+            "upper_record_q <= verify_rsp_record[511:0];"
+          ]
+        ],
+        "file": "VX_de_gzip_readahead_store.sv",
+        "source_sha256": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+        "variant_sha256": "8cdc234b3e856278fb1c8990b6721e6fa4ec6e214f1c2d404ad8c3f546e16105"
+      },
+      "observation": "[0] %Error: VX_de_gzip_readahead_store.sv:385: Assertion failed in TOP.tb_de_gzip_readahead_store_128_top.u_dut.g_two_beat_assertions: 'assert' failed.",
+      "scope": "The upper WRITE offer must carry the actual verified upper bytes, not a duplicated lower word.",
+      "simulate_log_sha256": "fa260bbe36169b220743fdc54edcb0eb7843fa982977373d9c05772fad684cce",
+      "translate_log_sha256": "bf0c0287e5277593cea6c4842fa765eb5218eae74643a7ad3889aa2c7e121df0"
+    }
+  },
+  "counts": {
+    "ch0": 31,
+    "ch1": 40,
+    "checks": 26343,
+    "commands": 4,
+    "crc_rejected": 1,
+    "cycles": 1746,
+    "failure_prefix": 64,
+    "failure_readbacks": 2,
+    "footer_hold": 27,
+    "full_ack": 128,
+    "good_readbacks": 2,
+    "gzip_terminals": 3,
+    "joint_lowers": 2,
+    "lower_hold": 18,
+    "modeled_writes": 3,
+    "narrow_reads": 63,
+    "narrow_returns": 63,
+    "native_reads": 67,
+    "native_returns": 71,
+    "native_writes": 4,
+    "p0": 32,
+    "p1": 31,
+    "p2_writes": 4,
+    "p3_reads": 4,
+    "phy_reads": 67,
+    "phy_returns": 71,
+    "phy_writes": 4,
+    "physical_errors": 1,
+    "readback_hold": 36,
+    "receipt_hold": 36,
+    "receipts": 4,
+    "short_grant": 1,
+    "source_bytes": 453,
+    "source_terminals": 3,
+    "staged": 384,
+    "staged_lasts": 3,
+    "success": 1,
+    "upper_hold": 18,
+    "upper_write_failed": 1,
+    "verify_fails": 1,
+    "verify_receipts": 3,
+    "verify_starts": 3
+  },
+  "default_64_compatibility": {
+    "de-gzip-readahead-record": {
+      "checks": 30852,
+      "cycles": 1613,
+      "raw_named_and_direct_sha256": "9f462265214614793b9e4b043b908dcf17f0049653b797c133ca642256ccff00",
+      "summary_sha256": "9648bf439ad6c6e3e0f227020c00ddf83319cc2b478b47244d9a06b6f62e73c0"
+    },
+    "de-gzip-readahead-store": {
+      "checks": 13897,
+      "cycles": 1019,
+      "raw_named_and_direct_sha256": "c05148be8603cc926cc81a318520ba9458c463915ae9791c430d59e102001c4f",
+      "summary_sha256": "749a2f77e171a38d4ecd95837123f029e70d1df99f15e7095bad7e036f1de657"
+    },
+    "dxa-gzip-readahead-cta-import": {
+      "checks": 30989,
+      "cycles": 2445,
+      "raw_named_and_direct_sha256": "68ef84815b8e5a12a515cbebb6b7978e57c2230a046fa8c6736cd83eebcec3c1",
+      "summary_sha256": "8137dbbea5c73101abf79a70f2fc108251f09ec2489b5c96b13f0f48e34108b9"
+    },
+    "dxa-gzip-readahead-tensor-import": {
+      "checks": 16657,
+      "cycles": 1339,
+      "raw_named_and_direct_sha256": "2432cea4b76a4d27cde7dcdcba185b67ba5bcc32dd32965cccc325bd61f312bc",
+      "summary_sha256": "7568d1ee64fa99cda9a6d591110865a94b4f4b914b0a1103c23816392bab828c"
+    }
+  },
+  "direct_source": {
+    "revision": "3a4a96177118ba0ea47b8b9c1a98d3f213c5706d",
+    "tree": "d0f971bc457c8143137fd85bef6cb03840bb5a2a"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "default_route_or_coherent": false,
+    "exact_fixed_128_byte_record": true,
+    "modeled_phy": true,
+    "new_tensor_import": false,
+    "partial_hbm_tail": false,
+    "same_edge_cross_client_orphan_qualified": false,
+    "verified_prefix_not_rollback": true
+  },
+  "makefile_in_sha256": "df51e097a5b4bddfeb925c1bce68b534d05593e4639adb5b439fd5527a779426",
+  "named_source": {
+    "revision": "b4e7f6035e52c93587afa648814c788fbf4ee35e",
+    "tree": "c3bdacb11b9cab52b1883ddb14b771b35aa7173d"
+  },
+  "named_summary_sha256": "3b83d1ff1c68551c72bf44c0b8447bbf525f24f866c54bd842dd1140159231c8",
+  "raw_native_result_sha256": "d71b0f4fb8635fa209ad60ff85b19f86690ec2cd156924e98b5825a10e46a560",
+  "schema_version": 1,
+  "scope": "opt-in 128-byte stored gzip record with real trailer validation before any output WRITE, two serial full guarded WRITE acknowledgments, and an exact 64-byte acknowledged prefix on the matched upper media failure. Independent modeled guard readback; no importer, default route, arbitrary-tail, rollback or physical persistence claim.",
+  "silicon_measured": false,
+  "target": "make wave16-de-gzip-readahead-store-128",
+  "tool_receipt": {
+    "assertion_flags": [
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "assertions_enabled": true,
+    "binary_sha256": "233678db18b8a68ad1a936f57da6f6c9a2cfedd927bdb49115a922c743cdb4da",
+    "bound_direct_model_sha256": "32a561242ebeb6211c7ed0e7ed44922edf0302fe7555735f2a8c74c655405f5c",
+    "bound_direct_stdout_sha256": "d71b0f4fb8635fa209ad60ff85b19f86690ec2cd156924e98b5825a10e46a560",
+    "bound_direct_tree": "d0f971bc457c8143137fd85bef6cb03840bb5a2a",
+    "class_manifest_sha256": "09accfad1d13131319ab91acec45a51ff83302861cff509ac7232b69210350ef",
+    "frozen_dependency_sha256": "19615385b1cc8220d359a96b5ca15017c4f43792bdf450bebb012eb7dc8340cc",
+    "frozen_p49_fixture_sha256": {
+      "tb_de_gzip_readahead_store.cpp": "cc692a8cfe40e36f4e738a6b3af35ff254126577900dcffed15ad8ef3c255d41",
+      "tb_de_gzip_readahead_store_top.sv": "bd42567fea0ab6ed8aa6f8e773371350ce1d05d05a4ea6800755e0d3f301359a"
+    },
+    "generated_fixture_sha256": {
+      "tb_de_gzip_readahead_store_128.cpp": "df89cb78c8b2075cde952e972d6eb5b62f2ef2c80a76932e1b06bfeae117a42f",
+      "tb_de_gzip_readahead_store_128_top.sv": "a0ed334be95c40311f5342833bd0fa46ffbc672354a49fc526f54d3010bf01d0"
+    },
+    "guard_clients": 4,
+    "modeled_phy_channels": 2,
+    "opened_input_ledger_sha256": "e0aa4e8223bd097866f11b56d719e74d89394d1b60b15977c49125a52edbacad",
+    "record_bytes": 128,
+    "rejected_manifest_controls": [
+      "wrong_actual_top",
+      "wrong_actual_cpp",
+      "reordered_actual_hdl",
+      "extra_actual_command",
+      "extra_actual_open",
+      "missing_actual_open"
+    ],
+    "rejected_result_controls": [
+      "empty",
+      "duplicate",
+      "missing_line_end",
+      "crlf",
+      "extra_failure",
+      "wrong_model",
+      "unknown_field",
+      "duplicate_field",
+      "reordered_fields",
+      "noncanonical_zero",
+      "signed_number",
+      "alter_checks",
+      "alter_cycles",
+      "alter_commands",
+      "alter_receipts",
+      "alter_short_grant",
+      "alter_crc_rejected",
+      "alter_upper_write_failed",
+      "alter_success",
+      "alter_staged",
+      "alter_staged_lasts",
+      "alter_source_bytes",
+      "alter_verify_starts",
+      "alter_verify_receipts",
+      "alter_verify_fails",
+      "alter_source_terminals",
+      "alter_gzip_terminals",
+      "alter_joint_lowers",
+      "alter_narrow_reads",
+      "alter_narrow_returns",
+      "alter_p0",
+      "alter_p1",
+      "alter_p2_writes",
+      "alter_p3_reads",
+      "alter_native_reads",
+      "alter_native_writes",
+      "alter_native_returns",
+      "alter_phy_reads",
+      "alter_phy_writes",
+      "alter_phy_returns",
+      "alter_ch0",
+      "alter_ch1",
+      "alter_full_ack",
+      "alter_failure_prefix",
+      "alter_physical_errors",
+      "alter_modeled_writes",
+      "alter_good_readbacks",
+      "alter_failure_readbacks",
+      "alter_footer_hold",
+      "alter_lower_hold",
+      "alter_upper_hold",
+      "alter_receipt_hold",
+      "alter_readback_hold"
+    ],
+    "rejected_strict_diagnostic_controls": [
+      "verilator_warning",
+      "verilator_error",
+      "verilator_fatal",
+      "host_warning"
+    ],
+    "schema_version": 1,
+    "source_ledger_sha256": "3d78297f71b91bcef3dfd8a2f52d49aeb7c9bdd7ef79283f6f8cecf085dc220e",
+    "steps": {
+      "compile": {
+        "exit_code": 0,
+        "limit_seconds": 200,
+        "log_sha256": "6bc7165cd168b7337e15b05b65c5df46e74efbf8ec6e1ba342e7e90b0fad0cf0",
+        "seconds": 17.084
+      },
+      "derive": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "c23984d0e4ff2eaa2a320c0ce3f57af38f1c2896888e11c975ca3ff23f0453ac",
+        "seconds": 0.032
+      },
+      "lint": {
+        "exit_code": 0,
+        "limit_seconds": 95,
+        "log_sha256": "ca5941d989b90f6521758f28ad302a85a3a643c2d095c33adf7f34148e971165",
+        "seconds": 0.402
+      },
+      "simulate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "d71b0f4fb8635fa209ad60ff85b19f86690ec2cd156924e98b5825a10e46a560",
+        "seconds": 0.032
+      },
+      "translate": {
+        "exit_code": 0,
+        "limit_seconds": 95,
+        "log_sha256": "6d900e44726130c6bc95ab980e4d369d382e703976be02e2496d7998a47bcb7e",
+        "seconds": 0.603
+      },
+      "verilator-version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log_sha256": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+        "seconds": 0.065
+      }
+    },
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11297480704,
+      "last_sampled_available_bytes": 11291430912,
+      "maximum_sampled_artifact_bytes": 6049792,
+      "minimum_sampled_available_bytes": 11291430912,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+      "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+      "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+      "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+      "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e"
+    },
+    "verfiles_sha256": "630643b4170568c7361555eb9fc9382b04c43bb33802fcea75fcd12460d4ca19",
+    "verilator_command_binding": {
+      "cpp_fixture": "fixture/tb_de_gzip_readahead_store_128.cpp",
+      "cpp_sha256": "df89cb78c8b2075cde952e972d6eb5b62f2ef2c80a76932e1b06bfeae117a42f",
+      "explicit_prefix": false,
+      "hdl_top": "tb_de_gzip_readahead_store_128_top",
+      "ordered_hdl": [
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_controller.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv",
+        "hw/rtl/de/VX_de_lz_parser.sv",
+        "hw/rtl/de/VX_de_deflate_parser.sv",
+        "hw/rtl/de/VX_de_top.sv",
+        "hw/rtl/de/VX_de_gzip.sv",
+        "hw/rtl/de/VX_de_gzip_readahead_record.sv",
+        "hw/rtl/de/VX_de_gzip_readahead_store.sv",
+        "fixture/tb_de_gzip_readahead_store_128_top.sv"
+      ]
+    },
+    "verilator_input_sha256": {
+      "fixture/tb_de_gzip_readahead_store_128_top.sv": "a0ed334be95c40311f5342833bd0fa46ffbc672354a49fc526f54d3010bf01d0",
+      "repository/hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "repository/hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+      "repository/hw/rtl/de/VX_de_gzip_readahead_record.sv": "903b7365ae2c1fce8cf909de29519e157f3a7099acac33e6911c28b3194356f3",
+      "repository/hw/rtl/de/VX_de_gzip_readahead_store.sv": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+      "repository/hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "repository/hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv": "d6031f333edf2fbc848644d81ec8b86e97144cb7945064b9bdbe8777d73bb372",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+  }
+}
