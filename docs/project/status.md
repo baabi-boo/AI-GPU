@@ -5,8 +5,17 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`a991616`](https://github.com/baabi-boo/AI-GPU/commit/a9916165a3015e474e20d8a3302ad36e9a9f55b1)
-counts **95,061 / 500,000 production lines** (19.01%) and **141,351 separate verification lines**.
+The local verified program snapshot at [`983385d`](https://github.com/baabi-boo/AI-GPU/commit/983385dd92c8d3dae0112969eeb341278d8c5d92)
+counts **95,631 / 500,000 production lines** (19.13%) and **142,602 separate verification lines**.
+The [opt-in RV64 role-pair tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-tile.json) passed 54,293 checks
+with two actual stock processors. The first processor to finish changed
+across two successful groups while an actual peer instruction return
+was withheld. Four stock WAIT/TXBAR sequences woke and read back local
+SRAM. One modeled source failure preserved 32 bytes in each selected
+stock SRAM and neither failed kernel waited, woke or read destination
+SRAM. Both successful groups retired only after both lane drains
+and the genuine host receipt. Ordinary backing and the guarded PHY
+were modeled.
 The [opt-in production stock RV64 island](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-island.json) passed 28,891 checks.
 Real RV64 firmware read ordinary data before its private mailbox claim.
 Successful firmware waited, woke on the actual stock TXBAR and loaded

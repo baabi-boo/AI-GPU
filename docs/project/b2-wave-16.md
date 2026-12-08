@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a991616`](https://github.com/baabi-boo/AI-GPU/commit/a9916165a3015e474e20d8a3302ad36e9a9f55b1):
-95,061 production lines and 141,351 separate verification lines. The earlier
+[`983385d`](https://github.com/baabi-boo/AI-GPU/commit/983385dd92c8d3dae0112969eeb341278d8c5d92):
+95,631 production lines and 142,602 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1709,6 +1709,19 @@ backing before their independently attested owner drains. Separate
 stock probes observed unsupported global and legacy requests without
 granting their hardware handshakes.
 The [design](../../hw/rtl/dxa/v2/GUARDED_ROLE_ISLAND.md) separates actual local stock wiring from outside-owner attestations. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-TILE: opt-in paired production islands
+
+The [opt-in RV64 role-pair tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-tile.json) passed 54,293 checks
+with two actual stock processors. The first processor to finish changed
+across two successful groups while an actual peer instruction return
+was withheld. Four stock WAIT/TXBAR sequences woke and read back local
+SRAM. One modeled source failure preserved 32 bytes in each selected
+stock SRAM and neither failed kernel waited, woke or read destination
+SRAM. Both successful groups retired only after both lane drains
+and the genuine host receipt. Ordinary backing and the guarded PHY
+were modeled.
+The [design](../../hw/rtl/dxa/v2/GUARDED_ROLE_PAIR_TILE.md) documents guarded boot, external backing attestation, and atomic group retirement. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
