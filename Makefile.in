@@ -1588,3 +1588,16 @@ wave16-l2-p2-guarded-clean-fill-top:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_l2_p2_guarded_clean_fill_top.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_L2_P2_GUARDED_CLEAN_FILL_TOP_MAKE)"
+
+# Opt-in frozen writeback FIFO with an explicit modeled guarded write audit.
+.PHONY: wave16-l2-p2-guarded-posted-write-owner-top
+W16_L2_P2_GUARDED_POSTED_WRITE_OWNER_TOP_OUT ?= $(CURDIR)/wave16-l2-p2-guarded-posted-write-owner-top
+W16_L2_P2_GUARDED_POSTED_WRITE_OWNER_TOP_MAKE ?= make
+wave16-l2-p2-guarded-posted-write-owner-top:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_L2_P2_GUARDED_POSTED_WRITE_OWNER_TOP_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_L2_P2_GUARDED_POSTED_WRITE_OWNER_TOP_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_l2_p2_guarded_posted_write_owner_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_L2_P2_GUARDED_POSTED_WRITE_OWNER_TOP_MAKE)"
