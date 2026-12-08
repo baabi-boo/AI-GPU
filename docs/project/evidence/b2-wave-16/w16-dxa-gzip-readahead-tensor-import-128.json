@@ -1,0 +1,551 @@
+{
+  "adr": "ADR-007",
+  "baseline": "7fac2079ca695c454c795d710e6bdebbc4990339",
+  "checked_source_sha256": {
+    "VERSION": "018ec3baa6903a49e5fee8cd88e3a235e50f36e6b40a54c0540e1f4339c675fe",
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "configure": "645cdad95c31a959a36c795c37b2b7e4c0202f19c53093aa9067cda3ef23a0be",
+    "hw/dv/hbm_de/derive_p76_gzip_readahead_tensor_import_128_dv.py": "e5ce67632ef4a5539a2fddce9aa13419a7f51cf35adabf0fc8e1ffa3757ee137",
+    "hw/dv/hbm_de/run_dxa_v2_gzip_readahead_tensor_import_128.py": "defe55f8581d7e03476690fb0598c540f23fde930e9560b034f166571b50c2a0",
+    "hw/dv/hbm_de/tb_dxa_v2_gzip_readahead_tensor_import.cpp": "dc9b8b5118c909fcc927205b161faec29a01b9e88cef8168cde7ed950f4b4015",
+    "hw/dv/hbm_de/tb_dxa_v2_gzip_readahead_tensor_import_top.sv": "5fb46e02ee96f3bdba144870b578a83adcfd1aa5d7fd3a614863af1a2cbc6cf6",
+    "hw/dv/hbm_de/test_dxa_v2_cta_lmem_bridge.py": "0075a96845651586c0a7be245f5fd49451d2407db8de33cc0d68e1c22d2a1e52",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_gpu_pkg.sv": "b6e26da12236279ca4c3a3b158df149045ad3b4cb93ea5facb21f1a4e019d202",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+    "hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+    "hw/rtl/de/VX_de_gzip_readahead_record.sv": "903b7365ae2c1fce8cf909de29519e157f3a7099acac33e6911c28b3194356f3",
+    "hw/rtl/de/VX_de_gzip_readahead_store.sv": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+    "hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+    "hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+    "hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b",
+    "hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv": "0a4cfa7f03313af8c7e8c2ac63859a02c83112ac4ea821f2eb06a7df0a6aa0a1",
+    "hw/rtl/dxa/v2/VX_dxa_v2_cta_lmem_bridge.sv": "5b1fee0925cae4408016b1a0fda795a1856d3642a2291d113c8c2f72ed77cf62",
+    "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_engine.sv": "27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59",
+    "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cta_service.sv": "89fb1b5fea4a79da728e137db7210f72162e27a507224b62076d889e49e8cb5a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_guarded_descriptor_fetch.sv": "307da177338e72a2e75bf2a88fcad8731379538c7ee56b2221cd1cd42e3e7bd3",
+    "hw/rtl/dxa/v2/VX_dxa_v2_gzip_readahead_tensor_import.sv": "fdfa878eed218d3318b1f0557d9491142bcfc1a98deb1d96e55a6b297f2b63a5",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm.sv": "cc21e157c0c99894977e0e04f958e1c66e1492e68bc84eaf67524167c31ca457",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv": "d6031f333edf2fbc848644d81ec8b86e97144cb7945064b9bdbe8777d73bb372",
+    "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+    "hw/rtl/dxa/v2/VX_dxa_v2_lmem_store.sv": "b50fa7afce2d1d033f7cb0e86efd390fc011272158467e20e715733ecb96afb8",
+    "hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv": "ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a",
+    "hw/rtl/dxa/v2/VX_dxa_v2_top.sv": "f2a2929b79a3c500653e96c25841783cbfa39201690ea9e601b64a0bd0333f05",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/libs/VX_1rw1r_ram.sv": "304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165",
+    "hw/rtl/libs/VX_cyclic_arbiter.sv": "65f73270fe159b03cf9b2b55f2726f56d604347bf390788c189b4ce58f8ca447",
+    "hw/rtl/libs/VX_demux.sv": "49a5e32d4b422d5b44dd9138394a850d9e2da05ae5eeb88b827345ba283cf8fc",
+    "hw/rtl/libs/VX_dp_ram.sv": "2708a65f9788390a1d6d52f14f5c80e5c12e24d6c2da0d5024df810b136e7c31",
+    "hw/rtl/libs/VX_elastic_buffer.sv": "2ad0357a2a819f99b17aad1fbd824f6007bf23dc97590d3920b150c8d392a96f",
+    "hw/rtl/libs/VX_fifo_queue.sv": "40e572041434d04acefc5a4280d3a120d616d9ff13a6444bf0302807469bb217",
+    "hw/rtl/libs/VX_find_first.sv": "148dbbfbc0eba6b9bb53a3a6ef656556a90fb71b5630329b206bfbd132cdee90",
+    "hw/rtl/libs/VX_generic_arbiter.sv": "4b748f23f05b10a3393ae209d4218575f9835c01195bf9e396e01444c2661d0b",
+    "hw/rtl/libs/VX_gto_arbiter.sv": "0644a5198aa89edbbea18775b821fb0531d2e4f18ccbf2992d5ac653a061cedd",
+    "hw/rtl/libs/VX_lzc.sv": "a25a05951796e2877886d5ade96304a71d130539fba125376cc14594d1f9eed8",
+    "hw/rtl/libs/VX_matrix_arbiter.sv": "d843cc7a45de3799f318f51a4e2aba0b10de8807242e68797b5fb490cd8f7966",
+    "hw/rtl/libs/VX_onehot_encoder.sv": "0a6126e4509848399439ce33e06c04ed9ca3a971b9a941a522e2056d4a7ecada",
+    "hw/rtl/libs/VX_onehot_mux.sv": "d770e18f95bc6c87c99eba755ab49750ec439a2fc9d2e047daeb2ab5e91b7a97",
+    "hw/rtl/libs/VX_pending_size.sv": "9b39947b0b624bf6cb400ef45f421b50d5d7631aa73acd121c86afc9f164e143",
+    "hw/rtl/libs/VX_pipe_buffer.sv": "177aea5199922fd0d8254ab61bdbbfc0e88306055d3194b19af2aaee71194fe6",
+    "hw/rtl/libs/VX_pipe_register.sv": "5fbb98c7dec6f3a9907cf83cc31e510380286fc34591a052786a0a103bd65cd3",
+    "hw/rtl/libs/VX_popcount.sv": "4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c",
+    "hw/rtl/libs/VX_priority_arbiter.sv": "b6355a7d82606380f61bcb95c29b6eb72c700cfff24f15e1c0efc2a2cbd23c54",
+    "hw/rtl/libs/VX_priority_encoder.sv": "f8bd9d4a4cb3b3ffaa39fe058d9ee083c50b80c38d607f64fc842977e53a576a",
+    "hw/rtl/libs/VX_rr_arbiter.sv": "f201d241be65f955bc565d28d6a2af588a2542f504031805ad0703b9ccd24c0f",
+    "hw/rtl/libs/VX_scan.sv": "1bf0cc6d47c1053b829611be58d3f8eaadcd0622c701e2fae6cd4ae8d2770443",
+    "hw/rtl/libs/VX_sp_ram.sv": "2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad",
+    "hw/rtl/libs/VX_stream_buffer.sv": "b95c8552d2e712edf377daf63d59ea4838486cc7f655b7b765aa04c43b437203",
+    "hw/rtl/mem/VX_lmem_engine.sv": "1e9e052b87b67e851be5c23723b6c129dcd63bcae8686ae929b791705dacf8a5",
+    "hw/rtl/mem/VX_lmem_unit.sv": "82dcc9004f3633502e376bd5878edaf3d8672a46eb9878f5426dfd15b99f08b8",
+    "hw/rtl/mem/VX_lsu_mem_if.sv": "01eaa6e81585645921ba88317e905abe3a79bd2b8028ef577fecfe8f66c5b8c8",
+    "hw/rtl/mem/VX_mem_bus_if.sv": "5e35f819dc4aa57a4d5ed706527a3b6b0f3380bf6e2ee14e438f88a5786bbd89",
+    "profiles/aigpu-b2-tile.json": "26cd420d56486808e8a62685e7533387103275beda82ba5b30296ac58c45d270",
+    "vortex_opae.toml": "4940aa87da6b9636e684462aba1d3393d405fe0b4ac02d1d5797d13ff544cd42"
+  },
+  "checkpoint": "W16-DXA-GZIP-READAHEAD-TENSOR-IMPORT-128",
+  "compatibility_source": {
+    "revision": "cd5e4de2cc97cc554ac1fffa72fccc81df1225da",
+    "tree": "d51aa313e455ebcca1d077f8154c2f770b521a36"
+  },
+  "compiled_controls": {
+    "discard-qualified-upper-failure-prefix": {
+      "compile_log_sha256": "c42c9b5330a5746eb58b1d0e2ea869fa7d657833670171861fbbf0e167c653f9",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "098e6e6315818fa334f9394bb71c9d60289f23371cc4e8a8178a96be3acfcc5e",
+      "mutation": {
+        "changed": [
+          [
+            "rsp_committed_bytes <= bad_store_terminal ? '0 : store_rsp_committed_bytes;",
+            "rsp_committed_bytes <= (bad_store_terminal || (TWO_BEATS && store_rsp_status == STORE_WRITE_FAIL))\n                                     ? '0 : store_rsp_committed_bytes;"
+          ]
+        ],
+        "file": "VX_dxa_v2_gzip_readahead_tensor_import.sv",
+        "source_sha256": "fdfa878eed218d3318b1f0557d9491142bcfc1a98deb1d96e55a6b297f2b63a5",
+        "variant_sha256": "bc93b9c2aca3955a2e02ac331c687e93fa6c94c2d6469697829124f18a6e0b84"
+      },
+      "observation": "dxa_v2_gzip_readahead_tensor_import_128: outer did not carry exact store result, validated record bytes or committed half-prefix at cycle 618 (job=0, store=1, metadata=0/0, CTA payload=0/0, bank=0/0)",
+      "scope": "A real upper-write media failure must preserve the qualified lower 64-byte credit without allowing a child.",
+      "simulate_log_sha256": "20772e4167c6980f0549085f68c9bdd49686810717e5e8d77b09476f76b5efeb",
+      "translate_log_sha256": "4cca8237c75d63be40c5e5be89a3f1dd5ff82d99c6f4002e2ad51db93895ac9f"
+    },
+    "retire-unaccepted-fetch-receipt": {
+      "compile_log_sha256": "1b8de9eefdec6d6075009f66525d1ac5d19224f6d368a75f356a9f517ace4708",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "cbab1bb065a6af0c8244389d95a5444e603f33b80fa6c9cac30039fad842cad5",
+      "mutation": {
+        "changed": [
+          [
+            "wire tensor_complete = rsp_fetch_valid && (!child_admitted_q || rsp_agg_valid);",
+            "wire tensor_complete = (rsp_fetch_valid || (TWO_BEATS && fetch_rsp_valid))\n                        && (!child_admitted_q || rsp_agg_valid);"
+          ]
+        ],
+        "file": "VX_dxa_v2_gzip_readahead_tensor_import.sv",
+        "source_sha256": "fdfa878eed218d3318b1f0557d9491142bcfc1a98deb1d96e55a6b297f2b63a5",
+        "variant_sha256": "1d504d95445f5362413c7832025528ca5deb5022e82325cda93cdba199849d5c"
+      },
+      "observation": "dxa_v2_gzip_readahead_tensor_import_128: outward result escaped actual typed original store/fetch/aggregate obligations at cycle 1339 (job=1, store=1, metadata=2/2, CTA payload=0/0, bank=0/0)",
+      "scope": "A presented but unaccepted descriptor receipt does not pay the host result's fetch obligation.",
+      "simulate_log_sha256": "079a23dfca6e69265b20cbe04bf7637cb6bb8ec61bed32b244379357e2c35044",
+      "translate_log_sha256": "42fae130b0a28afd369a992e3ed90c0ced6af5bbd57b3999ecd4d6a05f588ec6"
+    },
+    "use-writable-end-not-paid-end": {
+      "compile_log_sha256": "ad799ff7f2bb287f866def2329dac47bb5e290ae4acf4a648ab21843f8b94fc2",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "774f1ff6e237c1dc4a67cac5ef1f032e9168d8997397ab69975e1d08d2573b37",
+      "mutation": {
+        "changed": [
+          [
+            "wire [31:0] fetch_payload_window_end = TWO_BEATS ? paid_payload_end",
+            "wire [31:0] fetch_payload_window_end = TWO_BEATS ? dst_window_end_q"
+          ]
+        ],
+        "file": "VX_dxa_v2_gzip_readahead_tensor_import.sv",
+        "source_sha256": "fdfa878eed218d3318b1f0557d9491142bcfc1a98deb1d96e55a6b297f2b63a5",
+        "variant_sha256": "47057eecc121ec3cea8d2ea77989c0e4266f91c4f730f20ddbaa95729da40ffb"
+      },
+      "observation": "dxa_v2_gzip_readahead_tensor_import_128: outer lost genuine checked metadata span failure or invented fetch authority for partial store at cycle 618 (job=0, store=1, metadata=0/0, CTA payload=0/0, bank=0/0)",
+      "scope": "The basic writable window cannot replace exactly the verified store's committed exclusive source end.",
+      "simulate_log_sha256": "e61f3e039f9915f6f74f3c519deaa709d2e83ef41c4ba0fbfd1dcf2d73a04d6e",
+      "translate_log_sha256": "75e11e26040b1068fa8856d5cf107e09b2c172f37a2e62755fe0eed3c384a559"
+    }
+  },
+  "counts": {
+    "agg_results": 1,
+    "bank_writes": 64,
+    "causal_stock_reads": 4,
+    "checks": 51270,
+    "commands": 3,
+    "commits": 64,
+    "cta_events": 2,
+    "cta_starts": 1,
+    "cycles": 3513,
+    "failure_prefix": 64,
+    "fetch_results": 2,
+    "fetch_starts": 2,
+    "held_agg": 135,
+    "held_cta": 10,
+    "held_fetch_after_agg": 9,
+    "held_footer": 27,
+    "held_hi": 27,
+    "held_lo": 27,
+    "held_meta": 10,
+    "held_next": 9,
+    "held_outer": 153,
+    "held_payload": 38,
+    "lane0": 48,
+    "lane1": 57,
+    "media_rejected": 1,
+    "modeled_writes": 5,
+    "native_reads": 99,
+    "native_returns": 105,
+    "native_writes": 6,
+    "p0": 32,
+    "p1": 31,
+    "p2": 6,
+    "p3": 4,
+    "p4": 32,
+    "payload_half0": 16,
+    "payload_half1": 16,
+    "payload_reads": 32,
+    "payload_returns": 32,
+    "phy_reads": 99,
+    "phy_returns": 105,
+    "phy_write_failures": 1,
+    "phy_writes": 6,
+    "receipts": 3,
+    "source_reads": 63,
+    "source_returns": 63,
+    "span_rejected": 1,
+    "stock_reads": 58,
+    "stock_seeds": 18,
+    "store_results": 3,
+    "store_starts": 3,
+    "success": 1,
+    "verified_records": 3
+  },
+  "default_64_compatibility": {
+    "checks": 16657,
+    "cycles": 1339,
+    "raw_named_and_direct_sha256": "2432cea4b76a4d27cde7dcdcba185b67ba5bcc32dd32965cccc325bd61f312bc",
+    "summary_sha256": "ff6dfebd0582bd14573636cd35aa5e3de4a7bf94bb1d7cb47f8572942c8aae9e"
+  },
+  "direct_source": {
+    "revision": "ac7838ab6226282f3a73d8a30b81e825de6ee650",
+    "tree": "7521f7d52a5da644c27c26a3b7811a245887fedc"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "default_route_or_coherent": false,
+    "exact_fixed_128_byte_record": true,
+    "modeled_phy": true,
+    "new_swizzle_or_im2col": false,
+    "normal_rank5_transpose_only": true,
+    "partial_hbm_tail": false,
+    "same_edge_cross_client_orphan_qualified": false,
+    "storage_media_rollback": false
+  },
+  "makefile_in_sha256": "0ca455b7be9defc185dadbf03f28ace2714c6e9aebe6669d1b11098edc7d03cb",
+  "named_source": {
+    "revision": "d5656085d844a236f92c22ee1156be61c87505bf",
+    "tree": "8d5eea443dcb6909a1d481fc89c528d7d8e7ea38"
+  },
+  "named_summary_sha256": "2fad0540a2f26bcbb4ee3aca818fb06acb8a000ace86f17e2987d5d102f831dc",
+  "raw_native_result_sha256": "e38d42392d98bb2b931cce1ad06239f7afcebc8b4f433399a4c9ff6bab32b343",
+  "schema_version": 1,
+  "scope": "opt-in 128-byte stored gzip to two matched full writes, exact acknowledged payload grant, physical transposed rank-five bank writes/readbacks and independently held P32/P9 terminals. Measured stride68 rejection and matched upper WRITE error reporting prefix64 without fetch or child. Modeled PHY, not default route, rollback, global exclusivity or hardware qualification.",
+  "silicon_measured": false,
+  "target": "make wave16-dxa-gzip-readahead-tensor-import-128",
+  "tool_receipt": {
+    "assertion_flags": [
+      "--assert",
+      "-DASSERTIONS"
+    ],
+    "assertions_enabled": true,
+    "binary_sha256": "3784e4d7d17d7f7f2bbe858104796b85091c8947b876e9a29de09d5709fcb31e",
+    "bound_direct_model_sha256": "6b1e9ef2cbade0ffdc86faa9734c144d10c17b27c8ad1973abec253069f0b808",
+    "bound_direct_stdout_sha256": "e38d42392d98bb2b931cce1ad06239f7afcebc8b4f433399a4c9ff6bab32b343",
+    "bound_direct_tree": "7521f7d52a5da644c27c26a3b7811a245887fedc",
+    "checkout_hdl_sha256": "b2b644a118ea917c3fe34cb1ad43760830dc997ac2a32ddcaedecf30c306f78e",
+    "classes_sha256": "85f83f4d552f37f5da8898ccba96f0ae340376c36d7e2929dd8d7e2c2d7be569",
+    "configured_header_sha256": {
+      "VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120"
+    },
+    "frozen_dependency_sha256": "4cdef209c0a6a8a11c097147f9ac9e992f64d70c2179e44ab0a6cdefd6346d6b",
+    "frozen_p51_fixture_sha256": {
+      "tb_dxa_v2_gzip_readahead_tensor_import.cpp": "dc9b8b5118c909fcc927205b161faec29a01b9e88cef8168cde7ed950f4b4015",
+      "tb_dxa_v2_gzip_readahead_tensor_import_top.sv": "5fb46e02ee96f3bdba144870b578a83adcfd1aa5d7fd3a614863af1a2cbc6cf6"
+    },
+    "generated_fixture_sha256": {
+      "tb_dxa_v2_gzip_readahead_tensor_import_128.cpp": "dedff810d62ce5c337ab236f2dc53fc08e4e6d20268f35fe2453cf330ba798b5",
+      "tb_dxa_v2_gzip_readahead_tensor_import_128_top.sv": "99208974c878dc483a39551addaf0c45d42154bc6c4eccc50ccbd093a6645c1a"
+    },
+    "guard_clients": 5,
+    "inherited_warning_baseline": {
+      "count": 5,
+      "source_sha256": {
+        "hw/rtl/libs/VX_1rw1r_ram.sv": "304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165",
+        "hw/rtl/libs/VX_dp_ram.sv": "2708a65f9788390a1d6d52f14f5c80e5c12e24d6c2da0d5024df810b136e7c31",
+        "hw/rtl/libs/VX_popcount.sv": "4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c",
+        "hw/rtl/libs/VX_sp_ram.sv": "2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad",
+        "hw/rtl/mem/VX_lmem_unit.sv": "82dcc9004f3633502e376bd5878edaf3d8672a46eb9878f5426dfd15b99f08b8"
+      },
+      "steps": [
+        "lint",
+        "translate"
+      ]
+    },
+    "manifest_sha256": "887398c62cdd1791a2b92de773683033cca7599b8e4cd6eaa28dec404f40d6e5",
+    "opened_input_ledger_sha256": "93a962a0fd23e1ce6dbf5e0b3959192c434e2d0ccb2dee51375a466b62c043d7",
+    "osversion": "ubuntu/focal",
+    "profile": "aigpu-b2-tile",
+    "record_bytes": 128,
+    "rejected_manifest_controls": [
+      "wrong_top",
+      "wrong_cpp",
+      "changed_hdl_order",
+      "duplicate_command",
+      "duplicate_open",
+      "missing_open"
+    ],
+    "rejected_parser_controls": 64,
+    "rejected_warning_controls": [
+      "extra_stock_record",
+      "missing_stock_record",
+      "changed_stock_record",
+      "unlisted_diagnostic",
+      "compiler_warning",
+      "verilator_error",
+      "verilator_fatal"
+    ],
+    "schema_version": 1,
+    "steps": {
+      "compile": {
+        "exit_code": 0,
+        "limit_seconds": 200,
+        "log_sha256": "1586e814cfe04921ae83d494073d40e0b1d50ccef9423d1ffe509b350b9fb7cf",
+        "seconds": 25.888
+      },
+      "configure": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.611
+      },
+      "derive": {
+        "exit_code": 0,
+        "limit_seconds": 30,
+        "log_sha256": "3a24c92af88889e7d3cd477faf46abf65eae0080858e797f1335fd26bac62efe",
+        "seconds": 0.035
+      },
+      "lint": {
+        "exit_code": 0,
+        "limit_seconds": 95,
+        "log_sha256": "38d65eccd9a10c28e43630979e48a70dcd6cea7aae5ccdda564de9d4ee654129",
+        "seconds": 1.28,
+        "stock_diagnostics": [
+          {
+            "column": 8,
+            "line": 17,
+            "path": "hw/rtl/libs/VX_popcount.sv",
+            "record_sha256": "3b493ef21c9ea09f8e883c452dd265e57cae2e207553f3f9796baef2c5decdce",
+            "rule": "DECLFILENAME"
+          },
+          {
+            "column": 28,
+            "line": 47,
+            "path": "hw/rtl/libs/VX_dp_ram.sv",
+            "record_sha256": "f5d19b4d14aa461b20539986036ca1fb71443fefa94a566214eb74b2ca88dab4",
+            "rule": "REDEFMACRO"
+          },
+          {
+            "column": 32,
+            "line": 68,
+            "path": "hw/rtl/libs/VX_dp_ram.sv",
+            "record_sha256": "4dbb7163635d7cd275cf85d092cafd68fb43cc5a9d77eede20cac151baf94a98",
+            "rule": "REDEFMACRO"
+          },
+          {
+            "column": 28,
+            "line": 47,
+            "path": "hw/rtl/libs/VX_sp_ram.sv",
+            "record_sha256": "6ac17a77341794af72cc2da6a1b46b3865149763ff168814e266de7f7e33aa62",
+            "rule": "REDEFMACRO"
+          },
+          {
+            "column": 32,
+            "line": 68,
+            "path": "hw/rtl/libs/VX_sp_ram.sv",
+            "record_sha256": "1885c9d7316985f41a1e47ce8812bcbd1588b0901d53ed088e81105e2a17dbbf",
+            "rule": "REDEFMACRO"
+          }
+        ]
+      },
+      "simulate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log_sha256": "e38d42392d98bb2b931cce1ad06239f7afcebc8b4f433399a4c9ff6bab32b343",
+        "seconds": 0.066
+      },
+      "translate": {
+        "exit_code": 0,
+        "limit_seconds": 95,
+        "log_sha256": "30aeffa03d0f9afc63ba33d5d35aac073fc7e5bd6ce4f376ed900f3928471b20",
+        "seconds": 1.374,
+        "stock_diagnostics": [
+          {
+            "column": 8,
+            "line": 17,
+            "path": "hw/rtl/libs/VX_popcount.sv",
+            "record_sha256": "3b493ef21c9ea09f8e883c452dd265e57cae2e207553f3f9796baef2c5decdce",
+            "rule": "DECLFILENAME"
+          },
+          {
+            "column": 28,
+            "line": 47,
+            "path": "hw/rtl/libs/VX_dp_ram.sv",
+            "record_sha256": "f5d19b4d14aa461b20539986036ca1fb71443fefa94a566214eb74b2ca88dab4",
+            "rule": "REDEFMACRO"
+          },
+          {
+            "column": 32,
+            "line": 68,
+            "path": "hw/rtl/libs/VX_dp_ram.sv",
+            "record_sha256": "4dbb7163635d7cd275cf85d092cafd68fb43cc5a9d77eede20cac151baf94a98",
+            "rule": "REDEFMACRO"
+          },
+          {
+            "column": 28,
+            "line": 47,
+            "path": "hw/rtl/libs/VX_sp_ram.sv",
+            "record_sha256": "6ac17a77341794af72cc2da6a1b46b3865149763ff168814e266de7f7e33aa62",
+            "rule": "REDEFMACRO"
+          },
+          {
+            "column": 32,
+            "line": 68,
+            "path": "hw/rtl/libs/VX_sp_ram.sv",
+            "record_sha256": "1885c9d7316985f41a1e47ce8812bcbd1588b0901d53ed088e81105e2a17dbbf",
+            "rule": "REDEFMACRO"
+          }
+        ]
+      },
+      "verilator.version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log_sha256": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+        "seconds": 0.065
+      }
+    },
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11273187328,
+      "last_sampled_available_bytes": 11261288448,
+      "minimum_sampled_available_bytes": 11261288448,
+      "peak_sampled_artifact_bytes": 11898880,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "strict_stock_warning_baseline_sha256": "b359bba72ff210db53a2804381da32c770139a3c96a4b419c6c9328a7bb28fe9",
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "tool/verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "tool_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "tool/verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+      "tool/verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "tool/verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+      "tool/verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+      "tool/verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+      "tool/verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "tool/verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+      "tool/verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+      "tool/verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "fixture/tb_dxa_v2_gzip_readahead_tensor_import_128.cpp",
+      "cpp_sha256": "dedff810d62ce5c337ab236f2dc53fc08e4e6d20268f35fe2453cf330ba798b5",
+      "explicit_prefix": false,
+      "hdl_top": "tb_dxa_v2_gzip_readahead_tensor_import_128_top",
+      "ordered_hdl": [
+        "hw/rtl/VX_gpu_pkg.sv",
+        "hw/rtl/mem/VX_mem_bus_if.sv",
+        "hw/rtl/mem/VX_lsu_mem_if.sv",
+        "hw/rtl/mem/VX_lmem_engine.sv",
+        "hw/rtl/mem/VX_lmem_unit.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_engine.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_lmem_store.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_top.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_cta_lmem_bridge.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cta_service.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_guarded_descriptor_fetch.sv",
+        "hw/rtl/dxa/v2/VX_dxa_v2_gzip_readahead_tensor_import.sv",
+        "hw/rtl/de/VX_de_lz_parser.sv",
+        "hw/rtl/de/VX_de_deflate_parser.sv",
+        "hw/rtl/de/VX_de_top.sv",
+        "hw/rtl/de/VX_de_gzip.sv",
+        "hw/rtl/de/VX_de_gzip_readahead_record.sv",
+        "hw/rtl/de/VX_de_gzip_readahead_store.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_controller.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv",
+        "fixture/tb_dxa_v2_gzip_readahead_tensor_import_128_top.sv"
+      ]
+    },
+    "verilator_input_sha256": {
+      "configured/hw/VX_config.vh": "d9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508",
+      "configured/hw/VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120",
+      "fixture/tb_dxa_v2_gzip_readahead_tensor_import_128_top.sv": "99208974c878dc483a39551addaf0c45d42154bc6c4eccc50ccbd093a6645c1a",
+      "repository/hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+      "repository/hw/rtl/VX_gpu_pkg.sv": "b6e26da12236279ca4c3a3b158df149045ad3b4cb93ea5facb21f1a4e019d202",
+      "repository/hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+      "repository/hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+      "repository/hw/rtl/de/VX_de_deflate_parser.sv": "fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803",
+      "repository/hw/rtl/de/VX_de_gzip.sv": "9fef3505990934a0e34f661be1f5b92356eaa47e5b226e928925a564e0c1cffe",
+      "repository/hw/rtl/de/VX_de_gzip_readahead_record.sv": "903b7365ae2c1fce8cf909de29519e157f3a7099acac33e6911c28b3194356f3",
+      "repository/hw/rtl/de/VX_de_gzip_readahead_store.sv": "37428e36d2ba8e365a8ad769d483358542ad09ab5c8765aa68190387f229ad21",
+      "repository/hw/rtl/de/VX_de_lz_parser.sv": "a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066",
+      "repository/hw/rtl/de/VX_de_top.sv": "bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv": "3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv": "0a4cfa7f03313af8c7e8c2ac63859a02c83112ac4ea821f2eb06a7df0a6aa0a1",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_cta_lmem_bridge.sv": "5b1fee0925cae4408016b1a0fda795a1856d3642a2291d113c8c2f72ed77cf62",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv": "6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_engine.sv": "27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_guarded_cta_service.sv": "89fb1b5fea4a79da728e137db7210f72162e27a507224b62076d889e49e8cb5a",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_guarded_descriptor_fetch.sv": "307da177338e72a2e75bf2a88fcad8731379538c7ee56b2221cd1cd42e3e7bd3",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_gzip_readahead_tensor_import.sv": "fdfa878eed218d3318b1f0557d9491142bcfc1a98deb1d96e55a6b297f2b63a5",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm.sv": "cc21e157c0c99894977e0e04f958e1c66e1492e68bc84eaf67524167c31ca457",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv": "f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_frame_feed.sv": "d6031f333edf2fbc848644d81ec8b86e97144cb7945064b9bdbe8777d73bb372",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_hbm_two_slot_read.sv": "f629f2c3aac39fc25d62b13824e994820204e00aa59186418095bab8a8087380",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_lmem_store.sv": "b50fa7afce2d1d033f7cb0e86efd390fc011272158467e20e715733ecb96afb8",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv": "ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a",
+      "repository/hw/rtl/dxa/v2/VX_dxa_v2_top.sv": "f2a2929b79a3c500653e96c25841783cbfa39201690ea9e601b64a0bd0333f05",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "repository/hw/rtl/libs/VX_1rw1r_ram.sv": "304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165",
+      "repository/hw/rtl/libs/VX_cyclic_arbiter.sv": "65f73270fe159b03cf9b2b55f2726f56d604347bf390788c189b4ce58f8ca447",
+      "repository/hw/rtl/libs/VX_demux.sv": "49a5e32d4b422d5b44dd9138394a850d9e2da05ae5eeb88b827345ba283cf8fc",
+      "repository/hw/rtl/libs/VX_dp_ram.sv": "2708a65f9788390a1d6d52f14f5c80e5c12e24d6c2da0d5024df810b136e7c31",
+      "repository/hw/rtl/libs/VX_elastic_buffer.sv": "2ad0357a2a819f99b17aad1fbd824f6007bf23dc97590d3920b150c8d392a96f",
+      "repository/hw/rtl/libs/VX_fifo_queue.sv": "40e572041434d04acefc5a4280d3a120d616d9ff13a6444bf0302807469bb217",
+      "repository/hw/rtl/libs/VX_find_first.sv": "148dbbfbc0eba6b9bb53a3a6ef656556a90fb71b5630329b206bfbd132cdee90",
+      "repository/hw/rtl/libs/VX_generic_arbiter.sv": "4b748f23f05b10a3393ae209d4218575f9835c01195bf9e396e01444c2661d0b",
+      "repository/hw/rtl/libs/VX_gto_arbiter.sv": "0644a5198aa89edbbea18775b821fb0531d2e4f18ccbf2992d5ac653a061cedd",
+      "repository/hw/rtl/libs/VX_lzc.sv": "a25a05951796e2877886d5ade96304a71d130539fba125376cc14594d1f9eed8",
+      "repository/hw/rtl/libs/VX_matrix_arbiter.sv": "d843cc7a45de3799f318f51a4e2aba0b10de8807242e68797b5fb490cd8f7966",
+      "repository/hw/rtl/libs/VX_onehot_encoder.sv": "0a6126e4509848399439ce33e06c04ed9ca3a971b9a941a522e2056d4a7ecada",
+      "repository/hw/rtl/libs/VX_onehot_mux.sv": "d770e18f95bc6c87c99eba755ab49750ec439a2fc9d2e047daeb2ab5e91b7a97",
+      "repository/hw/rtl/libs/VX_pending_size.sv": "9b39947b0b624bf6cb400ef45f421b50d5d7631aa73acd121c86afc9f164e143",
+      "repository/hw/rtl/libs/VX_pipe_buffer.sv": "177aea5199922fd0d8254ab61bdbbfc0e88306055d3194b19af2aaee71194fe6",
+      "repository/hw/rtl/libs/VX_pipe_register.sv": "5fbb98c7dec6f3a9907cf83cc31e510380286fc34591a052786a0a103bd65cd3",
+      "repository/hw/rtl/libs/VX_popcount.sv": "4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c",
+      "repository/hw/rtl/libs/VX_priority_arbiter.sv": "b6355a7d82606380f61bcb95c29b6eb72c700cfff24f15e1c0efc2a2cbd23c54",
+      "repository/hw/rtl/libs/VX_priority_encoder.sv": "f8bd9d4a4cb3b3ffaa39fe058d9ee083c50b80c38d607f64fc842977e53a576a",
+      "repository/hw/rtl/libs/VX_rr_arbiter.sv": "f201d241be65f955bc565d28d6a2af588a2542f504031805ad0703b9ccd24c0f",
+      "repository/hw/rtl/libs/VX_scan.sv": "1bf0cc6d47c1053b829611be58d3f8eaadcd0622c701e2fae6cd4ae8d2770443",
+      "repository/hw/rtl/libs/VX_sp_ram.sv": "2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad",
+      "repository/hw/rtl/libs/VX_stream_buffer.sv": "b95c8552d2e712edf377daf63d59ea4838486cc7f655b7b765aa04c43b437203",
+      "repository/hw/rtl/mem/VX_lmem_engine.sv": "1e9e052b87b67e851be5c23723b6c129dcd63bcae8686ae929b791705dacf8a5",
+      "repository/hw/rtl/mem/VX_lmem_unit.sv": "82dcc9004f3633502e376bd5878edaf3d8672a46eb9878f5426dfd15b99f08b8",
+      "repository/hw/rtl/mem/VX_lsu_mem_if.sv": "01eaa6e81585645921ba88317e905abe3a79bd2b8028ef577fecfe8f66c5b8c8",
+      "repository/hw/rtl/mem/VX_mem_bus_if.sv": "5e35f819dc4aa57a4d5ed706527a3b6b0f3380bf6e2ee14e438f88a5786bbd89",
+      "tool/verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "tool/verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "tool/verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "5.050",
+    "xlen": 64
+  }
+}

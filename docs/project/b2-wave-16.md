@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b4e7f60`](https://github.com/baabi-boo/AI-GPU/commit/b4e7f6035e52c93587afa648814c788fbf4ee35e):
-98,670 production lines and 153,961 separate verification lines. The earlier
+[`d565608`](https://github.com/baabi-boo/AI-GPU/commit/d5656085d844a236f92c22ee1156be61c87505bf):
+98,735 production lines and 155,377 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1831,6 +1831,19 @@ upper write error returned only 64 acknowledged bytes, not full
 success. All four existing 64-byte gzip workloads reproduced their
 prior output exactly.
 The [design](../../hw/rtl/de/GZIP_READAHEAD_STORE_128.md) records the fixed-size record and confirmed prefix boundary. Wave 16 remains open.
+
+## W16-DXA-GZIP-READAHEAD-TENSOR-IMPORT-128: paid-span rank-five tensor source
+
+The [128-byte gzip tensor import](evidence/b2-wave-16/w16-dxa-gzip-readahead-tensor-import-128.json) passed **51,270 checks**.
+Two full guarded write acknowledgments made exactly 128 bytes
+available to the existing rank-five descriptor fetcher. A descriptor
+whose fifth-axis stride exceeded the paid span was rejected even
+though the write window was larger. A real upper write error gave
+64 bytes of qualified credit and started no fetch or CTA.
+The valid transposed case read both payload halves and committed
+64 real stock local-memory writes across the two selected lanes.
+The default 64-byte tensor run reproduced its original output exactly.
+The [design](../../hw/rtl/dxa/v2/GZIP_READAHEAD_TENSOR_IMPORT_128.md) records the wired guard/CTA progression and modeled proof. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

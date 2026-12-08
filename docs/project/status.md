@@ -5,8 +5,17 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`b4e7f60`](https://github.com/baabi-boo/AI-GPU/commit/b4e7f6035e52c93587afa648814c788fbf4ee35e)
-counts **98,670 / 500,000 production lines** (19.73%) and **153,961 separate verification lines**.
+The local verified program snapshot at [`d565608`](https://github.com/baabi-boo/AI-GPU/commit/d5656085d844a236f92c22ee1156be61c87505bf)
+counts **98,735 / 500,000 production lines** (19.75%) and **155,377 separate verification lines**.
+The [128-byte gzip tensor import](evidence/b2-wave-16/w16-dxa-gzip-readahead-tensor-import-128.json) passed **51,270 checks**.
+Two full guarded write acknowledgments made exactly 128 bytes
+available to the existing rank-five descriptor fetcher. A descriptor
+whose fifth-axis stride exceeded the paid span was rejected even
+though the write window was larger. A real upper write error gave
+64 bytes of qualified credit and started no fetch or CTA.
+The valid transposed case read both payload halves and committed
+64 real stock local-memory writes across the two selected lanes.
+The default 64-byte tensor run reproduced its original output exactly.
 The [128-byte guarded gzip store](evidence/b2-wave-16/w16-de-gzip-readahead-store-128.json) passed **26,343 checks**.
 It held the true footer after all output bytes were staged, waited
 for real full-beat write acknowledgments, and read back both beats
