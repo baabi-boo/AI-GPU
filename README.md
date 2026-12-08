@@ -23,7 +23,7 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (P138 release tree)
+### Cumulative Verified Progress Snapshot (P139 release tree)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
@@ -1214,6 +1214,12 @@ qualify the optional isolated owner only, not a connection to the actual
 coherent SoC or physical memory, a mapped equivalence proof, or hardware
 performance.
 
+The [optional buffered P2 hardware target](docs/project/evidence/b2-wave-16/w16-p2-clean-paired-buffer-hardware-profile.json) elaborated the production SoC root with **71 ordered RTL inputs** and
+**88 actual frontend reads**, including support headers and tools.
+It builds through the ordinary hardware Make entry point without
+a testbench, C++ driver, or fault variant; default hardware and
+simulation targets are unchanged. This is elaboration, not a native or hardware result. See the [hardware profile guide](hw/rtl/ucie/bridge/P2_CLEAN_PAIRED_BUFFER_HARDWARE_PROFILE.md).
+
 The [buffered readback fault check](docs/project/evidence/b2-wave-16/w16-p2-clean-paired-buffer-verify-fault.json) passed **58,393** checks in each independently linked mounted run.
 The younger distinct-line request was genuinely accepted before the
 older directory write. When the selected readback check failed, the
@@ -1501,7 +1507,7 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is from the P138 release tree. The fresh configured buffered fault run used [`47eabdb`](https://github.com/baabi-boo/AI-GPU/commit/47eabdb2536b8f3bd44480936bc600e7ab04b128). These are local pre-silicon checks, not hosted governance or hardware results.
+The LOC snapshot is from the P139 release tree. The configured production root elaboration used [`924ac28`](https://github.com/baabi-boo/AI-GPU/commit/924ac287d557dc686842d6b763c0bfac1cdea44f). These are local pre-silicon checks, not hosted governance or hardware results.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does

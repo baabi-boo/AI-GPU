@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P138 release tree has 111,886 verified
+Wave 16 is **in progress**. This P139 release tree has 111,886 verified
 production lines and 260,463 separate verification lines. The configured
-buffered readback fault check ran at [`47eabdb`](https://github.com/baabi-boo/AI-GPU/commit/47eabdb2536b8f3bd44480936bc600e7ab04b128). The earlier
+production root elaboration ran at [`924ac28`](https://github.com/baabi-boo/AI-GPU/commit/924ac287d557dc686842d6b763c0bfac1cdea44f). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional buffered P2 hardware target](evidence/b2-wave-16/w16-p2-clean-paired-buffer-hardware-profile.json) elaborated the production SoC root with **71 ordered RTL inputs** and
+**88 actual frontend reads**, including support headers and tools.
+It builds through the ordinary hardware Make entry point without
+a testbench, C++ driver, or fault variant; default hardware and
+simulation targets are unchanged. This is elaboration, not a native or hardware result.
 
 The [buffered readback fault check](evidence/b2-wave-16/w16-p2-clean-paired-buffer-verify-fault.json) passed **58,393** checks in each independently linked mounted run.
 The younger distinct-line request was genuinely accepted before the
