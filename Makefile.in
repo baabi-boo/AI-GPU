@@ -1380,3 +1380,16 @@ wave16-hbm3e-banked-guarded-rs-patrol-service:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_patrol_service.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_BANKED_GUARDED_RS_PATROL_SERVICE_MAKE)"
+
+# Opt-in duplex AXI over the four-lane guarded SECDED patrol path.
+.PHONY: wave16-hbm3e-axi-banked-guarded-secded-patrol-top
+W16_HBM3E_AXI_BANKED_GUARDED_SECDED_PATROL_TOP_OUT ?= $(CURDIR)/wave16-hbm3e-axi-banked-guarded-secded-patrol-top
+W16_HBM3E_AXI_BANKED_GUARDED_SECDED_PATROL_TOP_MAKE ?= make
+wave16-hbm3e-axi-banked-guarded-secded-patrol-top:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_AXI_BANKED_GUARDED_SECDED_PATROL_TOP_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_AXI_BANKED_GUARDED_SECDED_PATROL_TOP_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_secded_patrol_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AXI_BANKED_GUARDED_SECDED_PATROL_TOP_MAKE)"
