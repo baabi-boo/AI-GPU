@@ -31,6 +31,10 @@ hardware: third_party
 hardware-p2-clean-paired-buffered:
 	$(MAKE) -C hw p2-clean-paired-buffered
 
+.PHONY: hardware-p2-clean-paired-buffered-structural
+hardware-p2-clean-paired-buffered-structural:
+	$(MAKE) -C hw p2-clean-paired-buffered-structural
+
 software: third_party
 	$(MAKE) -C sw/kernel
 	$(MAKE) -C sw/runtime/stub
