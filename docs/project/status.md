@@ -5,8 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`33269bc`](https://github.com/baabi-boo/AI-GPU/commit/33269bc80196c22b0bc270f792f9a2b3fb08e71c)
-counts **102,132 / 500,000 production lines** (20.43%) and **179,907 separate verification lines**.
+The local verified program snapshot at [`6d58da0`](https://github.com/baabi-boo/AI-GPU/commit/6d58da04fc595a73a41645f3ad8ca13723bcdd89)
+counts **102,235 / 500,000 production lines** (20.45%) and **181,604 separate verification lines**.
+The [scalar and bulk AXI path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-top.json) passed **14,317**
+checks while mounted and **2,095** when the first format
+declaration was rejected. On the final beat below 4 GiB, a real RS
+repair had to finish before the scalar four-byte masked write and the
+waiting bulk read. A high-alias scalar read returned local DECERR
+while the true masked write was still owed. After write payment, a
+full-beat bulk read and a separate lane-7 scalar read both completed
+while the old scalar B stayed held. The high-alias write and wrong-lane
+strobe were rejected, and a fresh bulk media read confirmed all 64
+merged bytes. Before a rejected format, early scalar W did not fill
+its private slot; all four modeled lanes still refreshed.
 The [two-read AXI/RS span path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-read-pair-top.json) passed **17,993**
 checks while mounted and **1,509** when the first format
 declaration was rejected. A younger distinct ID returned a real R beat

@@ -29,5 +29,30 @@ masked RMW; neither host's data phase imposes a global bus order.
 
 This does not change product defaults, authorize wider AXI feature
 claims, or qualify physical memory, foundry implementation, coherence,
-reset recovery, or any vendor protection mode. Directed native evidence
-is pending.
+reset recovery, or any vendor protection mode.
+
+## Configured modeled evidence
+
+The [scalar and bulk AXI path](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-top.json) passed **14,317**
+checks while mounted and **2,095** when the first format
+declaration was rejected. On the final beat below 4 GiB, a real RS
+repair had to finish before the scalar four-byte masked write and the
+waiting bulk read. A high-alias scalar read returned local DECERR
+while the true masked write was still owed. After write payment, a
+full-beat bulk read and a separate lane-7 scalar read both completed
+while the old scalar B stayed held. The high-alias write and wrong-lane
+strobe were rejected, and a fresh bulk media read confirmed all 64
+merged bytes. Before a rejected format, early scalar W did not fill
+its private slot; all four modeled lanes still refreshed.
+
+The patch changed only bytes 56, 58, 60 and 62 after the true repair;
+the other 60 merged bytes matched the independently repaired image.
+The bulk read on a separate lane paid while the final-beat repair
+still owed. The high-alias R did not issue a lower read; the fresh
+bulk read after all rejections did. The bulk writer was idle in this
+test. Generic Slang/Yosys reported zero structural problems, not
+measured area or timing.
+
+```sh
+make wave16-hbm3e-axi-banked-guarded-rs-span-u64-top W16_VERILATOR=/path/to/verilator
+```

@@ -1,0 +1,769 @@
+{
+  "checked_source_sha256": {
+    "hw/dv/hbm_de/derive_p90_axi_banked_guarded_rs_patrol_cpp.py": "9d3625389d311fb02221481ae369c95035e15f1acc7c9dfb2a107ef7fcc3d027",
+    "hw/dv/hbm_de/derive_p90_axi_banked_guarded_rs_patrol_sv.py": "2e858815dfe9e4606b50449d2256ccde01c72f5659334d93a6ac465c95bbb7ee",
+    "hw/dv/hbm_de/derive_p91_banked_guarded_rs_span_cpp.py": "40f079099b9cfb5433dd4afd3b539020c477d3ebb019e876eee9cf03968f2d45",
+    "hw/dv/hbm_de/derive_p91_banked_guarded_rs_span_sv.py": "ba93deb37903a9519a9474e9b5dffe2e591a759318c42d21a57bc067d488b211",
+    "hw/dv/hbm_de/derive_p92_axi_banked_guarded_rs_span_cpp.py": "88f910bc346e086d83d3ccd581dc3a69a0d48bf058a5841dcf52fa514c98d45f",
+    "hw/dv/hbm_de/derive_p92_axi_banked_guarded_rs_span_sv.py": "2ad83185f87f3f29164bcc8f7210ce26ee402a8d109c8dd52bfbb7b1d7876758",
+    "hw/dv/hbm_de/derive_p93_axi_banked_guarded_rs_span_read_pair_cpp.py": "bb295310eb521bc7e3fe72b20f8159bde23783b4fd5d5f17dafadd9e4de0e520",
+    "hw/dv/hbm_de/derive_p93_axi_banked_guarded_rs_span_read_pair_sv.py": "4bf9eac642af04b389d13065963cd3c91534a5f0dfddffc653c85d368af33676",
+    "hw/dv/hbm_de/derive_p94_axi_banked_guarded_rs_span_u64_cpp.py": "f35689c0e096687c294e837081ebc0c73fbb51ad38582acaf0b5b6ea380fa49e",
+    "hw/dv/hbm_de/derive_p94_axi_banked_guarded_rs_span_u64_sv.py": "529bd9209278340821f44c98fdec9d78ca025333355b04586774b671e5b59985",
+    "hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_rs_span_u64_top.py": "65b8b8dd81bbf5841dfde33674fd1b5b1f241b1ee5e6b868c637233fdffc6a89",
+    "hw/dv/hbm_de/tb_hbm3e_axi_banked_guarded_secded_patrol_top.cpp": "b48d1954bf426be058a44c269e4e250defc4fbdd8ddb5aacee2ad1659b42199d",
+    "hw/dv/hbm_de/tb_hbm3e_axi_banked_guarded_secded_patrol_top.sv": "a3f0fd9dc784172b19e56d2959b6ed8b8372622f0dee71389b09e9c165256cfd",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service.cpp": "1ae57b050e0014cac80cd60a7daa251d5e5d65eaff4bccda9f26a18c143ff4b0",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_secded_span_service.cpp": "d7ae47adead052a9a2ccfc4be2bbea1b0e3df051a51cd71fad0c134017b04537",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_secded_span_service_top.sv": "49e3284864a87ebd16bd5eaf0eb2f818b11197dbeb5eacb89017dd2e51ff1cc0",
+    "hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_banked_guarded_rs_patrol_top.sv": "160114a990180f7ad8625a84f5b493a11b0c22c8cb53e0a599bb2d2ccc44e0d4",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_pair.sv": "8ccf524882decffae41c5019389951a1fe3b95d1c2dd0eec6fa58b47c350846f",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_mounted_u64_guarded.sv": "3dae01a02a4ba075fd32c2b06e6bd5a24a0aec3c91d7f5b3562bba367163f3c3",
+    "hw/rtl/hbm3e/VX_hbm3e_axi_u64_guarded.sv": "0c4b5eee51e3dbd0508f09c330d13bd68389b6e0471ba9ad5985e96e7aec48ab",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_secded_span_service.sv": "362191d2a97d78c58ceb44d479bac8ca6a2f93e7d20aa48b7691173f9cfa2566",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/scripts/derive_hbm3e_axi_banked_guarded_rs_span.py": "05c661c8aa3652518180e999950e2eece0a72355fb11a3b1a93ae1462da50af2",
+    "hw/scripts/derive_hbm3e_axi_banked_guarded_rs_span_read_pair.py": "f7754b1cfe563ec89240b10d109d4abc08ebe07742ee1570b855527aebde80d1",
+    "hw/scripts/derive_hbm3e_axi_banked_guarded_rs_span_u64.py": "b8e438890ad7ba88ebcd7d5da5f0e1e5fcea04b4f0a18e1e750189bc3dc63ca9",
+    "hw/scripts/derive_hbm3e_banked_guarded_rs_span.py": "a2a7a564eda007a968ac600b0338074466d3f417a21120c9addb3245d38348e3"
+  },
+  "compiled_controls": {
+    "allow_high_scalar_alias": {
+      "binary_sha256": "4cae41e6a1b44d091a967605da2591dede909f8234afb709505adc7569db28f1",
+      "exact_source_sha256": "ab90e82fec3f805a42d22e2580967ff2528c9a7c965da12e98a5e1ff63fa7661",
+      "first_failure": "FAIL hbm3e_axi_banked_guarded_rs_span_u64_top pay exact old repair; hold actual scalar masked WRITE and pay only the local high alias R: missing actual scalar R from its accepted AR at cycle 1212",
+      "mode": "mounted",
+      "native_exit": 1,
+      "scope": "The mutant removed the full-aperture classification at the overlapping high address, losing the required local DECERR while the existing modeled masked WRITE was still owed. This is not a claim of an accepted low alias transfer.",
+      "stdout_sha256": "971371ee6cf89c4687d80fd8d2cf9bc2864c873f675d8851298583d83afa762c",
+      "variant_sha256": "f44e6fe10cec2c4d4aa85958ef0a60e41a288b89b2a47409ba07b1550f12ca6c"
+    },
+    "capture_w_behind_closed_mount": {
+      "binary_sha256": "322df63bda59c0a55128367f59eae181cf691d9ddb54420524085ab4b14b8984",
+      "exact_source_sha256": "3dae01a02a4ba075fd32c2b06e6bd5a24a0aec3c91d7f5b3562bba367163f3c3",
+      "first_failure": "FAIL hbm3e_axi_banked_guarded_rs_span_u64_top cold literal scalar W alone; then both unchanged hosts/large span through the wrong first format: closed format leaked a real private AXI/span/child take, guard offer, or invented a result at cycle 0",
+      "mode": "wrong-first",
+      "native_exit": 1,
+      "scope": "The mutant exposed a private scalar W while the registered format was closed. The pre-edge checker rejected it without recording a public acceptance.",
+      "stdout_sha256": "2a9a546539ff3eec81f7e5967e29da02a6400421e53204184589091cee889300",
+      "variant_sha256": "f152e1dc6fce76c19527782bea029dccc04ba507b6dcdac5ad0bee899645e0d1"
+    },
+    "invert_scalar_guard_direction": {
+      "binary_sha256": "5b5116fa01fde069a6be09c7dde5fea0f1372a974b30f8b9db6c7003f99cacd1",
+      "exact_source_sha256": "a021a6d8350e6ae627c89c1e20472fdaa4c9a4279ece14c4e4a5e40d5e4d9eb1",
+      "first_failure": "FAIL hbm3e_axi_banked_guarded_rs_span_u64_top real older same-beat SCRUB, scalar W, and full bulk guard chain; other bulk engine pays peer: scalar guard lost client tag, stripe, full beat or direction at cycle 141",
+      "mode": "mounted",
+      "native_exit": 1,
+      "scope": "The mutant routed the actual scalar client's write offer with the wrong lower operation direction; the independent matched-client oracle rejected it before a bad physical operation.",
+      "stdout_sha256": "d4c08d7003276e653308503ff5f9a544a9b51f0fbae924f7d095adf19d86802a",
+      "variant_sha256": "b43ec798c0c965350851182fe3289b4c07aa37722f1feccd54e9f14d42583ba9"
+    }
+  },
+  "direct_source": {
+    "binary_sha256": "eb4d66534ff896864ef5b1041fd4403f164504c7532caa66cafcfd1111e9f6b9",
+    "revision": "beb7d691a826d03eee6beaf54910145352b9cf19",
+    "tree": "c72574712062d3a922c246d88e5a5ed8408f158d"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "default_route": false,
+    "general_coherence": false,
+    "global_memory_fence": false,
+    "modeled_storage": true,
+    "physical_chipkill": false,
+    "physical_media": false,
+    "reset_recovery": false,
+    "scalar_aperture_exclusive": 4294967296,
+    "scalar_natural_word_bytes": 8,
+    "unbounded_reordering": false
+  },
+  "mode_order": [
+    "mounted",
+    "wrong_first"
+  ],
+  "modes": {
+    "mounted": {
+      "counts": {
+        "after_reject_read": 1,
+        "alias_r_during_write": 1,
+        "bulk_ar": 3,
+        "bulk_r": 3,
+        "checks": 14317,
+        "child_launches": 1,
+        "child_results": 1,
+        "cycles": 537,
+        "early_w": 1,
+        "format_accepts": 1,
+        "full_r_while_b": 1,
+        "lane_admits": 6,
+        "lane_r_while_b": 1,
+        "lower_bulk": 3,
+        "lower_scalar_r": 1,
+        "lower_scalar_w": 1,
+        "native_returns": 8,
+        "old_chain_hold": 66,
+        "peer_paid_old_owed": 1,
+        "phy_reads": 6,
+        "phy_returns": 8,
+        "phy_writes": 2,
+        "rejected_b": 2,
+        "rejected_r": 2,
+        "scalar_ar": 3,
+        "scalar_aw": 3,
+        "scalar_b": 3,
+        "scalar_b_hold": 113,
+        "scalar_r": 3,
+        "scalar_w": 3,
+        "scalar_write_hold": 10,
+        "scrub_escrows": 1,
+        "scrub_returns": 1,
+        "span_hold": 309,
+        "span_results": 1,
+        "span_takes": 1
+      },
+      "stdout_sha256": "1da5cebe2b8d3088633017c431a5bc45f8cfb142a595acbc5af22327f5fe909d"
+    },
+    "wrong_first": {
+      "counts": {
+        "bulk_ar": 0,
+        "bulk_r": 0,
+        "checks": 2095,
+        "closed_ref0": 1,
+        "closed_ref1": 1,
+        "closed_ref2": 1,
+        "closed_ref3": 1,
+        "cold_w_alone": 4,
+        "cycles": 58,
+        "format_accepts": 1,
+        "format_fault": 1,
+        "held_malformed": 54,
+        "lane_admits": 0,
+        "phy_reads": 0,
+        "phy_writes": 0,
+        "scalar_ar": 0,
+        "scalar_aw": 0,
+        "scalar_b": 0,
+        "scalar_r": 0,
+        "scalar_w": 0,
+        "span_results": 0,
+        "span_takes": 0
+      },
+      "stdout_sha256": "a988c41996326a688f9143ee2870077e4057c75e41d4084141ad96ee7c10adef"
+    }
+  },
+  "named_source": {
+    "binary_sha256": "614e02f6c6f014673df4433e8038b8cf4910e1e20abfdf1cc36f06f7768caf14",
+    "revision": "6d58da04fc595a73a41645f3ad8ca13723bcdd89",
+    "tree": "1474aecb7c11bafc756a66811e2e3f4fdf8fd174"
+  },
+  "named_summary_sha256": "6caace287c6d9909547aec3ed661ecd48d65a65674abdebca7c92d2126562dfc",
+  "scope": "Two separately reset runs of one opt-in scalar and bulk AXI composition on four modeled guarded RS1 lanes. Mounted: a true span repair of the last 64-byte beat precedes a lane-7 masked scalar write at 0xfffffff8 and a genuine queued full-beat read; a separate earlier peer R proceeds while the repair is owed. The scalar RMW reads the clean repaired word. A high-alias R rejects while the scalar WRITE is physically held; the merged full and scalar reads pay while its actual B is held. Invalid alias, strobe and size stay local in these cases, with a later exact physical readback. Wrong first format blocks independent early scalar W, bulk/scalar requests and span with no data demand while all REF lanes live. No general AXI, default integration, coherent global ordering or physical HBM.",
+  "silicon_measured": false,
+  "structural_synthesis": {
+    "area_or_timing": false,
+    "level": "generic elaboration and structural checks",
+    "problems": 0,
+    "raw_log_sha256": "b2636bca94f3e12e7b31a8b41ef2432cf4e0f8f5daf604feee1698478ed5dab3",
+    "script_sha256": "c8e1f05d274d499f748d0245155a2e990228673b89ec9392519738f3d3ffeea0"
+  },
+  "target": "make wave16-hbm3e-axi-banked-guarded-rs-span-u64-top",
+  "tool_receipt": {
+    "assertion_flags": [
+      "-DASSERTIONS",
+      "--assert"
+    ],
+    "assertions_enabled": true,
+    "binary_sha256": "614e02f6c6f014673df4433e8038b8cf4910e1e20abfdf1cc36f06f7768caf14",
+    "bound_direct_archive_sha256": "a3a45f14c449d927b9e61d6bad7dc50caf907112bf8d59d73302cb0b1dcf6e39",
+    "bound_direct_cpp_dependency_sha256": "7185f12c69a9a206a3f3ddbdf1e5dd60f64a7a60f3d0659d587b7e7e75982da7",
+    "bound_direct_model_dependency_sha256": "bb11ed8828d86bee19b95792caddb238c7fdaf172f876d1a578ccc8ae3ed5d12",
+    "bound_direct_model_sha256": "eb4d66534ff896864ef5b1041fd4403f164504c7532caa66cafcfd1111e9f6b9",
+    "bound_direct_stdout_sha256": {
+      "mounted": "1da5cebe2b8d3088633017c431a5bc45f8cfb142a595acbc5af22327f5fe909d",
+      "wrong_first": "a988c41996326a688f9143ee2870077e4057c75e41d4084141ad96ee7c10adef"
+    },
+    "bound_direct_tree": "c72574712062d3a922c246d88e5a5ed8408f158d",
+    "bound_direct_verfiles_sha256": "b840fa90c7c2bbd39eee43ef2ad12704937a08102f4ad2411b707685c89a34fd",
+    "checkout_head": "6d58da04fc595a73a41645f3ad8ca13723bcdd89",
+    "class_manifest_sha256": "4987d69924519c852dacfb8eda41dc03d4fb2709c53ff61d11a80a94412e2aa0",
+    "counts": {
+      "mounted": {
+        "after_reject_read": 1,
+        "alias_r_during_write": 1,
+        "bulk_ar": 3,
+        "bulk_r": 3,
+        "checks": 14317,
+        "child_launches": 1,
+        "child_results": 1,
+        "cycles": 537,
+        "early_w": 1,
+        "format_accepts": 1,
+        "full_r_while_b": 1,
+        "lane_admits": 6,
+        "lane_r_while_b": 1,
+        "lower_bulk": 3,
+        "lower_scalar_r": 1,
+        "lower_scalar_w": 1,
+        "native_returns": 8,
+        "old_chain_hold": 66,
+        "peer_paid_old_owed": 1,
+        "phy_reads": 6,
+        "phy_returns": 8,
+        "phy_writes": 2,
+        "rejected_b": 2,
+        "rejected_r": 2,
+        "scalar_ar": 3,
+        "scalar_aw": 3,
+        "scalar_b": 3,
+        "scalar_b_hold": 113,
+        "scalar_r": 3,
+        "scalar_w": 3,
+        "scalar_write_hold": 10,
+        "scrub_escrows": 1,
+        "scrub_returns": 1,
+        "span_hold": 309,
+        "span_results": 1,
+        "span_takes": 1
+      },
+      "wrong_first": {
+        "bulk_ar": 0,
+        "bulk_r": 0,
+        "checks": 2095,
+        "closed_ref0": 1,
+        "closed_ref1": 1,
+        "closed_ref2": 1,
+        "closed_ref3": 1,
+        "cold_w_alone": 4,
+        "cycles": 58,
+        "format_accepts": 1,
+        "format_fault": 1,
+        "held_malformed": 54,
+        "lane_admits": 0,
+        "phy_reads": 0,
+        "phy_writes": 0,
+        "scalar_ar": 0,
+        "scalar_aw": 0,
+        "scalar_b": 0,
+        "scalar_r": 0,
+        "scalar_w": 0,
+        "span_results": 0,
+        "span_takes": 0
+      }
+    },
+    "cpp_dependency_manifest_sha256": "715d9fd5fec0185cc475b5163ed372c9e7e3f952a1b7b891b174be315fae873d",
+    "fixture_derivation_sha256": {
+      "p90_cpp": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_patrol_top.cpp",
+        "sha256": "6d26b59d63c4cf82219fabb1f9683f1e40d99e65be35746e9a252db723d85522",
+        "stdout_sha256": "e3ac23cac80d50b675151f1c8044cee58d3c55a299eca06739d8a2d605e79c62"
+      },
+      "p90_sv": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_patrol_top.sv",
+        "sha256": "4fc3a723d983d5a17a2797ab97f8f722cc8b42d56d010b28712e618c55e5b5de",
+        "stdout_sha256": "910005789d778b984cff9ee01bab4a9088abf5d99c289763528a77453730922e"
+      },
+      "p91_cpp": {
+        "file": "tb_hbm3e_banked_guarded_rs_span_service.cpp",
+        "sha256": "f61d54a1e187fbb6517fac2a1b1bcceddd2f30f90e4fc82ecc7ad1b1784c7814",
+        "stdout_sha256": "4ffc9e00b8d99ae94ad7d668337815e381a5c7eaded5cd69a56d70b592fa4247"
+      },
+      "p91_sv": {
+        "file": "tb_hbm3e_banked_guarded_rs_span_service_top.sv",
+        "sha256": "57ec5e6388698eba4b65b6cfdf65c9e5776ba6ab13174461cefbae21e83b16e9",
+        "stdout_sha256": "5d11e1a5eda0bd311b25456f08719d564e5391a5b4d3deb7f6f4ba3da5640c79"
+      },
+      "p92_cpp": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_span_top.cpp",
+        "sha256": "d5c973bcd6d1742d92534af9d9cee0104f891e6e130647685953324788dd1ec5",
+        "stdout_sha256": "0f974bc356f4eaf429b625a85f8307af4f198689d357b8a935d23952827098e0"
+      },
+      "p92_sv": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_span_top.sv",
+        "sha256": "d1d44cb2af55de689fd60742cf9f397e48a0423b75b5005d7c1985290ed8ffea",
+        "stdout_sha256": "1c73a2b762217f1780d1e12343824171bec7ec55451039b0954e2d82d0093008"
+      },
+      "p93_cpp": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_span_read_pair_top.cpp",
+        "sha256": "619e5a2fc9bd68c00dc865643b3dae1a39abbe4cfa2b0449c264054765635d40",
+        "stdout_sha256": "7ff002e46165d720dfa09cc9a06ee28380cdd3edf3894db394294e8830f4d8e7"
+      },
+      "p93_sv": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_span_read_pair_top.sv",
+        "sha256": "44d9edb36bb64b7d60a7c99626649e60bef9e9b9b10f58a897de4846277e3c03",
+        "stdout_sha256": "806beb2b6cf2f1c70052a502356b53918cf16021019c44aab83994aa6f909c7a"
+      },
+      "p94_cpp": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_span_u64_top.cpp",
+        "sha256": "71011e3f8aa96e5fe9acb1672343e36445cdd6c32ca3737ecf67ea00a7c7a82f",
+        "stdout_sha256": "a52124c54f0db6ad38544aba5269cd4e5c016cb7eb10388190baf48582a278c7"
+      },
+      "p94_sv": {
+        "file": "tb_hbm3e_axi_banked_guarded_rs_span_u64_top.sv",
+        "sha256": "ba4caa5c7a848668918e89ecbe892c63912de18dad9f3db92eea5145840bb113",
+        "stdout_sha256": "2aa92d413cddc42f2e495f271d35555dc7f1ceca486521e96a4da1457005da8c"
+      }
+    },
+    "frozen_dependency_sha256": "559e51d1402a45f3e81128ea2495679db17c885e2e1faca00e87cd0c6e7d76c1",
+    "generated_fixture_sha256": {
+      "generated-cpp/tb_hbm3e_axi_banked_guarded_rs_span_u64_top.cpp": "71011e3f8aa96e5fe9acb1672343e36445cdd6c32ca3737ecf67ea00a7c7a82f",
+      "generated-sv/tb_hbm3e_axi_banked_guarded_rs_span_u64_top.sv": "ba4caa5c7a848668918e89ecbe892c63912de18dad9f3db92eea5145840bb113"
+    },
+    "generated_product_sha256": {
+      "generated-prod/VX_hbm3e_axi_banked_guarded_rs_span_u64_top.sv": "a021a6d8350e6ae627c89c1e20472fdaa4c9a4279ece14c4e4a5e40d5e4d9eb1",
+      "generated-prod/VX_hbm3e_axi_u64_guarded_addr26.sv": "ab90e82fec3f805a42d22e2580967ff2528c9a7c965da12e98a5e1ff63fa7661",
+      "generated-prod/axi-banked-guarded-rs-span-u64.json": "3ba786895b2dee0ee24802d81a42a6f0e8cf5c8983272cd1f42979684e56cb2c",
+      "p91-prod/VX_hbm3e_banked_guarded_rs_span_service.sv": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "p91-prod/banked-guarded-rs-span.json": "75387a253921deb8c320b8096da3f03b35d657840fe9dce9903bfe3746618878",
+      "p92-prod/VX_hbm3e_axi_banked_guarded_rs_span_top.sv": "944d3223047183d14339ef1be495663d06577014b1fb952c69274e465c3f966c",
+      "p92-prod/axi-banked-guarded-rs-span.json": "44cf96cf8c996dfeb9bc15d83d4bbe92f79af9356e88e9fda573883f601c37a4",
+      "p93-prod/VX_hbm3e_axi_banked_guarded_rs_span_read_pair_top.sv": "32e77643e79de4800b5181ff62f4bf7945af3cbac05450b2d6fb581af79e395b",
+      "p93-prod/axi-banked-guarded-rs-span-read-pair.json": "287ea2a0a14551b545e915d330e386453ee4735c323539a7813bc7bb522cd72c"
+    },
+    "mode_order": [
+      "mounted",
+      "wrong_first"
+    ],
+    "model_dependency_manifest_sha256": "bb11ed8828d86bee19b95792caddb238c7fdaf172f876d1a578ccc8ae3ed5d12",
+    "model_makefile_sha256": "741c9c454c8490be0c0eecb9010155deffc5784c32890466af038e773a399986",
+    "opened_input_ledger_sha256": "9d43eaa3df4392b9c1a7b71d247b1ed96a06ebf35232eac7ebb78bb02107e7c6",
+    "rejected_cpp_dependency_controls": [
+      "wrong_cpp",
+      "other_model_header",
+      "extra_runtime_input"
+    ],
+    "rejected_manifest_controls": [
+      "wrong_actual_top",
+      "wrong_actual_cpp",
+      "wrong_generated_board",
+      "wrong_generated_product",
+      "wrong_generated_span",
+      "wrong_read_pair_leaf",
+      "wrong_scalar_engine",
+      "wrong_scalar_mount",
+      "wrong_frontend_mode",
+      "assertions_disabled",
+      "reordered_actual_hdl",
+      "extra_actual_command",
+      "extra_actual_open",
+      "missing_actual_open",
+      "resized_actual_open"
+    ],
+    "rejected_model_dependency_controls": [
+      "missing_generated_unit",
+      "wrong_specialized_unit",
+      "extra_unity_dependency"
+    ],
+    "rejected_result_controls": {
+      "mounted": [
+        "empty",
+        "duplicate",
+        "missing_line_end",
+        "crlf",
+        "extra_failure",
+        "wrong_model",
+        "other_mode_result",
+        "unknown_field",
+        "duplicate_field",
+        "reordered_fields",
+        "noncanonical_number",
+        "signed_number",
+        "alter_checks",
+        "alter_cycles",
+        "alter_format_accepts",
+        "alter_bulk_ar",
+        "alter_bulk_r",
+        "alter_scalar_aw",
+        "alter_scalar_w",
+        "alter_scalar_b",
+        "alter_scalar_ar",
+        "alter_scalar_r",
+        "alter_lower_bulk",
+        "alter_lower_scalar_w",
+        "alter_lower_scalar_r",
+        "alter_lane_admits",
+        "alter_native_returns",
+        "alter_phy_reads",
+        "alter_phy_writes",
+        "alter_phy_returns",
+        "alter_span_takes",
+        "alter_span_results",
+        "alter_child_launches",
+        "alter_child_results",
+        "alter_scrub_escrows",
+        "alter_scrub_returns",
+        "alter_early_w",
+        "alter_old_chain_hold",
+        "alter_peer_paid_old_owed",
+        "alter_scalar_write_hold",
+        "alter_alias_r_during_write",
+        "alter_full_r_while_b",
+        "alter_lane_r_while_b",
+        "alter_scalar_b_hold",
+        "alter_rejected_b",
+        "alter_rejected_r",
+        "alter_after_reject_read",
+        "alter_span_hold",
+        "older_repair_incorrectly_serializes_peer",
+        "local_reject_loses_independence",
+        "full_read_needs_older_host_b"
+      ],
+      "wrong_first": [
+        "empty",
+        "duplicate",
+        "missing_line_end",
+        "crlf",
+        "extra_failure",
+        "wrong_model",
+        "other_mode_result",
+        "unknown_field",
+        "duplicate_field",
+        "reordered_fields",
+        "noncanonical_number",
+        "signed_number",
+        "alter_checks",
+        "alter_cycles",
+        "alter_format_accepts",
+        "alter_format_fault",
+        "alter_bulk_ar",
+        "alter_bulk_r",
+        "alter_scalar_aw",
+        "alter_scalar_w",
+        "alter_scalar_b",
+        "alter_scalar_ar",
+        "alter_scalar_r",
+        "alter_cold_w_alone",
+        "alter_held_malformed",
+        "alter_span_takes",
+        "alter_span_results",
+        "alter_lane_admits",
+        "alter_phy_reads",
+        "alter_phy_writes",
+        "alter_closed_ref0",
+        "alter_closed_ref1",
+        "alter_closed_ref2",
+        "alter_closed_ref3",
+        "cold_early_w_observation_missing"
+      ]
+    },
+    "rejected_strict_diagnostic_controls": [
+      "verilator_warning",
+      "verilator_error",
+      "verilator_fatal",
+      "host_warning"
+    ],
+    "schema_version": 1,
+    "source_ledger_sha256": "772b4ff8b4c8d428dae92a7806d2317cfd504b30ff83dab055ba6e5732d1eba3",
+    "steps": {
+      "compile": {
+        "exit_code": 0,
+        "limit_seconds": 200,
+        "log": "compile.log",
+        "log_sha256": "2953d6c3182f50b11e5de2446d39b486093bd98675ce36aa64b5cb83eb6da090",
+        "seconds": 61.528
+      },
+      "derive_p90_cpp": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p90_cpp.log",
+        "log_sha256": "e3ac23cac80d50b675151f1c8044cee58d3c55a299eca06739d8a2d605e79c62",
+        "seconds": 0.033
+      },
+      "derive_p90_sv": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p90_sv.log",
+        "log_sha256": "910005789d778b984cff9ee01bab4a9088abf5d99c289763528a77453730922e",
+        "seconds": 0.033
+      },
+      "derive_p91_cpp": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p91_cpp.log",
+        "log_sha256": "4ffc9e00b8d99ae94ad7d668337815e381a5c7eaded5cd69a56d70b592fa4247",
+        "seconds": 0.032
+      },
+      "derive_p91_product": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p91_product.log",
+        "log_sha256": "75387a253921deb8c320b8096da3f03b35d657840fe9dce9903bfe3746618878",
+        "seconds": 0.033
+      },
+      "derive_p91_sv": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p91_sv.log",
+        "log_sha256": "5d11e1a5eda0bd311b25456f08719d564e5391a5b4d3deb7f6f4ba3da5640c79",
+        "seconds": 0.032
+      },
+      "derive_p92_cpp": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p92_cpp.log",
+        "log_sha256": "0f974bc356f4eaf429b625a85f8307af4f198689d357b8a935d23952827098e0",
+        "seconds": 0.033
+      },
+      "derive_p92_product": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p92_product.log",
+        "log_sha256": "944d3223047183d14339ef1be495663d06577014b1fb952c69274e465c3f966c",
+        "seconds": 0.033
+      },
+      "derive_p92_product_manifest": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p92_product_manifest.log",
+        "log_sha256": "44cf96cf8c996dfeb9bc15d83d4bbe92f79af9356e88e9fda573883f601c37a4",
+        "seconds": 0.034
+      },
+      "derive_p92_sv": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p92_sv.log",
+        "log_sha256": "1c73a2b762217f1780d1e12343824171bec7ec55451039b0954e2d82d0093008",
+        "seconds": 0.032
+      },
+      "derive_p93_cpp": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p93_cpp.log",
+        "log_sha256": "7ff002e46165d720dfa09cc9a06ee28380cdd3edf3894db394294e8830f4d8e7",
+        "seconds": 0.033
+      },
+      "derive_p93_product": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p93_product.log",
+        "log_sha256": "32e77643e79de4800b5181ff62f4bf7945af3cbac05450b2d6fb581af79e395b",
+        "seconds": 0.033
+      },
+      "derive_p93_product_manifest": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p93_product_manifest.log",
+        "log_sha256": "287ea2a0a14551b545e915d330e386453ee4735c323539a7813bc7bb522cd72c",
+        "seconds": 0.065
+      },
+      "derive_p93_sv": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p93_sv.log",
+        "log_sha256": "806beb2b6cf2f1c70052a502356b53918cf16021019c44aab83994aa6f909c7a",
+        "seconds": 0.065
+      },
+      "derive_p94_cpp": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p94_cpp.log",
+        "log_sha256": "a52124c54f0db6ad38544aba5269cd4e5c016cb7eb10388190baf48582a278c7",
+        "seconds": 0.065
+      },
+      "derive_p94_sv": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_p94_sv.log",
+        "log_sha256": "2aa92d413cddc42f2e495f271d35555dc7f1ceca486521e96a4da1457005da8c",
+        "seconds": 0.033
+      },
+      "derive_product_engine": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_product_engine.log",
+        "log_sha256": "ab90e82fec3f805a42d22e2580967ff2528c9a7c965da12e98a5e1ff63fa7661",
+        "seconds": 0.065
+      },
+      "derive_product_manifest": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_product_manifest.log",
+        "log_sha256": "3ba786895b2dee0ee24802d81a42a6f0e8cf5c8983272cd1f42979684e56cb2c",
+        "seconds": 0.034
+      },
+      "derive_product_top": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_product_top.log",
+        "log_sha256": "a021a6d8350e6ae627c89c1e20472fdaa4c9a4279ece14c4e4a5e40d5e4d9eb1",
+        "seconds": 0.034
+      },
+      "git-head-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-head-after.log",
+        "log_sha256": "0349c7ef1da9cb062bd3f3b6d596cc3b263c94f498bb377bfa0e9d86723d817e",
+        "seconds": 0.002
+      },
+      "git-head-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-head-before.log",
+        "log_sha256": "0349c7ef1da9cb062bd3f3b6d596cc3b263c94f498bb377bfa0e9d86723d817e",
+        "seconds": 0.002
+      },
+      "git-root-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-root-after.log",
+        "log_sha256": "bfb5c32ce5b069f7fa52782f5eac6a50f9df1845f1825959f6102974798a8d8c",
+        "seconds": 0.003
+      },
+      "git-root-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-root-before.log",
+        "log_sha256": "bfb5c32ce5b069f7fa52782f5eac6a50f9df1845f1825959f6102974798a8d8c",
+        "seconds": 0.004
+      },
+      "git-status-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-status-after.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.009
+      },
+      "git-status-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-status-before.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.016
+      },
+      "lint": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "lint.log",
+        "log_sha256": "c0babcb6bcc1f3c68294676e5f39fa4eff6415d4a22ca8312d20e8c879e15c18",
+        "seconds": 1.276
+      },
+      "simulate-mounted": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "simulate-mounted.log",
+        "log_sha256": "1da5cebe2b8d3088633017c431a5bc45f8cfb142a595acbc5af22327f5fe909d",
+        "seconds": 0.018
+      },
+      "simulate-wrong-first": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "simulate-wrong-first.log",
+        "log_sha256": "a988c41996326a688f9143ee2870077e4057c75e41d4084141ad96ee7c10adef",
+        "seconds": 0.005
+      },
+      "translate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "translate.log",
+        "log_sha256": "e72f5459525ed862db7a9323942bb457fa218436fb30f9a4a20a8c97a0928d87",
+        "seconds": 2.014
+      },
+      "verilator-version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log": "verilator-version.log",
+        "log_sha256": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+        "seconds": 0.065
+      }
+    },
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11353743360,
+      "last_sampled_available_bytes": 11327795200,
+      "maximum_sampled_artifact_bytes": 26202112,
+      "minimum_sampled_available_bytes": 11327533056,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "git": "bdb8478c6eee234a588a583721a9aa99f0731e450fb458a1fd67b57c38bf2711",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "python": "23bc148d2b48964b621c5561ff2b81c1d9c7b717967a7491efbf12f4304882b5",
+      "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+      "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+      "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+      "verilator/share/verilator/include/verilated.mk": "cb5f4e411dccaea1123e96fd7994c6879c38c1b3b1fdc1346bb7ef527d8aef0f",
+      "verilator/share/verilator/include/verilated_config.h": "70022b780e3a096bb00de054014abce44651bf4d588c60b6994c82451c3742f6",
+      "verilator/share/verilator/include/verilated_funcs.h": "d5ded32979d550ffcd00dc12131a805999d8529ad6c45f2ae8b16b343d017f89",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+      "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+      "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e",
+      "verilator/share/verilator/include/verilatedos.h": "c84ffea20b12f0dab05260d4e64e1e7e8f99ba9eae4152ceb329c56e3590d1e7"
+    },
+    "verfiles_sha256": "59dbc2c04aa48c144ecc5c44d446ca7e68956fb01cfd2698228f35416a916401",
+    "verilator_command_binding": {
+      "cpp": "generated-cpp/tb_hbm3e_axi_banked_guarded_rs_span_u64_top.cpp",
+      "cpp_sha256": "71011e3f8aa96e5fe9acb1672343e36445cdd6c32ca3737ecf67ea00a7c7a82f",
+      "hdl_top": "tb_hbm3e_axi_banked_guarded_rs_span_u64_top",
+      "ordered_hdl": [
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_pair.sv",
+        "p91-prod/VX_hbm3e_banked_guarded_rs_span_service.sv",
+        "generated-prod/VX_hbm3e_axi_u64_guarded_addr26.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_axi_mounted_u64_guarded.sv",
+        "generated-prod/VX_hbm3e_axi_banked_guarded_rs_span_u64_top.sv",
+        "generated-sv/tb_hbm3e_axi_banked_guarded_rs_span_u64_top.sv"
+      ]
+    },
+    "verilator_input_sha256": {
+      "generated-prod/VX_hbm3e_axi_banked_guarded_rs_span_u64_top.sv": "a021a6d8350e6ae627c89c1e20472fdaa4c9a4279ece14c4e4a5e40d5e4d9eb1",
+      "generated-prod/VX_hbm3e_axi_u64_guarded_addr26.sv": "ab90e82fec3f805a42d22e2580967ff2528c9a7c965da12e98a5e1ff63fa7661",
+      "generated-sv/tb_hbm3e_axi_banked_guarded_rs_span_u64_top.sv": "ba4caa5c7a848668918e89ecbe892c63912de18dad9f3db92eea5145840bb113",
+      "p91-prod/VX_hbm3e_banked_guarded_rs_span_service.sv": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi.sv": "32719b8d9a1e4f7a5ca25e8d544a04fb395edd0c716580b971da5f2a89480626",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_guarded.sv": "d27524b37f042db21f6200e520277b6cd9f140629866c682c0c39aefdfedfab2",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_ahead.sv": "553c5e32b9c412072fbb622939002853fae553852dd1a54d0a8899d9669c8ce5",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_guarded_read_pair.sv": "8ccf524882decffae41c5019389951a1fe3b95d1c2dd0eec6fa58b47c350846f",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_axi_mounted_u64_guarded.sv": "3dae01a02a4ba075fd32c2b06e6bd5a24a0aec3c91d7f5b3562bba367163f3c3",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+  }
+}

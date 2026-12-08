@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`33269bc`](https://github.com/baabi-boo/AI-GPU/commit/33269bc80196c22b0bc270f792f9a2b3fb08e71c):
-102,132 production lines and 179,907 separate verification lines. The earlier
+[`6d58da0`](https://github.com/baabi-boo/AI-GPU/commit/6d58da04fc595a73a41645f3ad8ca13723bcdd89):
+102,235 production lines and 181,604 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2056,6 +2056,22 @@ completed span's result stayed held. The rejected
 format accepted neither AXI nor maintenance work; all four lanes refreshed.
 
 The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_READ_PAIR_TOP.md) defines the per-ID ownership and modeled scope. Wave 16 remains open.
+
+## W16-AXI-BANKED-GUARDED-RS-SPAN-U64-TOP: scalar and bulk share one guard
+
+The [scalar and bulk AXI path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-top.json) passed **14,317**
+checks while mounted and **2,095** when the first format
+declaration was rejected. On the final beat below 4 GiB, a real RS
+repair had to finish before the scalar four-byte masked write and the
+waiting bulk read. A high-alias scalar read returned local DECERR
+while the true masked write was still owed. After write payment, a
+full-beat bulk read and a separate lane-7 scalar read both completed
+while the old scalar B stayed held. The high-alias write and wrong-lane
+strobe were rejected, and a fresh bulk media read confirmed all 64
+merged bytes. Before a rejected format, early scalar W did not fill
+its private slot; all four modeled lanes still refreshed.
+
+The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_U64_TOP.md) defines the scalar scope and modeled boundary. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
