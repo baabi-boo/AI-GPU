@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`9da0de4`](https://github.com/baabi-boo/AI-GPU/commit/9da0de494a1191f1c0c10392f86ed10fa16d1c15):
-100,153 production lines and 164,896 separate verification lines. The earlier
+[`6c78ce2`](https://github.com/baabi-boo/AI-GPU/commit/6c78ce26e0dedd7862c2789de4484e4f9f3e533e):
+100,153 production lines and 166,053 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1938,6 +1938,17 @@ invalid zero-distance copy. It paid the declared input tail,
 reported a real typed error, and produced no tensor writes, wakes,
 or successful group retirement. No production logic changed.
 The [verification design](STOCK_ROLE_PAIR_SNAPPY_VERIFICATION.md) states the source, fixture and platform boundaries. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-EXEC-DEFLATE: fixed and dynamic DEFLATE on both stock roles
+
+The [stock-role DEFLATE verification](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-deflate.json) passed **187,903 checks**.
+One fixed-Huffman and one dynamic-Huffman raw block each produced
+the independently checked 32 bytes. Each job committed 32 bytes to
+each selected bank. In each job, both roles woke on their real
+barriers and each executed one independently checked stock load. Both groups
+retired under distinct identities without a second boot. This was
+verification only; no production logic changed.
+The [verification design](STOCK_ROLE_PAIR_DEFLATE_VERIFICATION.md) states the source, fixture and platform boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

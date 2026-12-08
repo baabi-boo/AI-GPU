@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`9da0de4`](https://github.com/baabi-boo/AI-GPU/commit/9da0de494a1191f1c0c10392f86ed10fa16d1c15)
-counts **100,153 / 500,000 production lines** (20.03%) and **164,896 separate verification lines**.
+The local verified program snapshot at [`6c78ce2`](https://github.com/baabi-boo/AI-GPU/commit/6c78ce26e0dedd7862c2789de4484e4f9f3e533e)
+counts **100,153 / 500,000 production lines** (20.03%) and **166,053 separate verification lines**.
+The [stock-role DEFLATE verification](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-deflate.json) passed **187,903 checks**.
+One fixed-Huffman and one dynamic-Huffman raw block each produced
+the independently checked 32 bytes. Each job committed 32 bytes to
+each selected bank. In each job, both roles woke on their real
+barriers and each executed one independently checked stock load. Both groups
+retired under distinct identities without a second boot. This was
+verification only; no production logic changed.
 The [stock-role Snappy verification](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-snappy.json) passed **132,744 checks**.
 The rank-five raw stream produced 48 bytes and committed exact
 swizzled writes to each selected stock bank. Both roles woke on
