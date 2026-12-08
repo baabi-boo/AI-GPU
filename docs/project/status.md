@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`f27f89a`](https://github.com/baabi-boo/AI-GPU/commit/f27f89ae59ba53f060f81852383a8f89d6fe27b8)
-counts **101,419 / 500,000 production lines** (20.28%) and **171,413 separate verification lines**.
+The local verified program snapshot at [`a2619a6`](https://github.com/baabi-boo/AI-GPU/commit/a2619a649477544932a0de9c276cf80033ae9484)
+counts **101,419 / 500,000 production lines** (20.28%) and **172,956 separate verification lines**.
+The [AF4S MX transport error comparison](evidence/b2-wave-16/w16-dxa-af4s-mx-transport-errors.json) passed
+**19,229** checks when the final modeled MX write failed and
+**18,978** when the read before that write failed. The second
+case never issued an MX write. Both returned the same preparation error,
+retained the scratch lease, and started no stock work. The existing
+positive case still passed **50,936** checks. No production RTL changed.
 The [open AF4S-to-stock B-load service](evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-load.json) passed **50,936**
 checks in **2,008** cycles. A fixed 89-byte N8/K32 frame
 produced the exact 128-byte B plane and 32-byte scale plane in modeled

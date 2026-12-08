@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`f27f89a`](https://github.com/baabi-boo/AI-GPU/commit/f27f89ae59ba53f060f81852383a8f89d6fe27b8):
-101,419 production lines and 171,413 separate verification lines. The earlier
+[`a2619a6`](https://github.com/baabi-boo/AI-GPU/commit/a2619a649477544932a0de9c276cf80033ae9484):
+101,419 production lines and 172,956 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1978,6 +1978,17 @@ or execute tensor arithmetic.
 
 The [design](../../hw/rtl/dxa/v2/AF4S_STOCK_PAIR_B_LOAD.md) describes the exact image ownership lease.
 Wave 16 remains open.
+
+## W16-DXA-AF4S-MX-TRANSPORT-ERRORS: distinct physical failures
+
+The [AF4S MX transport error comparison](evidence/b2-wave-16/w16-dxa-af4s-mx-transport-errors.json) passed
+**19,229** checks when the final modeled MX write failed and
+**18,978** when the read before that write failed. The second
+case never issued an MX write. Both returned the same preparation error,
+retained the scratch lease, and started no stock work. The existing
+positive case still passed **50,936** checks. No production RTL changed.
+
+The [test boundary](../../hw/rtl/dxa/v2/AF4S_MX_TRANSPORT_ERRORS.md) separates real modeled error propagation from future recovery.
 
 ## Coherent SoC boundary
 
