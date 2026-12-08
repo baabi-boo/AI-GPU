@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`5bce731`](https://github.com/baabi-boo/AI-GPU/commit/5bce73141c7c51e02dd924a0b655062d5b9ece34):
-105,502 production lines and 210,182 separate verification lines. The earlier
+[`da1efd4`](https://github.com/baabi-boo/AI-GPU/commit/da1efd445ed8a28bf07623ddf74dd9bd2b3f7bb6):
+105,502 production lines and 211,702 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2475,6 +2475,31 @@ isolated boundary checks passed. These are optional modeled upload and loan
 results, not stock execution, default-route qualification, or physical memory evidence.
 
 The [design](../../hw/rtl/dxa/v2/GUARDED_RESIDENT_UPLOAD_VERIFY.md) specifies exact captured data, readback debt and retained qualification. The auditor adds 291 counted production RTL lines. Wave 16 remains open.
+
+## W16-DXA-AUDITED-STOCK-UPLOAD: qualified source into the existing stock tensor path
+
+The [audited stock upload](evidence/b2-wave-16/w16-dxa-audited-stock-upload.json) passed **338,517** checks across
+four mounted model runs. In the normal and later-stock-error cases, the
+same B stock offer stayed unaccepted while the original bulk B was held,
+through both dedicated c7 READ payments, and during eight observations
+when the typed report remained unaccepted with READY low. The first stock reservation came
+after that report accepted, not merely after the original write response.
+
+In the clean run, B and A each borrowed and released its own source,
+decoded 72 bytes, and completed normal stock execution and retirement.
+A separately encoded clean but wrong upper B readback gave a 64-byte
+audit match prefix and no B loan. A executed and released independently;
+the later exact B request was held refused. In the distinct later c6
+error run, B had already passed both c7 reads. The later modeled stock
+read failed, after 37 transient decoded bytes and 32 committed bytes at
+each selected destination. Both failure roles drained, but neither a
+normal group retirement nor a source release took place. A was not
+consumed. In the cold run, the unsupported declaration handshook without
+opening the path, no tested demand was accepted, and each lane refreshed
+once. This is an optional modeled stock integration, not a default-path
+or physical HBM result.
+
+The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
