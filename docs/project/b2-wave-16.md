@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b83dcf7`](https://github.com/baabi-boo/AI-GPU/commit/b83dcf7fc4b7c3731e7958b5d92100e3fc09bffb):
-92,425 production lines and 130,365 separate verification lines. The earlier
+[`7f38d0d`](https://github.com/baabi-boo/AI-GPU/commit/7f38d0ded4d8eee7bb9ab8740c70e87b097694ba):
+92,971 production lines and 132,763 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1644,6 +1644,16 @@ completed local data. The failed kernel read a typed error reporting
 four committed bytes, skipped WAIT and the local load, and drained
 without clearing the quarantined barrier.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_CTA_TXBAR.md) defines the source-bound private core. No default integration or production LOC change. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-TXBAR-SERVICE: reusable private owner
+
+The [reusable guarded RV64 TXBAR service](evidence/b2-wave-16/w16-dxa-rv64-guarded-txbar-service.json) passed
+24,084 checks. It held the accepted descriptor stable while the host
+changed inactive inputs, required a matching drain certificate, and
+kept the successful barrier leased through the held host receipt.
+A modeled read failure retained four committed bytes and stayed
+quarantined after the error receipt retired.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_TXBAR_SERVICE.md) describes trusted placement and retirement. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`b83dcf7`](https://github.com/baabi-boo/AI-GPU/commit/b83dcf7fc4b7c3731e7958b5d92100e3fc09bffb)
-counts **92,425 / 500,000 production lines** (18.48%) and **130,365 separate verification lines**.
+The local verified program snapshot at [`7f38d0d`](https://github.com/baabi-boo/AI-GPU/commit/7f38d0ded4d8eee7bb9ab8740c70e87b097694ba)
+counts **92,971 / 500,000 production lines** (18.59%) and **132,763 separate verification lines**.
+The [reusable guarded RV64 TXBAR service](evidence/b2-wave-16/w16-dxa-rv64-guarded-txbar-service.json) passed
+24,084 checks. It held the accepted descriptor stable while the host
+changed inactive inputs, required a matching drain certificate, and
+kept the successful barrier leased through the held host receipt.
+A modeled read failure retained four committed bytes and stayed
+quarantined after the error receipt retired.
 The [private RV64 firmware and TXBAR test](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-txbar.json) passed
 23,144 checks. In the isolated core build, successful firmware waited
 at the actual stock barrier, resumed on one TXBAR, and loaded the
