@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`bcf0d54`](https://github.com/baabi-boo/AI-GPU/commit/bcf0d5435c6c0083b6b24abd094363ddc83b4adb)
-counts **93,327 / 500,000 production lines** (18.67%) and **134,261 separate verification lines**.
+The local verified program snapshot at [`c7d85b9`](https://github.com/baabi-boo/AI-GPU/commit/c7d85b991b5d9600c1959a7d72500a66a6971b1b)
+counts **93,820 / 500,000 production lines** (18.76%) and **136,618 separate verification lines**.
+The [private RV64 grouped role endpoint](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-txbar-endpoint.json) passed 23,127 checks.
+One real stock RV64 core took its typed result, issued WAIT, woke on
+one stock TXBAR and loaded destination SRAM while its peer result and
+the original group receipt remained held. A modeled read failure left
+32 committed bytes on the core's role and 24 on the peer. The failed
+firmware issued no WAIT or destination-SRAM load, the scheduler did
+not wake, and the owned slot stayed quarantined. The peer is a live sink, not a second stock core.
 The [grouped CTA role projector](evidence/b2-wave-16/w16-dxa-guarded-cta-role-projector.json) passed 9,672 checks.
 One true raw terminal is preserved while each recipient can take
 its own typed result. A matched modeled source read error left

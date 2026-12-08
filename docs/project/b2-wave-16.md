@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`bcf0d54`](https://github.com/baabi-boo/AI-GPU/commit/bcf0d5435c6c0083b6b24abd094363ddc83b4adb):
-93,327 production lines and 134,261 separate verification lines. The earlier
+[`c7d85b9`](https://github.com/baabi-boo/AI-GPU/commit/c7d85b991b5d9600c1959a7d72500a66a6971b1b):
+93,820 production lines and 136,618 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1663,6 +1663,17 @@ its own typed result. A matched modeled source read error left
 32 committed bytes in slot 0 and 24 in slot 2; actual SRAM
 readbacks verified each prefix and the untouched middle slot.
 The [design](../../hw/rtl/dxa/v2/GUARDED_CTA_ROLE_PROJECTOR.md) separates original transport evidence from role results. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-TXBAR-ENDPOINT: one real private core
+
+The [private RV64 grouped role endpoint](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-txbar-endpoint.json) passed 23,127 checks.
+One real stock RV64 core took its typed result, issued WAIT, woke on
+one stock TXBAR and loaded destination SRAM while its peer result and
+the original group receipt remained held. A modeled read failure left
+32 committed bytes on the core's role and 24 on the peer. The failed
+firmware issued no WAIT or destination-SRAM load, the scheduler did
+not wake, and the owned slot stayed quarantined. The peer is a live sink, not a second stock core.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_TXBAR_ENDPOINT.md) separates private architecture from common group retirement. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
