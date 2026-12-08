@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`626766b`](https://github.com/baabi-boo/AI-GPU/commit/626766b1ad4926433a02d3462b1cb65e9cd16d66):
-104,221 production lines and 199,598 separate verification lines. The earlier
+[`445f0b0`](https://github.com/baabi-boo/AI-GPU/commit/445f0b05399e5005ee8da9b1a0c9c8c7cdb03b59):
+104,445 production lines and 201,453 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2308,6 +2308,41 @@ refreshed all four modeled lanes. Separately, the selector unit passed 232
 checks over ten boundary cases; those are not mounted stock checks.
 
 The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_RESIDENT_SNAPPY_TILE.md) describes the two lifetimes. The selector adds 194 counted production RTL lines. The projections and verification are separate. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-RS-RESIDENT-BUFFERED-SNAPPY-TILE: reuse within one protected source
+
+The [protected source reuse path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-buffered-snappy-tile.json) passed **319,648**
+checks across four modeled cases. In the **126,848**-check clean
+case, both original source uploads preceded the two sequential stock
+jobs. The twenty original payload reads still returned. Sixteen were
+served from earlier clean snapshots, so the modeled payload path issued
+four physical READs instead of twenty in the previous unbuffered fixture.
+The four metadata reads remained physical and unchanged. Each selected
+consumer received all 72 useful bytes per job. Actual architectural loads,
+member drains, group retirement and checked source releases remained in
+the trace. This is a transaction count for this tested scope, not measured
+throughput or a new media observation for each hit.
+
+In the **136,660**-check corrected case, the first B lower
+physical READ returned a modeled RS1 codeword with one bit flipped
+in one symbol; resident backing stayed clean. The original typed corrected result
+passed through without filling the buffer. The
+next original lower demand incurred a distinct real READ, held for
+eight modeled cycles. Only its clean return filled that line. The two
+groups consumed the same useful bytes and released as in the clean case.
+
+In the **53,619**-check upper-B error case, four of the six
+logical B returns were earlier lower-line hits. One genuine clean lower
+READ and one genuine matching upper READ media error paid. The decoder
+reached 37 bytes, but exactly 32 bytes per selected consumer committed.
+B stayed parked without successful retirement or release, and A remained
+prepared without a new stock submission. The cold case passed
+**2,521** checks: the wrong first declaration was accepted as
+a declaration, no data or stock demand was accepted, and all four modeled
+lanes refreshed. Separately, the buffer unit passed 327 interface checks;
+it is not part of the mounted result.
+
+The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_RESIDENT_BUFFERED_SNAPPY_TILE.md) bounds immutable snapshot and correction scope. The read buffer adds 224 counted production RTL lines; projections and verification remain separate. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
