@@ -5,8 +5,22 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`74246ab`](https://github.com/baabi-boo/AI-GPU/commit/74246ab2fb2b59f097c355de5ce29894551cf554)
-counts **102,852 / 500,000 production lines** (20.57%) and **185,529 separate verification lines**.
+The local verified program snapshot at [`765ab2c`](https://github.com/baabi-boo/AI-GPU/commit/765ab2c5b310d8706cca4d4e4c66674d56431542)
+counts **103,018 / 500,000 production lines** (20.60%) and **187,156 separate verification lines**.
+The [packed slice-facing RS adapter](evidence/b2-wave-16/w16-hbm3e-banked-guarded-rs-p2-backing-top.json) passed
+**11,426** mounted checks. Two slices accepted the same local ID
+independently. A peer completed while an older actual repair held the
+last legal 64-byte beat below 4 GiB; the corresponding masked write
+waited, then read and updated the repaired word. Exact upper and lower
+readbacks confirmed the merged and unchanged bytes. Five locally invalid
+records returned their original address and ID, with zero data and
+error/poison and no lower operation. A zero-mask write was a genuine
+logical no-op. A separate uncorrectable word and a matched modeled
+transport error both returned error/poison without a rewrite.
+The rejected-first format passed **1,254** checks with no
+accepted records or data operations and real refresh on all four lanes.
+This opt-in path shares packed record types with P2, not the legacy
+fill-only response path or a physical-memory qualification.
 The [protected upload to two stock tensor cores](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-tile.json) passed
 **46,875** mounted checks. The original accepted host B and a real lower
 WRITE were prerequisites for the loan; an older DCR flush blocked joint

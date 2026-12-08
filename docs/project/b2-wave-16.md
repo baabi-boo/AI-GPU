@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`74246ab`](https://github.com/baabi-boo/AI-GPU/commit/74246ab2fb2b59f097c355de5ce29894551cf554):
-102,852 production lines and 185,529 separate verification lines. The earlier
+[`765ab2c`](https://github.com/baabi-boo/AI-GPU/commit/765ab2c5b310d8706cca4d4e4c66674d56431542):
+103,018 production lines and 187,156 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2107,6 +2107,25 @@ format passed **1,530** checks without accepting a job or data while
 all four modeled lanes refreshed.
 
 See the [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_HOST_TILE.md) for the exact bounded scope. Wave 16 remains open.
+
+## W16-BANKED-GUARDED-RS-P2-BACKING-TOP: packed slice-facing records
+
+The [packed slice-facing RS adapter](evidence/b2-wave-16/w16-hbm3e-banked-guarded-rs-p2-backing-top.json) passed
+**11,426** mounted checks. Two slices accepted the same local ID
+independently. A peer completed while an older actual repair held the
+last legal 64-byte beat below 4 GiB; the corresponding masked write
+waited, then read and updated the repaired word. Exact upper and lower
+readbacks confirmed the merged and unchanged bytes. Five locally invalid
+records returned their original address and ID, with zero data and
+error/poison and no lower operation. A zero-mask write was a genuine
+logical no-op. A separate uncorrectable word and a matched modeled
+transport error both returned error/poison without a rewrite.
+The rejected-first format passed **1,254** checks with no
+accepted records or data operations and real refresh on all four lanes.
+This opt-in path shares packed record types with P2, not the legacy
+fill-only response path or a physical-memory qualification.
+
+The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_P2_BACKING_TOP.md) describes the explicit write-terminal contract. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
