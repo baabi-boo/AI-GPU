@@ -5,8 +5,37 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`0264190`](https://github.com/baabi-boo/AI-GPU/commit/02641909c4d29696dff719dc2ed47701df1a1c34)
-counts **104,925 / 500,000 production lines** (20.98%) and **205,352 separate verification lines**.
+The local verified program snapshot at [`3930ac7`](https://github.com/baabi-boo/AI-GPU/commit/3930ac754e97425bed526f634cc1563626445c41)
+counts **104,925 / 500,000 production lines** (20.98%) and **206,503 separate verification lines**.
+The [mixed protected-stock ingress](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-mixed-buffered-snappy-tile.json) passed
+**346,447** checks across four modeled cases. In each
+mounted run, a true scalar masked write to the protected B upload
+window returned its original local error with the same numeric ID as
+the fill. It issued no downstream media write and earned no bulk
+upload credit.
+
+After both genuine original bulk WRITEs for B returned, a separate
+scalar read used the other profile while the original bulk B stayed
+held. The one matching modeled READ returned the expected eight bytes,
+in their original lane, and the scalar R paid before the old bulk B.
+B was still not prepared at that edge. It became eligible only after
+its own original bulk B was accepted. In the **140,573**-check
+clean case, real stock groups B and A then completed sequentially,
+with four architectural load probes, checked drains and source
+releases.
+
+The **60,831**-check error case injected a matching error
+into the later original c6 upper-B READ, distinct from the earlier
+successful scalar audit of the same upper beat. The decoder reached
+37 bytes; exactly 32 per selected consumer committed. B did not
+retire normally or release, and A remained prepared but unlaunched.
+The **142,348**-check corrected-first case preserved the
+typed first c6 correction. A distinct second original READ returned
+clean during B; B then A completed normally. The
+**2,695**-check cold case accepted the wrong first declaration,
+refused the tested data and stock offers, and observed one refresh
+on each modeled lane.
+
 The [bounded two-write host path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-mixed-write-pair-top.json) passed
 **25,240** checks across two modeled cases. In the
 **23,508**-check mounted case, one real bulk AW and one real

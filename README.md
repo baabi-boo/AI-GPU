@@ -23,7 +23,7 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (mixed-profile write-pair source `0264190`)
+### Cumulative Verified Progress Snapshot (mixed protected-stock source `3930ac7`)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
@@ -33,7 +33,7 @@ The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
 | — `rtl_silicon` *(SystemVerilog RTL)* | `95,772` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`205,352`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`206,503`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -1107,6 +1107,35 @@ demand while all four modeled lanes refreshed. Separately, the writer
 unit had three invocations; its malformed private-head checks did not
 contribute mounted evidence.
 
+The [mixed protected-stock ingress](docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-mixed-buffered-snappy-tile.json) passed
+**346,447** checks across four modeled cases. In each
+mounted run, a true scalar masked write to the protected B upload
+window returned its original local error with the same numeric ID as
+the fill. It issued no downstream media write and earned no bulk
+upload credit.
+
+After both genuine original bulk WRITEs for B returned, a separate
+scalar read used the other profile while the original bulk B stayed
+held. The one matching modeled READ returned the expected eight bytes,
+in their original lane, and the scalar R paid before the old bulk B.
+B was still not prepared at that edge. It became eligible only after
+its own original bulk B was accepted. In the **140,573**-check
+clean case, real stock groups B and A then completed sequentially,
+with four architectural load probes, checked drains and source
+releases.
+
+The **60,831**-check error case injected a matching error
+into the later original c6 upper-B READ, distinct from the earlier
+successful scalar audit of the same upper beat. The decoder reached
+37 bytes; exactly 32 per selected consumer committed. B did not
+retire normally or release, and A remained prepared but unlaunched.
+The **142,348**-check corrected-first case preserved the
+typed first c6 correction. A distinct second original READ returned
+clean during B; B then A completed normally. The
+**2,695**-check cold case accepted the wrong first declaration,
+refused the tested data and stock offers, and observed one refresh
+on each modeled lane.
+
 **Wave 17 preparation only:** the [optional two-client event owner](docs/project/b2-wave-17-preparation.md)
 passed 10,029 checks against the unchanged stock event unit with a modeled AXI partner
 (`make wave17-cp-event-owner`). The separate [two-queue `EVENT_SIGNAL` dry run](docs/project/evidence/b2-wave-17/w17-cp-signal-queues.json)
@@ -1127,13 +1156,13 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is pinned to the mixed-profile write-pair checkpoint; it is not a hosted governance result.
+The LOC snapshot is pinned to the mixed protected-stock checkpoint; it is not a hosted governance result.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does
 not establish current-source P06 qualification or a green hosted run.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `395,075` Net Production LOC Remaining at `0264190`)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `395,075` Net Production LOC Remaining at `3930ac7`)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|

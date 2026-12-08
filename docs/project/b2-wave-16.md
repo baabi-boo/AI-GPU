@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`0264190`](https://github.com/baabi-boo/AI-GPU/commit/02641909c4d29696dff719dc2ed47701df1a1c34):
-104,925 production lines and 205,352 separate verification lines. The earlier
+[`3930ac7`](https://github.com/baabi-boo/AI-GPU/commit/3930ac754e97425bed526f634cc1563626445c41):
+104,925 production lines and 206,503 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2392,6 +2392,39 @@ unit had three invocations; its malformed private-head checks did not
 contribute mounted evidence.
 
 The [design](../../hw/rtl/hbm3e/AXI_MIXED_PROFILE_WRITE_PAIR.md) specifies ordered data credits and original response ownership. The write owner adds 193 counted production RTL lines; projections and verification remain separate. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-RS-RESIDENT-MIXED-BUFFERED-SNAPPY-TILE: protected upload credit through one host
+
+The [mixed protected-stock ingress](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-mixed-buffered-snappy-tile.json) passed
+**346,447** checks across four modeled cases. In each
+mounted run, a true scalar masked write to the protected B upload
+window returned its original local error with the same numeric ID as
+the fill. It issued no downstream media write and earned no bulk
+upload credit.
+
+After both genuine original bulk WRITEs for B returned, a separate
+scalar read used the other profile while the original bulk B stayed
+held. The one matching modeled READ returned the expected eight bytes,
+in their original lane, and the scalar R paid before the old bulk B.
+B was still not prepared at that edge. It became eligible only after
+its own original bulk B was accepted. In the **140,573**-check
+clean case, real stock groups B and A then completed sequentially,
+with four architectural load probes, checked drains and source
+releases.
+
+The **60,831**-check error case injected a matching error
+into the later original c6 upper-B READ, distinct from the earlier
+successful scalar audit of the same upper beat. The decoder reached
+37 bytes; exactly 32 per selected consumer committed. B did not
+retire normally or release, and A remained prepared but unlaunched.
+The **142,348**-check corrected-first case preserved the
+typed first c6 correction. A distinct second original READ returned
+clean during B; B then A completed normally. The
+**2,695**-check cold case accepted the wrong first declaration,
+refused the tested data and stock offers, and observed one refresh
+on each modeled lane.
+
+The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_RESIDENT_MIXED_BUFFERED_SNAPPY_TILE.md) specifies private bulk ownership, local scalar denial and the separate audit. The composition reuses existing RTL instead of counting copied modules. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
