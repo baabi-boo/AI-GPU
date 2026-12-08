@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`c7d85b9`](https://github.com/baabi-boo/AI-GPU/commit/c7d85b991b5d9600c1959a7d72500a66a6971b1b)
-counts **93,820 / 500,000 production lines** (18.76%) and **136,618 separate verification lines**.
+The local verified program snapshot at [`823adc6`](https://github.com/baabi-boo/AI-GPU/commit/823adc6c9b6fde8e3d3d1878a89c341efa680dc1)
+counts **94,611 / 500,000 production lines** (18.92%) and **139,112 separate verification lines**.
+The [paired private RV64 role service](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-service.json) passed 53,478 checks.
+Two real private stock cores each completed first in a different group
+while the other's mailbox read was held. Across two successful groups,
+the cores independently waited, woke and loaded their own SRAM. One
+modeled source read failure left 32 and 24 bytes in the two selected
+SRAMs. Neither failed core waited, woke or loaded destination data.
+Successful groups retired both members together after host acceptance;
+the failed group did not admit a new lease.
 The [private RV64 grouped role endpoint](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-txbar-endpoint.json) passed 23,127 checks.
 One real stock RV64 core took its typed result, issued WAIT, woke on
 one stock TXBAR and loaded destination SRAM while its peer result and

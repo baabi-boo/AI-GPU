@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`c7d85b9`](https://github.com/baabi-boo/AI-GPU/commit/c7d85b991b5d9600c1959a7d72500a66a6971b1b):
-93,820 production lines and 136,618 separate verification lines. The earlier
+[`823adc6`](https://github.com/baabi-boo/AI-GPU/commit/823adc6c9b6fde8e3d3d1878a89c341efa680dc1):
+94,611 production lines and 139,112 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1674,6 +1674,18 @@ the original group receipt remained held. A modeled read failure left
 firmware issued no WAIT or destination-SRAM load, the scheduler did
 not wake, and the owned slot stayed quarantined. The peer is a live sink, not a second stock core.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_TXBAR_ENDPOINT.md) separates private architecture from common group retirement. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-SERVICE: two real private cores
+
+The [paired private RV64 role service](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-service.json) passed 53,478 checks.
+Two real private stock cores each completed first in a different group
+while the other's mailbox read was held. Across two successful groups,
+the cores independently waited, woke and loaded their own SRAM. One
+modeled source read failure left 32 and 24 bytes in the two selected
+SRAMs. Neither failed core waited, woke or loaded destination data.
+Successful groups retired both members together after host acceptance;
+the failed group did not admit a new lease.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_SERVICE.md) documents atomic reclaim and typed member ownership. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
