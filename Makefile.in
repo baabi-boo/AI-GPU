@@ -27,6 +27,10 @@ hardware: third_party
 	$(MAKE) -C hw
 	$(MAKE) -C sim
 
+.PHONY: hardware-p2-clean-paired-buffered
+hardware-p2-clean-paired-buffered:
+	$(MAKE) -C hw p2-clean-paired-buffered
+
 software: third_party
 	$(MAKE) -C sw/kernel
 	$(MAKE) -C sw/runtime/stub
