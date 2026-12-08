@@ -1194,3 +1194,16 @@ wave16-dxa-rv64-guarded-role-pair-hbm-tile:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_role_pair_hbm_tile.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_ROLE_PAIR_HBM_TILE_MAKE)"
+
+# Opt-in exact whole-beat boot provisioning and readback through the guarded HBM controller.
+.PHONY: wave16-hbm3e-guarded-boot-provisioner
+W16_HBM_GUARDED_BOOT_PROVISIONER_OUT ?= $(CURDIR)/wave16-hbm3e-guarded-boot-provisioner
+W16_HBM_GUARDED_BOOT_PROVISIONER_MAKE ?= make
+wave16-hbm3e-guarded-boot-provisioner:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM_GUARDED_BOOT_PROVISIONER_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM_GUARDED_BOOT_PROVISIONER_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_guarded_boot_provisioner.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM_GUARDED_BOOT_PROVISIONER_MAKE)"
