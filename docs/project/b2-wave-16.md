@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`022f4fd`](https://github.com/baabi-boo/AI-GPU/commit/022f4fda0eb605b29ec0b34a32d544c9093835ee):
-105,211 production lines and 208,259 separate verification lines. The earlier
+[`5bce731`](https://github.com/baabi-boo/AI-GPU/commit/5bce73141c7c51e02dd924a0b655062d5b9ece34):
+105,502 production lines and 210,182 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2451,6 +2451,30 @@ not the previously offered LAST alone, reports overall success.
 Separately, all **340** isolated unit checks passed.
 
 The [design](../../hw/rtl/dxa/v2/GUARDED_FRAME_PAIR_READER.md) specifies exact frame admission, ordered masked output and separate terminal status. The reader adds 286 counted production RTL lines. Wave 16 remains open.
+
+## W16-HBM3E-AUDITED-FILL-PAIR: compare the original upload with clean readback
+
+The [protected upload readback](evidence/b2-wave-16/w16-hbm3e-audited-fill-pair.json) passed
+**113,311** native checks over five mounted model runs.
+For each admitted audit, both original WRITE payments and acceptance
+of the original public bulk B came first. The separate guarded client
+then paid two dedicated c4 READs. With the original bind offered and the consumer ready,
+a held audit result could not make a source available. In the clean run,
+accepting the results allowed the original loans and checked releases;
+A completed its readback while B still owed a lower physical-model WRITE.
+
+A clean but different stored upper B word, encoded independently by the
+memory fixture, and an actual modeled upper B audit READ error both left a
+64-byte audit match prefix and no B loan or release. A separately injected
+original upper WRITE error prevented B audit admission altogether. A still
+completed its own audit and release in those failure cases. The first
+unsupported format declaration handshook as a declaration, but did not
+open memory. The held tested requests were refused and each modeled lane
+refreshed once. Separately, **567**
+isolated boundary checks passed. These are optional modeled upload and loan
+results, not stock execution, default-route qualification, or physical memory evidence.
+
+The [design](../../hw/rtl/dxa/v2/GUARDED_RESIDENT_UPLOAD_VERIFY.md) specifies exact captured data, readback debt and retained qualification. The auditor adds 291 counted production RTL lines. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
