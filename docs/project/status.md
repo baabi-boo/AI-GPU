@@ -5,8 +5,24 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`53222b9`](https://github.com/baabi-boo/AI-GPU/commit/53222b9606aa52b2d68a19e04d80770468242361)
-counts **103,532 / 500,000 production lines** (20.71%) and **191,920 separate verification lines**.
+The local verified program snapshot at [`89dab22`](https://github.com/baabi-boo/AI-GPU/commit/89dab221d7ab05b431bfe5b6c6e67b02d7b42e61)
+counts **103,532 / 500,000 production lines** (20.71%) and **192,922 separate verification lines**.
+The [protected raw Snappy path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-snappy-tile.json) passed
+**49,379** mounted checks. An accepted host write and its original
+B preceded a genuine joint stock bind. The original two metadata writes
+and two reads led to five actual clean payload reads. The same stock
+decoder produced 48 bytes from 30 raw Snappy bytes; each stock role
+performed its own WAIT, TXBAR, wake, checked load, and owner drain.
+The accepted original result and both drains allowed real group retirement,
+followed by a separate checked source release. The clean-media malformed case passed **34,431**
+checks. After 28 input bytes, the final matching physical read was held
+while no useful bytes, DMA commit or wake were offered; consuming all
+30 produced the original DISTANCE diagnostic and two stock drains,
+without permitting release. The past host write was not undone.
+The rejected-first format passed **1,530** checks with no
+accepted job, loan or physical data and refresh on all four modeled
+lanes. This is an opt-in one-beat source and raw Snappy, not a default
+route, a new decoder, framed Snappy, or physical memory qualification.
 The [joint clean-read and posted-write path](evidence/b2-wave-16/w16-l2-p2-clean-read-posted-write-top.json)
 passed **5,412** mounted checks. A low-window write remained
 owed while a lower-sector read in the disjoint high window used the same

@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`53222b9`](https://github.com/baabi-boo/AI-GPU/commit/53222b9606aa52b2d68a19e04d80770468242361):
-103,532 production lines and 191,920 separate verification lines. The earlier
+[`89dab22`](https://github.com/baabi-boo/AI-GPU/commit/89dab221d7ab05b431bfe5b6c6e67b02d7b42e61):
+103,532 production lines and 192,922 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2183,6 +2183,27 @@ The result covers the selected disjoint stripes and independent
 endpoints, not writable cache aliases, legacy mixed routing, or hardware.
 
 The [design](../../hw/rtl/hbm3e/CLEAN_READ_POSTED_WRITE_TOP.md) describes the exact disjoint windows and independently owned responses. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-RS-HOST-SNAPPY-TILE: protected raw Snappy
+
+The [protected raw Snappy path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-snappy-tile.json) passed
+**49,379** mounted checks. An accepted host write and its original
+B preceded a genuine joint stock bind. The original two metadata writes
+and two reads led to five actual clean payload reads. The same stock
+decoder produced 48 bytes from 30 raw Snappy bytes; each stock role
+performed its own WAIT, TXBAR, wake, checked load, and owner drain.
+The accepted original result and both drains allowed real group retirement,
+followed by a separate checked source release. The clean-media malformed case passed **34,431**
+checks. After 28 input bytes, the final matching physical read was held
+while no useful bytes, DMA commit or wake were offered; consuming all
+30 produced the original DISTANCE diagnostic and two stock drains,
+without permitting release. The past host write was not undone.
+The rejected-first format passed **1,530** checks with no
+accepted job, loan or physical data and refresh on all four modeled
+lanes. This is an opt-in one-beat source and raw Snappy, not a default
+route, a new decoder, framed Snappy, or physical memory qualification.
+
+The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_HOST_SNAPPY_TILE.md) records the admitted source and retirement scope. Generated RTL is not counted as new production LOC. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

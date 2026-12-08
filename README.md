@@ -23,7 +23,7 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (independent guarded clean-read and posted-write source `53222b9`)
+### Cumulative Verified Progress Snapshot (protected raw Snappy stock source `89dab22`)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
@@ -33,7 +33,7 @@ The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
 | — `rtl_silicon` *(SystemVerilog RTL)* | `94,379` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`191,920`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`192,922`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -930,6 +930,23 @@ owner, no physical data operation, and refresh on all four modeled lanes.
 The result covers the selected disjoint stripes and independent
 endpoints, not writable cache aliases, legacy mixed routing, or hardware.
 
+The [protected raw Snappy path](docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-snappy-tile.json) passed
+**49,379** mounted checks. An accepted host write and its original
+B preceded a genuine joint stock bind. The original two metadata writes
+and two reads led to five actual clean payload reads. The same stock
+decoder produced 48 bytes from 30 raw Snappy bytes; each stock role
+performed its own WAIT, TXBAR, wake, checked load, and owner drain.
+The accepted original result and both drains allowed real group retirement,
+followed by a separate checked source release. The clean-media malformed case passed **34,431**
+checks. After 28 input bytes, the final matching physical read was held
+while no useful bytes, DMA commit or wake were offered; consuming all
+30 produced the original DISTANCE diagnostic and two stock drains,
+without permitting release. The past host write was not undone.
+The rejected-first format passed **1,530** checks with no
+accepted job, loan or physical data and refresh on all four modeled
+lanes. This is an opt-in one-beat source and raw Snappy, not a default
+route, a new decoder, framed Snappy, or physical memory qualification.
+
 **Wave 17 preparation only:** the [optional two-client event owner](docs/project/b2-wave-17-preparation.md)
 passed 10,029 checks against the unchanged stock event unit with a modeled AXI partner
 (`make wave17-cp-event-owner`). The separate [two-queue `EVENT_SIGNAL` dry run](docs/project/evidence/b2-wave-17/w17-cp-signal-queues.json)
@@ -950,13 +967,13 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is pinned to the joint clean-read and posted-write checkpoint; it is not a hosted governance result.
+The LOC snapshot is pinned to the protected raw Snappy stock checkpoint; it is not a hosted governance result.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does
 not establish current-source P06 qualification or a green hosted run.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `396,468` Net Production LOC Remaining at `53222b9`)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `396,468` Net Production LOC Remaining at `89dab22`)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|
