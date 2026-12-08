@@ -1602,6 +1602,19 @@ wave16-hbm3e-axi-banked-guarded-rs-span-u64-fill-pair-top:
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_rs_span_u64_fill_pair_top.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_PAIR_TOP_MAKE)"
 
+# Opt-in exact readback qualification for two guarded host uploads.
+.PHONY: wave16-hbm3e-audited-fill-pair
+W16_HBM3E_AUDITED_FILL_PAIR_OUT ?= $(CURDIR)/wave16-hbm3e-audited-fill-pair
+W16_HBM3E_AUDITED_FILL_PAIR_MAKE ?= make
+wave16-hbm3e-audited-fill-pair:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -B -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_AUDITED_FILL_PAIR_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_AUDITED_FILL_PAIR_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_rs_span_u64_audited_fill_pair_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AUDITED_FILL_PAIR_MAKE)"
+
 # Opt-in mounted host upload followed by the two real RV64 stock tensor consumers.
 .PHONY: wave16-dxa-rv64-guarded-role-pair-rs-host-tile
 W16_DXA_RV64_GUARDED_ROLE_PAIR_RS_HOST_TILE_OUT ?= $(CURDIR)/wave16-dxa-rv64-guarded-role-pair-rs-host-tile
