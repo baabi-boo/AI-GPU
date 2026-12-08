@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P137 release tree has 111,886 verified
-production lines and 259,575 separate verification lines. The configured
-same-home buffer ran at [`573ea54`](https://github.com/baabi-boo/AI-GPU/commit/573ea5436555860a29bb0ac0cbcb7e328d60276f). The earlier
+Wave 16 is **in progress**. This P138 release tree has 111,886 verified
+production lines and 260,463 separate verification lines. The configured
+buffered readback fault check ran at [`47eabdb`](https://github.com/baabi-boo/AI-GPU/commit/47eabdb2536b8f3bd44480936bc600e7ab04b128). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,13 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [buffered readback fault check](evidence/b2-wave-16/w16-p2-clean-paired-buffer-verify-fault.json) passed **58,393** checks in each independently linked mounted run.
+The younger distinct-line request was genuinely accepted before the
+older directory write. When the selected readback check failed, the
+older clean NACK was held and accepted unchanged. The buffered
+request remained pending, unoffered, and unanswered through that
+payment and eight later samples. This is not recovery or hardware qualification.
 
 The [optional same-home ingress buffer](evidence/b2-wave-16/w16-p2-clean-paired-buffer-guarded-rs-soc.json) passed **52,885** checks in each independently built mounted set,
 across two clean GETS scenarios. A different line was captured while

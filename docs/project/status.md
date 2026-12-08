@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,886 / 500,000 production lines** (22.38%) and **259,575 separate verification lines**.
-The fresh configured same-home buffer run used [`573ea54`](https://github.com/baabi-boo/AI-GPU/commit/573ea5436555860a29bb0ac0cbcb7e328d60276f).
+This release tree counts **111,886 / 500,000 production lines** (22.38%) and **260,463 separate verification lines**.
+The fresh configured buffered fault run used [`47eabdb`](https://github.com/baabi-boo/AI-GPU/commit/47eabdb2536b8f3bd44480936bc600e7ab04b128).
+The [buffered readback fault check](evidence/b2-wave-16/w16-p2-clean-paired-buffer-verify-fault.json) passed **58,393** checks in each independently linked mounted run.
+The younger distinct-line request was genuinely accepted before the
+older directory write. When the selected readback check failed, the
+older clean NACK was held and accepted unchanged. The buffered
+request remained pending, unoffered, and unanswered through that
+payment and eight later samples. This is not recovery or hardware qualification.
+
 The [optional same-home ingress buffer](evidence/b2-wave-16/w16-p2-clean-paired-buffer-guarded-rs-soc.json) passed **52,885** checks in each independently built mounted set,
 across two clean GETS scenarios. A different line was captured while
 the older modeled read was still owed. It made no offer to the mesh
