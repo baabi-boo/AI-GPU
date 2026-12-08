@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b205f06`](https://github.com/baabi-boo/AI-GPU/commit/b205f06ac52af5c117828bfe54d179450894efe0):
-104,027 production lines and 197,996 separate verification lines. The earlier
+[`626766b`](https://github.com/baabi-boo/AI-GPU/commit/626766b1ad4926433a02d3462b1cb65e9cd16d66):
+104,221 production lines and 199,598 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2280,6 +2280,34 @@ concurrent AW acceptance, stock execution, default integration, or
 physical HBM qualification.
 
 The [design](../../hw/rtl/dxa/v2/GUARDED_HOST_FILL_PAIR.md) documents ownership and release. The new coordinator adds 208 counted production RTL lines; the derived wrapper and verification remain separate. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-RS-RESIDENT-SNAPPY-TILE: selected resident source
+
+The [selected resident-source path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-snappy-tile.json) passed **217,659**
+checks across three modeled runs. In the **155,641**-check mounted
+run, one serial AXI writer prepared A and B before the existing stock pair
+selected B, then A. Two increasing stock group epochs remained distinct
+from the decreasing source lease epochs. Each job read ten guarded slices
+from two source beats, decoded 72 bytes, and committed all 72 bytes to
+each of its two selected consumers. Four real architectural loads checked
+distinct words across the two jobs, not full memory readback. Each job
+drained and retired before the matching checked source release. A was
+submitted after B's scope cleared; its actual loan then waited behind
+an older I/D/DCR exchange.
+
+In the **59,729**-check upper-B media-error run, five lower
+reads paid cleanly before the accepted typed error from the matching first
+upper physical READ. The decoder reached 37 bytes, but only 32 bytes per
+selected consumer actually committed. Both members reported failure and
+drained. B's already acknowledged 128-byte upload remained paid. Its
+stock route parked without retirement or source release. A stayed prepared
+and no alternate A stock job was attempted in this failure case. The cold
+run passed **2,289** checks: it accepted the wrong first declaration
+as a declaration, not an open mount, accepted no data or stock demand, and
+refreshed all four modeled lanes. Separately, the selector unit passed 232
+checks over ten boundary cases; those are not mounted stock checks.
+
+The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_RESIDENT_SNAPPY_TILE.md) describes the two lifetimes. The selector adds 194 counted production RTL lines. The projections and verification are separate. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

@@ -5,8 +5,31 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`b205f06`](https://github.com/baabi-boo/AI-GPU/commit/b205f06ac52af5c117828bfe54d179450894efe0)
-counts **104,027 / 500,000 production lines** (20.81%) and **197,996 separate verification lines**.
+The local verified program snapshot at [`626766b`](https://github.com/baabi-boo/AI-GPU/commit/626766b1ad4926433a02d3462b1cb65e9cd16d66)
+counts **104,221 / 500,000 production lines** (20.84%) and **199,598 separate verification lines**.
+The [selected resident-source path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-snappy-tile.json) passed **217,659**
+checks across three modeled runs. In the **155,641**-check mounted
+run, one serial AXI writer prepared A and B before the existing stock pair
+selected B, then A. Two increasing stock group epochs remained distinct
+from the decreasing source lease epochs. Each job read ten guarded slices
+from two source beats, decoded 72 bytes, and committed all 72 bytes to
+each of its two selected consumers. Four real architectural loads checked
+distinct words across the two jobs, not full memory readback. Each job
+drained and retired before the matching checked source release. A was
+submitted after B's scope cleared; its actual loan then waited behind
+an older I/D/DCR exchange.
+
+In the **59,729**-check upper-B media-error run, five lower
+reads paid cleanly before the accepted typed error from the matching first
+upper physical READ. The decoder reached 37 bytes, but only 32 bytes per
+selected consumer actually committed. Both members reported failure and
+drained. B's already acknowledged 128-byte upload remained paid. Its
+stock route parked without retirement or source release. A stayed prepared
+and no alternate A stock job was attempted in this failure case. The cold
+run passed **2,289** checks: it accepted the wrong first declaration
+as a declaration, not an open mount, accepted no data or stock demand, and
+refreshed all four modeled lanes. Separately, the selector unit passed 232
+checks over ten boundary cases; those are not mounted stock checks.
 The [two-resident protected host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-pair-top.json) passed
 **16,285 checks across 557 modeled cycles**. One real serial AXI writer
 kept its first accepted AW through its original B acceptance while a peer
