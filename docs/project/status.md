@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,855 / 500,000 production lines** (22.37%) and **257,323 separate verification lines**.
-The fresh configured paired release run used [`02a4c5a`](https://github.com/baabi-boo/AI-GPU/commit/02a4c5aa71bc023a18bc95783bf0ca1d81af1686).
+This release tree counts **111,855 / 500,000 production lines** (22.37%) and **258,258 separate verification lines**.
+The fresh configured paired release fault run used [`3b21c01`](https://github.com/baabi-boo/AI-GPU/commit/3b21c01f1cab0927c53075434d1cddb7b735fe39).
+The [paired release readback fault check](evidence/b2-wave-16/w16-p2-clean-paired-release-verify-fault.json) passed **61,760** checks in each independently linked mounted run.
+A real directory write in the model was followed by one test-only
+decoder-input error on its same-way reread. The exact verification
+failed and kept the public result a NACK while the written row
+persisted. The other home completed a warm request; the failed home
+remained parked after its NACK was accepted. This does not qualify rollback or recovery.
+
 The [optional atomic paired cache-line release](evidence/b2-wave-16/w16-p2-clean-paired-release-guarded-rs-soc.json) passed **66,874** checks in each independently linked mounted run.
 A reader of only one half received a clean rejection without changing
 the shared permission row. Two successful paired releases each used

@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P135 release tree has 111,855 verified
-production lines and 257,323 separate verification lines. The configured
-atomic paired release ran at [`02a4c5a`](https://github.com/baabi-boo/AI-GPU/commit/02a4c5aa71bc023a18bc95783bf0ca1d81af1686). The earlier
+Wave 16 is **in progress**. This P136 release tree has 111,855 verified
+production lines and 258,258 separate verification lines. The configured
+paired release readback fault check ran at [`3b21c01`](https://github.com/baabi-boo/AI-GPU/commit/3b21c01f1cab0927c53075434d1cddb7b735fe39). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,13 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [paired release readback fault check](evidence/b2-wave-16/w16-p2-clean-paired-release-verify-fault.json) passed **61,760** checks in each independently linked mounted run.
+A real directory write in the model was followed by one test-only
+decoder-input error on its same-way reread. The exact verification
+failed and kept the public result a NACK while the written row
+persisted. The other home completed a warm request; the failed home
+remained parked after its NACK was accepted. This does not qualify rollback or recovery.
 
 The [optional atomic paired cache-line release](evidence/b2-wave-16/w16-p2-clean-paired-release-guarded-rs-soc.json) passed **66,874** checks in each independently linked mounted run.
 A reader of only one half received a clean rejection without changing
