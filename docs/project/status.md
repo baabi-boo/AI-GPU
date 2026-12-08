@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`542811a`](https://github.com/baabi-boo/AI-GPU/commit/542811a58ac2ad1fa8d70fc615cc6414f311e70d)
-counts **107,194 / 500,000 production lines** (21.44%) and **220,788 separate verification lines**.
+The local verified program snapshot at [`c6c5eaa`](https://github.com/baabi-boo/AI-GPU/commit/c6c5eaa9a82aa58c288e6f6df502739908238b22)
+counts **107,931 / 500,000 production lines** (21.59%) and **222,874 separate verification lines**.
+The [optional local typed coherent slices](evidence/b2-wave-16/w16-p2-typed-coherent-rs-slice.json)
+passed **34,760** checks in each of two fresh mounted builds, including
+`make wave16-p2-typed-coherent-rs-slice`. Directed slice 0 traffic exercised
+the real directory and order table, stock cache rows and modeled banked RS
+memory. In the clean run, a rightful owner completed a direct WRITE after
+a cache miss. In a separate run, a matching modeled WRITE error restored
+the original Modified authority. A modeled READ failure invalidated the actual newly allocated
+directory way without installing data. None of these checks qualifies
+default routing, snoops, dirty reacquisition, the mesh, or physical HBM.
+
 The [optional paired-sector storage profile](evidence/b2-wave-16/w16-p2-paired-sector-guarded-rs-storage.json) passed **21,766**
 checks in each of two fresh builds, including the configured
 `make wave16-p2-paired-sector-guarded-rs-storage` target. It couples distinct

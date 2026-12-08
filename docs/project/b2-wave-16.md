@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`542811a`](https://github.com/baabi-boo/AI-GPU/commit/542811a58ac2ad1fa8d70fc615cc6414f311e70d):
-107,194 production lines and 220,788 separate verification lines. The earlier
+[`c6c5eaa`](https://github.com/baabi-boo/AI-GPU/commit/c6c5eaa9a82aa58c288e6f6df502739908238b22):
+107,931 production lines and 222,874 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,16 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional local typed coherent slices](evidence/b2-wave-16/w16-p2-typed-coherent-rs-slice.json)
+passed **34,760** checks in each of two fresh mounted builds, including
+`make wave16-p2-typed-coherent-rs-slice`. Directed slice 0 traffic exercised
+the real directory and order table, stock cache rows and modeled banked RS
+memory. In the clean run, a rightful owner completed a direct WRITE after
+a cache miss. In a separate run, a matching modeled WRITE error restored
+the original Modified authority. A modeled READ failure invalidated the actual newly allocated
+directory way without installing data. None of these checks qualifies
+default routing, snoops, dirty reacquisition, the mesh, or physical HBM.
 
 The [optional paired-sector storage profile](evidence/b2-wave-16/w16-p2-paired-sector-guarded-rs-storage.json) passed **21,766**
 checks in each of two fresh builds, including the configured
