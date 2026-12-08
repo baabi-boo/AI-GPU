@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`ebc1250`](https://github.com/baabi-boo/AI-GPU/commit/ebc1250343da557723a1d22542150cd7ffd0c6fd):
-99,134 production lines and 156,507 separate verification lines. The earlier
+[`4ec277e`](https://github.com/baabi-boo/AI-GPU/commit/4ec277e94f5c2d1a6b955ffc5bb3d1cd2003e0e2):
+99,134 production lines and 157,507 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1854,7 +1854,19 @@ owed a physical return. Peer lanes accepted three refresh commands
 in each modeled stall. A same-client duplicate tag remained blocked through a
 nine-cycle host response hold; a separate real masked write
 preserved the unselected bytes on readback.
-The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_CHANNELS.md) records the address ownership and saturation proof still pending. Wave 16 remains open.
+The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_CHANNELS.md) records the address ownership and PHY holds verified in that checkpoint. The separate native-capacity result follows. Wave 16 remains open.
+
+## W16-HBM3E-BANKED-GUARD-CAPACITY: measured full native lane under modeled traffic
+
+The [native queue-capacity comparison](evidence/b2-wave-16/w16-hbm3e-banked-guard-capacity.json) used the same
+four-lane geometry with one native controller slot per lane and a
+real held lane-zero return in both topologies. Three peers completed reads during the actual native
+VALID-without-READY block in the banked topology. In the unchanged
+shared topology, the peers were admitted but none issued or completed
+a data read until lane zero could advance. Healthy lane refresh
+continued in both, and both drained all five genuine requests.
+This is a verification-only checkpoint, not a throughput benchmark.
+The [design](../../hw/rtl/hbm3e/BANKED_GUARD_CAPACITY_PROOF.md) differentiates the paired dispatch observations from physical timing. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

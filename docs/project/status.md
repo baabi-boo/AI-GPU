@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`ebc1250`](https://github.com/baabi-boo/AI-GPU/commit/ebc1250343da557723a1d22542150cd7ffd0c6fd)
-counts **99,134 / 500,000 production lines** (19.83%) and **156,507 separate verification lines**.
+The local verified program snapshot at [`4ec277e`](https://github.com/baabi-boo/AI-GPU/commit/4ec277e94f5c2d1a6b955ffc5bb3d1cd2003e0e2)
+counts **99,134 / 500,000 production lines** (19.83%) and **157,507 separate verification lines**.
+The [native queue-capacity comparison](evidence/b2-wave-16/w16-hbm3e-banked-guard-capacity.json) used the same
+four-lane geometry with one native controller slot per lane and a
+real held lane-zero return in both topologies. Three peers completed reads during the actual native
+VALID-without-READY block in the banked topology. In the unchanged
+shared topology, the peers were admitted but none issued or completed
+a data read until lane zero could advance. Healthy lane refresh
+continued in both, and both drained all five genuine requests.
+This is a verification-only checkpoint, not a throughput benchmark.
 The [banked guarded HBM wrapper](evidence/b2-wave-16/w16-hbm3e-banked-guarded.json) passed **1,909 checks**.
 Three peer lanes completed actual work while lane zero's physical
 read command was held, and again while its accepted read still
