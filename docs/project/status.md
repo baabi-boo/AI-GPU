@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,094 / 500,000 production lines** (22.22%) and **252,525 separate verification lines**.
-The fresh configured standalone controller and package runs used [`9247b9e`](https://github.com/baabi-boo/AI-GPU/commit/9247b9ecc09f0b72f72722a8043c3f2b6eacc37e).
+This release tree counts **111,796 / 500,000 production lines** (22.36%) and **255,138 separate verification lines**.
+The fresh configured mounted run used [`cca222b`](https://github.com/baabi-boo/AI-GPU/commit/cca222b5361a5e47c7552359233d74448154eca8).
+The [optional P2 paired permission mesh](evidence/b2-wave-16/w16-p2-clean-paired-permission-guarded-rs-soc.json) passed **55,958** checks in each independently linked mounted run.
+Two cores acquired clean read permissions for opposite halves of one
+physical line, with independently observed valid data rows and a
+common directory way. The last lower release left the upper permission
+and data intact; the last upper release cleared metadata only. The
+other home paid a genuine response while the older lower modeled read
+was still owed. The protocol waits for actual data and permission
+receipts before granting. Separate pin-level guard and coordinator
+tests do not imply hardware or mounted fault recovery.
+
 The [optional L2 clean paired permission directory](evidence/b2-wave-16/w16-l2-clean-paired-permission-dir.json) passed **6,729** checks per direct or configured verification set.
 The standalone controller stores independent lower and upper reader
 masks in one ECC-protected physical RAM row; the final lower release

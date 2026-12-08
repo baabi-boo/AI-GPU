@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P132 release tree has 111,094 verified
-production lines and 252,525 separate verification lines. The configured
-standalone permission directory ran at [`9247b9e`](https://github.com/baabi-boo/AI-GPU/commit/9247b9ecc09f0b72f72722a8043c3f2b6eacc37e). The earlier
+Wave 16 is **in progress**. This P133 release tree has 111,796 verified
+production lines and 255,138 separate verification lines. The configured
+paired permission mesh ran at [`cca222b`](https://github.com/baabi-boo/AI-GPU/commit/cca222b5361a5e47c7552359233d74448154eca8). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,16 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional P2 paired permission mesh](evidence/b2-wave-16/w16-p2-clean-paired-permission-guarded-rs-soc.json) passed **55,958** checks in each independently linked mounted run.
+Two cores acquired clean read permissions for opposite halves of one
+physical line, with independently observed valid data rows and a
+common directory way. The last lower release left the upper permission
+and data intact; the last upper release cleared metadata only. The
+other home paid a genuine response while the older lower modeled read
+was still owed. The protocol waits for actual data and permission
+receipts before granting. Separate pin-level guard and coordinator
+tests do not imply hardware or mounted fault recovery.
 
 The [optional L2 clean paired permission directory](evidence/b2-wave-16/w16-l2-clean-paired-permission-dir.json) passed **6,729** checks per direct or configured verification set.
 The standalone controller stores independent lower and upper reader

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "milestone": "P133",
+  "evidence_level": "rtl_verified",
+  "scope": "Opt-in actual two-node RTL mesh with separate physical SRAM data halves and shared full-line clean permission row; modeled guarded RS backing only",
+  "parent": "c69c4e5cb17ee80dbbe6c1754fe4bb4a3d051e06",
+  "direct_source": "4f3cc6d7c6dbeb6c7e48575c0b4162380c20c70b",
+  "direct_tree": "51157c6726ea50ac6fe33e50ebf84dcb9c771484",
+  "named_source": "cca222b5361a5e47c7552359233d74448154eca8",
+  "named_tree": "5172501605d81e133dac0056326f62a00f48d061",
+  "production_loc": 111796,
+  "production_delta": 702,
+  "rtl_loc": 102643,
+  "verification_loc_separate": 255138,
+  "production_remaining": 388204,
+  "mounted_checks_per_direct_or_configured_set": 55958,
+  "mounted_cycles": 610,
+  "direct": {
+    "translated": {
+      "sha256": "702ffc7d5eadd06224448e47424d8e7ce69b022934572232fa829defd7411a51",
+      "members": 103
+    },
+    "compiled": {
+      "sha256": "ff00ba1c0e67ceba9695e382084a1af57f20f101fe22780044e13ec5422e7841",
+      "members": 118
+    },
+    "linked": {
+      "sha256": "da071aa61e1fd97e33cf63dbe54f905bd30f57d96e43bfd942e913c06afd4a68",
+      "members": 18
+    },
+    "elf_sha256": "0bec17d0b5f689225def7c7368030257387c70c62aa32c3bbda101d626fecdf0",
+    "stdout_sha256": "d595d7c7e57a3c20e2977a86357d449d698834b9b72c02376bb92338950a7354"
+  },
+  "configured": {
+    "summary_sha256": "5026e59efd2e8fc00e3d1430ccbfff481ab6a1bd161e8ea15d6f502c39e687f4",
+    "tracked_roles": 132,
+    "zero_exit_stages": 42,
+    "elf_sha256": "b11012017fe1281d1b785754fdeade9016ffc4e10e2a76a845f9cd74d5a9df8a",
+    "archive_sha256": "aa46994e188d99b577e7811385fc20143aa15f9def64aeaf89067ada6ec0e733",
+    "archive_members": 196,
+    "actual_default_stdout_byte_matches_direct": true
+  },
+  "actual_observations": {
+    "core_take": 7,
+    "core_pay": 7,
+    "phy_read_lanes": 11,
+    "autonomous_refresh_lanes": 15,
+    "bank_installs": 3,
+    "warm_bank_reads": 1,
+    "dir_lookup": 7,
+    "dir_write": 5,
+    "dir_verify_reads": 5,
+    "dir_verified": 5,
+    "dir_already": 1,
+    "dir_not_reader": 1,
+    "same_line_dir_way": 0,
+    "lower_bank_row": 4,
+    "upper_bank_row": 5,
+    "low_permission": 32850,
+    "paired_permission": 32886,
+    "upper_permission": 32868,
+    "last_permission": 0,
+    "early_phy_hold": 16,
+    "peer_public_pay_at": 192,
+    "lower_phy_pay_at": 201,
+    "lower_local_retire_at": 266,
+    "lower_eject_at": 279,
+    "lower_public_pay_at": 289,
+    "upper_accepted_at": 290,
+    "lower_verified_at": 263,
+    "upper_verified_at": 389,
+    "last_verified_at": 581,
+    "last_public_pay_at": 601,
+    "upper_block_after_eject": 8
+  },
+  "separate_pin_level": {
+    "guard": {
+      "checks": 312,
+      "cycles": 37,
+      "archive": {
+        "sha256": "a8a96ee88f0eb2b7e4856664942475da248373f6a128c1c90f38f4f9bfad0be3",
+        "members": 36
+      }
+    },
+    "coordinator": {
+      "checks": 4114,
+      "cases": 7,
+      "archive": {
+        "sha256": "1dda32362405469c8d17c1b2ced5e01e7862726b6bbf71f95ad6454fa0171fe8",
+        "members": 47
+      }
+    },
+    "test_only_compiled_counterfactuals": {
+      "missing_sibling_comparison": {
+        "exit": 1,
+        "cycle": 34,
+        "archive": {
+          "sha256": "d91ebd28c5b9e6a8dc5cac4289945f3b9dda11e42a1274f5b8dc44e64d131288",
+          "members": 35
+        },
+        "scope": "prospective wrong READY before sampling, not an accepted metadata write"
+      },
+      "missing_late_hard_veto": {
+        "exit": 1,
+        "cycle": 44,
+        "archive": {
+          "sha256": "6e995bfa429b01386e71f3d24a93a955fd4eb96af85296ea6c4489806672791d",
+          "members": 35
+        },
+        "scope": "wrong new outward offer before public acceptance, not an accepted data grant"
+      }
+    },
+    "scope": "Modeled independent child pins, not mounted fault injection or hardware."
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}
