@@ -5,8 +5,21 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`6341fcc`](https://github.com/baabi-boo/AI-GPU/commit/6341fcc836a46c9e6edcf7217d4f6fec67ffbfb8)
-counts **107,931 / 500,000 production lines** (21.59%) and **225,423 separate verification lines**.
+The local verified program snapshot at [`ba2cf8c`](https://github.com/baabi-boo/AI-GPU/commit/ba2cf8c9117396943a56e50cec15e63d810f746e)
+counts **108,310 / 500,000 production lines** (21.66%) and **227,857 separate verification lines**.
+The [optional paid stock DXA barrier discard](evidence/b2-wave-16/w16-dxa-stock-failure-discard.json)
+passed **373,087** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failure-discard`. The decoder emitted 37 transient
+bytes, while each selected destination committed exactly 32 bytes before
+the matching modeled upper backing READ error paid. The original
+unsuccessful host result and the matching role
+drains paid before each real reserved barrier state RAM was cleared. Both
+receipts were held independently. Neither discard wrote the phase port,
+woke a warp, retired the group, or released the source. A separate real stock
+barrier fixture passed **1,552** checks including ordinary local reuse of its
+slot after discard; it is not a second full-stock job or recovery proof.
+Generated copies do not count toward the production LOC target.
+
 The [optional ownerless dirty-resident read drain](evidence/b2-wave-16/w16-p2-typed-coherent-rs-resident-drain.json)
 passed **25,128** checks in each of two fresh mounted builds, including
 `make wave16-p2-typed-coherent-rs-resident-drain`. A genuine resident PUTM

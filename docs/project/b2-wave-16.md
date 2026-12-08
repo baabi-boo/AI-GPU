@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`6341fcc`](https://github.com/baabi-boo/AI-GPU/commit/6341fcc836a46c9e6edcf7217d4f6fec67ffbfb8):
-107,931 production lines and 225,423 separate verification lines. The earlier
+[`ba2cf8c`](https://github.com/baabi-boo/AI-GPU/commit/ba2cf8c9117396943a56e50cec15e63d810f746e):
+108,310 production lines and 227,857 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,19 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional paid stock DXA barrier discard](evidence/b2-wave-16/w16-dxa-stock-failure-discard.json)
+passed **373,087** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failure-discard`. The decoder emitted 37 transient
+bytes, while each selected destination committed exactly 32 bytes before
+the matching modeled upper backing READ error paid. The original
+unsuccessful host result and the matching role
+drains paid before each real reserved barrier state RAM was cleared. Both
+receipts were held independently. Neither discard wrote the phase port,
+woke a warp, retired the group, or released the source. A separate real stock
+barrier fixture passed **1,552** checks including ordinary local reuse of its
+slot after discard; it is not a second full-stock job or recovery proof.
+Generated copies do not count toward the production LOC target.
 
 The [optional ownerless dirty-resident read drain](evidence/b2-wave-16/w16-p2-typed-coherent-rs-resident-drain.json)
 passed **25,128** checks in each of two fresh mounted builds, including

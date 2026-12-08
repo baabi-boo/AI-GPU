@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "milestone": "P120",
+  "evidence_level": "rtl_verified",
+  "physical_gates_waived": false,
+  "scope": "optional paid failed-group local reserved stock barrier discard; no group retirement, source release, default-path or physical HBM evidence",
+  "measured_direct_source": "2ee0752ed2e3a819f3d9f26c590b2ce71cc94423",
+  "measured_direct_tree": "24c0342219f82264e949a1aa7e52ab16da11a28d",
+  "configured_source": "ba2cf8c9117396943a56e50cec15e63d810f746e",
+  "configured_tree": "bfdd5ed137e97e4c301e73b23eb288a86244c194",
+  "configured_summary_sha256": "e5322760161151cfacb879ddbfb6eb2fe339c0d74e534588caefef01bfda1850",
+  "configured_native_sha256": "a4012658b2d901d1065a018ab92b2905db4ce6fad37355972aac99ec51d0dfc6",
+  "configured_native_archive_sha256": "2086e43710f55d90d2f05c04cd069ecbee0ee05e557a67e87eaf2a8cd2e777d5",
+  "configured_native_members": 176,
+  "configured_logged_steps": 80,
+  "configured_source_binding_note": "The release generator removes one trailing blank outside a string compared with the measured private direct generator. Both produce byte-identical exact C++ and receipt.",
+  "production_loc": 108310,
+  "production_delta": 379,
+  "verification_loc_separate": 227857,
+  "production_remaining": 391690,
+  "four_mounted_modes_checks_per_build": 373087,
+  "mounted_cases": {
+    "mounted": {
+      "checks": 178538,
+      "cycles": 3119,
+      "stdout_sha256": "0a13db4955004591068a0a6cd0b0d9592bc1fa4c448a45f817c1e0795f92a000"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 104669,
+      "cycles": 1886,
+      "stdout_sha256": "8c57b00823d29583661a1a7621d3975652839fec2dda428c210227e9edb82227"
+    },
+    "upper-b-read-media-error": {
+      "checks": 86387,
+      "cycles": 1557,
+      "stdout_sha256": "ecbddbd26c5c6e106aa4a3edcb1469df8134c10e1f3f805402ad98ad2e61707b"
+    },
+    "wrong-first": {
+      "checks": 3493,
+      "cycles": 64,
+      "stdout_sha256": "ae224ce1c28851a0906ff4f92e59f5c8fb48d336a66222989636a898e3b4a0f8"
+    }
+  },
+  "direct_native_sha256": "39ec95778b8e25d3c12e72f9a68c9f4d04d08061f377c137d873cbee11f0e72e",
+  "direct_native_archive_sha256": "f34def31a42a6a05a075219cf130e0e33d984d336cb19d075648e272442e7d0b",
+  "direct_native_members": 118,
+  "native_source_closure": {
+    "explicit_hdl": 59,
+    "actual_opens": 196,
+    "frozen_diagnostic_count": 11
+  },
+  "actual_failure": {
+    "transient_decoded_bytes": 37,
+    "original_committed_bytes": {
+      "role0": 32,
+      "role2": 32
+    },
+    "real_discard_writes": {
+      "slot3": 1,
+      "slot5": 1
+    },
+    "receipt_hold_cycles": {
+      "role0": 8,
+      "role2": 17
+    },
+    "phase_write_on_discard": 0,
+    "stock_wake": 0,
+    "normal_group_retire": 0,
+    "source_release": 0
+  },
+  "isolated": {
+    "owner": {
+      "checks": 1666,
+      "modes": 5,
+      "archive_sha256": "b144f25db384f88e66e1b3e22c50c64fad20730d91076bee4096e8fb1940035b",
+      "generic_cells": 109,
+      "ports": 49,
+      "scope": "public-pin modeled boundary; no stock RAM"
+    },
+    "paid_provenance": {
+      "ports": 44,
+      "generic_cells": 173,
+      "yosys_json_sha256": "c71a3afc36cd0c3bf24c4e3aeafaf6d7cbfa3819050977bba2f9a7726b1cd278"
+    },
+    "actual_stock_lower": {
+      "checks": 1552,
+      "mode_counts": [
+        1077,
+        475
+      ],
+      "archive_sha256": "5554f3fdffd7743c7181354e1f77dbd40cba12cbaae42c947ccadbd4b468486f",
+      "scope": "original WCTL/TXBAR and real stock RAM; separate exact same-slot ordinary local rearm"
+    }
+  },
+  "causal_negative_controls": {
+    "premature-paid-pulse": {
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "causal_error": "FAIL dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile cycle=1510 group=0 phase=held public original group result cannot retire stock, source or selector discard activity preceded real paid public failure and exact member/owner seal",
+      "stdout_sha256": "9bcd7141ff0c1b312630f85c27a472d0e2239aff9622b1899ce674163eae5475",
+      "mutant_archive_sha256": "94db27dc1ac39f26fed6ab83fb09860e8310258f8a1a3f253e1822682388aba0",
+      "one_source_overlay": {
+        "lower/VX_bar_unit_reserved_discard.sv": {
+          "before": "c993392d3eb809f5ccf69af7956c3f536afb386b72b774e06a45496b3a05138f",
+          "after": "c993392d3eb809f5ccf69af7956c3f536afb386b72b774e06a45496b3a05138f"
+        },
+        "lower/VX_warp_shared_unit_reserved_discard.sv": {
+          "before": "83522c05f2ac6cd3586989cf030ba45c25da3fa886d37ce724c92665f51ef8d1",
+          "after": "83522c05f2ac6cd3586989cf030ba45c25da3fa886d37ce724c92665f51ef8d1"
+        },
+        "path-full/VX_core_guarded_role_failure_discard.sv": {
+          "before": "bda9c64238b63e806528749b71e55350b09e6dc3441ecd129758d00f8ef342dc",
+          "after": "bda9c64238b63e806528749b71e55350b09e6dc3441ecd129758d00f8ef342dc"
+        },
+        "path-full/VX_dxa_v2_guarded_role_island_failure_discard.sv": {
+          "before": "21a00160d1e7473fb8611d3dd9e557809102683a6d81c0277d92f69ab2935b76",
+          "after": "21a00160d1e7473fb8611d3dd9e557809102683a6d81c0277d92f69ab2935b76"
+        },
+        "path-full/VX_dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile_failure_discard.sv": {
+          "before": "eab57a66a77ce9ff5c328678b760da2b3f8550cf9e6641d9d5806e82c9f388eb",
+          "after": "9d25d74c3636a7245a1eb19359ebf98c58b8f42db567f77fb8fbbb9b3b36572d"
+        },
+        "path-full/VX_dxa_v2_rv64_guarded_role_pair_tile_failure_discard.sv": {
+          "before": "e29bc565a36b8fc255bffbaf03aedc6feae2719c8a3935fd6c33070a014fa10a",
+          "after": "e29bc565a36b8fc255bffbaf03aedc6feae2719c8a3935fd6c33070a014fa10a"
+        },
+        "path-full/VX_scheduler_failure_discard.sv": {
+          "before": "5b56f7470e0c9fc5bd17b75e850d1860d085aac580291aecff037b97f581be8e",
+          "after": "5b56f7470e0c9fc5bd17b75e850d1860d085aac580291aecff037b97f581be8e"
+        },
+        "path-full/tb_dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile_failure_discard_top.sv": {
+          "before": "833a778bfe4b73aa1814a70df709bcb5f230e2fb0f479310da3b5c2910768ff5",
+          "after": "833a778bfe4b73aa1814a70df709bcb5f230e2fb0f479310da3b5c2910768ff5"
+        }
+      }
+    },
+    "phase-write": {
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "causal_error": "FAIL dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile cycle=1521 group=0 phase=hold independent typed local discard receipts after paid stock failure paid barrier clear did not use actual reserved RAM slot, phase and one event",
+      "stdout_sha256": "1665c394388022b14546fb81c9a0eb0eb6dd3a4b3a43cd275275e86b53c1d05d",
+      "mutant_archive_sha256": "3562be5d6faa18f5a3bc9d73a8b5937e82b2719c63446eae0f524f09fa7df37b",
+      "one_source_overlay": {
+        "lower/VX_bar_unit_reserved_discard.sv": {
+          "before": "c993392d3eb809f5ccf69af7956c3f536afb386b72b774e06a45496b3a05138f",
+          "after": "2e2d631e144106bbf114e1ccf753b4e12e25b98f8af1fa745a0f4c2478ff6079"
+        },
+        "lower/VX_warp_shared_unit_reserved_discard.sv": {
+          "before": "83522c05f2ac6cd3586989cf030ba45c25da3fa886d37ce724c92665f51ef8d1",
+          "after": "83522c05f2ac6cd3586989cf030ba45c25da3fa886d37ce724c92665f51ef8d1"
+        },
+        "path-full/VX_core_guarded_role_failure_discard.sv": {
+          "before": "bda9c64238b63e806528749b71e55350b09e6dc3441ecd129758d00f8ef342dc",
+          "after": "bda9c64238b63e806528749b71e55350b09e6dc3441ecd129758d00f8ef342dc"
+        },
+        "path-full/VX_dxa_v2_guarded_role_island_failure_discard.sv": {
+          "before": "21a00160d1e7473fb8611d3dd9e557809102683a6d81c0277d92f69ab2935b76",
+          "after": "21a00160d1e7473fb8611d3dd9e557809102683a6d81c0277d92f69ab2935b76"
+        },
+        "path-full/VX_dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile_failure_discard.sv": {
+          "before": "eab57a66a77ce9ff5c328678b760da2b3f8550cf9e6641d9d5806e82c9f388eb",
+          "after": "eab57a66a77ce9ff5c328678b760da2b3f8550cf9e6641d9d5806e82c9f388eb"
+        },
+        "path-full/VX_dxa_v2_rv64_guarded_role_pair_tile_failure_discard.sv": {
+          "before": "e29bc565a36b8fc255bffbaf03aedc6feae2719c8a3935fd6c33070a014fa10a",
+          "after": "e29bc565a36b8fc255bffbaf03aedc6feae2719c8a3935fd6c33070a014fa10a"
+        },
+        "path-full/VX_scheduler_failure_discard.sv": {
+          "before": "5b56f7470e0c9fc5bd17b75e850d1860d085aac580291aecff037b97f581be8e",
+          "after": "5b56f7470e0c9fc5bd17b75e850d1860d085aac580291aecff037b97f581be8e"
+        },
+        "path-full/tb_dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile_failure_discard_top.sv": {
+          "before": "833a778bfe4b73aa1814a70df709bcb5f230e2fb0f479310da3b5c2910768ff5",
+          "after": "833a778bfe4b73aa1814a70df709bcb5f230e2fb0f479310da3b5c2910768ff5"
+        }
+      }
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}
