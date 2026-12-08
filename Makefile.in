@@ -1051,3 +1051,16 @@ wave16-dxa-rv64-guarded-cta-pair-lz4:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_cta_pair_lz4.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_CTA_PAIR_LZ4_MAKE)"
+
+# Opt-in actual guarded CTA service through the stock local transaction barrier.
+.PHONY: wave16-dxa-guarded-cta-txbar-bridge
+W16_DXA_GUARDED_CTA_TXBAR_BRIDGE_OUT ?= $(CURDIR)/wave16-dxa-guarded-cta-txbar-bridge
+W16_DXA_GUARDED_CTA_TXBAR_BRIDGE_MAKE ?= make
+wave16-dxa-guarded-cta-txbar-bridge:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_DXA_GUARDED_CTA_TXBAR_BRIDGE_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_DXA_GUARDED_CTA_TXBAR_BRIDGE_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_guarded_cta_txbar_bridge.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_GUARDED_CTA_TXBAR_BRIDGE_MAKE)"
