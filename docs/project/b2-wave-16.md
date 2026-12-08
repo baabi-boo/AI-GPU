@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`823adc6`](https://github.com/baabi-boo/AI-GPU/commit/823adc6c9b6fde8e3d3d1878a89c341efa680dc1):
-94,611 production lines and 139,112 separate verification lines. The earlier
+[`ef1b4ac`](https://github.com/baabi-boo/AI-GPU/commit/ef1b4acfc268d03ee26d0f2f0669e1a78f29804e):
+94,858 production lines and 140,213 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1686,6 +1686,17 @@ SRAMs. Neither failed core waited, woke or loaded destination data.
 Successful groups retired both members together after host acceptance;
 the failed group did not admit a new lease.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_SERVICE.md) documents atomic reclaim and typed member ownership. Wave 16 remains open.
+
+## W16-DXA-RV64-MAILBOX-APERTURE: typed pre-cache routing
+
+The [private RV64 mailbox aperture](evidence/b2-wave-16/w16-dxa-rv64-mailbox-aperture.json) passed 4,406 checks
+against the real P53 mailbox and stock DCR flush producer. Equal
+native tags stayed associated with their original ports. A held
+private read kept the flush from advancing, and an ordinary posted
+write did not release the owner until its separate completion
+certificate arrived. The ordinary backing was modeled; the fixture
+did not execute firmware or qualify a production core route.
+The [design](../../hw/rtl/dxa/v2/RV64_MAILBOX_APERTURE.md) separates tag debt, fence order and trusted posted-store retirement. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

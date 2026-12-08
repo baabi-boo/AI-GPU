@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`823adc6`](https://github.com/baabi-boo/AI-GPU/commit/823adc6c9b6fde8e3d3d1878a89c341efa680dc1)
-counts **94,611 / 500,000 production lines** (18.92%) and **139,112 separate verification lines**.
+The local verified program snapshot at [`ef1b4ac`](https://github.com/baabi-boo/AI-GPU/commit/ef1b4acfc268d03ee26d0f2f0669e1a78f29804e)
+counts **94,858 / 500,000 production lines** (18.97%) and **140,213 separate verification lines**.
+The [private RV64 mailbox aperture](evidence/b2-wave-16/w16-dxa-rv64-mailbox-aperture.json) passed 4,406 checks
+against the real P53 mailbox and stock DCR flush producer. Equal
+native tags stayed associated with their original ports. A held
+private read kept the flush from advancing, and an ordinary posted
+write did not release the owner until its separate completion
+certificate arrived. The ordinary backing was modeled; the fixture
+did not execute firmware or qualify a production core route.
 The [paired private RV64 role service](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-service.json) passed 53,478 checks.
 Two real private stock cores each completed first in a different group
 while the other's mailbox read was held. Across two successful groups,
