@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`ff4ecf2`](https://github.com/baabi-boo/AI-GPU/commit/ff4ecf285e6c6886a5da1ffdf16c17a7e1e0d480)
-counts **92,425 / 500,000 production lines** (18.48%) and **127,817 separate verification lines**.
+The local verified program snapshot at [`b83dcf7`](https://github.com/baabi-boo/AI-GPU/commit/b83dcf7fc4b7c3731e7958b5d92100e3fc09bffb)
+counts **92,425 / 500,000 production lines** (18.48%) and **130,365 separate verification lines**.
+The [private RV64 firmware and TXBAR test](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-txbar.json) passed
+23,144 checks. In the isolated core build, successful firmware waited
+at the actual stock barrier, resumed on one TXBAR, and loaded the
+completed local data. The failed kernel read a typed error reporting
+four committed bytes, skipped WAIT and the local load, and drained
+without clearing the quarantined barrier.
 The [guarded stock-local transaction barrier bridge](evidence/b2-wave-16/w16-dxa-guarded-cta-txbar-bridge.json)
 passed 5,111 checks. Genuine stock barrier operations accepted
 EXPECT and ARRIVE before the bridge issued one stock barrier
