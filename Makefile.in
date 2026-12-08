@@ -1760,6 +1760,19 @@ wave16-p2-guarded-rs-single-die:
 	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_p2_guarded_rs_single_die.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_P2_GUARDED_RS_SINGLE_DIE_MAKE)"
 
+# Opt-in single-sector core guard through the existing single-die P2/RS path.
+.PHONY: wave16-p2-single-sector-guarded-rs
+W16_P2_SINGLE_SECTOR_GUARDED_RS_OUT ?= $(CURDIR)/wave16-p2-single-sector-guarded-rs
+W16_P2_SINGLE_SECTOR_GUARDED_RS_MAKE ?= make
+wave16-p2-single-sector-guarded-rs:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -B -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_P2_SINGLE_SECTOR_GUARDED_RS_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_P2_SINGLE_SECTOR_GUARDED_RS_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_p2_single_sector_guarded_rs_soc_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_P2_SINGLE_SECTOR_GUARDED_RS_MAKE)"
+
 # Opt-in actual frozen L2 clean lower-sector read through mounted guarded memory.
 .PHONY: wave16-l2-p2-guarded-clean-fill-top
 W16_L2_P2_GUARDED_CLEAN_FILL_TOP_OUT ?= $(CURDIR)/wave16-l2-p2-guarded-clean-fill-top
