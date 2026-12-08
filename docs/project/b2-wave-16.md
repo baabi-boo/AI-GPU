@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`765ab2c`](https://github.com/baabi-boo/AI-GPU/commit/765ab2c5b310d8706cca4d4e4c66674d56431542):
-103,018 production lines and 187,156 separate verification lines. The earlier
+[`0d40b0a`](https://github.com/baabi-boo/AI-GPU/commit/0d40b0a04f91f0eacccb37523440f23606c92ee5):
+103,221 production lines and 188,761 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2126,6 +2126,24 @@ This opt-in path shares packed record types with P2, not the legacy
 fill-only response path or a physical-memory qualification.
 
 The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_P2_BACKING_TOP.md) describes the explicit write-terminal contract. Wave 16 remains open.
+
+## W16-L2-P2-GUARDED-CLEAN-FILL-TOP: actual clean lower-sector cache read
+
+The [clean L2 read through guarded memory](evidence/b2-wave-16/w16-l2-p2-guarded-clean-fill-top.json) passed
+**5,123** mounted checks. A real frozen cache miss waited for its
+original physical read return while the separate typed peer completed.
+The matching result fed one genuine cache-bank fill and its acknowledgment.
+The original DATA_E reply stayed held. The same address under a different
+transaction ID then read the actual cached bank and returned DATA_S
+without another backing read. A second genuine modeled memory read failed
+and produced the original poisoned cache result without a fill.
+Three unsupported addresses returned tagged local errors without touching
+the cache or memory. The rejected-first format passed **1,131**
+checks with no application traffic and refresh on all four lanes. The
+scope is the aligned lower 64-byte sector and one read-only requester.
+It does not change legacy writeback, default routing, or physical gates.
+
+The [design](../../hw/rtl/coherence/dir/L2_P2_GUARDED_CLEAN_FILL_ENDPOINT.md) describes the actual frozen cache and narrowly scoped fill contract. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

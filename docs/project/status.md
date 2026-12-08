@@ -5,8 +5,21 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`765ab2c`](https://github.com/baabi-boo/AI-GPU/commit/765ab2c5b310d8706cca4d4e4c66674d56431542)
-counts **103,018 / 500,000 production lines** (20.60%) and **187,156 separate verification lines**.
+The local verified program snapshot at [`0d40b0a`](https://github.com/baabi-boo/AI-GPU/commit/0d40b0a04f91f0eacccb37523440f23606c92ee5)
+counts **103,221 / 500,000 production lines** (20.64%) and **188,761 separate verification lines**.
+The [clean L2 read through guarded memory](evidence/b2-wave-16/w16-l2-p2-guarded-clean-fill-top.json) passed
+**5,123** mounted checks. A real frozen cache miss waited for its
+original physical read return while the separate typed peer completed.
+The matching result fed one genuine cache-bank fill and its acknowledgment.
+The original DATA_E reply stayed held. The same address under a different
+transaction ID then read the actual cached bank and returned DATA_S
+without another backing read. A second genuine modeled memory read failed
+and produced the original poisoned cache result without a fill.
+Three unsupported addresses returned tagged local errors without touching
+the cache or memory. The rejected-first format passed **1,131**
+checks with no application traffic and refresh on all four lanes. The
+scope is the aligned lower 64-byte sector and one read-only requester.
+It does not change legacy writeback, default routing, or physical gates.
 The [packed slice-facing RS adapter](evidence/b2-wave-16/w16-hbm3e-banked-guarded-rs-p2-backing-top.json) passed
 **11,426** mounted checks. Two slices accepted the same local ID
 independently. A peer completed while an older actual repair held the
