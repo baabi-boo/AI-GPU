@@ -5,8 +5,28 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`9dab0b6`](https://github.com/baabi-boo/AI-GPU/commit/9dab0b6f3dedefba74946dc8d267746f63ce544a)
-counts **103,819 / 500,000 production lines** (20.76%) and **194,472 separate verification lines**.
+The local verified program snapshot at [`bb6b727`](https://github.com/baabi-boo/AI-GPU/commit/bb6b7274df14e7a9c0cbeb666138138fb62eef1c)
+counts **103,819 / 500,000 production lines** (20.76%) and **196,056 separate verification lines**.
+The [protected cross-beat raw Snappy path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-burst-snappy-tile.json) passed
+**71,136** mounted checks. Two distinct protected host writes and
+the original accepted B preceded the actual stock handoff. The existing
+decoder read 70 compressed bytes from two real modeled memory beats in
+ten smaller slices, decoded 72 bytes, and committed 72 bytes to each
+selected stock consumer. Two actual stock loads checked distinct words,
+including the final word derived from the upper source beat. Both stock
+owners drained; true group retirement preceded a separate checked release.
+
+The matched upper-read media-error case passed **44,770** checks.
+The first upper physical READ remained owed after five clean lower slices.
+When that error paid, 37 bytes had decoded but only 32 bytes per selected
+consumer had actually committed; track these as different counts. Both
+original members reported the same typed memory error and drained, without
+success-path stock loads, retirement, or source release. Earlier writes
+remained part of the actual history; no rollback is claimed. The
+rejected-first case passed **1,708** checks with no demand
+acceptance and actual refresh on all four modeled lanes. This is an
+opt-in modeled raw Snappy frame crossing two physical source beats,
+not one native read crossing a beat or full stock-memory readback.
 The [protected two-beat host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-burst-top.json) passed
 **6,254** mounted checks. An older same-ID AXI B did not pay a
 newly armed upload. The two selected full writes earned separate real

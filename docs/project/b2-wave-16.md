@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`9dab0b6`](https://github.com/baabi-boo/AI-GPU/commit/9dab0b6f3dedefba74946dc8d267746f63ce544a):
-103,819 production lines and 194,472 separate verification lines. The earlier
+[`bb6b727`](https://github.com/baabi-boo/AI-GPU/commit/bb6b7274df14e7a9c0cbeb666138138fb62eef1c):
+103,819 production lines and 196,056 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2227,6 +2227,31 @@ This checkpoint covers the opt-in protected upload and external loan,
 not stock decoding, arbitrary bursts or physical memory.
 
 The [design](../../hw/rtl/dxa/v2/HOST_FILL_BURST_OWNER.md) records the retained source and AXI ownership boundary. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-RS-HOST-BURST-SNAPPY-TILE: protected cross-beat raw Snappy
+
+The [protected cross-beat raw Snappy path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-burst-snappy-tile.json) passed
+**71,136** mounted checks. Two distinct protected host writes and
+the original accepted B preceded the actual stock handoff. The existing
+decoder read 70 compressed bytes from two real modeled memory beats in
+ten smaller slices, decoded 72 bytes, and committed 72 bytes to each
+selected stock consumer. Two actual stock loads checked distinct words,
+including the final word derived from the upper source beat. Both stock
+owners drained; true group retirement preceded a separate checked release.
+
+The matched upper-read media-error case passed **44,770** checks.
+The first upper physical READ remained owed after five clean lower slices.
+When that error paid, 37 bytes had decoded but only 32 bytes per selected
+consumer had actually committed; track these as different counts. Both
+original members reported the same typed memory error and drained, without
+success-path stock loads, retirement, or source release. Earlier writes
+remained part of the actual history; no rollback is claimed. The
+rejected-first case passed **1,708** checks with no demand
+acceptance and actual refresh on all four modeled lanes. This is an
+opt-in modeled raw Snappy frame crossing two physical source beats,
+not one native read crossing a beat or full stock-memory readback.
+
+The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_HOST_BURST_SNAPPY_TILE.md) bounds the exact source and stock scope. Reused projected RTL adds no counted production LOC. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
