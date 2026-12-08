@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`e29f4dc`](https://github.com/baabi-boo/AI-GPU/commit/e29f4dc5d690e1d7cedc0322d993fbd5d2165701):
-96,613 production lines and 146,484 separate verification lines. The earlier
+[`16fab0f`](https://github.com/baabi-boo/AI-GPU/commit/16fab0f5a0f3660fcfea360ab4a9e66ccd543117):
+97,284 production lines and 147,822 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1760,6 +1760,20 @@ qualify boot. A held success receipt did not mount until host
 acceptance, and accepting one during a current transport fault did
 not mount. This is a standalone boot block, not a CPU boot test.
 The [design](../../hw/rtl/hbm3e/GUARDED_BOOT_PROVISIONER.md) documents one-shot ownership, real readback and independently held reports. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-BOOT-TILE: shared cold boot and paired runtime
+
+The [shared boot and paired RV64 tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-boot-tile.json) passed
+78,047 checks through one real HBM guard/controller with a
+modeled PHY. The host provisioned the cold memory and both stock
+processors then used it without resetting or reseeding the controller.
+A bad physical write, clean-but-wrong readback, or a fault at acceptance
+of a held success receipt could not authorize runtime. Metadata could
+not overlap any of the prepared payload, even outside the current
+job's subset. The existing five-client command also reproduced its
+full 94,803-check result on the shared
+fabric without enabling the boot client.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_BOOT_TILE.md) documents exact boot-to-runtime mode conversion and legacy behavior. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

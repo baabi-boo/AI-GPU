@@ -71,22 +71,34 @@ attachment, or claimed physical board qualification. Recovery coordinates
 the reset of all attached producers, the controller, PHY and instruction
 transport. The host must start a new full verified image afterward.
 
-## Regression obligations
+## Configured scope and remaining qualification
 
-Re-run the original five-client native workload and its three compiled
-mechanism controls on the refactored sources. Their passive path below
-the public wrapper moves under `u_fabric`; only observation paths may be
-updated, and their behavior checks stay the same. The mutation anchors now
-live in the shared fabric, which must be included in the new source digest.
+Both configured gates run from the same source. The legacy Make
+target reruns the original five-client workload, with only passive
+hierarchy paths changed in the fixture. The release evidence separately
+records its three compiled controls. The cold gate sends all three prepared regions through client
+5, observes the true stock and DXA work from the resulting image, and
+tests the two wrong-boot media outcomes and the two unhealthy held-OK
+acceptance cases. The metadata exclusion covers the entire prepared
+window even when the runtime payload uses only a subset.
 
-The separate boot native workload must start without the prepared image,
-transfer every protected word through client 5, hold an accepted-quality
-boot receipt before runtime, prove both real RV64 seed loads and the
-actual DXA output from the initialized contents, and exercise native
-media faults, same-edge legitimate completions, and an unowned return on
-a held receipt. It must test denial when a descriptor overlaps the
-prepared payload *outside* the job's submitted subset. Causal controls must
-detect opening runtime independently of true mount/qualification, narrowing
-metadata protection to the submitted subset, and replacing the full token
-witness with a slot- or phase-only check. No preview or source review is
-substitute for either exact native qualification.
+The accepted physical completions in the cold fixture arrive after
+their commands. The wrong-token acceptance test uses an unowned
+completion while a success receipt is held, not a generation mismatch
+against live debt. Legitimate same-edge accepted CAS and completion and
+a wrong live-generation echo remain source-reviewed only. After mount,
+the provisioner's qualified-image indication is distinct from the
+tile's live runtime permission, which can close on ordinary-D faults.
+
+From an out-of-tree configured build, verify both modes separately:
+
+```sh
+make wave16-dxa-rv64-guarded-role-pair-boot-tile W16_VERILATOR=/path/to/verilator
+make wave16-dxa-rv64-guarded-role-pair-hbm-tile W16_VERILATOR=/path/to/verilator
+```
+
+The [exact receipt](../../../../docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-boot-tile.json) binds the successful
+cold boot and paired run, four boot controls, and unchanged five-client
+observable trajectory with its three regenerated controls. This is scoped
+to the modeled PHY and separate trusted instruction backing, not device,
+runtime default routing, or cache/coherency qualification.

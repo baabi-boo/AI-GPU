@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`e29f4dc`](https://github.com/baabi-boo/AI-GPU/commit/e29f4dc5d690e1d7cedc0322d993fbd5d2165701)
-counts **96,613 / 500,000 production lines** (19.32%) and **146,484 separate verification lines**.
+The local verified program snapshot at [`16fab0f`](https://github.com/baabi-boo/AI-GPU/commit/16fab0f5a0f3660fcfea360ab4a9e66ccd543117)
+counts **97,284 / 500,000 production lines** (19.46%) and **147,822 separate verification lines**.
+The [shared boot and paired RV64 tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-boot-tile.json) passed
+78,047 checks through one real HBM guard/controller with a
+modeled PHY. The host provisioned the cold memory and both stock
+processors then used it without resetting or reseeding the controller.
+A bad physical write, clean-but-wrong readback, or a fault at acceptance
+of a held success receipt could not authorize runtime. Metadata could
+not overlap any of the prepared payload, even outside the current
+job's subset. The existing five-client command also reproduced its
+full 94,803-check result on the shared
+fabric without enabling the boot client.
 The [guarded HBM boot provisioner](evidence/b2-wave-16/w16-hbm3e-guarded-boot-provisioner.json) passed 12,003
 checks. Through the real guard/controller and a modeled PHY, the host
 wrote every word in three selected windows and the provisioner read
