@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "milestone": "P128",
+  "evidence_level": "rtl_verified",
+  "scope": "optional actual failed-pair collector validity 111 to 000 with raw and role receipt data and old group, endpoint, binder, selector, lender and peer ownership retained; no release or hardware qualification",
+  "direct_source": "b6877b96a5d2fc10a5c43181bd9857bc42435704",
+  "direct_tree": "91f036e6443efa7980b928cef7e4b34c960e7abb",
+  "named_source": "3d0e60cea98b0540161c96a2204de36863be6898",
+  "named_tree": "493ea2cd60ab6a573af44bee73f2c30699f4150c",
+  "production_loc": 110287,
+  "production_delta": 168,
+  "verification_loc_separate": 244641,
+  "production_remaining": 389713,
+  "checks_in_each_of_two_mounted_builds": 1432858,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 194103,
+      "cycles": 3119,
+      "stdout_sha256": "fdd570f956082c43eab4a1d3984b6bc294c0582ca5c9df5d6222237dd25e8a2b"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 114069,
+      "cycles": 1886,
+      "stdout_sha256": "b44ba7d3be20f07d7ab5c991d84cb2021f81427c38532ca2a694791b1f33d54e"
+    },
+    "upper-b-read-media-error": {
+      "checks": 97040,
+      "cycles": 1596,
+      "stdout_sha256": "94007fe7791b1549ec258041995159ee1f286c6574ac6a2073f5788958143ef5"
+    },
+    "wrong-first": {
+      "checks": 3783,
+      "cycles": 64,
+      "stdout_sha256": "8214548da7a05f606a9e8cc21da030278808dcfddafa76177c183e84915723a4"
+    },
+    "p124-maintenance": {
+      "checks": 102140,
+      "cycles": 1856,
+      "stdout_sha256": "fd9d1923622676916125aabc0f6066b3186b3955eece424302aac9ce4089d64e"
+    },
+    "p124-upper-write-media-error": {
+      "checks": 99352,
+      "cycles": 1733,
+      "stdout_sha256": "72b2eb6af994b1df959aac07092153d98f2ad74c1245cf6471e9828232f895cb"
+    },
+    "p125-custody": {
+      "checks": 102538,
+      "cycles": 1869,
+      "stdout_sha256": "d95fc4a28b608e7f8b91c90b78325f44106daa96317aba836a8ad6012839e9ef"
+    },
+    "p125-write-error-denied": {
+      "checks": 99810,
+      "cycles": 1749,
+      "stdout_sha256": "c2b42e878658fa2af7a3b223f0868c958715bb0e47cf50021f90923d8621ffe3"
+    },
+    "p126-binder-custody": {
+      "checks": 102922,
+      "cycles": 1882,
+      "stdout_sha256": "37e640a15ee35da86597995b933dfc57f341c7a297900fd0f7cd63e1e2c5ca38"
+    },
+    "p126-bad-p125-denied": {
+      "checks": 102880,
+      "cycles": 1882,
+      "stdout_sha256": "114364f82e653d6f3d495f7f69cfbf224af37aecc64ebaed9890151d5b1996a6"
+    },
+    "p127-route-custody": {
+      "checks": 103294,
+      "cycles": 1895,
+      "stdout_sha256": "0d25a288a2ed5a4f6e19b0115f57fe829e584a448eca60b3a163612f4cad81f2"
+    },
+    "p127-bad-p126-denied": {
+      "checks": 103286,
+      "cycles": 1895,
+      "stdout_sha256": "a1fae851d842510bfb9d1e9b6fc4a8dc27f2bf3a95561b0cbdf8d6770308990b"
+    },
+    "p128-receipt-detachment": {
+      "checks": 103821,
+      "cycles": 1908,
+      "stdout_sha256": "9e3f7370e57be276cf0601f62e89dac3e21033539ae21250f20017a7a08263ad"
+    },
+    "p128-bad-p127-denied": {
+      "checks": 103820,
+      "cycles": 1908,
+      "stdout_sha256": "059a5d8d9bd5a1d2a54f19079ca3cb6e0f287b4be082f2de7f97e3e7aa72f96a"
+    }
+  },
+  "direct_archive_sha256": "60075129c44da5cdb6877be5c9c910c975fcc207ebc3b33353dff239617c99b0",
+  "direct_archive_members": 144,
+  "named_summary_sha256": "d440d8fe8238d7c6986ddaf843b550ee1a31de2a45edcd8a9e1bb443bad29743",
+  "named_binary_sha256": "251d70fa773560508f96c5e602745d88489f6d77b333c9e603e167dc8f8118fb",
+  "named_archive_sha256": "8a38de5424d8e269fb0716030e513152f2af8e560c382f4cb55fee691e030dab",
+  "named_archive_members": 211,
+  "named_actual_steps": 123,
+  "named_tracked_source_roles": 307,
+  "actual_collector": {
+    "raw_capture_cycle": 1304,
+    "selected_role0_capture_cycle": 1451,
+    "selected_role2_capture_cycle": 1507,
+    "original_public_host_pay_cycle": 1517,
+    "original_private_pair_pay_cycle": 1518,
+    "original_private_pair_withdrawn_cycle": 1519,
+    "old_abort_commit_cycle": 1542,
+    "old_tombstones_cycle": 1543,
+    "prior_p127_paid_cycle": 1886,
+    "separate_command_cycle": 1887,
+    "actual_collector_take_cycle": 1888,
+    "observed_capture_change_cycle": 1889,
+    "lower_ack_paid_cycle": 1890,
+    "public_result_paid_cycle": 1899,
+    "public_result_held_cycles": 8,
+    "capture_mask_before": 7,
+    "capture_mask_after": 0,
+    "member_settled_before": 3,
+    "member_settled_after": 0,
+    "retained_actual_endpoint_mask": 3,
+    "retained_lender_lease_mask": 3,
+    "retained_route_mask": 2,
+    "paid_p127_bad_command": {
+      "status": 1,
+      "paid_cycle": 1883,
+      "denial_samples": 16,
+      "take_count": 0,
+      "scope": "mounted denial combines non-OK status and absent actual selector custody; status-only denial separately verified with modeled retained pins"
+    }
+  },
+  "separate_current_dcr": {
+    "checks": 103559,
+    "cycles": 1903,
+    "challenge_cycle": 1890,
+    "original_host_pay_at": 1517,
+    "original_inner_pay_at": 1518,
+    "original_inner_withdraw_at": 1519,
+    "p127_paid_at": 1886,
+    "detach_cmd_at": 1887,
+    "detach_take_at": 1888,
+    "collector_change_at": 1889,
+    "prospective_ack": 1,
+    "real_sealed_dcr_offer": 1,
+    "control_take": 0,
+    "raw_veto_before_sticky": 1,
+    "stopped": 1,
+    "detach_ack_pay": 0,
+    "public_result": 0,
+    "capture_before": 7,
+    "capture_after": 0,
+    "settled_before": 3,
+    "settled_after": 0,
+    "retained_tombstones": 3,
+    "retained_raw_status": 3,
+    "retained_role0_bytes": 32,
+    "retained_role2_bytes": 32,
+    "retained_route_failed": 1,
+    "retained_binder_failed": 1,
+    "retained_leases": 3,
+    "peer_qualified": 1,
+    "original_revoked": 2,
+    "quiet_tail": 12,
+    "release_a": 0,
+    "release_b": 0,
+    "stdout_sha256": "3b139507ac8650f1b5f855e712eecdc8bae5102120f90f20e740f532497f7088",
+    "binary_sha256": "db7dee8d485e3d5ec82a7f3f092c1cf99e15201358166bd0b45979adee770570",
+    "scope": "distinct C++ relink on same exact direct RTL; otherwise payable ACK blocked at c1890 before sticky, no acceptance or undo"
+  },
+  "isolated_coordinator": {
+    "checks": 4453,
+    "cycles": 915,
+    "cases": 131,
+    "modes": 10,
+    "ports": 45,
+    "cells": 159,
+    "archive_sha256": "44ebe30b730db5c27cc3fe9044fd19e988a7bd97b29b6e44305d7ea440f8751f"
+  },
+  "compiled_causal_controls": {
+    "held_prior": {
+      "actual_exit": 1,
+      "cycle": 1878,
+      "stdout_sha256": "2a9c141e3474014ad932ddefde09134224dfcf8f2e1dd0395b025d377cf82357",
+      "archive_sha256": "f014e32b975407db6bdb56015d7b551d296bc733f3174d7917d47fe5da3f95f9",
+      "scope": "sole premature P127 VALID-as-paid condition caught before malformed authorization sampled"
+    },
+    "retain_raw_valid": {
+      "actual_exit": 1,
+      "cycle": 1889,
+      "stdout_sha256": "1d80f671086b72df7af617624bdc23310c8e171d3dabfbb3286c18a5dbce3066",
+      "archive_sha256": "cc553ab7ddd11c79578820e7b71a763463b45598e3484354a0997de0e24cb1c0",
+      "scope": "sole deliberately retained raw valid bit caught by real mask observation before ACK or outward result"
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

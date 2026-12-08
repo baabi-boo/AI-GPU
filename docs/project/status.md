@@ -5,8 +5,20 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`4762bbd`](https://github.com/baabi-boo/AI-GPU/commit/4762bbd202b6df1febb8680e19c9ac126eec88af)
-counts **110,119 / 500,000 production lines** (22.02%) and **242,061 separate verification lines**.
+The local verified program snapshot at [`3d0e60c`](https://github.com/baabi-boo/AI-GPU/commit/3d0e60cea98b0540161c96a2204de36863be6898)
+counts **110,287 / 500,000 production lines** (22.06%) and **244,641 separate verification lines**.
+The [optional failed-pair receipt detachment](evidence/b2-wave-16/w16-dxa-stock-failed-pair-receipt-detachment.json) passed
+**1,432,858** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-pair-receipt-detachment`. The actual original
+public host and later private pair responses paid separately. After a
+genuine paid P127 success and distinct command, the original collector
+cleared all three real receipt-valid bits on a single checked edge, keeping the
+receipt data, both endpoint tombstones, active route and old leases.
+A genuine P127 BAD_COMMAND, with no route-state transition, left the
+collector intact. A separate **103,559**-check native simulation
+blocked otherwise payable ACK payment on a late sealed DCR without undoing
+the collector's state. No resource release or reuse is claimed.
+
 The [optional failed-source route custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-route-custody.json) passed
 **1,225,217** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-failed-source-route-custody`. A true paid P126

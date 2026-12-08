@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`4762bbd`](https://github.com/baabi-boo/AI-GPU/commit/4762bbd202b6df1febb8680e19c9ac126eec88af):
-110,119 production lines and 242,061 separate verification lines. The earlier
+[`3d0e60c`](https://github.com/baabi-boo/AI-GPU/commit/3d0e60cea98b0540161c96a2204de36863be6898):
+110,287 production lines and 244,641 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,18 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional failed-pair receipt detachment](evidence/b2-wave-16/w16-dxa-stock-failed-pair-receipt-detachment.json) passed
+**1,432,858** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-pair-receipt-detachment`. The actual original
+public host and later private pair responses paid separately. After a
+genuine paid P127 success and distinct command, the original collector
+cleared all three real receipt-valid bits on a single checked edge, keeping the
+receipt data, both endpoint tombstones, active route and old leases.
+A genuine P127 BAD_COMMAND, with no route-state transition, left the
+collector intact. A separate **103,559**-check native simulation
+blocked otherwise payable ACK payment on a late sealed DCR without undoing
+the collector's state. No resource release or reuse is claimed.
 
 The [optional failed-source route custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-route-custody.json) passed
 **1,225,217** checks in each of two fresh mounted builds, including
