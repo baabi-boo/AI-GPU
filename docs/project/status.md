@@ -5,8 +5,30 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`168b3e5`](https://github.com/baabi-boo/AI-GPU/commit/168b3e562ee470f405c40e1de386718d46ce301a)
-counts **104,732 / 500,000 production lines** (20.95%) and **203,845 separate verification lines**.
+The local verified program snapshot at [`0264190`](https://github.com/baabi-boo/AI-GPU/commit/02641909c4d29696dff719dc2ed47701df1a1c34)
+counts **104,925 / 500,000 production lines** (20.98%) and **205,352 separate verification lines**.
+The [bounded two-write host path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-mixed-write-pair-top.json) passed
+**25,240** checks across two modeled cases. In the
+**23,508**-check mounted case, one real bulk AW and one real
+scalar AW with distinct full IDs were live together. The second bulk W
+stayed with the older AW for eight forced wait samples, despite genuine
+scalar W readiness, and through the observed first bulk WRITE return
+sample. The older bulk W paid before the scalar W.
+
+The younger scalar masked write reached its matching modeled memory
+completion and offered its original B while the earlier bulk WRITE on
+another modeled lane was still owed. A scalar readback paid under that
+held B and older WRITE debt. Returning the bulk WRITE made both original
+Bs eligible; the held scalar B stayed selected for eight samples and was
+accepted first. A new scalar AW with the same full ID as the live bulk B
+was refused through that B's acceptance edge, then took on a later edge.
+The modeled backing saw 11 READs and three WRITEs. Actual readbacks
+verified both bulk beats and all untouched bytes of the masked scalar
+beat. The **1,732**-check wrong-first declaration admitted no
+demand while all four modeled lanes refreshed. Separately, the writer
+unit had three invocations; its malformed private-head checks did not
+contribute mounted evidence.
+
 The [mixed-profile host ingress](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-mixed-top.json) passed **25,582**
 checks across two modeled cases. In the **23,850**-check mounted
 case, a younger scalar read returned while two original bulk reads held

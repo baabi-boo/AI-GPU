@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`168b3e5`](https://github.com/baabi-boo/AI-GPU/commit/168b3e562ee470f405c40e1de386718d46ce301a):
-104,732 production lines and 203,845 separate verification lines. The earlier
+[`0264190`](https://github.com/baabi-boo/AI-GPU/commit/02641909c4d29696dff719dc2ed47701df1a1c34):
+104,925 production lines and 205,352 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2366,6 +2366,32 @@ observed one refresh on each modeled lane. Dispatcher unit tests,
 including the two directed invalid-head boundaries, are separate.
 
 The [design](../../hw/rtl/hbm3e/AXI_MIXED_PROFILE_DISPATCH.md) specifies ownership and refusal. The dispatcher adds 287 counted production RTL lines; projections and verification remain separate. Wave 16 remains open.
+
+## W16-HBM3E-AXI-BANKED-GUARDED-RS-SPAN-MIXED-WRITE-PAIR-TOP: bounded write overlap
+
+The [bounded two-write host path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-mixed-write-pair-top.json) passed
+**25,240** checks across two modeled cases. In the
+**23,508**-check mounted case, one real bulk AW and one real
+scalar AW with distinct full IDs were live together. The second bulk W
+stayed with the older AW for eight forced wait samples, despite genuine
+scalar W readiness, and through the observed first bulk WRITE return
+sample. The older bulk W paid before the scalar W.
+
+The younger scalar masked write reached its matching modeled memory
+completion and offered its original B while the earlier bulk WRITE on
+another modeled lane was still owed. A scalar readback paid under that
+held B and older WRITE debt. Returning the bulk WRITE made both original
+Bs eligible; the held scalar B stayed selected for eight samples and was
+accepted first. A new scalar AW with the same full ID as the live bulk B
+was refused through that B's acceptance edge, then took on a later edge.
+The modeled backing saw 11 READs and three WRITEs. Actual readbacks
+verified both bulk beats and all untouched bytes of the masked scalar
+beat. The **1,732**-check wrong-first declaration admitted no
+demand while all four modeled lanes refreshed. Separately, the writer
+unit had three invocations; its malformed private-head checks did not
+contribute mounted evidence.
+
+The [design](../../hw/rtl/hbm3e/AXI_MIXED_PROFILE_WRITE_PAIR.md) specifies ordered data credits and original response ownership. The write owner adds 193 counted production RTL lines; projections and verification remain separate. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
