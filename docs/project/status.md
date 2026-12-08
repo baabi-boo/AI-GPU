@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,796 / 500,000 production lines** (22.36%) and **256,324 separate verification lines**.
-The fresh configured mounted fault runs used [`68f85d1`](https://github.com/baabi-boo/AI-GPU/commit/68f85d1e69c1122862140936f5a7832d13279762).
+This release tree counts **111,855 / 500,000 production lines** (22.37%) and **257,323 separate verification lines**.
+The fresh configured paired release run used [`02a4c5a`](https://github.com/baabi-boo/AI-GPU/commit/02a4c5aa71bc023a18bc95783bf0ca1d81af1686).
+The [optional atomic paired cache-line release](evidence/b2-wave-16/w16-p2-clean-paired-release-guarded-rs-soc.json) passed **66,874** checks in each independently linked mounted run.
+A reader of only one half received a clean rejection without changing
+the shared permission row. Two successful paired releases each used
+one real same-way write and verified reread: the first preserved the
+other reader, and the last cleared the row. The public held ACK kept
+the same-line contender fenced until the older ACK was accepted. The release
+itself issued no storage request. The 135 standalone policy checks are separate.
+
 The [mounted paired-permission fault checks](evidence/b2-wave-16/w16-p2-clean-paired-permission-mount-faults.json) passed **70,056** checks in each direct or freshly configured two-model set.
 A matched modeled READ error paid a held clean NACK without failed-home
 directory access or data installation. A separately simulated correctable
