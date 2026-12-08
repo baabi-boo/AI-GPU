@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`ef1b4ac`](https://github.com/baabi-boo/AI-GPU/commit/ef1b4acfc268d03ee26d0f2f0669e1a78f29804e)
-counts **94,858 / 500,000 production lines** (18.97%) and **140,213 separate verification lines**.
+The local verified program snapshot at [`a991616`](https://github.com/baabi-boo/AI-GPU/commit/a9916165a3015e474e20d8a3302ad36e9a9f55b1)
+counts **95,061 / 500,000 production lines** (19.01%) and **141,351 separate verification lines**.
+The [opt-in production stock RV64 island](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-island.json) passed 28,891 checks.
+Real RV64 firmware read ordinary data before its private mailbox claim.
+Successful firmware waited, woke on the actual stock TXBAR and loaded
+its destination SRAM; a modeled guarded read failure did not wake it.
+Two real posted firmware outputs had to retire in modeled ordinary
+backing before their independently attested owner drains. Separate
+stock probes observed unsupported global and legacy requests without
+granting their hardware handshakes.
 The [private RV64 mailbox aperture](evidence/b2-wave-16/w16-dxa-rv64-mailbox-aperture.json) passed 4,406 checks
 against the real P53 mailbox and stock DCR flush producer. Equal
 native tags stayed associated with their original ports. A held

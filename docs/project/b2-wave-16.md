@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`ef1b4ac`](https://github.com/baabi-boo/AI-GPU/commit/ef1b4acfc268d03ee26d0f2f0669e1a78f29804e):
-94,858 production lines and 140,213 separate verification lines. The earlier
+[`a991616`](https://github.com/baabi-boo/AI-GPU/commit/a9916165a3015e474e20d8a3302ad36e9a9f55b1):
+95,061 production lines and 141,351 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1697,6 +1697,18 @@ write did not release the owner until its separate completion
 certificate arrived. The ordinary backing was modeled; the fixture
 did not execute firmware or qualify a production core route.
 The [design](../../hw/rtl/dxa/v2/RV64_MAILBOX_APERTURE.md) separates tag debt, fence order and trusted posted-store retirement. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-ISLAND: one opt-in production island
+
+The [opt-in production stock RV64 island](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-island.json) passed 28,891 checks.
+Real RV64 firmware read ordinary data before its private mailbox claim.
+Successful firmware waited, woke on the actual stock TXBAR and loaded
+its destination SRAM; a modeled guarded read failure did not wake it.
+Two real posted firmware outputs had to retire in modeled ordinary
+backing before their independently attested owner drains. Separate
+stock probes observed unsupported global and legacy requests without
+granting their hardware handshakes.
+The [design](../../hw/rtl/dxa/v2/GUARDED_ROLE_ISLAND.md) separates actual local stock wiring from outside-owner attestations. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
