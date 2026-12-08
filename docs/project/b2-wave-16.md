@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b52da42`](https://github.com/baabi-boo/AI-GPU/commit/b52da42d1e9dbcccc828f2a6e2e78d69c30a063c):
-99,965 production lines and 162,346 separate verification lines. The earlier
+[`12cba63`](https://github.com/baabi-boo/AI-GPU/commit/12cba63a5254e081fcdce449ed1735d38bfc58ee):
+100,153 production lines and 163,586 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1914,6 +1914,18 @@ that lane. The two held patrol
 results kept independent credit, and a separate known
 uncorrectable read returned a typed media failure without rewrite.
 The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_PATROL_SERVICE.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
+
+## W16-HBM3E-AXI-BANKED-SECDED-PATROL-TOP: banked AXI duplex access and SECDED ordering
+
+The [banked AXI SECDED path](evidence/b2-wave-16/w16-hbm3e-axi-banked-secded-patrol-top.json) passed **3,049 checks**.
+An older read of a scrubbing beat waited behind the true repair
+return. A younger read paid its guard receipt but could not pass
+the older host beat or free a third credit. An independent masked
+write returned B, and peers accepted refresh, while the repair
+was still owed. The last aligned beat below 4 GiB wrote and read
+back on lane three. Out-of-range and in-range page crossings
+returned their respective AXI errors without demand traffic.
+The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_SECDED_PATROL_TOP.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

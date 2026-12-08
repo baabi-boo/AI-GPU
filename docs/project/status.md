@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`b52da42`](https://github.com/baabi-boo/AI-GPU/commit/b52da42d1e9dbcccc828f2a6e2e78d69c30a063c)
-counts **99,965 / 500,000 production lines** (19.99%) and **162,346 separate verification lines**.
+The local verified program snapshot at [`12cba63`](https://github.com/baabi-boo/AI-GPU/commit/12cba63a5254e081fcdce449ed1735d38bfc58ee)
+counts **100,153 / 500,000 production lines** (20.03%) and **163,586 separate verification lines**.
+The [banked AXI SECDED path](evidence/b2-wave-16/w16-hbm3e-axi-banked-secded-patrol-top.json) passed **3,049 checks**.
+An older read of a scrubbing beat waited behind the true repair
+return. A younger read paid its guard receipt but could not pass
+the older host beat or free a third credit. An independent masked
+write returned B, and peers accepted refresh, while the repair
+was still owed. The last aligned beat below 4 GiB wrote and read
+back on lane three. Out-of-range and in-range page crossings
+returned their respective AXI errors without demand traffic.
 The [banked RS patrol service](evidence/b2-wave-16/w16-hbm3e-banked-rs-patrol-service.json) passed **6,016 checks**.
 All four lanes refreshed while the format was unbound, with no
 patrol or foreground admission. Three lanes later ran patrols.
