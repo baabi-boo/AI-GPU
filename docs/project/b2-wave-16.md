@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a2fc3a6`](https://github.com/baabi-boo/AI-GPU/commit/a2fc3a6573080b029b0e99dc6c2d4da1bdee2299):
-101,981 production lines and 176,117 separate verification lines. The earlier
+[`17a087d`](https://github.com/baabi-boo/AI-GPU/commit/17a087d659a4c03ad24f5cede9ec72c3e1387b22):
+101,981 production lines and 177,066 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2016,6 +2016,18 @@ read returned zero data and SLVERR without a rewrite. The rejected
 format accepted no AXI transaction while all four lanes still refreshed.
 
 See the [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_PATROL_TOP.md) for the exact mount and AXI boundaries. Wave 16 remains open.
+
+## W16-BANKED-GUARDED-RS-SPAN-SERVICE: widened global maintenance
+
+The [four-lane RS span service](evidence/b2-wave-16/w16-hbm3e-banked-guarded-rs-span-service.json) passed **5,691**
+checks after mounting and **1,022** with a rejected first
+format. The mounted test covered the last five beats below 4 GiB
+without wrapping and a capped span that dispatched only two lanes.
+A lane reported an uncorrectable error, but the group waited for a
+peer's genuine repair write to finish. The rejected format accepted
+no span or demand operation while all four lanes refreshed.
+
+The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_SPAN_SERVICE.md) states the individual lane and aggregate limits. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

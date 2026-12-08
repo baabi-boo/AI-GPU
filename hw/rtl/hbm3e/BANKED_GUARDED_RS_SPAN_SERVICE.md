@@ -28,4 +28,22 @@ and lanes. This is an opt-in modeled RS path; no default route, physical
 Chipkill, reset recovery, coherent cache contract, or mapped timing is
 qualified.
 
-Directed native evidence is pending.
+## Configured modeled evidence
+
+The [four-lane RS span service](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-banked-guarded-rs-span-service.json) passed **5,691**
+checks after mounting and **1,022** with a rejected first
+format. The mounted test covered the last five beats below 4 GiB
+without wrapping and a capped span that dispatched only two lanes.
+A lane reported an uncorrectable error, but the group waited for a
+peer's genuine repair write to finish. The rejected format accepted
+no span or demand operation while all four lanes refreshed.
+
+```sh
+make wave16-hbm3e-banked-guarded-rs-span-service W16_VERILATOR=/path/to/verilator
+```
+
+The mounted model produced four typed span outcomes, including
+an invalid-span result with no demand. The cold wrong-format model
+held a malformed input without accepting it or manufacturing that
+result. Generic Slang/Yosys reported zero structural problems, not
+mapped area, timing, or physical qualification.

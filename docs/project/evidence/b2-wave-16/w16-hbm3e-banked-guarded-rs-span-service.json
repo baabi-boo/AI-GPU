@@ -1,0 +1,522 @@
+{
+  "checked_source_sha256": {
+    "hw/dv/hbm_de/derive_p91_banked_guarded_rs_span_cpp.py": "40f079099b9cfb5433dd4afd3b539020c477d3ebb019e876eee9cf03968f2d45",
+    "hw/dv/hbm_de/derive_p91_banked_guarded_rs_span_sv.py": "ba93deb37903a9519a9474e9b5dffe2e591a759318c42d21a57bc067d488b211",
+    "hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_span_service.py": "7fba9731d3b351133c268258972c62a8f7ba99fe45d0121ce1370135a9bb3660",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service.cpp": "1ae57b050e0014cac80cd60a7daa251d5e5d65eaff4bccda9f26a18c143ff4b0",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_secded_span_service.cpp": "d7ae47adead052a9a2ccfc4be2bbea1b0e3df051a51cd71fad0c134017b04537",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_secded_span_service_top.sv": "49e3284864a87ebd16bd5eaf0eb2f818b11197dbeb5eacb89017dd2e51ff1cc0",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_secded_span_service.sv": "362191d2a97d78c58ceb44d479bac8ca6a2f93e7d20aa48b7691173f9cfa2566",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+    "hw/scripts/derive_hbm3e_banked_guarded_rs_span.py": "a2a7a564eda007a968ac600b0338074466d3f417a21120c9addb3245d38348e3"
+  },
+  "compiled_controls": {
+    "accept_span_before_mount": {
+      "binary_sha256": "92dfe92186cf2c19a844056138bdda58ca75465694b688ce35b05556ef573a20",
+      "first_failure": "FAIL hbm3e_banked_guarded_rs_span_service cycle 4 real pre-format held span, no child, PHY data or BAD_SPAN: closed media accepted a live span or fabricated BAD_SPAN/child/foreground work",
+      "mode": "wrong-first",
+      "native_exit": 1,
+      "scope": "With a malformed span held before declaration, the checker rejected the mutant's premature READY before any incorrect span acceptance or BAD_SPAN result.",
+      "source_sha256": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "stdout_sha256": "4bfdd753b66ea95b4131ed24698f9b1a2bd3d812b0a609dcae16e1642b60bfd5",
+      "variant_sha256": "5e458811a5c0170e61474b52a96fbbbc8042b5c28ad9b6c9b3ac9fbaa29b6d52"
+    },
+    "dispatch_outside_cap": {
+      "binary_sha256": "6571945fbfa05d492974fc4159c6883d78e533bbf62ce5552c428f3ad0656a47",
+      "first_failure": "FAIL hbm3e_banked_guarded_rs_span_service cycle 156 high nonuniform capped sparse-stripe plan: real child launch lost exact local start, end, quota, identity or scope",
+      "mode": "mounted",
+      "native_exit": 1,
+      "scope": "The mutant offered the unused zero-quota lane present only in the uncapped request. No bad lane launch or physical request was sampled.",
+      "source_sha256": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "stdout_sha256": "74900817097c35fb4fdc88790b3aa1ab800806dcd7568907102d5f8c0574f3f2",
+      "variant_sha256": "cbdd8d38eb9ab435a3206910539b97a4d74a123ea7067d9527774558b1f11bca"
+    },
+    "report_join_before_repair": {
+      "binary_sha256": "431150480470b6ce5bd258b6d977556d4c0181014c4a055d81b359a8a6ebdaa2",
+      "first_failure": "FAIL hbm3e_banked_guarded_rs_span_service cycle 344 actual uncorrectable lane plus independently owed peer repair: joined receipt lost 33-bit aperture/plan/masks or preceded an actual owed lane receipt",
+      "mode": "mounted",
+      "native_exit": 1,
+      "scope": "After the genuinely accepted failed-lane result, the mutant offered a group result before the selected peer's repair and lane result had settled. It was stopped before a bad aggregate was accepted.",
+      "source_sha256": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "stdout_sha256": "a71d38dbf29ff2b971dfb70cb8f299b558e089804293d2c208601dc97ad3701d",
+      "variant_sha256": "5f2bb31da671245888c88194718cfe94cb2b36dcba01d3ce461afe3277a2ff40"
+    }
+  },
+  "direct_source": {
+    "binary_sha256": "1623dc25c5d00dad4e58155cc30b489418edf78fc765e67db6cae6db31e0a054",
+    "revision": "ca04760a1063bbd9d5c3840abd2dc314a62032a4",
+    "tree": "a13b0e0a30862c70c049ac88de0a1fb94d0f02d2"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "coherent_P2": false,
+    "default_route": false,
+    "general_replay_or_reset_recovery": false,
+    "global_verified_byte_prefix": false,
+    "modeled_RS": true,
+    "physical_chipkill": false,
+    "physical_hardware": false
+  },
+  "mode_order": [
+    "mounted",
+    "wrong_first"
+  ],
+  "modes": {
+    "mounted": {
+      "counts": {
+        "bad_end": 4294967360,
+        "capped_dispatched": 9,
+        "capped_plan": 2147500352,
+        "capped_reads": 2,
+        "capped_target": 11,
+        "cases": 4,
+        "checks": 5691,
+        "child_launches": 8,
+        "child_receipts": 8,
+        "cold_hold": 9,
+        "corrected_reads": 1,
+        "cycles": 430,
+        "format_accepts": 1,
+        "guard_admit": 9,
+        "guard_returns": 9,
+        "held_bad": 10,
+        "held_capped": 10,
+        "held_media": 10,
+        "held_top": 10,
+        "join_hold": 12,
+        "media_mask": 6,
+        "media_reads": 2,
+        "media_writes": 1,
+        "native_returns": 10,
+        "overlap_hold": 9,
+        "phy_returns": 10,
+        "refresh_total": 32,
+        "repair_acks": 1,
+        "scrub_escrow": 9,
+        "top_end": 4294967296,
+        "top_quota3": 2,
+        "top_reads": 5,
+        "uncorrectable_reads": 1
+      },
+      "stdout_sha256": "e950aefbb313ce6409c4e46f69d991a6bb6e032b75e82334cca4db7f1ba67d09"
+    },
+    "wrong_first": {
+      "counts": {
+        "checks": 1022,
+        "closed_ref0": 1,
+        "closed_ref1": 1,
+        "closed_ref2": 1,
+        "closed_ref3": 1,
+        "cycles": 63,
+        "format_accepts": 1,
+        "format_fault": 1,
+        "guard_admits": 0,
+        "held_bad_span": 59,
+        "phy_demand": 0,
+        "span_admits": 0,
+        "span_receipts": 0
+      },
+      "stdout_sha256": "1a7a1bfc98ca1d8e7f2133fb7f5807e0154182353e749ea47b13efeabd3f076c"
+    }
+  },
+  "named_source": {
+    "binary_sha256": "5010c1a750825c79eb867ff4630cbd0122deb1ef10a094d79fac189936e33491",
+    "revision": "17a087d659a4c03ad24f5cede9ec72c3e1387b22",
+    "tree": "70046270a4ccbb725b7d01add84ee37838096852"
+  },
+  "named_summary_sha256": "a1847d2fe7acc6991465b411efe76ebe63078d6cbf29f2bbce2ecb517934680e",
+  "scope": "Two separately reset runs of one opt-in, source-bound 33-bit span planner over four modeled guarded RS1 lanes. The mounted run visits the legal final five aligned beats through the 4 GiB exclusive end, checks distinct target/dispatched masks under a cap, holds a genuine repair while a different lane reports uncorrectable, retains the joined result, and rejects an upper overrun without data demand. A wrong first format stays closed with a held malformed span and later correct declaration while all four lanes still refresh. No complete-device, hardware, default integration or globally committed prefix claim.",
+  "silicon_measured": false,
+  "structural_synthesis": {
+    "log_sha256": "69611eafe6664bf6065676afaed4e3c6ee9d9956df4172969de7003d185c2fe2",
+    "mapped_area_or_timing": false,
+    "mode": "generic_elaboration_and_structure_only",
+    "problems": 0,
+    "script_sha256": "0cb3219b6dca1f377506b8b058792b70414f6f89cdb0bb5aeba0130396c7089d"
+  },
+  "target": "make wave16-hbm3e-banked-guarded-rs-span-service",
+  "tool_receipt": {
+    "assertion_flags": [
+      "-DASSERTIONS",
+      "--assert"
+    ],
+    "assertions_enabled": true,
+    "binary_sha256": "5010c1a750825c79eb867ff4630cbd0122deb1ef10a094d79fac189936e33491",
+    "bound_direct_cpp_dependency_sha256": "da27a503c63f2eb355e45a5a74e50e3b700735427d2b19056e73d36cfbfa8f93",
+    "bound_direct_model_sha256": "1623dc25c5d00dad4e58155cc30b489418edf78fc765e67db6cae6db31e0a054",
+    "bound_direct_stdout_sha256": {
+      "mounted": "e950aefbb313ce6409c4e46f69d991a6bb6e032b75e82334cca4db7f1ba67d09",
+      "wrong_first": "1a7a1bfc98ca1d8e7f2133fb7f5807e0154182353e749ea47b13efeabd3f076c"
+    },
+    "bound_direct_tree": "a13b0e0a30862c70c049ac88de0a1fb94d0f02d2",
+    "bound_direct_verfiles_sha256": "dde026b3a7f7eedf6fef5975c0bc373f91eaed2a56de7fa23899f4e0680d15cf",
+    "checkout_head": "17a087d659a4c03ad24f5cede9ec72c3e1387b22",
+    "class_manifest_sha256": "8451d1b40eb3e77fddfb0560cd2c20761c435ce7bf7ec3681a11dbebfe8cc0d1",
+    "counts": {
+      "mounted": {
+        "bad_end": 4294967360,
+        "capped_dispatched": 9,
+        "capped_plan": 2147500352,
+        "capped_reads": 2,
+        "capped_target": 11,
+        "cases": 4,
+        "checks": 5691,
+        "child_launches": 8,
+        "child_receipts": 8,
+        "cold_hold": 9,
+        "corrected_reads": 1,
+        "cycles": 430,
+        "format_accepts": 1,
+        "guard_admit": 9,
+        "guard_returns": 9,
+        "held_bad": 10,
+        "held_capped": 10,
+        "held_media": 10,
+        "held_top": 10,
+        "join_hold": 12,
+        "media_mask": 6,
+        "media_reads": 2,
+        "media_writes": 1,
+        "native_returns": 10,
+        "overlap_hold": 9,
+        "phy_returns": 10,
+        "refresh_total": 32,
+        "repair_acks": 1,
+        "scrub_escrow": 9,
+        "top_end": 4294967296,
+        "top_quota3": 2,
+        "top_reads": 5,
+        "uncorrectable_reads": 1
+      },
+      "wrong_first": {
+        "checks": 1022,
+        "closed_ref0": 1,
+        "closed_ref1": 1,
+        "closed_ref2": 1,
+        "closed_ref3": 1,
+        "cycles": 63,
+        "format_accepts": 1,
+        "format_fault": 1,
+        "guard_admits": 0,
+        "held_bad_span": 59,
+        "phy_demand": 0,
+        "span_admits": 0,
+        "span_receipts": 0
+      }
+    },
+    "cpp_dependency_manifest_sha256": "d3d4e29e6f4d59a4f8fd3c157127ee6d7e87295137eca43adf43d234fe55c5b0",
+    "fixture_derivation_sha256": {
+      "cpp": "4ffc9e00b8d99ae94ad7d668337815e381a5c7eaded5cd69a56d70b592fa4247",
+      "product": "75387a253921deb8c320b8096da3f03b35d657840fe9dce9903bfe3746618878",
+      "sv": "5d11e1a5eda0bd311b25456f08719d564e5391a5b4d3deb7f6f4ba3da5640c79"
+    },
+    "frozen_dependency_sha256": "a1a43b907412af7725a7fbe78939beae6eeb6ef16cbd7f6ca44e521a59b24a9e",
+    "generated_fixture_sha256": {
+      "generated-cpp/tb_hbm3e_banked_guarded_rs_span_service.cpp": "f61d54a1e187fbb6517fac2a1b1bcceddd2f30f90e4fc82ecc7ad1b1784c7814",
+      "generated-sv/tb_hbm3e_banked_guarded_rs_span_service_top.sv": "57ec5e6388698eba4b65b6cfdf65c9e5776ba6ab13174461cefbae21e83b16e9"
+    },
+    "generated_product_sha256": {
+      "generated-prod/VX_hbm3e_banked_guarded_rs_span_service.sv": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "generated-prod/banked-guarded-rs-span.json": "75387a253921deb8c320b8096da3f03b35d657840fe9dce9903bfe3746618878"
+    },
+    "mode_order": [
+      "mounted",
+      "wrong_first"
+    ],
+    "model_makefile_sha256": "da638ced57e1cadd2c32459388a7787473d4d89ea25be764989044eddee73d57",
+    "opened_input_ledger_sha256": "1619a33f84f0d7189bf251856021f56688f90731edc5150405dfb4ad8f62eb40",
+    "rejected_cpp_dependency_controls": [
+      "wrong_cpp",
+      "other_model_header",
+      "extra_runtime_input"
+    ],
+    "rejected_manifest_controls": [
+      "wrong_actual_top",
+      "wrong_actual_cpp",
+      "wrong_generated_board",
+      "wrong_generated_product",
+      "wrong_frontend_mode",
+      "assertions_disabled",
+      "reordered_actual_hdl",
+      "extra_actual_command",
+      "extra_actual_open",
+      "missing_actual_open",
+      "resized_actual_open"
+    ],
+    "rejected_result_controls": {
+      "mounted": [
+        "empty",
+        "duplicate",
+        "missing_line_end",
+        "crlf",
+        "extra_failure",
+        "wrong_model",
+        "other_mode_result",
+        "unknown_field",
+        "duplicate_field",
+        "reordered_fields",
+        "noncanonical_number",
+        "signed_number",
+        "alter_checks",
+        "alter_cycles",
+        "alter_cases",
+        "alter_format_accepts",
+        "alter_cold_hold",
+        "alter_guard_returns",
+        "alter_child_launches",
+        "alter_child_receipts",
+        "alter_scrub_escrow",
+        "alter_guard_admit",
+        "alter_top_reads",
+        "alter_top_quota3",
+        "alter_top_end",
+        "alter_capped_reads",
+        "alter_capped_target",
+        "alter_capped_dispatched",
+        "alter_capped_plan",
+        "alter_media_reads",
+        "alter_media_writes",
+        "alter_media_mask",
+        "alter_join_hold",
+        "alter_overlap_hold",
+        "alter_corrected_reads",
+        "alter_uncorrectable_reads",
+        "alter_repair_acks",
+        "alter_held_top",
+        "alter_held_capped",
+        "alter_held_media",
+        "alter_held_bad",
+        "alter_bad_end",
+        "alter_phy_returns",
+        "alter_native_returns",
+        "alter_refresh_total",
+        "truncated_top_end"
+      ],
+      "wrong_first": [
+        "empty",
+        "duplicate",
+        "missing_line_end",
+        "crlf",
+        "extra_failure",
+        "wrong_model",
+        "other_mode_result",
+        "unknown_field",
+        "duplicate_field",
+        "reordered_fields",
+        "noncanonical_number",
+        "signed_number",
+        "alter_checks",
+        "alter_cycles",
+        "alter_format_accepts",
+        "alter_format_fault",
+        "alter_held_bad_span",
+        "alter_span_admits",
+        "alter_span_receipts",
+        "alter_guard_admits",
+        "alter_phy_demand",
+        "alter_closed_ref0",
+        "alter_closed_ref1",
+        "alter_closed_ref2",
+        "alter_closed_ref3"
+      ]
+    },
+    "rejected_strict_diagnostic_controls": [
+      "verilator_warning",
+      "verilator_error",
+      "verilator_fatal",
+      "host_warning"
+    ],
+    "schema_version": 1,
+    "source_ledger_sha256": "91b5f5352f37edc8bbe88e695b8c900b1e926e86e8c177f2d20e3af4c5dbe5a3",
+    "steps": {
+      "compile": {
+        "exit_code": 0,
+        "limit_seconds": 200,
+        "log": "compile.log",
+        "log_sha256": "e7e7da7c4806305aa04c663e86ddef5c349ab2b03884890cac68b283afa6eb6a",
+        "seconds": 41.452
+      },
+      "derive_cpp": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_cpp.log",
+        "log_sha256": "4ffc9e00b8d99ae94ad7d668337815e381a5c7eaded5cd69a56d70b592fa4247",
+        "seconds": 0.032
+      },
+      "derive_product": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_product.log",
+        "log_sha256": "75387a253921deb8c320b8096da3f03b35d657840fe9dce9903bfe3746618878",
+        "seconds": 0.032
+      },
+      "derive_sv": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "derive_sv.log",
+        "log_sha256": "5d11e1a5eda0bd311b25456f08719d564e5391a5b4d3deb7f6f4ba3da5640c79",
+        "seconds": 0.032
+      },
+      "git-head-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-head-after.log",
+        "log_sha256": "dceea0872084dffd2c78150541e194f52bb10c61afd12d0658d8b025a31df80d",
+        "seconds": 0.003
+      },
+      "git-head-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-head-before.log",
+        "log_sha256": "dceea0872084dffd2c78150541e194f52bb10c61afd12d0658d8b025a31df80d",
+        "seconds": 0.002
+      },
+      "git-root-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-root-after.log",
+        "log_sha256": "7564bbf929bf9ff9e1d75133a7e5e8a19e443cb8f23f630386c5bbaa6e6a0331",
+        "seconds": 0.004
+      },
+      "git-root-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-root-before.log",
+        "log_sha256": "7564bbf929bf9ff9e1d75133a7e5e8a19e443cb8f23f630386c5bbaa6e6a0331",
+        "seconds": 0.004
+      },
+      "git-status-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-status-after.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.008
+      },
+      "git-status-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-status-before.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.008
+      },
+      "lint": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "lint.log",
+        "log_sha256": "a207761a2c1a2c0e0794389db231c3f1b257ad1009b7dd72a547d2ae748fd13a",
+        "seconds": 1.016
+      },
+      "simulate-mounted": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "simulate-mounted.log",
+        "log_sha256": "e950aefbb313ce6409c4e46f69d991a6bb6e032b75e82334cca4db7f1ba67d09",
+        "seconds": 0.008
+      },
+      "simulate-wrong-first": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "simulate-wrong-first.log",
+        "log_sha256": "1a7a1bfc98ca1d8e7f2133fb7f5807e0154182353e749ea47b13efeabd3f076c",
+        "seconds": 0.004
+      },
+      "translate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "translate.log",
+        "log_sha256": "57bafdbf96ce9b05e873de5b635645ba837668e74f426279b4241ec6415c9d97",
+        "seconds": 1.368
+      },
+      "verilator-version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log": "verilator-version.log",
+        "log_sha256": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+        "seconds": 0.064
+      }
+    },
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11316187136,
+      "last_sampled_available_bytes": 11298156544,
+      "maximum_sampled_artifact_bytes": 18276352,
+      "minimum_sampled_available_bytes": 11297910784,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "git": "bdb8478c6eee234a588a583721a9aa99f0731e450fb458a1fd67b57c38bf2711",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "python": "23bc148d2b48964b621c5561ff2b81c1d9c7b717967a7491efbf12f4304882b5",
+      "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+      "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+      "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+      "verilator/share/verilator/include/verilated.mk": "cb5f4e411dccaea1123e96fd7994c6879c38c1b3b1fdc1346bb7ef527d8aef0f",
+      "verilator/share/verilator/include/verilated_config.h": "70022b780e3a096bb00de054014abce44651bf4d588c60b6994c82451c3742f6",
+      "verilator/share/verilator/include/verilated_funcs.h": "d5ded32979d550ffcd00dc12131a805999d8529ad6c45f2ae8b16b343d017f89",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+      "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+      "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e",
+      "verilator/share/verilator/include/verilatedos.h": "c84ffea20b12f0dab05260d4e64e1e7e8f99ba9eae4152ceb329c56e3590d1e7"
+    },
+    "verfiles_sha256": "392c6d4a7d8de4093049f17cceb4f38b15d04366651e241882afcdfbcbbc2cb0",
+    "verilator_command_binding": {
+      "cpp": "generated-cpp/tb_hbm3e_banked_guarded_rs_span_service.cpp",
+      "cpp_sha256": "f61d54a1e187fbb6517fac2a1b1bcceddd2f30f90e4fc82ecc7ad1b1784c7814",
+      "hdl_top": "tb_hbm3e_banked_guarded_rs_span_service_top",
+      "ordered_hdl": [
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv",
+        "generated-prod/VX_hbm3e_banked_guarded_rs_span_service.sv",
+        "generated-sv/tb_hbm3e_banked_guarded_rs_span_service_top.sv"
+      ]
+    },
+    "verilator_input_sha256": {
+      "generated-prod/VX_hbm3e_banked_guarded_rs_span_service.sv": "374f1286db5e3ad4781e1307fbaa042c05be9ea11012ea7f44b73a8c30c88095",
+      "generated-sv/tb_hbm3e_banked_guarded_rs_span_service_top.sv": "57ec5e6388698eba4b65b6cfdf65c9e5776ba6ab13174461cefbae21e83b16e9",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+  }
+}
