@@ -1471,3 +1471,16 @@ wave16-dxa-af4s-stock-pair-b-reclaim:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_af4s_stock_pair_b_reclaim.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_AF4S_STOCK_PAIR_B_RECLAIM_MAKE)"
+
+# Opt-in ordered AXI duplex to four guarded RS memory patrol lanes.
+.PHONY: wave16-hbm3e-axi-banked-guarded-rs-patrol-top
+W16_HBM3E_AXI_BANKED_GUARDED_RS_PATROL_TOP_OUT ?= $(CURDIR)/wave16-hbm3e-axi-banked-guarded-rs-patrol-top
+W16_HBM3E_AXI_BANKED_GUARDED_RS_PATROL_TOP_MAKE ?= make
+wave16-hbm3e-axi-banked-guarded-rs-patrol-top:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_AXI_BANKED_GUARDED_RS_PATROL_TOP_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_AXI_BANKED_GUARDED_RS_PATROL_TOP_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_rs_patrol_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AXI_BANKED_GUARDED_RS_PATROL_TOP_MAKE)"
