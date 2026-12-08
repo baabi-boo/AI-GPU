@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "milestone": "P121",
+  "evidence_level": "rtl_verified",
+  "scope": "optional typed two-endpoint execution tombstone with failed external lease and original selected source retained; no default, new-job recovery, release or hardware qualification",
+  "direct_source": "875380ff9073594a274186e42edd5b7f3c97548c",
+  "direct_tree": "7b3ccce69d2d096d6d2b5206bac0d8cf034a0b48",
+  "named_source": "91e381941069b2ca6677a3d502b1f4cb2d8c4325",
+  "named_tree": "aefda14213be5f25bf867a07baa2862ca6dbf400",
+  "production_loc": 108593,
+  "production_delta": 283,
+  "verification_loc_separate": 229351,
+  "production_remaining": 391407,
+  "four_mounted_modes_checks_per_build": 393798,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 187877,
+      "cycles": 3119,
+      "stdout_sha256": "7ccf49fa6a1d22c1aea97bce797583b9aa65287f85e1571924d06f13d9e12622"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 110309,
+      "cycles": 1886,
+      "stdout_sha256": "63a34253177938f6a31b943e45c51ef3955dc53deef21ac2756f85080888431d"
+    },
+    "upper-b-read-media-error": {
+      "checks": 91945,
+      "cycles": 1570,
+      "stdout_sha256": "e849c5571cdae032b6ad0ec653f5907bab929df2e222ca4f456f136b62564738"
+    },
+    "wrong-first": {
+      "checks": 3667,
+      "cycles": 64,
+      "stdout_sha256": "acd32badec83a08d7366078131dce145c75a06012f83cde96e1369a1a6b541f5"
+    }
+  },
+  "direct_native_archive_sha256": "7a6997011bcf3616a46ea8e951785a6de1dfd919ab89d8349c70b67de2a471bf",
+  "direct_native_archive_members": 119,
+  "configured_summary_sha256": "55c2bc7bb16561c39de3e64607c15bdfa89203af7810f3d058082b6c558537ae",
+  "configured_binary_sha256": "ac0cab82871ff422c2e9a4679515d52bc82590d13145ab5408ff0cf811e34ccb",
+  "configured_archive_sha256": "b2aeccef302d4ae7ef74df3ca3a14a2fdb32b9d9d1e5f04bc23e0d229c16aec0",
+  "configured_archive_members": 182,
+  "configured_logged_steps": 86,
+  "mounted_source_counts": {
+    "explicit_hdl": 61,
+    "actual_opens": 197,
+    "inherited_stock_warning_records": 11
+  },
+  "actual_execution_abort": {
+    "abort_commits": 1,
+    "applied_role_mask": 5,
+    "held_abort_result_cycles": 8,
+    "independent_old_p120_receipt_hold_cycles": {
+      "role0": 8,
+      "role2": 17
+    },
+    "shared_transient_decoded_bytes": 37,
+    "committed_lmem_bytes_by_role": {
+      "role0": 32,
+      "role2": 32
+    },
+    "keeps_legacy_failed_group_and_selected_source_fenced": true,
+    "ordinary_retire": 0,
+    "source_release": 0,
+    "wake": 0
+  },
+  "separate_actual_late_phy": {
+    "checks": 90018,
+    "cycles": 1555,
+    "challenge_cycle": 1542,
+    "stdout_sha256": "1686f9f25722e318a61b49c37a4e8e9c59714a932524fa178e05f2083b6c0bf2",
+    "archive_sha256": "25b3323fb14776e480e81110ef741f059a8003e7b028f596aeab96e1c08eac7b",
+    "actual_ready_on_unowned_modeled_completion": true,
+    "sticky_phy_fault_mask": 8,
+    "abort_commit": 0,
+    "ack": 0,
+    "result": 0,
+    "new_phase_writes": 0,
+    "source_release": 0,
+    "scope": "otherwise eligible exact abort suppressed on current lane3 completion; emitted real sticky diagnostic, retains source after withdrawal; no proof of sticky-negative necessity in isolation"
+  },
+  "isolated_owner": {
+    "modeled_input_and_output_boundary": true,
+    "checks": 2519,
+    "modes": 8,
+    "archive_sha256": "e85af5adeabb2177e999379761653d06326575bdc7ceb729ccdad6587aa97407",
+    "generic_structure_ports": 57,
+    "generic_structure_cells": 221,
+    "fails_structural_checks": false
+  },
+  "compiled_causal_controls": {
+    "single-paid-role": {
+      "actual_exit": 1,
+      "stdout_sha256": "c94dcf0cbbf0d7ea9483dece7c20eaf25d793b766f6fd17b890b6e7241764b95",
+      "result": "FAIL dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile cycle=1533 group=0 phase=hold independent typed local discard receipts after paid stock failure abort apply did not follow both distinct prior P120 payments on one common edge",
+      "archive_sha256": "201e2e248f8c7ccbcb1f0ebd789e015ae7077e0c84eca2d8292a8c0c56e37ab1",
+      "single_mutation": {
+        "input_sha256": "620040e0d747f106ff41aaca82b5c3dc04ef69f80f45dbecc5806f659ba81889",
+        "output_sha256": "fada6919504217e80ef29785239e5bf0b2cc13d7bf13df6a00df547e88218cd1",
+        "before": "&& (&discard_ok_q) && endpoints_live;",
+        "after": "&& (|discard_ok_q) && endpoints_live;",
+        "one_mutated_role": "VX_dxa_stock_abort_retire_owner.sv"
+      }
+    },
+    "partial-paired-apply": {
+      "actual_exit": 1,
+      "stdout_sha256": "8c4b63a9022cdaa45e5fb70f17850a5cf2f2aea8ac49504a8b8159738bd6f55b",
+      "result": "FAIL dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile cycle=1543 group=0 phase=hold independent typed local discard receipts after paid stock failure actual simultaneous endpoint tombstones were missing, split or repeated",
+      "archive_sha256": "9e22381331a04b2229b9cc53f965a187f3f9a9172d5a0258245192dc7a979f51",
+      "single_mutation": {
+        "input_sha256": "2ff958a7dd6aea6cdd1415795354c76056b694be99b5571d09fef3e9c90a628d",
+        "output_sha256": "24d124b73e8c638f50a7ce688fbaf8ac0611722079d3669e5deb3626dcacd701",
+        "before": ".abort_apply_valid(abort_pair_commit),",
+        "after": ".abort_apply_valid(abort_pair_commit && r == 0),",
+        "one_mutated_role": "VX_dxa_v2_rv64_guarded_role_pair_service_abort_tombstone.sv"
+      }
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

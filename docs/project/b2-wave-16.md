@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`ba2cf8c`](https://github.com/baabi-boo/AI-GPU/commit/ba2cf8c9117396943a56e50cec15e63d810f746e):
-108,310 production lines and 227,857 separate verification lines. The earlier
+[`91e3819`](https://github.com/baabi-boo/AI-GPU/commit/91e381941069b2ca6677a3d502b1f4cb2d8c4325):
+108,593 production lines and 229,351 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,19 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional stock DXA execution-abort checkpoint](evidence/b2-wave-16/w16-dxa-stock-abort-tombstone.json)
+passed **393,798** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-abort-tombstone`. Only the directed modeled media
+failure took the new path. The two independently accepted P120 discard
+receipts were both required before the paired endpoint states recorded
+one execution abort. The host accepted its separate abort receipt after
+both recorded states were observed. The original failed group and selected
+source ownership remained fenced: no ordinary retirement, source release,
+barrier phase write, wake, or new job followed from the abort. A separate
+**90,018**-check native test verified that a real modeled lane's unowned
+completion blocked an otherwise eligible abort edge. This does not qualify
+physical HBM or recovery of the failed job.
 
 The [optional paid stock DXA barrier discard](evidence/b2-wave-16/w16-dxa-stock-failure-discard.json)
 passed **373,087** checks in each of two fresh mounted builds, including

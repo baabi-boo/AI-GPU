@@ -5,8 +5,21 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`ba2cf8c`](https://github.com/baabi-boo/AI-GPU/commit/ba2cf8c9117396943a56e50cec15e63d810f746e)
-counts **108,310 / 500,000 production lines** (21.66%) and **227,857 separate verification lines**.
+The local verified program snapshot at [`91e3819`](https://github.com/baabi-boo/AI-GPU/commit/91e381941069b2ca6677a3d502b1f4cb2d8c4325)
+counts **108,593 / 500,000 production lines** (21.72%) and **229,351 separate verification lines**.
+The [optional stock DXA execution-abort checkpoint](evidence/b2-wave-16/w16-dxa-stock-abort-tombstone.json)
+passed **393,798** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-abort-tombstone`. Only the directed modeled media
+failure took the new path. The two independently accepted P120 discard
+receipts were both required before the paired endpoint states recorded
+one execution abort. The host accepted its separate abort receipt after
+both recorded states were observed. The original failed group and selected
+source ownership remained fenced: no ordinary retirement, source release,
+barrier phase write, wake, or new job followed from the abort. A separate
+**90,018**-check native test verified that a real modeled lane's unowned
+completion blocked an otherwise eligible abort edge. This does not qualify
+physical HBM or recovery of the failed job.
+
 The [optional paid stock DXA barrier discard](evidence/b2-wave-16/w16-dxa-stock-failure-discard.json)
 passed **373,087** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-failure-discard`. The decoder emitted 37 transient
