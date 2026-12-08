@@ -5,8 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`c6c5eaa`](https://github.com/baabi-boo/AI-GPU/commit/c6c5eaa9a82aa58c288e6f6df502739908238b22)
-counts **107,931 / 500,000 production lines** (21.59%) and **222,874 separate verification lines**.
+The local verified program snapshot at [`6341fcc`](https://github.com/baabi-boo/AI-GPU/commit/6341fcc836a46c9e6edcf7217d4f6fec67ffbfb8)
+counts **107,931 / 500,000 production lines** (21.59%) and **225,423 separate verification lines**.
+The [optional ownerless dirty-resident read drain](evidence/b2-wave-16/w16-p2-typed-coherent-rs-resident-drain.json)
+passed **25,128** checks in each of two fresh mounted builds, including
+`make wave16-p2-typed-coherent-rs-resident-drain`. A genuine resident PUTM
+left dirty data in the real cache. A later ordered lower-sector GETS with
+no directory owner returned that data only after a matching modeled
+backing WRITE paid. In a separate run the matching WRITE error preserved
+the dirty SRAM row and invalidated only the new directory transient before
+returning NACK. The directed mounted workload was on slice 0, not the
+default route or physical HBM. Generated copies are not counted as new
+production lines.
+
 The [optional local typed coherent slices](evidence/b2-wave-16/w16-p2-typed-coherent-rs-slice.json)
 passed **34,760** checks in each of two fresh mounted builds, including
 `make wave16-p2-typed-coherent-rs-slice`. Directed slice 0 traffic exercised

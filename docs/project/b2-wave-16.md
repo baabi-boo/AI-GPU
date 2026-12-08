@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`c6c5eaa`](https://github.com/baabi-boo/AI-GPU/commit/c6c5eaa9a82aa58c288e6f6df502739908238b22):
-107,931 production lines and 222,874 separate verification lines. The earlier
+[`6341fcc`](https://github.com/baabi-boo/AI-GPU/commit/6341fcc836a46c9e6edcf7217d4f6fec67ffbfb8):
+107,931 production lines and 225,423 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,17 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional ownerless dirty-resident read drain](evidence/b2-wave-16/w16-p2-typed-coherent-rs-resident-drain.json)
+passed **25,128** checks in each of two fresh mounted builds, including
+`make wave16-p2-typed-coherent-rs-resident-drain`. A genuine resident PUTM
+left dirty data in the real cache. A later ordered lower-sector GETS with
+no directory owner returned that data only after a matching modeled
+backing WRITE paid. In a separate run the matching WRITE error preserved
+the dirty SRAM row and invalidated only the new directory transient before
+returning NACK. The directed mounted workload was on slice 0, not the
+default route or physical HBM. Generated copies are not counted as new
+production lines.
 
 The [optional local typed coherent slices](evidence/b2-wave-16/w16-p2-typed-coherent-rs-slice.json)
 passed **34,760** checks in each of two fresh mounted builds, including
