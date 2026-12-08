@@ -5,8 +5,17 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`a2619a6`](https://github.com/baabi-boo/AI-GPU/commit/a2619a649477544932a0de9c276cf80033ae9484)
-counts **101,419 / 500,000 production lines** (20.28%) and **172,956 separate verification lines**.
+The local verified program snapshot at [`9d757d8`](https://github.com/baabi-boo/AI-GPU/commit/9d757d86773d8de091785af264ede0cb7c526268)
+counts **101,772 / 500,000 production lines** (20.35%) and **174,913 separate verification lines**.
+The [owned AF4S scratch reclaim path](evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-reclaim.json) passed **82,771**
+checks on recovery and a newer stock job. After one matched modeled MX
+write error, the trusted owner authorized four guarded cleanup writes.
+For each of the four cleaned beats, the newer job's normal read-modify-write
+traffic verified the reclaimed bytes and untouched neighboring bytes before
+writing to that beat. It then executed both
+checked stock loads. Separate runs denied an old command, denied reclaim
+after an MX read error, and kept scratch locked after the second cleanup
+write failed. The previous healthy stock load also passed.
 The [AF4S MX transport error comparison](evidence/b2-wave-16/w16-dxa-af4s-mx-transport-errors.json) passed
 **19,229** checks when the final modeled MX write failed and
 **18,978** when the read before that write failed. The second

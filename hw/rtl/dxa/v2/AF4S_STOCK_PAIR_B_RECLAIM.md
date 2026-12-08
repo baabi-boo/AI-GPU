@@ -26,8 +26,9 @@ A failed cleanup or protocol violation quarantines the old allocation.
 A held transaction is not withdrawn. A held historical cleanup result
 does not itself release scratch. A matching accepted clean result
 allows a later separate checked release, provided the service is still
-quiet and fault-free. Claims with non-increasing epoch or either role's
-non-increasing sequence remain ineligible. Those high-water values
+quiet and fault-free. Otherwise valid scratch-allocation claims with a
+non-increasing epoch or either role's non-increasing sequence remain
+ineligible. Those high-water values
 include admitted jobs that failed before they bound the stock role pair;
 coordinated reset is outside the in-flight contract.
 
@@ -35,4 +36,25 @@ This is the modeled guarded-memory lifecycle only, not automatic
 recovery, physical rollback, secure sanitization, or a claim that
 unrelated configurations and proprietary formats can be recovered.
 
-Directed native evidence is pending.
+## Configured modeled evidence
+
+The [owned AF4S scratch reclaim path](../../../../docs/project/evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-reclaim.json) passed **82,771**
+checks on recovery and a newer stock job. After one matched modeled MX
+write error, the trusted owner authorized four guarded cleanup writes.
+For each of the four cleaned beats, the newer job's normal read-modify-write
+traffic verified the reclaimed bytes and untouched neighboring bytes before
+writing to that beat. It then executed both
+checked stock loads. Separate runs denied an old command, denied reclaim
+after an MX read error, and kept scratch locked after the second cleanup
+write failed. The previous healthy stock load also passed.
+
+```sh
+make wave16-dxa-af4s-stock-pair-b-reclaim W16_VERILATOR=/path/to/verilator
+```
+
+The actual cleanup writer accepted all four requests and saw all four
+matching clean replies before reporting clean completion. In the cleanup
+error run, it attempted two writes and recorded only the first as clean.
+The protected upper bytes of the masked beats were not part of cleanup.
+The new job's normal read-before-write traffic provided the four
+modeled read witnesses; there was no added physical readback command.

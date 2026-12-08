@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a2619a6`](https://github.com/baabi-boo/AI-GPU/commit/a2619a649477544932a0de9c276cf80033ae9484):
-101,419 production lines and 172,956 separate verification lines. The earlier
+[`9d757d8`](https://github.com/baabi-boo/AI-GPU/commit/9d757d86773d8de091785af264ede0cb7c526268):
+101,772 production lines and 174,913 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1989,6 +1989,20 @@ retained the scratch lease, and started no stock work. The existing
 positive case still passed **50,936** checks. No production RTL changed.
 
 The [test boundary](../../hw/rtl/dxa/v2/AF4S_MX_TRANSPORT_ERRORS.md) separates real modeled error propagation from future recovery.
+
+## W16-DXA-AF4S-STOCK-PAIR-B-RECLAIM: controlled scratch reuse
+
+The [owned AF4S scratch reclaim path](evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-reclaim.json) passed **82,771**
+checks on recovery and a newer stock job. After one matched modeled MX
+write error, the trusted owner authorized four guarded cleanup writes.
+For each of the four cleaned beats, the newer job's normal read-modify-write
+traffic verified the reclaimed bytes and untouched neighboring bytes before
+writing to that beat. It then executed both
+checked stock loads. Separate runs denied an old command, denied reclaim
+after an MX read error, and kept scratch locked after the second cleanup
+write failed. The previous healthy stock load also passed.
+
+The [design](../../hw/rtl/dxa/v2/AF4S_STOCK_PAIR_B_RECLAIM.md) defines the ownership and error boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
