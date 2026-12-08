@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`26ea9f0`](https://github.com/baabi-boo/AI-GPU/commit/26ea9f0eaff782304541c02f867b41f5fa0b6648):
-101,981 production lines and 178,320 separate verification lines. The earlier
+[`33269bc`](https://github.com/baabi-boo/AI-GPU/commit/33269bc80196c22b0bc270f792f9a2b3fb08e71c):
+102,132 production lines and 179,907 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2041,6 +2041,21 @@ accepted while the completed span result stayed held. The rejected format
 accepted neither AXI nor maintenance work; all four lanes still refreshed.
 
 The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_TOP.md) states the exact shared-domain boundaries. Wave 16 remains open.
+
+## W16-AXI-BANKED-GUARDED-RS-SPAN-READ-PAIR-TOP: two live read IDs
+
+The [two-read AXI/RS span path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-read-pair-top.json) passed **17,993**
+checks while mounted and **1,509** when the first format
+declaration was rejected. A younger distinct ID returned a real R beat
+while two older PHY reads remained owed. With its final response held,
+a real preferred contender could not replace it. A third distinct AR
+waited for capacity, and a matching ID waited through the old accepted
+RLAST even with a spare reader. An independent masked write completed while the older final PHY read
+still owed. All four AR, six R and the B handshake paid while the already
+completed span's result stayed held. The rejected
+format accepted neither AXI nor maintenance work; all four lanes refreshed.
+
+The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_READ_PAIR_TOP.md) defines the per-ID ownership and modeled scope. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

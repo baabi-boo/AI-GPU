@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`26ea9f0`](https://github.com/baabi-boo/AI-GPU/commit/26ea9f0eaff782304541c02f867b41f5fa0b6648)
-counts **101,981 / 500,000 production lines** (20.40%) and **178,320 separate verification lines**.
+The local verified program snapshot at [`33269bc`](https://github.com/baabi-boo/AI-GPU/commit/33269bc80196c22b0bc270f792f9a2b3fb08e71c)
+counts **102,132 / 500,000 production lines** (20.43%) and **179,907 separate verification lines**.
+The [two-read AXI/RS span path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-read-pair-top.json) passed **17,993**
+checks while mounted and **1,509** when the first format
+declaration was rejected. A younger distinct ID returned a real R beat
+while two older PHY reads remained owed. With its final response held,
+a real preferred contender could not replace it. A third distinct AR
+waited for capacity, and a matching ID waited through the old accepted
+RLAST even with a spare reader. An independent masked write completed while the older final PHY read
+still owed. All four AR, six R and the B handshake paid while the already
+completed span's result stayed held. The rejected
+format accepted neither AXI nor maintenance work; all four lanes refreshed.
 The [combined AXI and RS patrol path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-top.json) passed **12,971**
 checks while mounted and **1,314** when the first format
 declaration was rejected. An older read waited for its beat's repair.
