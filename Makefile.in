@@ -1575,3 +1575,16 @@ wave16-hbm3e-banked-guarded-rs-p2-backing-top:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_p2_backing_top.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_BANKED_GUARDED_RS_P2_BACKING_TOP_MAKE)"
+
+# Opt-in actual frozen L2 clean lower-sector read through mounted guarded memory.
+.PHONY: wave16-l2-p2-guarded-clean-fill-top
+W16_L2_P2_GUARDED_CLEAN_FILL_TOP_OUT ?= $(CURDIR)/wave16-l2-p2-guarded-clean-fill-top
+W16_L2_P2_GUARDED_CLEAN_FILL_TOP_MAKE ?= make
+wave16-l2-p2-guarded-clean-fill-top:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_L2_P2_GUARDED_CLEAN_FILL_TOP_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_L2_P2_GUARDED_CLEAN_FILL_TOP_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_l2_p2_guarded_clean_fill_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_L2_P2_GUARDED_CLEAN_FILL_TOP_MAKE)"
