@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`da1efd4`](https://github.com/baabi-boo/AI-GPU/commit/da1efd445ed8a28bf07623ddf74dd9bd2b3f7bb6):
-105,502 production lines and 211,702 separate verification lines. The earlier
+[`f57f881`](https://github.com/baabi-boo/AI-GPU/commit/f57f88123a227e88d456597e171dadd4ebc5b3db):
+105,721 production lines and 213,052 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2500,6 +2500,25 @@ once. This is an optional modeled stock integration, not a default-path
 or physical HBM result.
 
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
+
+## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [two-slice P2 response owner](evidence/b2-wave-16/w16-hbm3e-p2-response-owner.json) passed **3,702** asserted
+checks in four standalone modes. A true accepted request records which slice
+owns it and whether it is a read or write. Matching read results feed only the
+fill output; modeled write results use a separate held receipt. The tests
+covered equal numeric IDs across independent slices, later reuse at different
+addresses, held results, typed no-op and error outcomes, and early or malformed
+replies that cannot spend the original debt while the healthy peer continues.
+
+A fresh generic Yosys map found 25 ports and 9,008 generic cells including
+2,316 flip-flops. Its mapped register cones were disjoint across slices:
+1,158 flip-flops each with no opposite-slice input dependence. These results
+qualify the optional isolated owner only, not a connection to the actual
+coherent SoC or physical memory, a mapped equivalence proof, or hardware
+performance.
+
+The [design](../../hw/rtl/hbm3e/P2_RESPONSE_OWNER.md) records ownership, bounded geometry and typed holds. The isolated owner adds 219 counted production RTL lines. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

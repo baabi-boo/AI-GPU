@@ -5,8 +5,23 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`da1efd4`](https://github.com/baabi-boo/AI-GPU/commit/da1efd445ed8a28bf07623ddf74dd9bd2b3f7bb6)
-counts **105,502 / 500,000 production lines** (21.10%) and **211,702 separate verification lines**.
+The local verified program snapshot at [`f57f881`](https://github.com/baabi-boo/AI-GPU/commit/f57f88123a227e88d456597e171dadd4ebc5b3db)
+counts **105,721 / 500,000 production lines** (21.14%) and **213,052 separate verification lines**.
+The [two-slice P2 response owner](evidence/b2-wave-16/w16-hbm3e-p2-response-owner.json) passed **3,702** asserted
+checks in four standalone modes. A true accepted request records which slice
+owns it and whether it is a read or write. Matching read results feed only the
+fill output; modeled write results use a separate held receipt. The tests
+covered equal numeric IDs across independent slices, later reuse at different
+addresses, held results, typed no-op and error outcomes, and early or malformed
+replies that cannot spend the original debt while the healthy peer continues.
+
+A fresh generic Yosys map found 25 ports and 9,008 generic cells including
+2,316 flip-flops. Its mapped register cones were disjoint across slices:
+1,158 flip-flops each with no opposite-slice input dependence. These results
+qualify the optional isolated owner only, not a connection to the actual
+coherent SoC or physical memory, a mapped equivalence proof, or hardware
+performance.
+
 The [audited stock upload](evidence/b2-wave-16/w16-dxa-audited-stock-upload.json) passed **338,517** checks across
 four mounted model runs. In the normal and later-stock-error cases, the
 same B stock offer stayed unaccepted while the original bulk B was held,

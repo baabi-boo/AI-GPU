@@ -1,0 +1,292 @@
+{
+  "actual_opened_sources": {
+    "hw/rtl/coherence/VX_l2_moesi_pkg.sv": "0f3b1e303e053d614233aa0e58970f72ab4bad884d9b6f30794f868b31c5eeae",
+    "hw/rtl/hbm3e/VX_hbm3e_p2_response_owner.sv": "26bafa5331514eb590594d5da18601410c7237d191a9f5ca5f5808d017938f25",
+    "hw/rtl/noc/VX_noc_pkg.sv": "cff63bc554d2a11e93242e5d069880909dc67b23d8aa827bfe74a07df4150085",
+    "hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv": "b5a51615856191ef68f54ca70f7e44f1dd46f94378e639d6cf8c6c4851d607a8",
+    "hw/rtl/ucie/VX_ucie_pkg.sv": "5c32dcf08ec081547bb45e7f9c5d483928650f6498dde9d9413b8d94885458e9",
+    "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+    "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+    "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+  },
+  "assertion_flags": [
+    "-DASSERTIONS",
+    "--assert"
+  ],
+  "compiled_control_scope": {
+    "refused-head-can-pay": "At cycle 10 the original request had actually accepted after earlier response refusal. The mutant exposed READY to the identical held refused echo. The checker stopped before any bad response handshake paid debt.",
+    "wrong-write-route": "At cycle 29 a genuine clean upper-slice WRITE result had already paid. The mutant routed its completion to the wrong local result path, dropping the required held WRITE receipt; no external receipt or wrong READ accepted and the other READ remained owed."
+  },
+  "compiled_isolated_controls": {
+    "refused-head-can-pay": {
+      "after": "wire match = slice_backing_owed[s]\n",
+      "archive_sha256": "380e9ba5a7007af32bd1cc9b9c7647be35d7ec6c82c31c2efec62eca3a825941",
+      "before": "wire match = slice_backing_owed[s] && !refused_head_q\n",
+      "binary_sha256": "e5520e9555dc6dc26ef3fa9887eb024d542b10468005efdf20ae0db65dc1acd2",
+      "diagnostic": "P113_RESPONSE_OWNER_UNIT FAIL refuse identical premature head; old immutable offer and independent peer still progress cycle 10 check 138: earlier refused held head became a match after true acceptance",
+      "mode": "held-early-head",
+      "raw_log_sha256": "03d272296b0bf3f6be8b42988a4db729548e8dacbab5c9a404adfaba9507ec2c",
+      "sha256": "1354961e128852448e69a96ea80294b0d6c7054108cf8299f39db3b1513de7c6"
+    },
+    "wrong-write-route": {
+      "after": "if (owner_q.is_write && mem_rsp_in[s].err) begin",
+      "archive_sha256": "03ad758e097a5f6c2f80d43a8fc75f89356a700e9c6acd13d73f1262e184c00c",
+      "before": "if (owner_q.is_write) begin",
+      "binary_sha256": "f5ac20487342d1c95b73ea32662e68d4d1da5ac3e67ba2ba0e9f56a46c3d7aa5",
+      "diagnostic": "P113_RESPONSE_OWNER_UNIT FAIL cold and geometry fences are distinct from actual per-slice capture cycle 29 check 450: younger WRITE dropped its own receipt or spent older exact READ",
+      "mode": "full",
+      "raw_log_sha256": "efd439e42b9772d137bc3746f8ff36fc461a76eda5de2729d049586c58dd7424",
+      "sha256": "f82b7ac09304cc3b70f9d19473a1420dad5619402e4a988b4a2551574854ad01"
+    }
+  },
+  "direct_source": {
+    "archive_sha256": "a23033a12da53e210ec2751c28733c04b44496b024e616bdce64dea6ddd1277a",
+    "cones_sha256": "3e36fe3214deb38e672e650bad2a5c520de013ce41c8b98dbf330c4043290cf4",
+    "elaborated_sha256": "fc5113b1077ddd6f41dd748c90b53a7482aeaf8c875a987b2a1e8b28aa006e8c",
+    "elf_sha256": "133862e5823ddd118e93488c0e0e1b88ed4083728093d02f844de17eaf8022a0",
+    "mapped_cells": 9008,
+    "mapped_sha256": "6251583666dbd95bb48dd61087dde6eb011ad198828123baf2c4dc58ec1a04cd",
+    "modes": {
+      "full": {
+        "counts": {
+          "captures": 4,
+          "cases": 1,
+          "checks": 881,
+          "cycles": 54,
+          "local_rejects": 0,
+          "lower_issues": 4,
+          "lower_payments": 4,
+          "read_receipts": 2,
+          "write_receipts": 2
+        },
+        "sha256": "f7d3e09386577bc5fd8e536d320ef33e92a7af3d8f8cb7c8381c592ca6e6cb81"
+      },
+      "held-early-head": {
+        "counts": {
+          "captures": 2,
+          "cases": 1,
+          "checks": 324,
+          "cycles": 21,
+          "local_rejects": 0,
+          "lower_issues": 2,
+          "lower_payments": 1,
+          "read_receipts": 0,
+          "write_receipts": 1
+        },
+        "sha256": "d1ac7f9d102aaad6d8ec66fe2f70a3dc1c9f3fcf60f474c2b4687af5abe0dd9c"
+      },
+      "malformed-head": {
+        "counts": {
+          "captures": 10,
+          "cases": 5,
+          "checks": 1295,
+          "cycles": 85,
+          "local_rejects": 0,
+          "lower_issues": 10,
+          "lower_payments": 5,
+          "read_receipts": 5,
+          "write_receipts": 0
+        },
+        "sha256": "44a70ca909f7acff9f909f7dd8b62826c74fc507e818806f04e74070b4e461e7"
+      },
+      "typed": {
+        "counts": {
+          "captures": 13,
+          "cases": 1,
+          "checks": 1202,
+          "cycles": 70,
+          "local_rejects": 10,
+          "lower_issues": 3,
+          "lower_payments": 3,
+          "read_receipts": 10,
+          "write_receipts": 3
+        },
+        "sha256": "b07fe331871b6b0faa487250753b457211891b9ebc93fde74628b13350906974"
+      }
+    },
+    "parent": "f42423a56dc3528ea5df5a3df075374f274dd15f",
+    "record_scope": "isolated exact two-slice modeled boundary",
+    "registered_bits": 2316,
+    "source": "e0099e271e4a6fd1dea203a69889a9d98e96784d",
+    "total": 3702,
+    "tree": "b0b71afbe8d916f9b1a08dc0e953b6cf67d3cd98"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "generic_mapping": {
+    "abc": "UC Berkeley, ABC 1.01 (compiled Dec  6 2026 08:06:22)",
+    "abc_script_sha256": "e1d4b34d95dab96ec2a0c52e2cb447242f353c7775197adb99a60f0e5b8c2dd7",
+    "elaborated": {
+      "cell_histogram": {
+        "$add": 2,
+        "$eq": 16,
+        "$ge": 2,
+        "$le": 3,
+        "$logic_and": 60,
+        "$logic_not": 25,
+        "$logic_or": 8,
+        "$mux": 84,
+        "$ne": 22,
+        "$not": 1,
+        "$pmux": 10,
+        "$reduce_and": 8,
+        "$reduce_bool": 4,
+        "$reduce_or": 4,
+        "$sdff": 2,
+        "$sdffe": 26,
+        "$xor": 4
+      },
+      "cells": 281,
+      "normalized_sha256": "711c99508946526792aafe00077bad10f4de467ed6e20b74af6c0a912ba9c5e6",
+      "port_bits": 5115,
+      "ports": 25,
+      "raw_sha256": "89b744b7084ada4e20cfebea763afdf8c26451a0bd39f9c932afb62f9f6c5cdc"
+    },
+    "flow_sha256": "a4f46b391515093a0651c24bb2fbaedd4327ca42990c80b853084f1102f5e26d",
+    "mapped": {
+      "cell_histogram": {
+        "$_ANDNOT_": 38,
+        "$_AND_": 5079,
+        "$_MUX_": 12,
+        "$_NAND_": 55,
+        "$_NOR_": 1233,
+        "$_NOT_": 23,
+        "$_ORNOT_": 15,
+        "$_OR_": 116,
+        "$_SDFFE_PP0P_": 2314,
+        "$_SDFF_PP0_": 2,
+        "$_XNOR_": 6,
+        "$_XOR_": 115
+      },
+      "cells": 9008,
+      "cones": {
+        "configuration_ok": true,
+        "disjoint_register_banks": true,
+        "mapped_json_sha256": "225f283d889ba84027227a638a67404a0e5ab2e637944a55dd3d1690642939cc",
+        "slices": [
+          {
+            "distinct_output_ff": 1158,
+            "ff_after_following_next_state": 1158,
+            "input_port_cone": [
+              "backing_slice_parked",
+              "backing_windows_ok",
+              "clk",
+              "media_open",
+              "mem_req_ready",
+              "mem_rsp_in",
+              "p2_read_rsp_ready",
+              "p2_req_in",
+              "reset",
+              "write_receipt_ready"
+            ],
+            "lane": 0
+          },
+          {
+            "distinct_output_ff": 1158,
+            "ff_after_following_next_state": 1158,
+            "input_port_cone": [
+              "backing_slice_parked",
+              "backing_windows_ok",
+              "clk",
+              "media_open",
+              "mem_req_ready",
+              "mem_rsp_in",
+              "p2_read_rsp_ready",
+              "p2_req_in",
+              "reset",
+              "write_receipt_ready"
+            ],
+            "lane": 1
+          }
+        ]
+      },
+      "cones_sha256": "e0bd69c6f1b13a5ec70d85c62f58ebb9922a2f31f88115151e4cc473a86a7aa9",
+      "flip_flops": 2316,
+      "normalized_sha256": "f6a065f14ea4e85ab47b56a0be6986c3900aeec493ca30635fe4f77ef2627ba2",
+      "port_bits": 5115,
+      "ports": 25,
+      "raw_sha256": "225f283d889ba84027227a638a67404a0e5ab2e637944a55dd3d1690642939cc"
+    },
+    "observed_abc": {
+      "bound_source_scripts": 11,
+      "check_problems": 0,
+      "executed": 11,
+      "generic_library_loads": 11,
+      "reintegrations": 11,
+      "starts": 11
+    },
+    "rejected_log_controls": {
+      "dirty_final_check": "rejected",
+      "unbound_script": "rejected",
+      "unobserved_generic_stage": "rejected"
+    },
+    "yosys": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)"
+  },
+  "hosted_governance_verified": false,
+  "immutable_sources": {
+    "hw/dv/hbm_de/run_hbm3e_axi_window_synthesis.py": "4106dd85cd90fdf07371fea3a5329b8b31a8a46c6bb07874be466b2eb98f1232",
+    "hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_span_service.py": "7fba9731d3b351133c268258972c62a8f7ba99fe45d0121ce1370135a9bb3660",
+    "hw/dv/hbm_de/run_hbm3e_p2_response_owner.py": "51843e56694686e736ba24c9e8d2f161ff880d67664a9a23eda34ffee8903e34",
+    "hw/dv/hbm_de/tb_hbm3e_p2_response_owner.cpp": "09459fbaeed1bfdb2000257480b9dfc46db3936042d7bc00e24e238b9047a424",
+    "hw/rtl/coherence/VX_l2_moesi_pkg.sv": "0f3b1e303e053d614233aa0e58970f72ab4bad884d9b6f30794f868b31c5eeae",
+    "hw/rtl/hbm3e/VX_hbm3e_p2_response_owner.sv": "26bafa5331514eb590594d5da18601410c7237d191a9f5ca5f5808d017938f25",
+    "hw/rtl/noc/VX_noc_pkg.sv": "cff63bc554d2a11e93242e5d069880909dc67b23d8aa827bfe74a07df4150085",
+    "hw/rtl/ucie/VX_p2_coh_bridge_pkg.sv": "b5a51615856191ef68f54ca70f7e44f1dd46f94378e639d6cf8c6c4851d607a8",
+    "hw/rtl/ucie/VX_ucie_pkg.sv": "5c32dcf08ec081547bb45e7f9c5d483928650f6498dde9d9413b8d94885458e9"
+  },
+  "limits": {
+    "attached_soc": false,
+    "coherent_default_route": false,
+    "generic_equivalence_proved": false,
+    "hardware_performance_measured": false,
+    "opt_in": true,
+    "physical_hbm": false,
+    "same_address_stale_replay_protection": false,
+    "two_slice_profile": true
+  },
+  "named_source": {
+    "archive_sha256": "32ffefd580917ed9b825747c9198027445bf5f4c6df559f61da02867916991bb",
+    "binary_sha256": "133862e5823ddd118e93488c0e0e1b88ed4083728093d02f844de17eaf8022a0",
+    "revision": "f57f88123a227e88d456597e171dadd4ebc5b3db",
+    "step_count": 19,
+    "summary_sha256": "72618d7961a371f6b47ac7e4661f60855a8762804989d06265fde6fbfb0ead49",
+    "tree": "0a7e94cad77801a9407ae02ab5ff842100f44433"
+  },
+  "scope": "Standalone two-slice typed response owner, not mounted P2/P97. Register one actual accepted request per slice; distinguish a read fill from a separate typed write receipt using the saved operation. Tested equal numeric tags across independent slices, then reuse at different addresses after prior retirement. Tested valid zero-strobe write/no-op and separately nonzero-strobe modeled write error; wrong-home/window/upper sectors and malformed local requests; premature and malformed held backing result never pays while healthy peer can progress. The independent generic map checks two disjoint 1,158-FF dependency cones with no opposite-slice input; not semantic equivalence or physical area.",
+  "silicon_measured": false,
+  "target": "make wave16-hbm3e-p2-response-owner",
+  "tool_sha256": {
+    "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+    "git": "bdb8478c6eee234a588a583721a9aa99f0731e450fb458a1fd67b57c38bf2711",
+    "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+    "python": "23bc148d2b48964b621c5561ff2b81c1d9c7b717967a7491efbf12f4304882b5",
+    "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+    "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+    "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+    "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+    "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+    "verilator/share/verilator/include/verilated.mk": "cb5f4e411dccaea1123e96fd7994c6879c38c1b3b1fdc1346bb7ef527d8aef0f",
+    "verilator/share/verilator/include/verilated_config.h": "70022b780e3a096bb00de054014abce44651bf4d588c60b6994c82451c3742f6",
+    "verilator/share/verilator/include/verilated_funcs.h": "d5ded32979d550ffcd00dc12131a805999d8529ad6c45f2ae8b16b343d017f89",
+    "verilator/share/verilator/include/verilated_imp.h": "3a46a5c6bec8eb788e0d1f1519a7ee1c4589a65099082cfe615620b5e97cc28c",
+    "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+    "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+    "verilator/share/verilator/include/verilated_sym_props.h": "0a18ffd1dd35c31357afd88986d46a3aa0b471f6fd175e3f9da5303013552595",
+    "verilator/share/verilator/include/verilated_syms.h": "5d71fa961defff9ff63f495252e9def7b7a20559ceec25d70e6ba1941dc8b710",
+    "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+    "verilator/share/verilator/include/verilated_threads.h": "3246dad434cb75c92ac5b311cdb52b7d3314fa3f0ab6f1b3be7df0202ede6049",
+    "verilator/share/verilator/include/verilated_trace.h": "0763107ae6bce1e673ddb2dced2d0c86d60a5d5c59839187cfa2e15622d9eb0e",
+    "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e",
+    "verilator/share/verilator/include/verilatedos.h": "c84ffea20b12f0dab05260d4e64e1e7e8f99ba9eae4152ceb329c56e3590d1e7",
+    "verilator/share/verilator/include/verilatedos_c.h": "c837bb28411b7f767e4ab2d9f69ff3cf2a1e0f27bf1bf7d6a03447def77f066a",
+    "yosys/bin/yosys": "7c3e3396b38c129dd7485be5a0a0f0da8e495a94c8fd486059e3bea043a588d6",
+    "yosys/bin/yosys-abc": "9a47b87ed0f705246d61b289669c5540a42f31203da2c7971e35baed9fdfb4cf",
+    "yosys/lib/ld-linux-x86-64.so.2": "c5e80a563850d6ab5c2f2482e4202d9c1b71fbf44854b8c399e63527202c64e1",
+    "yosys/libexec/yosys": "f530db107f363749925193a5f3964edc4de3a257a3b2465ff533ca977ad01d85",
+    "yosys/libexec/yosys-abc": "6438c9642b5d1e4423f8a8e933518cc9937292e12e4f32654c0370d8cf3b5ea7",
+    "yosys/share/yosys/plugins/slang.so": "7a12fdbdd08e0f515e1271d515ab5d08244959d22a9045bc9c59584f76f91f3d",
+    "yosys/share/yosys/techmap.v": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847"
+  },
+  "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+}
