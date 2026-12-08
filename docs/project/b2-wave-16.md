@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`4c8b8e3`](https://github.com/baabi-boo/AI-GPU/commit/4c8b8e3d5975aaec70b6e92af3689c8666e28936):
-110,491 production lines and 247,277 separate verification lines. The earlier
+Wave 16 is **in progress**. This P132 release tree has 111,094 verified
+production lines and 252,525 separate verification lines. The configured
+standalone permission directory ran at [`9247b9e`](https://github.com/baabi-boo/AI-GPU/commit/9247b9ecc09f0b72f72722a8043c3f2b6eacc37e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,17 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional L2 clean paired permission directory](evidence/b2-wave-16/w16-l2-clean-paired-permission-dir.json) passed **6,729** checks per direct or configured verification set.
+The standalone controller stores independent lower and upper reader
+masks in one ECC-protected physical RAM row; the final lower release
+preserved the upper reader. An `APPLIED` mutation receipt required a
+write and separate verified same-way reread. Four separately compiled
+diagnostics exercised corrected, uncorrectable and malformed read
+returns, including verification failure after a real write without
+granting permission or claiming rollback. A separate generic structural
+check retained four 8-by-72 memories in the default geometry. This is
+not a live SoC mount, default routing, or hardware qualification.
 
 The [optional disjoint clean P2 windows](evidence/b2-wave-16/w16-p2-disjoint-clean-guarded-rs-soc.json) passed **31,323** checks per direct or configured verification set.
 The two homes separately served lower and upper sectors over the same

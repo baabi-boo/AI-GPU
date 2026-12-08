@@ -5,8 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **110,558 / 500,000 production lines** (22.11%) and **250,901 separate verification lines**, including the separately compiled policy tests.
-The two fresh configured mounted builds used [`676f13a`](https://github.com/baabi-boo/AI-GPU/commit/676f13a19f0e684270ebd63ee5a89d2851307473).
+This release tree counts **111,094 / 500,000 production lines** (22.22%) and **252,525 separate verification lines**.
+The fresh configured standalone controller and package runs used [`9247b9e`](https://github.com/baabi-boo/AI-GPU/commit/9247b9ecc09f0b72f72722a8043c3f2b6eacc37e).
+The [optional L2 clean paired permission directory](evidence/b2-wave-16/w16-l2-clean-paired-permission-dir.json) passed **6,729** checks per direct or configured verification set.
+The standalone controller stores independent lower and upper reader
+masks in one ECC-protected physical RAM row; the final lower release
+preserved the upper reader. An `APPLIED` mutation receipt required a
+write and separate verified same-way reread. Four separately compiled
+diagnostics exercised corrected, uncorrectable and malformed read
+returns, including verification failure after a real write without
+granting permission or claiming rollback. A separate generic structural
+check retained four 8-by-72 memories in the default geometry. This is
+not a live SoC mount, default routing, or hardware qualification.
+
 The [optional disjoint clean P2 windows](evidence/b2-wave-16/w16-p2-disjoint-clean-guarded-rs-soc.json) passed **31,323** checks per direct or configured verification set.
 The two homes separately served lower and upper sectors over the same
 mesh, including warm SRAM hits and real directory-only reader releases.
