@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`89dab22`](https://github.com/baabi-boo/AI-GPU/commit/89dab221d7ab05b431bfe5b6c6e67b02d7b42e61):
-103,532 production lines and 192,922 separate verification lines. The earlier
+[`9dab0b6`](https://github.com/baabi-boo/AI-GPU/commit/9dab0b6f3dedefba74946dc8d267746f63ce544a):
+103,819 production lines and 194,472 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2204,6 +2204,29 @@ lanes. This is an opt-in one-beat source and raw Snappy, not a default
 route, a new decoder, framed Snappy, or physical memory qualification.
 
 The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_HOST_SNAPPY_TILE.md) records the admitted source and retirement scope. Generated RTL is not counted as new production LOC. Wave 16 remains open.
+
+## W16-HBM3E-AXI-BANKED-GUARDED-RS-SPAN-U64-FILL-BURST-TOP: protected two-beat host upload
+
+The [protected two-beat host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-burst-top.json) passed
+**6,254** mounted checks. An older same-ID AXI B did not pay a
+newly armed upload. The two selected full writes earned separate real
+modeled returns. An independent read and a local scalar write rejection
+settled while the first selected write still owed its return. Both new
+beats were read back while the selected true AXI B was held. Only after
+accepting that B could the consumer take the loan. A separate checked
+release allowed a strictly newer arm.
+
+The upper zero-strobe case passed **2,366** checks: its original
+OKAY B did not award a second write credit. The upper media-error case
+passed **3,286** checks: the genuine failed upper write yielded
+the original SLVERR B. Each retained the genuinely paid 64-byte lower
+prefix without lending the allocation or rolling back the lower write.
+The rejected-first format passed **915** checks with no
+accepted host demand, and actual refresh on all four modeled lanes.
+This checkpoint covers the opt-in protected upload and external loan,
+not stock decoding, arbitrary bursts or physical memory.
+
+The [design](../../hw/rtl/dxa/v2/HOST_FILL_BURST_OWNER.md) records the retained source and AXI ownership boundary. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

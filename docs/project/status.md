@@ -5,8 +5,26 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`89dab22`](https://github.com/baabi-boo/AI-GPU/commit/89dab221d7ab05b431bfe5b6c6e67b02d7b42e61)
-counts **103,532 / 500,000 production lines** (20.71%) and **192,922 separate verification lines**.
+The local verified program snapshot at [`9dab0b6`](https://github.com/baabi-boo/AI-GPU/commit/9dab0b6f3dedefba74946dc8d267746f63ce544a)
+counts **103,819 / 500,000 production lines** (20.76%) and **194,472 separate verification lines**.
+The [protected two-beat host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-burst-top.json) passed
+**6,254** mounted checks. An older same-ID AXI B did not pay a
+newly armed upload. The two selected full writes earned separate real
+modeled returns. An independent read and a local scalar write rejection
+settled while the first selected write still owed its return. Both new
+beats were read back while the selected true AXI B was held. Only after
+accepting that B could the consumer take the loan. A separate checked
+release allowed a strictly newer arm.
+
+The upper zero-strobe case passed **2,366** checks: its original
+OKAY B did not award a second write credit. The upper media-error case
+passed **3,286** checks: the genuine failed upper write yielded
+the original SLVERR B. Each retained the genuinely paid 64-byte lower
+prefix without lending the allocation or rolling back the lower write.
+The rejected-first format passed **915** checks with no
+accepted host demand, and actual refresh on all four modeled lanes.
+This checkpoint covers the opt-in protected upload and external loan,
+not stock decoding, arbitrary bursts or physical memory.
 The [protected raw Snappy path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-snappy-tile.json) passed
 **49,379** mounted checks. An accepted host write and its original
 B preceded a genuine joint stock bind. The original two metadata writes
