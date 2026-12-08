@@ -26,3 +26,34 @@ actual root, header, and open inputs. This is asserted pre-silicon RTL
 elaboration; it does not link or run a native simulation, map a netlist,
 measure timing, or qualify hardware. Use the separate Wave 16 targets
 for the functional and fault-injection scenarios.
+
+## Generic structure
+
+In the same kind of out-of-tree RV64 build, select the retained-memory
+check explicitly:
+
+```sh
+make hardware-p2-clean-paired-buffered-structural \
+  P2_PROFILE_YOSYS=/path/to/oss-cad-suite/bin/yosys
+```
+
+Use the Linux x86-64 OSS CAD Suite **2026-12-06** archive
+(`oss-cad-suite-linux-x64-20261206.tgz`, SHA-256
+`887e88efc5dce62d18823d8a0a9d68c4c822c5a69fd81fe47072bdc4048cfdf5`).
+The driver verifies Yosys 0.71+211, the Slang plugin, and the bundled ELF dependencies
+before running. It assembles the same P139 production bundle, names the
+nine previously implicit SystemVerilog modules explicitly, and passes
+80 ordered RTL files and the bound include directories to Slang.
+The declared closure is not an operating-system file-open trace.
+
+Only `SYNTHESIS` is defined for this frontend; the Verilator assertion
+profile is not used. Yosys checks hierarchy, lowers processes, performs
+generic optimization, collects memories, and rejects structural
+problems before it writes the retained JSON netlist. The topology
+check validates the reachable top, interfaces, coherence and backing
+instances, and retained memories instead of trusting a printed count.
+The selected target produces `structural/summary.json`, the exact flow,
+the declared input ledger, the tool log, and a retained netlist in its
+run directory. It does not use a Liberty library, map memories to
+macros or gates, or establish timing, equivalence, or physical signoff.
+The prior Verilator target and ordinary/default build are unchanged.

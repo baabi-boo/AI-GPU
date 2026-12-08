@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P139 release tree has 111,886 verified
-production lines and 260,463 separate verification lines. The configured
-production root elaboration ran at [`924ac28`](https://github.com/baabi-boo/AI-GPU/commit/924ac287d557dc686842d6b763c0bfac1cdea44f). The earlier
+Wave 16 is **in progress**. This P140 release tree has 111,886 verified
+production lines and 260,709 separate verification lines. The configured
+structural check ran at [`570e72b`](https://github.com/baabi-boo/AI-GPU/commit/570e72b0c52bdc6806ad5ff2222d6d0723e7a29b). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [buffered P2 structural target](evidence/b2-wave-16/w16-p2-clean-paired-buffer-structural.json) accepted the production SoC with **80 ordered RTL inputs**.
+The retained netlist contains **eight 8-by-72 directory memories** and
+**four 16-by-576 stock data memories**. Yosys reported zero structural
+problems before the topology check. This is not technology mapping,
+timing, or hardware qualification.
 
 The [optional buffered P2 hardware target](evidence/b2-wave-16/w16-p2-clean-paired-buffer-hardware-profile.json) elaborated the production SoC root with **71 ordered RTL inputs** and
 **88 actual frontend reads**, including support headers and tools.

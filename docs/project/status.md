@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,886 / 500,000 production lines** (22.38%) and **260,463 separate verification lines**.
-The configured production root elaboration used [`924ac28`](https://github.com/baabi-boo/AI-GPU/commit/924ac287d557dc686842d6b763c0bfac1cdea44f).
+This release tree counts **111,886 / 500,000 production lines** (22.38%) and **260,709 separate verification lines**.
+The configured structural check used [`570e72b`](https://github.com/baabi-boo/AI-GPU/commit/570e72b0c52bdc6806ad5ff2222d6d0723e7a29b).
+The [buffered P2 structural target](evidence/b2-wave-16/w16-p2-clean-paired-buffer-structural.json) accepted the production SoC with **80 ordered RTL inputs**.
+The retained netlist contains **eight 8-by-72 directory memories** and
+**four 16-by-576 stock data memories**. Yosys reported zero structural
+problems before the topology check. This is not technology mapping,
+timing, or hardware qualification.
+
 The [optional buffered P2 hardware target](evidence/b2-wave-16/w16-p2-clean-paired-buffer-hardware-profile.json) elaborated the production SoC root with **71 ordered RTL inputs** and
 **88 actual frontend reads**, including support headers and tools.
 It builds through the ordinary hardware Make entry point without

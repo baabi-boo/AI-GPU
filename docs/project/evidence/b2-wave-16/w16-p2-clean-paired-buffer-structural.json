@@ -1,0 +1,795 @@
+{
+  "schema_version": 1,
+  "milestone": "P140",
+  "evidence_level": "source_present",
+  "verified_action": "generic_retained_memory_structural_synthesis",
+  "scope": "Opt-in Linux x86-64 Yosys/Slang generic structural admission, exact modeled two-core buffered production SoC; no native simulation, equivalence, technology mapping, timing, hardware or silicon.",
+  "parent": "e94dd7f6b89e0a176e6e8f3e0e9f6d192038484d",
+  "configured_source": "570e72b0c52bdc6806ad5ff2222d6d0723e7a29b",
+  "configured_tree": "6907ad8ce8681ebdc0d5a9423349aa9f6d277ad0",
+  "production_loc": 111886,
+  "production_delta": 0,
+  "rtl_loc": 102733,
+  "verification_loc_separate": 260709,
+  "production_remaining": 388114,
+  "configured": {
+    "target": "hardware-p2-clean-paired-buffered-structural",
+    "top": "VX_p2_clean_paired_buffer_guarded_rs_soc_top",
+    "profile": "aigpu-b2-tile",
+    "xlen": 64,
+    "tool_version": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+    "defines": [
+      "SYNTHESIS"
+    ],
+    "declared_ordered_sv": 80,
+    "declared_immediate_header_roles": 5,
+    "actual_open_trace_recorded": false,
+    "assembly_manifest_sha256": "158b1fc90e0bb990d7dc465ef00789d7164824894b093bc8b94e37933df713f4",
+    "named_structural_summary_sha256": "cfa0856839e7d5eadc012704a7de342af1a812a6b9a90f51d90baf768e04918c",
+    "artifact_hashes": {
+      "flow.ys": {
+        "bytes": 11950,
+        "sha256": "a246fb7f65ec9eb511487719dedccb661cd4e615dd05986dc3354749aeb613bd"
+      },
+      "retained-structural.json": {
+        "bytes": 337540109,
+        "sha256": "5f2abf62464b95c04024b5fcb014bfe619872409657fcc4eb2f2b82995ede65a"
+      },
+      "structural-inputs.json": {
+        "bytes": 37259,
+        "sha256": "4d57b5fe6232724fbd0acaf586adee778bcf8f0ad0819e10d5bd676b995b4310"
+      },
+      "yosys.log": {
+        "bytes": 48106887,
+        "sha256": "559b061960d85cc46af69f91c298ab066985a6f7aec1555dd83c0777c882c3a2"
+      }
+    },
+    "topology": {
+      "backing": "u_coherent_slices/u_storage/u_backing",
+      "blackbox_or_whitebox_modules_or_cells": 0,
+      "creator": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)",
+      "directory_ram_bits": 4608,
+      "directory_ram_count": 8,
+      "home_count": 2,
+      "homes": [
+        {
+          "backing_port": "u_coherent_slices/u_storage/u_backing/g_slice[0].u_port",
+          "coherence_slice": "u_coherent_slices/g_slice[0].u_slice",
+          "coordinator": "u_coherent_slices/g_slice[0].u_slice/u_coordinator",
+          "directory": "u_coherent_slices/g_slice[0].u_slice/u_directory",
+          "directory_ram": [
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[0].u_slice/u_directory/g_way[0].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[0].u_slice.u_directory.g_way[0].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            },
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[0].u_slice/u_directory/g_way[1].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[0].u_slice.u_directory.g_way[1].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            },
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[0].u_slice/u_directory/g_way[2].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[0].u_slice.u_directory.g_way[2].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            },
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[0].u_slice/u_directory/g_way[3].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[0].u_slice.u_directory.g_way[3].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            }
+          ],
+          "endpoint": "u_coherent_slices/u_storage/g_slice[0].u_lane/u_endpoint",
+          "home": 0,
+          "order_queue": "u_coherent_slices/g_slice[0].u_slice/u_coh_order_q",
+          "residency": "u_coherent_slices/u_storage/g_slice[0].u_lane/u_endpoint/u_residency",
+          "stock_data_bank": "u_coherent_slices/u_storage/g_slice[0].u_lane/u_endpoint/u_residency/u_data_bank",
+          "stock_data_ram": [
+            {
+              "address_bits": 4,
+              "cell": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "depth": 16,
+              "enable_bits": 8,
+              "instance": "u_coherent_slices/u_storage/g_slice[0].u_lane/u_endpoint/u_residency/u_data_bank/g_banks[0].u_bank_sram",
+              "memory_bits": 9216,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "module": "VX_sp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.u_storage.g_slice[0].u_lane.u_endpoint.u_residency.u_data_bank.g_banks[0].u_bank_sram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 576,
+              "write_ports": 8
+            },
+            {
+              "address_bits": 4,
+              "cell": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "depth": 16,
+              "enable_bits": 8,
+              "instance": "u_coherent_slices/u_storage/g_slice[0].u_lane/u_endpoint/u_residency/u_data_bank/g_banks[1].u_bank_sram",
+              "memory_bits": 9216,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "module": "VX_sp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.u_storage.g_slice[0].u_lane.u_endpoint.u_residency.u_data_bank.g_banks[1].u_bank_sram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 576,
+              "write_ports": 8
+            }
+          ],
+          "typed_storage_lane": "u_coherent_slices/u_storage/g_slice[0].u_lane"
+        },
+        {
+          "backing_port": "u_coherent_slices/u_storage/u_backing/g_slice[1].u_port",
+          "coherence_slice": "u_coherent_slices/g_slice[1].u_slice",
+          "coordinator": "u_coherent_slices/g_slice[1].u_slice/u_coordinator",
+          "directory": "u_coherent_slices/g_slice[1].u_slice/u_directory",
+          "directory_ram": [
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[1].u_slice/u_directory/g_way[0].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[1].u_slice.u_directory.g_way[0].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            },
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[1].u_slice/u_directory/g_way[1].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[1].u_slice.u_directory.g_way[1].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            },
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[1].u_slice/u_directory/g_way[2].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[1].u_slice.u_directory.g_way[2].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            },
+            {
+              "address_bits": 3,
+              "cell": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "depth": 8,
+              "enable_bits": 1,
+              "instance": "u_coherent_slices/g_slice[1].u_slice/u_directory/g_way[3].u_dir_way_ram",
+              "memory_bits": 576,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_read_first.g_no_wren.ram",
+              "module": "VX_dp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.g_slice[1].u_slice.u_directory.g_way[3].u_dir_way_ram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 72,
+              "write_ports": 1
+            }
+          ],
+          "endpoint": "u_coherent_slices/u_storage/g_slice[1].u_lane/u_endpoint",
+          "home": 1,
+          "order_queue": "u_coherent_slices/g_slice[1].u_slice/u_coh_order_q",
+          "residency": "u_coherent_slices/u_storage/g_slice[1].u_lane/u_endpoint/u_residency",
+          "stock_data_bank": "u_coherent_slices/u_storage/g_slice[1].u_lane/u_endpoint/u_residency/u_data_bank",
+          "stock_data_ram": [
+            {
+              "address_bits": 4,
+              "cell": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "depth": 16,
+              "enable_bits": 8,
+              "instance": "u_coherent_slices/u_storage/g_slice[1].u_lane/u_endpoint/u_residency/u_data_bank/g_banks[0].u_bank_sram",
+              "memory_bits": 9216,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "module": "VX_sp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.u_storage.g_slice[1].u_lane.u_endpoint.u_residency.u_data_bank.g_banks[0].u_bank_sram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 576,
+              "write_ports": 8
+            },
+            {
+              "address_bits": 4,
+              "cell": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "depth": 16,
+              "enable_bits": 8,
+              "instance": "u_coherent_slices/u_storage/g_slice[1].u_lane/u_endpoint/u_residency/u_data_bank/g_banks[1].u_bank_sram",
+              "memory_bits": 9216,
+              "memory_id": "g_no_asic.g_sync.g_auto.g_write_first.g_wren.ram",
+              "module": "VX_sp_ram$VX_p2_clean_paired_buffer_guarded_rs_soc_top.u_coherent_slices.u_storage.g_slice[1].u_lane.u_endpoint.u_residency.u_data_bank.g_banks[1].u_bank_sram",
+              "offset": 0,
+              "read_ports": 1,
+              "width": 576,
+              "write_ports": 8
+            }
+          ],
+          "typed_storage_lane": "u_coherent_slices/u_storage/g_slice[1].u_lane"
+        }
+      ],
+      "latch_cells": 0,
+      "phy_channels": [
+        "u_coherent_slices/u_storage/u_backing/u_span/u_patrol_service/u_banked/g_lane[0].u_channel",
+        "u_coherent_slices/u_storage/u_backing/u_span/u_patrol_service/u_banked/g_lane[1].u_channel",
+        "u_coherent_slices/u_storage/u_backing/u_span/u_patrol_service/u_banked/g_lane[2].u_channel",
+        "u_coherent_slices/u_storage/u_backing/u_span/u_patrol_service/u_banked/g_lane[3].u_channel"
+      ],
+      "phy_lane_count": 4,
+      "phy_vector_bit_order": {
+        "phy_cmd_bank": "lane0_high_bits",
+        "phy_cmd_col": "lane0_high_bits",
+        "phy_cmd_op": "lane0_high_bits",
+        "phy_cmd_ready": "lane0_low_bits",
+        "phy_cmd_row": "lane0_high_bits",
+        "phy_cmd_token": "lane0_high_bits",
+        "phy_cmd_valid": "lane0_low_bits",
+        "phy_cmd_wcode": "lane0_high_bits",
+        "phy_cpl_error": "lane0_low_bits",
+        "phy_cpl_rcode": "lane0_high_bits",
+        "phy_cpl_ready": "lane0_low_bits",
+        "phy_cpl_token": "lane0_high_bits",
+        "phy_cpl_valid": "lane0_low_bits",
+        "phy_cpl_write": "lane0_low_bits"
+      },
+      "reachable_generic_cell_count": 238500,
+      "reachable_generic_cells": {
+        "$add": 7288,
+        "$and": 438,
+        "$bmux": 11463,
+        "$bwmux": 470,
+        "$demux": 1061,
+        "$dff": 2,
+        "$dffe": 101,
+        "$div": 1305,
+        "$eq": 10624,
+        "$eqx": 172,
+        "$ge": 6114,
+        "$gt": 2552,
+        "$le": 320,
+        "$logic_and": 24976,
+        "$logic_not": 7676,
+        "$logic_or": 6467,
+        "$lt": 5510,
+        "$mem_v2": 162,
+        "$mod": 1304,
+        "$mul": 5,
+        "$mux": 100832,
+        "$ne": 1846,
+        "$neg": 6,
+        "$nex": 34,
+        "$not": 1014,
+        "$or": 1153,
+        "$pmux": 651,
+        "$reduce_and": 1292,
+        "$reduce_bool": 2723,
+        "$reduce_or": 1150,
+        "$reduce_xor": 18011,
+        "$sdff": 1514,
+        "$sdffe": 14245,
+        "$shift": 6,
+        "$shiftx": 13,
+        "$shl": 290,
+        "$shr": 160,
+        "$sub": 3652,
+        "$xor": 1898
+      },
+      "reachable_instances_excluding_root": 249,
+      "reachable_module_definition_count": 250,
+      "reachable_module_roles": {
+        "VX_dp_ram": 26,
+        "VX_fifo_queue": 18,
+        "VX_hbm3e_banked_guarded_rs_codeword_top": 1,
+        "VX_hbm3e_banked_guarded_rs_p2_backing_top": 1,
+        "VX_hbm3e_banked_guarded_rs_patrol_service": 1,
+        "VX_hbm3e_banked_guarded_rs_span_service": 1,
+        "VX_hbm3e_beat_guard": 4,
+        "VX_hbm3e_channel_guard_router": 1,
+        "VX_hbm3e_codeword_channel": 4,
+        "VX_hbm3e_codeword_port": 4,
+        "VX_hbm3e_guarded_scrub_patrol": 4,
+        "VX_hbm3e_guarded_scrub_port": 4,
+        "VX_hbm3e_p2_paired_sector_response_owner": 1,
+        "VX_hbm3e_rs_slice_backing_port_addr26": 2,
+        "VX_hbm3e_scheduler": 4,
+        "VX_hbm3e_symbol_ecc": 4,
+        "VX_l2_clean_paired_release_coordinator": 2,
+        "VX_l2_clean_paired_release_dir": 2,
+        "VX_l2_clean_paired_release_slice": 2,
+        "VX_l2_clean_paired_typed_storage_lane": 2,
+        "VX_l2_coh_order_q": 2,
+        "VX_l2_data_bank": 2,
+        "VX_l2_ecc_dec": 10,
+        "VX_l2_ecc_enc": 4,
+        "VX_l2_paired_sector_backing_endpoint": 2,
+        "VX_l2_sector_residency": 2,
+        "VX_noc_adaptive_advisor": 1,
+        "VX_noc_adv_fabric_ext": 1,
+        "VX_noc_age_matrix": 1,
+        "VX_noc_coh_bridge": 4,
+        "VX_noc_coll_tree_engine": 1,
+        "VX_noc_congestion_ctrl": 1,
+        "VX_noc_credit_ctrl": 2,
+        "VX_noc_deadlock_wdt": 1,
+        "VX_noc_escape_vc_ctrl": 2,
+        "VX_noc_flit_ecc_dec": 2,
+        "VX_noc_flit_ecc_enc": 2,
+        "VX_noc_flit_latch": 2,
+        "VX_noc_input_vc_buf": 10,
+        "VX_noc_link_pipe": 2,
+        "VX_noc_mcast_fork": 2,
+        "VX_noc_mesh_top": 1,
+        "VX_noc_niu_rx": 2,
+        "VX_noc_niu_tx": 2,
+        "VX_noc_perf_mon": 1,
+        "VX_noc_pkt_rob": 1,
+        "VX_noc_qos_arbiter": 20,
+        "VX_noc_route_comp": 10,
+        "VX_noc_router_telemetry": 2,
+        "VX_noc_router_top": 2,
+        "VX_noc_sw_alloc": 2,
+        "VX_noc_token_bucket": 1,
+        "VX_noc_trace_capture": 1,
+        "VX_noc_vc_alloc": 2,
+        "VX_noc_vc_state": 10,
+        "VX_noc_xbar": 2,
+        "VX_p2_clean_paired_buffer_core_guard": 1,
+        "VX_p2_clean_paired_buffer_guarded_rs_soc_top": 1,
+        "VX_p2_clean_paired_buffer_mesh_channel": 1,
+        "VX_p2_clean_paired_release_rs_slices_top": 1,
+        "VX_p2_clean_paired_rs_storage_backend": 1,
+        "VX_p2_noc_l2_ucie_adapter": 1,
+        "VX_pending_size": 18,
+        "VX_popcount": 2,
+        "VX_popcount32": 6,
+        "VX_popcount63": 6,
+        "VX_rr_arbiter": 3,
+        "VX_sp_ram": 4,
+        "VX_ucie_d2d_interleave": 2
+      },
+      "response_owner": "u_coherent_slices/u_storage/u_response_owner",
+      "retained_memory_bits": 123368,
+      "retained_memory_count": 162,
+      "retained_memory_geometry": [
+        {
+          "count": 12,
+          "depth": 4,
+          "width": 1
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 2
+        },
+        {
+          "count": 6,
+          "depth": 8,
+          "width": 2
+        },
+        {
+          "count": 4,
+          "depth": 1,
+          "width": 3
+        },
+        {
+          "count": 8,
+          "depth": 4,
+          "width": 3
+        },
+        {
+          "count": 6,
+          "depth": 64,
+          "width": 3
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 4
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 5
+        },
+        {
+          "count": 4,
+          "depth": 1,
+          "width": 6
+        },
+        {
+          "count": 4,
+          "depth": 1,
+          "width": 7
+        },
+        {
+          "count": 4,
+          "depth": 1,
+          "width": 8
+        },
+        {
+          "count": 16,
+          "depth": 2,
+          "width": 8
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 8
+        },
+        {
+          "count": 4,
+          "depth": 1,
+          "width": 15
+        },
+        {
+          "count": 4,
+          "depth": 8,
+          "width": 15
+        },
+        {
+          "count": 12,
+          "depth": 4,
+          "width": 16
+        },
+        {
+          "count": 12,
+          "depth": 8,
+          "width": 16
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 24
+        },
+        {
+          "count": 1,
+          "depth": 4,
+          "width": 25
+        },
+        {
+          "count": 4,
+          "depth": 2,
+          "width": 32
+        },
+        {
+          "count": 2,
+          "depth": 4,
+          "width": 32
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 64
+        },
+        {
+          "count": 8,
+          "depth": 8,
+          "width": 72
+        },
+        {
+          "count": 1,
+          "depth": 4,
+          "width": 178
+        },
+        {
+          "count": 4,
+          "depth": 4,
+          "width": 512
+        },
+        {
+          "count": 4,
+          "depth": 16,
+          "width": 576
+        },
+        {
+          "count": 8,
+          "depth": 4,
+          "width": 590
+        },
+        {
+          "count": 10,
+          "depth": 8,
+          "width": 590
+        }
+      ],
+      "root": "VX_p2_clean_paired_buffer_guarded_rs_soc_top",
+      "root_port_bits": 7808,
+      "root_port_count": 55,
+      "root_ports": {
+        "accepted_local_hits": {
+          "direction": "output",
+          "width": 32
+        },
+        "backing_protocol_fault": {
+          "direction": "output",
+          "width": 2
+        },
+        "backing_windows_ok": {
+          "direction": "output",
+          "width": 1
+        },
+        "clk": {
+          "direction": "input",
+          "width": 1
+        },
+        "coherent_protocol_fault": {
+          "direction": "output",
+          "width": 2
+        },
+        "configuration_ok": {
+          "direction": "output",
+          "width": 1
+        },
+        "core_busy": {
+          "direction": "output",
+          "width": 2
+        },
+        "core_protocol_fault": {
+          "direction": "output",
+          "width": 2
+        },
+        "core_req": {
+          "direction": "input",
+          "width": 1318
+        },
+        "core_req_ready": {
+          "direction": "output",
+          "width": 2
+        },
+        "core_rsp": {
+          "direction": "output",
+          "width": 1184
+        },
+        "core_rsp_ready": {
+          "direction": "input",
+          "width": 2
+        },
+        "directory_init_done": {
+          "direction": "output",
+          "width": 2
+        },
+        "forwarded_remote": {
+          "direction": "output",
+          "width": 32
+        },
+        "guard_protocol_fault": {
+          "direction": "output",
+          "width": 1
+        },
+        "lane_guard_protocol_fault": {
+          "direction": "output",
+          "width": 4
+        },
+        "lane_protocol_fault": {
+          "direction": "output",
+          "width": 2
+        },
+        "media_format": {
+          "direction": "input",
+          "width": 2
+        },
+        "media_format_fault": {
+          "direction": "output",
+          "width": 1
+        },
+        "media_format_ready": {
+          "direction": "output",
+          "width": 1
+        },
+        "media_format_valid": {
+          "direction": "input",
+          "width": 1
+        },
+        "media_open": {
+          "direction": "output",
+          "width": 1
+        },
+        "mesh_deadlock": {
+          "direction": "output",
+          "width": 1
+        },
+        "mesh_ecc_ue": {
+          "direction": "output",
+          "width": 1
+        },
+        "mesh_perf": {
+          "direction": "output",
+          "width": 320
+        },
+        "owner_protocol_fault": {
+          "direction": "output",
+          "width": 2
+        },
+        "patrol_protocol_fault": {
+          "direction": "output",
+          "width": 4
+        },
+        "phy_cmd_bank": {
+          "direction": "output",
+          "width": 12
+        },
+        "phy_cmd_col": {
+          "direction": "output",
+          "width": 24
+        },
+        "phy_cmd_op": {
+          "direction": "output",
+          "width": 12
+        },
+        "phy_cmd_ready": {
+          "direction": "input",
+          "width": 4
+        },
+        "phy_cmd_row": {
+          "direction": "output",
+          "width": 60
+        },
+        "phy_cmd_token": {
+          "direction": "output",
+          "width": 32
+        },
+        "phy_cmd_valid": {
+          "direction": "output",
+          "width": 4
+        },
+        "phy_cmd_wcode": {
+          "direction": "output",
+          "width": 2304
+        },
+        "phy_cpl_error": {
+          "direction": "input",
+          "width": 4
+        },
+        "phy_cpl_rcode": {
+          "direction": "input",
+          "width": 2304
+        },
+        "phy_cpl_ready": {
+          "direction": "output",
+          "width": 4
+        },
+        "phy_cpl_token": {
+          "direction": "input",
+          "width": 32
+        },
+        "phy_cpl_valid": {
+          "direction": "input",
+          "width": 4
+        },
+        "phy_cpl_write": {
+          "direction": "input",
+          "width": 4
+        },
+        "phy_protocol_fault": {
+          "direction": "output",
+          "width": 4
+        },
+        "qos_cfg": {
+          "direction": "input",
+          "width": 37
+        },
+        "refresh_overdue": {
+          "direction": "output",
+          "width": 4
+        },
+        "reset": {
+          "direction": "input",
+          "width": 1
+        },
+        "router_protocol_fault": {
+          "direction": "output",
+          "width": 6
+        },
+        "rsp_dir_paid": {
+          "direction": "output",
+          "width": 2
+        },
+        "rsp_dir_status": {
+          "direction": "output",
+          "width": 8
+        },
+        "rsp_storage_paid": {
+          "direction": "output",
+          "width": 2
+        },
+        "rsp_storage_status": {
+          "direction": "output",
+          "width": 8
+        },
+        "slice_busy": {
+          "direction": "output",
+          "width": 2
+        },
+        "slice_parked": {
+          "direction": "output",
+          "width": 2
+        },
+        "span_protocol_fault": {
+          "direction": "output",
+          "width": 1
+        },
+        "storage_format": {
+          "direction": "output",
+          "width": 2
+        },
+        "unsupported_traffic": {
+          "direction": "output",
+          "width": 1
+        }
+      },
+      "schema_version": 1,
+      "scope": "retained_generic_unmapped_structure_only",
+      "stock_data_ram_bits": 36864,
+      "stock_data_ram_count": 4,
+      "transport_chain": [
+        "u_transport",
+        "u_transport/u_admission",
+        "u_transport/u_mesh",
+        "u_transport/u_route",
+        "u_coherent_slices/u_storage/u_backing/u_span",
+        "u_coherent_slices/u_storage/u_backing/u_span/u_patrol_service"
+      ],
+      "unresolved_cells": 0
+    },
+    "archive_sha256": "617657994c8f55069689bb2d23a397e0e247bca9c3019270cf69cee3d985f1bd",
+    "archive_members_sha256": "f2e03c7374f4c61c69d71d39c0bc5c081925a865b01a362b969e0d57c57fdc73",
+    "archive_members": 5,
+    "synthetic_topology_tests_separate": 11,
+    "synthetic_stdout_sha256": "ab0441e5c5de365ae6fdb9d2ce9d0faf6ed28d3cb6396c56bf75d4dd532777fe",
+    "resources": {
+      "elapsed_seconds": 398.111,
+      "minimum_free_bytes": 10387410944,
+      "peak_output_bytes": 385696205
+    },
+    "yosys_check_problems": 0,
+    "default_hardware_unchanged": true
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}
