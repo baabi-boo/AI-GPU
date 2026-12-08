@@ -23,17 +23,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (reusable RV64 TXBAR service source `7f38d0d`)
+### Cumulative Verified Progress Snapshot (grouped CTA role projector source `bcf0d54`)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`92,971`** (`18.59%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`93,327`** (`18.67%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(SystemVerilog RTL)* | `83,818` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `84,174` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`132,763`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`134,261`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -536,6 +536,12 @@ kept the successful barrier leased through the held host receipt.
 A modeled read failure retained four committed bytes and stayed
 quarantined after the error receipt retired.
 
+The [grouped CTA role projector](docs/project/evidence/b2-wave-16/w16-dxa-guarded-cta-role-projector.json) passed 9,672 checks.
+One true raw terminal is preserved while each recipient can take
+its own typed result. A matched modeled source read error left
+32 committed bytes in slot 0 and 24 in slot 2; actual SRAM
+readbacks verified each prefix and the untouched middle slot.
+
 **Wave 17 preparation only:** the [optional two-client event owner](docs/project/b2-wave-17-preparation.md)
 passed 10,029 checks against the unchanged stock event unit with a modeled AXI partner
 (`make wave17-cp-event-owner`). The separate [two-queue `EVENT_SIGNAL` dry run](docs/project/evidence/b2-wave-17/w17-cp-signal-queues.json)
@@ -556,13 +562,13 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is pinned to the reusable guarded RV64 TXBAR checkpoint; it is not a hosted governance result.
+The LOC snapshot is pinned to the grouped CTA role projector checkpoint; it is not a hosted governance result.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does
 not establish current-source P06 qualification or a green hosted run.
 
-#### Ordered Remaining Program Waves (`Waves 16–32`, `407,029` Net Production LOC Remaining at `7f38d0d`)
+#### Ordered Remaining Program Waves (`Waves 16–32`, `406,673` Net Production LOC Remaining at `bcf0d54`)
 
 | Wave | Pillar & Subsystem Scope | Planned Prod LOC | Planned Test LOC | Key Verification Gates |
 |---|---|---:|---:|---|

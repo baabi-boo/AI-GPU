@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`7f38d0d`](https://github.com/baabi-boo/AI-GPU/commit/7f38d0ded4d8eee7bb9ab8740c70e87b097694ba)
-counts **92,971 / 500,000 production lines** (18.59%) and **132,763 separate verification lines**.
+The local verified program snapshot at [`bcf0d54`](https://github.com/baabi-boo/AI-GPU/commit/bcf0d5435c6c0083b6b24abd094363ddc83b4adb)
+counts **93,327 / 500,000 production lines** (18.67%) and **134,261 separate verification lines**.
+The [grouped CTA role projector](evidence/b2-wave-16/w16-dxa-guarded-cta-role-projector.json) passed 9,672 checks.
+One true raw terminal is preserved while each recipient can take
+its own typed result. A matched modeled source read error left
+32 committed bytes in slot 0 and 24 in slot 2; actual SRAM
+readbacks verified each prefix and the untouched middle slot.
 The [reusable guarded RV64 TXBAR service](evidence/b2-wave-16/w16-dxa-rv64-guarded-txbar-service.json) passed
 24,084 checks. It held the accepted descriptor stable while the host
 changed inactive inputs, required a matching drain certificate, and

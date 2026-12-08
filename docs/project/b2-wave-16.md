@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`7f38d0d`](https://github.com/baabi-boo/AI-GPU/commit/7f38d0ded4d8eee7bb9ab8740c70e87b097694ba):
-92,971 production lines and 132,763 separate verification lines. The earlier
+[`bcf0d54`](https://github.com/baabi-boo/AI-GPU/commit/bcf0d5435c6c0083b6b24abd094363ddc83b4adb):
+93,327 production lines and 134,261 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1654,6 +1654,15 @@ kept the successful barrier leased through the held host receipt.
 A modeled read failure retained four committed bytes and stayed
 quarantined after the error receipt retired.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_TXBAR_SERVICE.md) describes trusted placement and retirement. Wave 16 remains open.
+
+## W16-DXA-GUARDED-CTA-ROLE-PROJECTOR: independent typed recipients
+
+The [grouped CTA role projector](evidence/b2-wave-16/w16-dxa-guarded-cta-role-projector.json) passed 9,672 checks.
+One true raw terminal is preserved while each recipient can take
+its own typed result. A matched modeled source read error left
+32 committed bytes in slot 0 and 24 in slot 2; actual SRAM
+readbacks verified each prefix and the untouched middle slot.
+The [design](../../hw/rtl/dxa/v2/GUARDED_CTA_ROLE_PROJECTOR.md) separates original transport evidence from role results. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
