@@ -197,276 +197,95 @@ module VX_dxa_v2_rv64_guarded_role_pair_hbm_tile import VX_gpu_pkg::*, VX_dxa_pk
     output logic tile_protocol_fault
 );
 
-    localparam integer DXA_CLIENTS = 3;
-    localparam integer CLIENTS = DXA_CLIENTS + 2;
-    localparam logic [31:0] HBM_END = 32'h8000_0000;
+    // The disabled specialization has no boot client or boot state.
+    typedef struct packed {
+        logic boot_start_ready;
+        logic boot_data_ready;
+        logic [31:0] boot_next_addr;
+        logic boot_rsp_valid;
+        logic [31:0] boot_rsp_id;
+        logic [3:0] boot_rsp_status;
+        logic [GUARD_TAG_WIDTH-1:0] boot_rsp_committed_beats;
+        logic [GUARD_TAG_WIDTH-1:0] boot_rsp_verified_beats;
+        logic boot_rsp_fault_addr_valid;
+        logic [31:0] boot_rsp_fault_addr;
+        logic boot_mount_fire;
+        logic boot_mounted;
+        logic boot_quarantined;
+        logic boot_protocol_fault;
+        logic boot_guard_active;
+        logic runtime_ready;
+        logic [1:0] phy_witness_fault;
+    } inactive_boot_t;
+    inactive_boot_t inactive_boot;
+    `UNUSED_VAR (inactive_boot)
 
-    function automatic logic window_ok(input logic [31:0] first_byte, end_byte);
-        return first_byte[5:0] == 0 && end_byte[5:0] == 0
-            && first_byte < end_byte && end_byte <= HBM_END;
-    endfunction
-
-    function automatic logic disjoint(
-        input logic [31:0] a_base, a_end, b_base, b_end
-    );
-        return a_end <= b_base || b_end <= a_base;
-    endfunction
-
-    localparam logic PRIVATE_D_WINDOWS_OK =
-        window_ok(ORDINARY_WINDOW_BASE[0], ORDINARY_WINDOW_END[0])
-        && window_ok(ORDINARY_WINDOW_BASE[1], ORDINARY_WINDOW_END[1])
-        && 64'(ORDINARY_WINDOW_BASE[0]) >= 64'(`VX_MEM_IO_END_ADDR)
-        && 64'(ORDINARY_WINDOW_BASE[1]) >= 64'(`VX_MEM_IO_END_ADDR)
-        && disjoint(ORDINARY_WINDOW_BASE[0], ORDINARY_WINDOW_END[0],
-                    ORDINARY_WINDOW_BASE[1], ORDINARY_WINDOW_END[1]);
-    localparam logic NATIVE_SHAPE_OK =
-        `VX_CFG_XLEN == 64 && `VX_CFG_MEM_ADDR_WIDTH >= 31
-        && (DCACHE_WORD_SIZE == 8 || DCACHE_WORD_SIZE == 16 || DCACHE_WORD_SIZE == 32)
-        && (GUARD_TAG_WIDTH == 7 || GUARD_TAG_WIDTH == 8);
-    if (!(PRIVATE_D_WINDOWS_OK && NATIVE_SHAPE_OK)) begin : g_bad_configuration
-        initial $fatal(1, "RV64 guarded HBM tile: invalid private words, guard width or ordinary windows");
-    end
-
-    // Refuse the whole candidate before either private KMU can start.
-    // Adjacent aligned ranges are legal. Compare the complete metadata
-    // grant and the widened 128-byte record, not just its first beat.
-    wire [32:0] descriptor_end = {1'b0, bind_desc_addr} + 33'd128;
-    wire [1:0] separated_from_ordinary;
-    assign bind_ranges_ok = PRIVATE_D_WINDOWS_OK && NATIVE_SHAPE_OK
-        && window_ok(bind_desc_window_base, bind_desc_window_end)
-        && bind_desc_addr[5:0] == 0 && bind_desc_addr >= bind_desc_window_base
-        && descriptor_end <= {1'b0, bind_desc_window_end}
-        && window_ok(bind_payload_window_base, bind_payload_window_end)
-        && disjoint(bind_desc_window_base, bind_desc_window_end,
-                    bind_payload_window_base, bind_payload_window_end)
-        && (&separated_from_ordinary);
-
-    `SCOPE_IO_SWITCH (1);
-
-    VX_mem_bus_if #(
-        .DATA_SIZE(DCACHE_WORD_SIZE), .TAG_WIDTH(DCACHE_TAG_WIDTH)
-    ) ordinary_if [2*DCACHE_NUM_REQS] ();
-
-    // Exactly five attached clients. The two ordinary leaves cannot
-    // bypass the same reservation table used by all three DXA clients.
-    wire [CLIENTS-1:0] guard_req_valid, guard_req_ready;
-    wire [1:0] guard_req_op [CLIENTS];
-    wire [24:0] guard_req_beat [CLIENTS];
-    wire [GUARD_TAG_WIDTH-1:0] guard_req_tag [CLIENTS];
-    wire [511:0] guard_req_data [CLIENTS];
-    wire [63:0] guard_req_strobe [CLIENTS];
-    wire [CLIENTS-1:0] guard_rsp_valid, guard_rsp_ready;
-    wire [1:0] guard_rsp_op [CLIENTS];
-    wire [GUARD_TAG_WIDTH-1:0] guard_rsp_tag [CLIENTS];
-    wire [511:0] guard_rsp_data [CLIENTS];
-    wire [CLIENTS-1:0] guard_rsp_corrected, guard_rsp_error;
-    wire [DXA_CLIENTS-1:0][1:0] tile_req_op, tile_rsp_op;
-    wire [DXA_CLIENTS-1:0][24:0] tile_req_beat;
-    wire [DXA_CLIENTS-1:0][GUARD_TAG_WIDTH-1:0] tile_req_tag, tile_rsp_tag;
-    wire [DXA_CLIENTS-1:0][511:0] tile_req_data, tile_rsp_data;
-    wire [DXA_CLIENTS-1:0][63:0] tile_req_strobe;
-
-    for (genvar c = 0; c < DXA_CLIENTS; ++c) begin : g_dxa_link
-        assign guard_req_op[c] = tile_req_op[c];
-        assign guard_req_beat[c] = tile_req_beat[c];
-        assign guard_req_tag[c] = tile_req_tag[c];
-        assign guard_req_data[c] = tile_req_data[c];
-        assign guard_req_strobe[c] = tile_req_strobe[c];
-        assign tile_rsp_op[c] = guard_rsp_op[c];
-        assign tile_rsp_tag[c] = guard_rsp_tag[c];
-        assign tile_rsp_data[c] = guard_rsp_data[c];
-    end
-
-    logic scope_started_q, memory_fault_q;
-    // An idle tile or a tile with both roles sealed owes no RD/WR
-    // completion. Use this same-edge check only at that joint boundary;
-    // it must not revoke one seal during legitimate peer traffic.
-    wire unowned_boundary_return = (!lease_active || (&lane_sealed)) && (|phy_cpl_valid);
-    wire ordinary_media_terminal = |(guard_rsp_valid[4:3] & guard_rsp_error[4:3]);
-    // Native DXA client media errors are NOT global transport failures.
-    // They must reach P41 and the two real typed prefix consumers as-is.
-    wire memory_fault_now = ordinary_media_terminal || (|ordinary_quarantined)
-        || guard_protocol_fault || (|phy_protocol_fault) || (|refresh_overdue)
-        || unowned_boundary_return || (scope_started_q && !board_media_ready);
-    assign memory_quarantined = !reset && (memory_fault_q || memory_fault_now);
-    wire memory_usable = !reset && PRIVATE_D_WINDOWS_OK && NATIVE_SHAPE_OK
-                       && board_media_ready && !memory_quarantined;
-    wire tile_bind_ready;
-    assign bind_ready = memory_usable && bind_ranges_ok && tile_bind_ready;
-    wire tile_bind_fire = bind_valid && bind_ready;
-
-    always_ff @(posedge clk) begin
-        if (reset) begin
-            scope_started_q <= 1'b0;
-            memory_fault_q <= 1'b0;
-        end else begin
-            scope_started_q <= scope_started_q || tile_bind_fire;
-            memory_fault_q <= memory_fault_q || memory_fault_now;
-        end
-    end
-
-    // Include this current qualification in the stock tile's own seal
-    // and outer release proof. Neither this proof nor a host READY gates
-    // an existing native offer/terminal or a previously booked TXBAR.
-    wire [1:0] ordinary_drain_to_tile = ordinary_owner_drained & {2{memory_usable}};
-    wire [1:0] txbar_permission = txbar_allow & {2{memory_usable}};
-
-    for (genvar r = 0; r < 2; ++r) begin : g_ordinary
-        localparam integer CLIENT = DXA_CLIENTS + r;
-        assign separated_from_ordinary[r] =
-            disjoint(bind_desc_window_base, bind_desc_window_end,
-                     ORDINARY_WINDOW_BASE[r], ORDINARY_WINDOW_END[r])
-            && disjoint(bind_payload_window_base, bind_payload_window_end,
-                        ORDINARY_WINDOW_BASE[r], ORDINARY_WINDOW_END[r]);
-
-        VX_dxa_v2_rv64_guarded_ordinary_dmem #(
-            .NUM_PORTS(DCACHE_NUM_REQS), .BYTE_ADDR_WIDTH(`VX_CFG_MEM_ADDR_WIDTH),
-            .BUS_DATA_BYTES(DCACHE_WORD_SIZE), .BUS_TAG_BITS(DCACHE_TAG_WIDTH),
-            .GUARD_ADDR_WIDTH(25), .GUARD_TAG_WIDTH(GUARD_TAG_WIDTH),
-            .WINDOW_BASE(ORDINARY_WINDOW_BASE[r]), .WINDOW_END(ORDINARY_WINDOW_END[r])
-        ) u_dmem (
-            .clk, .reset, .ordinary_bus_if(ordinary_if[r * DCACHE_NUM_REQS +: DCACHE_NUM_REQS]),
-            .guard_req_valid(guard_req_valid[CLIENT]), .guard_req_ready(guard_req_ready[CLIENT]),
-            .guard_req_op(guard_req_op[CLIENT]), .guard_req_beat(guard_req_beat[CLIENT]),
-            .guard_req_tag(guard_req_tag[CLIENT]), .guard_req_data(guard_req_data[CLIENT]),
-            .guard_req_strobe(guard_req_strobe[CLIENT]),
-            .guard_rsp_valid(guard_rsp_valid[CLIENT]), .guard_rsp_ready(guard_rsp_ready[CLIENT]),
-            .guard_rsp_op(guard_rsp_op[CLIENT]), .guard_rsp_tag(guard_rsp_tag[CLIENT]),
-            .guard_rsp_data(guard_rsp_data[CLIENT]), .guard_rsp_corrected(guard_rsp_corrected[CLIENT]),
-            .guard_rsp_error(guard_rsp_error[CLIENT]),
-            .ingress_empty(ordinary_ingress_empty[r]), .owner_drained(ordinary_owner_drained[r]),
-            .quarantined(ordinary_quarantined[r]), .protocol_fault(ordinary_protocol_fault[r]),
-            .corrected_pulse(ordinary_corrected_pulse[r]), .write_commit_pulse(ordinary_write_commit_pulse[r]),
-            .fault_valid(ordinary_fault_valid[r]), .fault_ready(ordinary_fault_ready[r]),
-            .fault_status(ordinary_fault_status[r]), .fault_port(ordinary_fault_port[r]),
-            .fault_tag(ordinary_fault_tag[r]), .fault_addr(ordinary_fault_addr[r]), .fault_op(ordinary_fault_op[r])
-        );
-
-`ifdef ASSERTIONS
-        assert property (@(posedge clk) disable iff (reset)
-            owner_drain_ready[r] |-> ordinary_drain_to_tile[r]);
-        assert property (@(posedge clk) disable iff (reset)
-            ordinary_write_commit_pulse[r] |-> guard_rsp_valid[CLIENT] && guard_rsp_ready[CLIENT]
-                                              && guard_rsp_op[CLIENT] == 2'd1 && !guard_rsp_error[CLIENT]);
+    VX_dxa_v2_rv64_guarded_role_pair_hbm_fabric #(
+        .INSTANCE_ID(INSTANCE_ID), .MMIO_BASE(MMIO_BASE), .BAR_SLOT(BAR_SLOT),
+        .RESIDENT_WID(RESIDENT_WID), .ADDR_WIDTH(ADDR_WIDTH), .LMEM_ADDR_WIDTH(LMEM_ADDR_WIDTH),
+        .DIM_WIDTH(DIM_WIDTH), .GUARD_TAG_WIDTH(GUARD_TAG_WIDTH),
+        .LMEM_ENDPOINT_ROWS(LMEM_ENDPOINT_ROWS), .DE_HISTORY_BYTES(DE_HISTORY_BYTES),
+        .PAYLOAD_READ_TAG(PAYLOAD_READ_TAG), .ORDINARY_READ_SLOTS(ORDINARY_READ_SLOTS),
+        .IFETCH_MAX_PENDING(IFETCH_MAX_PENDING), .DMA_MAX_PENDING(DMA_MAX_PENDING),
+        .ORDINARY_WINDOW_BASE(ORDINARY_WINDOW_BASE), .ORDINARY_WINDOW_END(ORDINARY_WINDOW_END),
+        .BOOT_ENABLE(1'b0), .BOOT_PAYLOAD_WINDOW_BASE('0), .BOOT_PAYLOAD_WINDOW_END('0)
+    ) u_fabric (
+`ifdef SCOPE
+        .scope_reset, .scope_bus_in, .scope_bus_out,
 `endif
-    end
-
-    VX_dxa_v2_rv64_guarded_role_pair_tile #(
-        .INSTANCE_ID(INSTANCE_ID), .MMIO_BASE(MMIO_BASE), .BAR_SLOT(BAR_SLOT), .RESIDENT_WID(RESIDENT_WID),
-        .ADDR_WIDTH(ADDR_WIDTH), .LMEM_ADDR_WIDTH(LMEM_ADDR_WIDTH), .DIM_WIDTH(DIM_WIDTH),
-        .GUARD_TAG_WIDTH(GUARD_TAG_WIDTH), .LMEM_ENDPOINT_ROWS(LMEM_ENDPOINT_ROWS),
-        .DE_HISTORY_BYTES(DE_HISTORY_BYTES), .PAYLOAD_READ_TAG(PAYLOAD_READ_TAG),
-        .ORDINARY_READ_SLOTS(ORDINARY_READ_SLOTS), .IFETCH_MAX_PENDING(IFETCH_MAX_PENDING),
-        .DMA_MAX_PENDING(DMA_MAX_PENDING)
-    ) u_tile (
-        `SCOPE_IO_BIND(0)
         .clk, .reset,
 `ifdef PERF_ENABLE
         .sysmem_perf,
 `endif
-        .bind_valid(tile_bind_fire), .bind_ready(tile_bind_ready), .bind_epoch, .bind_seq, .bind_phase,
-        .bind_pc, .bind_entry, .bind_desc_addr, .bind_desc_window_base, .bind_desc_window_end,
-        .bind_payload_window_base, .bind_payload_window_end, .bind_lmem_base, .bind_lmem_window_base,
-        .bind_lmem_window_end, .bind_rank, .bind_elem_log2, .bind_source_base, .bind_shape, .bind_extent,
-        .bind_origin, .bind_strides, .bind_expected_bytes, .bind_oob_fill, .bind_swizzle, .bind_im2col,
-        .bind_batch, .bind_step, .bind_dilation, .bind_pad, .bind_decompress, .bind_codec,
-        .bind_input_bytes,
-
-        .icache_bus_if, .ordinary_bus_if(ordinary_if), .dcr_bus_if,
-        .ordinary_path_empty(ordinary_ingress_empty), .ordinary_owner_drained(ordinary_drain_to_tile),
-        .instruction_owner_drained, .dma_owner_drained, .control_owner_drained,
-
-        .guard_req_valid(guard_req_valid[DXA_CLIENTS-1:0]),
-        .guard_req_ready(guard_req_ready[DXA_CLIENTS-1:0]), .guard_req_op(tile_req_op),
-        .guard_req_beat(tile_req_beat), .guard_req_tag(tile_req_tag), .guard_req_data(tile_req_data),
-        .guard_req_strobe(tile_req_strobe), .guard_rsp_valid(guard_rsp_valid[DXA_CLIENTS-1:0]),
-        .guard_rsp_ready(guard_rsp_ready[DXA_CLIENTS-1:0]), .guard_rsp_op(tile_rsp_op),
-        .guard_rsp_tag(tile_rsp_tag), .guard_rsp_data(tile_rsp_data),
-        .guard_rsp_corrected(guard_rsp_corrected[DXA_CLIENTS-1:0]),
-        .guard_rsp_error(guard_rsp_error[DXA_CLIENTS-1:0]),
-
-        .program_ack_allow, .txbar_allow(txbar_permission), .owner_drain_valid, .owner_drain_ready,
-        .owner_drain_epoch, .owner_drain_seq,
-
-        .rsp_valid, .rsp_ready, .rsp_epoch, .rsp_success, .rsp_member_seq, .rsp_member_kind,
-        .rsp_member_status, .rsp_member_bytes, .rsp_member_projected, .rsp_raw_tag,
-        .rsp_raw_publish_status, .rsp_raw_publish_committed_bytes, .rsp_raw_fetch_valid,
-        .rsp_raw_fetch_status, .rsp_raw_fetch_meta_beats, .rsp_raw_fetch_corrected, .rsp_raw_child_valid,
-        .rsp_raw_agg_cta_mask, .rsp_raw_agg_notified_mask, .rsp_raw_agg_outcome, .rsp_raw_agg_status,
-        .rsp_raw_agg_codec_status, .rsp_raw_agg_bytes, .rsp_raw_lease_protocol_fault,
-
-        .lease_active, .lease_epoch, .lease_member_seq, .member_admitted, .member_claimed,
-        .member_program_acked, .member_owner_drained, .member_expect_applied, .member_arrive_applied,
-        .member_wait_applied, .member_txbar_applied, .member_quarantined, .member_settled,
-        .group_quarantined, .group_retire_fire, .group_protocol_fault, .member_protocol_fault,
-        .mailbox_protocol_fault, .projector_protocol_fault, .service_lease_protocol_fault,
-        .publish_protocol_fault, .fetch_protocol_fault, .payload_guard_protocol_fault,
-        .receiver_protocol_fault, .dispatch_protocol_fault, .payload_hbm_corrected_pulse,
-
-        .kmu_busy, .kmu_admit_fire, .core_busy, .lsu_busy, .dcache_path_empty, .instruction_path_idle,
-        .dma_path_idle, .island_transport_drained, .lane_sealed, .owner_drain_fire,
-        .legacy_dxa_req_valid, .legacy_dxa_req_ready, .legacy_txbar_valid, .legacy_txbar_ready,
-        .legacy_txbar_addr, .legacy_txbar_done, .global_wctl_offer, .global_fabric_req_valid,
-        .aperture_protocol_fault, .island_protocol_fault, .control_protocol_fault, .drain_protocol_fault,
-        .tile_protocol_fault
-    );
-
-    VX_hbm3e_guarded_top #(
-        .CLIENTS(CLIENTS), .CHANNELS(2), .BANKS(8), .GROUPS(4), .ROW_BITS(15), .COL_BITS(6),
-        .DATA_BITS(512), .CLIENT_TAG_BITS(GUARD_TAG_WIDTH), .NATIVE_TAG_BITS(8),
-        .GUARD_DEPTH(8), .CHANNEL_SLOTS(8), .PHY_GENERATION_BITS(3)
-    ) u_hbm (
-        .clk, .reset, .req_valid(guard_req_valid), .req_ready(guard_req_ready),
-        .req_op(guard_req_op), .req_beat(guard_req_beat), .req_tag(guard_req_tag),
-        .req_data(guard_req_data), .req_strobe(guard_req_strobe),
-        .rsp_valid(guard_rsp_valid), .rsp_ready(guard_rsp_ready), .rsp_op(guard_rsp_op),
-        .rsp_tag(guard_rsp_tag), .rsp_data(guard_rsp_data), .rsp_corrected(guard_rsp_corrected),
-        .rsp_error(guard_rsp_error), .phy_cmd_valid, .phy_cmd_ready, .phy_cmd_op, .phy_cmd_bank,
+        .board_media_ready, .phy_platform_ready('0), .boot_start_valid('0),
+        .boot_start_ready(inactive_boot.boot_start_ready), .boot_start_id('0), .boot_data_valid('0),
+        .boot_data_ready(inactive_boot.boot_data_ready), .boot_data_id('0), .boot_data_addr('0),
+        .boot_data('0), .boot_next_addr(inactive_boot.boot_next_addr),
+        .boot_rsp_valid(inactive_boot.boot_rsp_valid), .boot_rsp_ready('0),
+        .boot_rsp_id(inactive_boot.boot_rsp_id), .boot_rsp_status(inactive_boot.boot_rsp_status),
+        .boot_rsp_committed_beats(inactive_boot.boot_rsp_committed_beats),
+        .boot_rsp_verified_beats(inactive_boot.boot_rsp_verified_beats),
+        .boot_rsp_fault_addr_valid(inactive_boot.boot_rsp_fault_addr_valid),
+        .boot_rsp_fault_addr(inactive_boot.boot_rsp_fault_addr),
+        .boot_mount_fire(inactive_boot.boot_mount_fire), .boot_mounted(inactive_boot.boot_mounted),
+        .boot_quarantined(inactive_boot.boot_quarantined),
+        .boot_protocol_fault(inactive_boot.boot_protocol_fault),
+        .boot_guard_active(inactive_boot.boot_guard_active),
+        .runtime_ready(inactive_boot.runtime_ready),
+        .phy_witness_fault(inactive_boot.phy_witness_fault), .bind_valid, .bind_ready, .bind_ranges_ok,
+        .bind_epoch, .bind_seq, .bind_phase, .bind_pc, .bind_entry, .bind_desc_addr,
+        .bind_desc_window_base, .bind_desc_window_end, .bind_payload_window_base,
+        .bind_payload_window_end, .bind_lmem_base, .bind_lmem_window_base, .bind_lmem_window_end,
+        .bind_rank, .bind_elem_log2, .bind_source_base, .bind_shape, .bind_extent, .bind_origin,
+        .bind_strides, .bind_expected_bytes, .bind_oob_fill, .bind_swizzle, .bind_im2col, .bind_batch,
+        .bind_step, .bind_dilation, .bind_pad, .bind_decompress, .bind_codec, .bind_input_bytes,
+        .icache_bus_if, .dcr_bus_if, .instruction_owner_drained, .dma_owner_drained,
+        .control_owner_drained, .phy_cmd_valid, .phy_cmd_ready, .phy_cmd_op, .phy_cmd_bank,
         .phy_cmd_row, .phy_cmd_col, .phy_cmd_token, .phy_cmd_wcode, .phy_cpl_valid, .phy_cpl_ready,
         .phy_cpl_token, .phy_cpl_rcode, .phy_cpl_error, .refresh_overdue, .phy_protocol_fault,
-        .guard_protocol_fault
+        .guard_protocol_fault, .memory_quarantined, .ordinary_ingress_empty, .ordinary_owner_drained,
+        .ordinary_corrected_pulse, .ordinary_write_commit_pulse, .ordinary_quarantined,
+        .ordinary_protocol_fault, .ordinary_fault_valid, .ordinary_fault_ready, .ordinary_fault_status,
+        .ordinary_fault_port, .ordinary_fault_tag, .ordinary_fault_addr, .ordinary_fault_op,
+        .program_ack_allow, .txbar_allow, .owner_drain_valid, .owner_drain_ready, .owner_drain_epoch,
+        .owner_drain_seq, .rsp_valid, .rsp_ready, .rsp_epoch, .rsp_success, .rsp_member_seq,
+        .rsp_member_kind, .rsp_member_status, .rsp_member_bytes, .rsp_member_projected, .rsp_raw_tag,
+        .rsp_raw_publish_status, .rsp_raw_publish_committed_bytes, .rsp_raw_fetch_valid,
+        .rsp_raw_fetch_status, .rsp_raw_fetch_meta_beats, .rsp_raw_fetch_corrected,
+        .rsp_raw_child_valid, .rsp_raw_agg_cta_mask, .rsp_raw_agg_notified_mask, .rsp_raw_agg_outcome,
+        .rsp_raw_agg_status, .rsp_raw_agg_codec_status, .rsp_raw_agg_bytes,
+        .rsp_raw_lease_protocol_fault, .lease_active, .lease_epoch, .lease_member_seq,
+        .member_admitted, .member_claimed, .member_program_acked, .member_owner_drained,
+        .member_expect_applied, .member_arrive_applied, .member_wait_applied, .member_txbar_applied,
+        .member_quarantined, .member_settled, .group_quarantined, .group_retire_fire,
+        .group_protocol_fault, .member_protocol_fault, .mailbox_protocol_fault,
+        .projector_protocol_fault, .service_lease_protocol_fault, .publish_protocol_fault,
+        .fetch_protocol_fault, .payload_guard_protocol_fault, .receiver_protocol_fault,
+        .dispatch_protocol_fault, .payload_hbm_corrected_pulse, .kmu_busy, .kmu_admit_fire, .core_busy,
+        .lsu_busy, .dcache_path_empty, .instruction_path_idle, .dma_path_idle,
+        .island_transport_drained, .lane_sealed, .owner_drain_fire, .legacy_dxa_req_valid,
+        .legacy_dxa_req_ready, .legacy_txbar_valid, .legacy_txbar_ready, .legacy_txbar_addr,
+        .legacy_txbar_done, .global_wctl_offer, .global_fabric_req_valid, .aperture_protocol_fault,
+        .island_protocol_fault, .control_protocol_fault, .drain_protocol_fault, .tile_protocol_fault
     );
-
-`ifdef ASSERTIONS
-    function automatic logic beat_in_window(
-        input logic [24:0] beat, input logic [31:0] first_byte, end_byte
-    );
-        logic [31:0] beat_base;
-        beat_base = {1'b0, beat, 6'b0};
-        return beat_base >= first_byte && beat_base + 32'd64 <= end_byte;
-    endfunction
-
-    logic [31:0] check_desc_base_q, check_desc_end_q, check_payload_base_q, check_payload_end_q;
-    always_ff @(posedge clk) begin
-        if (reset) begin
-            {check_desc_base_q, check_desc_end_q, check_payload_base_q, check_payload_end_q} <= '0;
-        end else if (tile_bind_fire) begin
-            check_desc_base_q <= bind_desc_window_base;
-            check_desc_end_q <= bind_desc_window_end;
-            check_payload_base_q <= bind_payload_window_base;
-            check_payload_end_q <= bind_payload_window_end;
-        end
-    end
-    assert property (@(posedge clk) disable iff (reset)
-        guard_req_valid[0] |-> lease_active && guard_req_op[0] == 2'd1
-        && beat_in_window(guard_req_beat[0], check_desc_base_q, check_desc_end_q));
-    assert property (@(posedge clk) disable iff (reset)
-        guard_req_valid[1] |-> lease_active && guard_req_op[1] == 2'd0
-        && beat_in_window(guard_req_beat[1], check_desc_base_q, check_desc_end_q));
-    assert property (@(posedge clk) disable iff (reset)
-        guard_req_valid[2] |-> lease_active && guard_req_op[2] == 2'd0
-        && beat_in_window(guard_req_beat[2], check_payload_base_q, check_payload_end_q));
-    for (genvar r = 0; r < 2; ++r) begin : g_ordinary_assert
-        localparam integer CLIENT = DXA_CLIENTS + r;
-        assert property (@(posedge clk) disable iff (reset)
-            guard_req_valid[CLIENT] |-> lease_active && guard_req_op[CLIENT] < 2'd2
-            && beat_in_window(guard_req_beat[CLIENT], ORDINARY_WINDOW_BASE[r], ORDINARY_WINDOW_END[r]));
-    end
-    assert property (@(posedge clk) disable iff (reset)
-        memory_quarantined |-> !bind_ready && !(|owner_drain_ready) && !group_retire_fire);
-    assert property (@(posedge clk) disable iff (reset)
-        memory_quarantined |=> memory_quarantined);
-    assert property (@(posedge clk) disable iff (reset)
-        group_retire_fire |-> memory_usable && (&ordinary_owner_drained) && (&lane_sealed));
-`endif
 endmodule
