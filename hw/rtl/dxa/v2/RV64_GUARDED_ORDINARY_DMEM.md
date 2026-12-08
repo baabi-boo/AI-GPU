@@ -40,3 +40,15 @@ HBM qualification.
   certificate or implies rollback of media already written. Reset the core,
   adapter, bound guard and old transport together to recover. Finite
   guard tokens are not a defense against indistinguishable equal-tag replay.
+
+Run from an out-of-tree configured build:
+
+```sh
+make wave16-dxa-rv64-guarded-ordinary-dmem W16_VERILATOR=/path/to/verilator
+```
+
+The [exact receipt](../../../../docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-ordinary-dmem.json) records 5,146
+checks in 487 cycles. It covers two stock-shaped 16-byte
+native ports, exact local DCR token, actual guard RMW/controller/SECDED and
+a modeled PHY. Equal upper tag values were tested on different ports.
+No CPU, stock I path, cache hierarchy or physical memory was qualified.

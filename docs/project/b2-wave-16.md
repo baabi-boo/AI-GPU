@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`983385d`](https://github.com/baabi-boo/AI-GPU/commit/983385dd92c8d3dae0112969eeb341278d8c5d92):
-95,631 production lines and 142,602 separate verification lines. The earlier
+[`225e12f`](https://github.com/baabi-boo/AI-GPU/commit/225e12f2da2fd083089ba39d6077b18f45ead1b2):
+95,933 production lines and 143,721 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1722,6 +1722,18 @@ SRAM. Both successful groups retired only after both lane drains
 and the genuine host receipt. Ordinary backing and the guarded PHY
 were modeled.
 The [design](../../hw/rtl/dxa/v2/GUARDED_ROLE_PAIR_TILE.md) documents guarded boot, external backing attestation, and atomic group retirement. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ORDINARY-DMEM: native ordinary D backing
+
+The [native ordinary RV64 D-memory adapter](evidence/b2-wave-16/w16-dxa-rv64-guarded-ordinary-dmem.json) passed
+5,146 checks through the real HBM guard/controller and a modeled PHY.
+A masked store preserved every other byte in its physical beat. An
+independent read completed while the final PHY write was held; the real
+stock DCR's local D-side fence stayed pending until that matching write
+acknowledgment. Three modeled media failures and separate bad echoes
+did not produce a new successful stock result. This fixture exercises
+the stock D interface and DCR block; it does not run CPU firmware.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ORDINARY_DMEM.md) defines local ordering, widened whole-beat grants and fault quarantine. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
