@@ -30,4 +30,25 @@ All memory exchange retains the fixed RS1 model's real directional
 576-bit mode, independent lane refresh, and eight-bit completion
 token scope. No codeword authentication, physical Chipkill,
 global fairness, default memory route, or reset/debt recovery is
-claimed. The directed evidence still needs an actual build and run.
+claimed.
+
+## Configured modeled evidence
+
+The [banked RS patrol service](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-banked-rs-patrol-service.json) passed **6,016 checks**.
+All four lanes refreshed while the format was unbound, with no
+patrol or foreground admission. Three lanes later ran patrols.
+A paused lane accepted its own tagged RESUME while a peer's
+repair write was still owed. A genuinely blocked foreground offer
+deferred its target patrol, with the pressure signal confined to
+that lane. The two held patrol
+results kept independent credit, and a separate known
+uncorrectable read returned a typed media failure without rewrite.
+
+```sh
+make wave16-hbm3e-banked-guarded-rs-patrol-service W16_VERILATOR=/path/to/verilator
+```
+
+The fourth lane exercised foreground traffic and refresh, not a
+fourth active patrol. The error status is generic: the test fixture
+knows the RS damage it inserted, but host status does not identify
+the media fault's root cause.

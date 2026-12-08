@@ -1,0 +1,395 @@
+{
+  "adr": "ADR-007",
+  "baseline": "2e71f5d938cf2f262e0bfc8f43523572b478d0b0",
+  "checked_source_sha256": {
+    "hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_patrol_service.py": "04ec4822242b5443bf38a769c47c0f5f7b3806faccb65d17d23d3a24a0f59faf",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service.cpp": "1ae57b050e0014cac80cd60a7daa251d5e5d65eaff4bccda9f26a18c143ff4b0",
+    "hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service_top.sv": "07afaead745cb7886feda8443d3cd655707f811ee6151de94446079b6e3592a5",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+    "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+    "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+    "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699"
+  },
+  "checkpoint": "W16-HBM3E-BANKED-RS-PATROL-SERVICE",
+  "compiled_controls": {
+    "allow_fresh_patrol_before_mount": {
+      "compile_log_sha256": "6ff28cba4befb556c7522e72c24383e100779e6600a638bd6038e41d6c0a5445",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "7d7f98f05c44ce25ce9905e73663b70b893dc4bd918e9ea7175965107ef630af",
+      "mutation": {
+        "closure_path": "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv",
+        "source_sha256": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+        "substitutions": [
+          [
+            "wire run_ready_i, ctrl_ready_i;",
+            "wire run_ready_i, ctrl_ready_i;\n        wire bad_admission = media_open || media_format_ready;"
+          ],
+          [
+            "patrol_run_ready[l] = media_open && run_ready_i",
+            "patrol_run_ready[l] = bad_admission && run_ready_i"
+          ],
+          [
+            "patrol_ctrl_ready[l] = media_open && ctrl_ready_i",
+            "patrol_ctrl_ready[l] = bad_admission && ctrl_ready_i"
+          ],
+          [
+            ".run_valid(media_open && patrol_run_valid[l])",
+            ".run_valid(bad_admission && patrol_run_valid[l])"
+          ],
+          [
+            ".ctrl_valid(media_open && patrol_ctrl_valid[l])",
+            ".ctrl_valid(bad_admission && patrol_ctrl_valid[l])"
+          ]
+        ],
+        "variant_sha256": "ab6fd63c00dfa8b08c21b348da144c46b3772e3dce56fabc50a5203b181e653b"
+      },
+      "observation": "FAIL hbm3e_banked_guarded_rs_patrol_service pending RUN/CTRL/ordinary demand while format is closed cycle 4: closed format permitted RUN, CTRL, ordinary or native demand",
+      "scope": "Reject an offered RUN while the format declaration is still unpaid.",
+      "simulate_log_sha256": "fb60ad37e06d9f4b1074c2be5b2a884f802875bc8868d3788362e3f9a533dc5c",
+      "translate_log_sha256": "efba8cb503c0f25af69951619713c1f2cfc7a855ae6794433a7edf011e554afb"
+    },
+    "leak_unaccepted_pressure_to_adjacent_lane": {
+      "compile_log_sha256": "58c46fb68aa5ca9ab6cc4a41fdab51b73936ec685ff1d37de2dbad2881be282d",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "8bad39e1616cf85b726ee138e980727c33be687f15bc8585d5badc53d984cd20",
+      "mutation": {
+        "closure_path": "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv",
+        "source_sha256": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+        "substitutions": [
+          [
+            "assign same_lane_offer[c] = fg_req_valid[c] && fg_req_beat[c][1:0] == LANE;",
+            "assign same_lane_offer[c] = fg_req_valid[c] && ((fg_req_beat[c][1:0] == LANE)\n                || (media_open && !fg_req_ready[c] && ((fg_req_beat[c][1:0] ^ 2'b01) == LANE)));"
+          ]
+        ],
+        "variant_sha256": "b33eaf1d3371939de87fc0c30d1db837719b4e2b4ac714680f1c1369d1f73b7f"
+      },
+      "observation": "FAIL hbm3e_banked_guarded_rs_patrol_service held duplicate foreground and true per-lane resume under peer physical debt cycle 220: hints were not zero or real raw foreground offer was not lane-specific",
+      "scope": "A genuine blocked foreground offer must notify only its selected lane.",
+      "simulate_log_sha256": "a785929123e7302100d4c2f6c1ea35cb7b74bbe64dab145538309e492e515167",
+      "translate_log_sha256": "7c6df8cf4e84d31d56fdb869d980be0113baa5449bb20dfe01322a6748f1e652"
+    },
+    "misroute_same_tag_resume": {
+      "compile_log_sha256": "4e2f24444f728b91495a3e1294dca4b96e08f25b92c49525cfc895636d35148c",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "1310595490c64224abc2c69bf05bcf7412f95f0cbb8311412f6c2b3235159336",
+      "mutation": {
+        "closure_path": "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv",
+        "source_sha256": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+        "substitutions": [
+          [
+            "wire [3:0] patrol_foreground_busy;",
+            "wire [3:0] patrol_foreground_busy;\n    wire [3:0] ctrl_ready_lane;\n    wire bad_resume = patrol_ctrl_valid[1] && !patrol_ctrl_valid[0] && patrol_ctrl_op[1] == 2'd1;"
+          ],
+          [
+            "assign patrol_ctrl_ready[l] = media_open && ctrl_ready_i;",
+            "wire [1:0] ctrl_src = (l < 2 && bad_resume) ? (LANE ^ 2'b01) : LANE;\n        assign ctrl_ready_lane[l] = ctrl_ready_i;\n        assign patrol_ctrl_ready[l] = media_open && ctrl_ready_lane[ctrl_src];"
+          ],
+          [
+            ".ctrl_valid(media_open && patrol_ctrl_valid[l])",
+            ".ctrl_valid(media_open && patrol_ctrl_valid[ctrl_src])"
+          ],
+          [
+            ".ctrl_tag(patrol_ctrl_tag[l])",
+            ".ctrl_tag(patrol_ctrl_tag[ctrl_src])"
+          ],
+          [
+            ".ctrl_op(patrol_ctrl_op[l])",
+            ".ctrl_op(patrol_ctrl_op[ctrl_src])"
+          ]
+        ],
+        "variant_sha256": "7288849ece10e5c365dabb9668cbca3323a3fe16fffb7dfe8061da19abd715b0"
+      },
+      "observation": "FAIL hbm3e_banked_guarded_rs_patrol_service held duplicate foreground and true per-lane resume under peer physical debt cycle 221: public mount qualification differs from genuine existing child RUN/CTRL acceptance",
+      "scope": "A matching run tag on a different lane cannot spend this lane's control handshake.",
+      "simulate_log_sha256": "137efecd381ee10734f03902d802a7352e0fcbfc79bc7045b85ff28d88c0a4d5",
+      "translate_log_sha256": "c26e3f0648abce071dc8c50a62328c8821be7363dabdb013e15097f7b1277c5b"
+    }
+  },
+  "counts": {
+    "checks": 6016,
+    "closed_edges": 51,
+    "closed_refresh": 4,
+    "corrected": 1,
+    "cycles": 501,
+    "duplicate_hold": 14,
+    "failed_addr": 809536768,
+    "fg_admits": 2,
+    "fg_retires": 2,
+    "held0": 13,
+    "held1": 21,
+    "held2": 13,
+    "held_fg": 88,
+    "mount": 1,
+    "native_returns": 6,
+    "pause": 1,
+    "pause_while_owed": 2,
+    "peer_clean": 1,
+    "physical_returns": 6,
+    "raw_deferral": 12,
+    "raw_mask": 7,
+    "repair_acks": 1,
+    "repair_while_held": 1,
+    "resume": 1,
+    "retired_mask": 7,
+    "run_mask": 7,
+    "total_refresh": 40,
+    "uncorrectable": 1
+  },
+  "direct_source": {
+    "revision": "dbce7078ee9a618305205bc04c2407a3e1186531",
+    "tree": "6d5973d52f8c012926a95e2688299281d0b97b8d"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "limits": {
+    "all_four_refresh_observed": true,
+    "default_or_coherent": false,
+    "global_control_or_fairness": false,
+    "modeled_phy": true,
+    "physical_chipkill": false,
+    "reset_recovery": false,
+    "three_active_patrol_lanes_in_fixture": true,
+    "trusted_fixed_rs1": true,
+    "unique_media_failure_classifier": false,
+    "wrong_format_rejection_exercised_here": false
+  },
+  "makefile_in_sha256": "e1b1314985f84eac23023e3ffb835f7e1ba094e77cb8468a6830010f50601fcd",
+  "named_source": {
+    "revision": "b52da42d1e9dbcccc828f2a6e2e78d69c30a063c",
+    "tree": "4bed3adb4065b4bd4ba5078fdea4388b8b8c51a1"
+  },
+  "named_summary_sha256": "a5661fb8aa4f96f97f44af005442df770d8f50f7890f7c76e3e2325281d2ee28",
+  "raw_native_result_sha256": "6a09c0930a1a1ce716c20fcdad9745bd563fd15551e480b51bdca0ccabb06767",
+  "schema_version": 1,
+  "scope": "Opt-in RS1 patrol on three active patrol lanes, with real modeled refresh on all four while unarmed and closed, then one accepted RS1 mount. Actual same-tag lane-specific Pause/Resume, raw unaccepted duplicate foreground pressure with no hints, and one exact independently credited repair while a peer receipt remains held. Separate genuine uncorrectable read gives generic media status without rewrite. Modeled codeword PHY only: not wrong-format rejection, a format probe, device-level Chipkill, default integration, or physical HBM qualification.",
+  "silicon_measured": false,
+  "target": "make wave16-hbm3e-banked-guarded-rs-patrol-service",
+  "tool_receipt": {
+    "assertion_flags": [
+      "-DASSERTIONS",
+      "--assert"
+    ],
+    "assertions_enabled": true,
+    "binary_sha256": "291995e21ca615f52cccc357b3b7c267cae67dcb7d8c4a99d730064d5c8014f6",
+    "bound_direct_model_sha256": "291995e21ca615f52cccc357b3b7c267cae67dcb7d8c4a99d730064d5c8014f6",
+    "bound_direct_stdout_sha256": "6a09c0930a1a1ce716c20fcdad9745bd563fd15551e480b51bdca0ccabb06767",
+    "bound_direct_tree": "6d5973d52f8c012926a95e2688299281d0b97b8d",
+    "bound_direct_verfiles_sha256": "8647b5c223c80e07582f1737a099dca58db6c8d5ef17b206c61765df80110288",
+    "checkout_head": "b52da42d1e9dbcccc828f2a6e2e78d69c30a063c",
+    "class_manifest_sha256": "31303bf8073ae7fe3fe1e7e8f828272f091a754ba0120a50dac718f00fa9a983",
+    "cpp_dependency_manifest_sha256": "a5c7b179466ac29156007efeca2ae1dbdb4938da9b4de60a146df0cad815f77b",
+    "frozen_dependency_sha256": "52690c798bc7864fcd393eb380c1aacbf765535526a8066f5ce51dbd9b8f9264",
+    "model_makefile_sha256": "138b413fd50bafd9cf79bda2d9b9584ff068e03324c167b0054630267998b69e",
+    "opened_input_ledger_sha256": "bed1028fa96808829bb94de9d3c1e45687747082c07fa92eee163f8c4f4276d4",
+    "rejected_manifest_controls": [
+      "wrong_actual_top",
+      "wrong_actual_cpp",
+      "wrong_frontend_mode",
+      "assertions_disabled",
+      "reordered_actual_hdl",
+      "extra_actual_command",
+      "extra_actual_open",
+      "missing_actual_open"
+    ],
+    "rejected_result_controls": [
+      "empty",
+      "duplicate",
+      "missing_line_end",
+      "crlf",
+      "extra_failure",
+      "wrong_model",
+      "unknown_field",
+      "duplicate_field",
+      "reordered_fields",
+      "noncanonical_number",
+      "signed_number",
+      "alter_checks",
+      "alter_cycles",
+      "alter_mount",
+      "alter_closed_edges",
+      "alter_closed_refresh",
+      "alter_total_refresh",
+      "alter_run_mask",
+      "alter_raw_mask",
+      "alter_retired_mask",
+      "alter_fg_admits",
+      "alter_fg_retires",
+      "alter_held_fg",
+      "alter_pause",
+      "alter_resume",
+      "alter_pause_while_owed",
+      "alter_duplicate_hold",
+      "alter_raw_deferral",
+      "alter_peer_clean",
+      "alter_repair_while_held",
+      "alter_corrected",
+      "alter_uncorrectable",
+      "alter_repair_acks",
+      "alter_held0",
+      "alter_held1",
+      "alter_held2",
+      "alter_native_returns",
+      "alter_physical_returns",
+      "alter_failed_addr"
+    ],
+    "rejected_strict_diagnostic_controls": [
+      "verilator_warning",
+      "verilator_error",
+      "verilator_fatal",
+      "host_warning"
+    ],
+    "schema_version": 1,
+    "source_ledger_sha256": "290823e38f3f82b87d7ba3c30316c7c559f8b6168d48e8e82dc285c80ed724df",
+    "steps": {
+      "compile": {
+        "exit_code": 0,
+        "limit_seconds": 200,
+        "log": "compile.log",
+        "log_sha256": "d8b5a73584f109b31472c86eb500f3e53c20e5bb55b2a75acda19c1fbf345ba8",
+        "seconds": 39.241
+      },
+      "git-head-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-head-after.log",
+        "log_sha256": "a6bd342bd020cfe6263d01e2768f3b490534ea115423e8e64239b1996ce0353a",
+        "seconds": 0.002
+      },
+      "git-head-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-head-before.log",
+        "log_sha256": "a6bd342bd020cfe6263d01e2768f3b490534ea115423e8e64239b1996ce0353a",
+        "seconds": 0.004
+      },
+      "git-root-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-root-after.log",
+        "log_sha256": "309b92247352c36a19caf37ee5d7ee2e2ddcd23eecf53b7b56107dcdabb92b7d",
+        "seconds": 0.004
+      },
+      "git-root-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-root-before.log",
+        "log_sha256": "309b92247352c36a19caf37ee5d7ee2e2ddcd23eecf53b7b56107dcdabb92b7d",
+        "seconds": 0.004
+      },
+      "git-status-after": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-status-after.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.008
+      },
+      "git-status-before": {
+        "exit_code": 0,
+        "limit_seconds": 15,
+        "log": "git-status-before.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 0.008
+      },
+      "lint": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "lint.log",
+        "log_sha256": "b92643897e401f9fa1bfa59e7a50df59a8bff5adb1007192ae79bc50b4813c99",
+        "seconds": 0.802
+      },
+      "simulate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "simulate.log",
+        "log_sha256": "6a09c0930a1a1ce716c20fcdad9745bd563fd15551e480b51bdca0ccabb06767",
+        "seconds": 0.008
+      },
+      "translate": {
+        "exit_code": 0,
+        "limit_seconds": 60,
+        "log": "translate.log",
+        "log_sha256": "dc579a92b3fff71644ed8038e3d51f47e587f90b3a08c634f73b3d1e8885c7f7",
+        "seconds": 1.523
+      },
+      "verilator-version": {
+        "exit_code": 0,
+        "limit_seconds": 10,
+        "log": "verilator-version.log",
+        "log_sha256": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+        "seconds": 0.064
+      }
+    },
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11248607232,
+      "last_sampled_available_bytes": 11232292864,
+      "maximum_sampled_artifact_bytes": 16519168,
+      "minimum_sampled_available_bytes": 11232079872,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "git": "bdb8478c6eee234a588a583721a9aa99f0731e450fb458a1fd67b57c38bf2711",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator/bin/verilator": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/bin/verilator_includer": "c563ccfa0a90a76d48a05551aaad8ff81875446c41b44bf4f288515accb2ed40",
+      "verilator/share/verilator/include/verilated.cpp": "689d3f48fe0da03ec085c26b197e8a3f11cc88baa55c6d836845570511e7ab0f",
+      "verilator/share/verilator/include/verilated.h": "c0432fe7bbb2d4100583048a2ec52ec346441ca2cba5dde41f28d952d2b6d7c5",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
+      "verilator/share/verilator/include/verilated_threads.cpp": "fa179d4c223c110f6566837a55a522e7842b4ed68a33fd0bb910fc5be1df2ce3",
+      "verilator/share/verilator/include/verilated_types.h": "fa362d371573a489e199eb2ba90775c2e6a03e08e92f9f484ca48ccd55d3299e"
+    },
+    "verfiles_sha256": "ae8bcba2384e13ee8b895052f69d224a529401c341bce1e229366ecb2931d3f4",
+    "verilator_command_binding": {
+      "cpp": "hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service.cpp",
+      "cpp_sha256": "1ae57b050e0014cac80cd60a7daa251d5e5d65eaff4bccda9f26a18c143ff4b0",
+      "hdl_top": "tb_hbm3e_banked_guarded_rs_patrol_service_top",
+      "ordered_hdl": [
+        "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_secded.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv",
+        "hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv",
+        "hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service_top.sv"
+      ]
+    },
+    "verilator_input_sha256": {
+      "repository/hw/dv/hbm_de/tb_hbm3e_banked_guarded_rs_patrol_service_top.sv": "07afaead745cb7886feda8443d3cd655707f811ee6151de94446079b6e3592a5",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_codeword_top.sv": "b7ec9e2ad20841eae6aeea9d754d9e31156370d6dddd8f6abefe375728414102",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_banked_guarded_rs_patrol_service.sv": "353b6314206e082f11cdd77115b8229e32ab172ca3cd2abf35f6255dec654e79",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_channel_guard_router.sv": "80656e7418e2417443ca14787a3de4d5a5cb32cb77c0b2477f9d0474a787b250",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_channel.sv": "10670caa0e67e16a651b3e5899df5811e24e02650cedfce1eeb1badd35088093",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_codeword_port.sv": "7f84930fc919305c3b15d7fe379473285612f9692c00fdb4aa6d3084ca451173",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv": "9a247656182afd5e1d15450271716f434cae44fa3272b519198c5ce75b0be71c",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_scrub_port.sv": "36efff2b0c2c269cb64b9b074b655c33764b80edfe365d08de353e1d7e2fbbd5",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_symbol_ecc.sv": "a7109a56706c9704bc4ffe8221fe6cbb7af52d2e3093d91a9d2751f29e65f699",
+      "verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "Verilator 5.050 2026-07-01 rev v5.050"
+  }
+}

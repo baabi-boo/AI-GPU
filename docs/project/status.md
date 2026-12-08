@@ -5,8 +5,17 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`c088ebc`](https://github.com/baabi-boo/AI-GPU/commit/c088ebca23f76772f177637316b62bd54a60a2ea)
-counts **99,789 / 500,000 production lines** (19.96%) and **161,029 separate verification lines**.
+The local verified program snapshot at [`b52da42`](https://github.com/baabi-boo/AI-GPU/commit/b52da42d1e9dbcccc828f2a6e2e78d69c30a063c)
+counts **99,965 / 500,000 production lines** (19.99%) and **162,346 separate verification lines**.
+The [banked RS patrol service](evidence/b2-wave-16/w16-hbm3e-banked-rs-patrol-service.json) passed **6,016 checks**.
+All four lanes refreshed while the format was unbound, with no
+patrol or foreground admission. Three lanes later ran patrols.
+A paused lane accepted its own tagged RESUME while a peer's
+repair write was still owed. A genuinely blocked foreground offer
+deferred its target patrol, with the pressure signal confined to
+that lane. The two held patrol
+results kept independent credit, and a separate known
+uncorrectable read returned a typed media failure without rewrite.
 The [four-lane guarded RS codeword path](evidence/b2-wave-16/w16-hbm3e-banked-rs-codeword-top.json) passed **5,356 checks**.
 It verified two full modeled repair writes, one corrected ordinary
 read with no rewrite, and one known uncorrectable read. Four peer

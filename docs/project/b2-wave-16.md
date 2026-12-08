@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`c088ebc`](https://github.com/baabi-boo/AI-GPU/commit/c088ebca23f76772f177637316b62bd54a60a2ea):
-99,789 production lines and 161,029 separate verification lines. The earlier
+[`b52da42`](https://github.com/baabi-boo/AI-GPU/commit/b52da42d1e9dbcccc828f2a6e2e78d69c30a063c):
+99,965 production lines and 162,346 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1901,6 +1901,19 @@ repair. A separate same-beat read stayed behind the real rewrite
 terminal. A rejected format declaration kept data closed while
 all four lane schedulers still refreshed.
 The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_CODEWORD_TOP.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
+
+## W16-HBM3E-BANKED-RS-PATROL-SERVICE: lane-local modeled RS1 patrols
+
+The [banked RS patrol service](evidence/b2-wave-16/w16-hbm3e-banked-rs-patrol-service.json) passed **6,016 checks**.
+All four lanes refreshed while the format was unbound, with no
+patrol or foreground admission. Three lanes later ran patrols.
+A paused lane accepted its own tagged RESUME while a peer's
+repair write was still owed. A genuinely blocked foreground offer
+deferred its target patrol, with the pressure signal confined to
+that lane. The two held patrol
+results kept independent credit, and a separate known
+uncorrectable read returned a typed media failure without rewrite.
+The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_PATROL_SERVICE.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
