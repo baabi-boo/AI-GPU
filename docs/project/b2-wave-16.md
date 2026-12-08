@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`4ec277e`](https://github.com/baabi-boo/AI-GPU/commit/4ec277e94f5c2d1a6b955ffc5bb3d1cd2003e0e2):
-99,134 production lines and 157,507 separate verification lines. The earlier
+[`7ac5756`](https://github.com/baabi-boo/AI-GPU/commit/7ac57565059c4e6ac55ca2a41e13c688de250178):
+99,297 production lines and 158,729 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1867,6 +1867,17 @@ a data read until lane zero could advance. Healthy lane refresh
 continued in both, and both drained all five genuine requests.
 This is a verification-only checkpoint, not a throughput benchmark.
 The [design](../../hw/rtl/hbm3e/BANKED_GUARD_CAPACITY_PROOF.md) differentiates the paired dispatch observations from physical timing. Wave 16 remains open.
+
+## W16-HBM3E-BANKED-SECDED-PATROL-SERVICE: guarded maintenance per lane
+
+The [banked SECDED patrol service](evidence/b2-wave-16/w16-hbm3e-banked-secded-patrol-service.json) passed **2,251 checks**.
+Two opted-in patrols corrected and rewrote real modeled codewords
+through separate guards. One genuine uncorrectable read produced a
+typed failure and no rewrite. A younger same-beat foreground read
+was admitted by its lane guard but did not issue natively until the
+matching repair write completed. The peer repair and clean readback
+completed while that write return was still owed.
+The [design](../../hw/rtl/hbm3e/BANKED_SECDED_PATROL_SERVICE.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

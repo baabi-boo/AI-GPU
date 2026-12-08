@@ -29,3 +29,23 @@ supply a complete scrub service for arbitrary format/device, change
 the coherent/default route, or measure a real PHY. Lane errors and
 refresh status remain distinguishable; no new unconditional global
 cancellation or idle fence is implied.
+
+## Configured modeled evidence
+
+The [banked SECDED patrol service](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-banked-secded-patrol-service.json) passed **2,251 checks**.
+Two opted-in patrols corrected and rewrote real modeled codewords
+through separate guards. One genuine uncorrectable read produced a
+typed failure and no rewrite. A younger same-beat foreground read
+was admitted by its lane guard but did not issue natively until the
+matching repair write completed. The peer repair and clean readback
+completed while that write return was still owed.
+
+```sh
+make wave16-hbm3e-banked-guarded-secded-patrol-service W16_VERILATOR=/path/to/verilator
+```
+
+The chosen local busy hint actually deferred lane-one maintenance;
+the raw foreground-mask wiring was observed separately, not credited
+with an independent refused fresh reservation in this fixture.
+This model-ready proof is neither an all-lanes idle fence nor
+physical memory-device certification.

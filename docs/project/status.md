@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`4ec277e`](https://github.com/baabi-boo/AI-GPU/commit/4ec277e94f5c2d1a6b955ffc5bb3d1cd2003e0e2)
-counts **99,134 / 500,000 production lines** (19.83%) and **157,507 separate verification lines**.
+The local verified program snapshot at [`7ac5756`](https://github.com/baabi-boo/AI-GPU/commit/7ac57565059c4e6ac55ca2a41e13c688de250178)
+counts **99,297 / 500,000 production lines** (19.86%) and **158,729 separate verification lines**.
+The [banked SECDED patrol service](evidence/b2-wave-16/w16-hbm3e-banked-secded-patrol-service.json) passed **2,251 checks**.
+Two opted-in patrols corrected and rewrote real modeled codewords
+through separate guards. One genuine uncorrectable read produced a
+typed failure and no rewrite. A younger same-beat foreground read
+was admitted by its lane guard but did not issue natively until the
+matching repair write completed. The peer repair and clean readback
+completed while that write return was still owed.
 The [native queue-capacity comparison](evidence/b2-wave-16/w16-hbm3e-banked-guard-capacity.json) used the same
 four-lane geometry with one native controller slot per lane and a
 real held lane-zero return in both topologies. Three peers completed reads during the actual native
