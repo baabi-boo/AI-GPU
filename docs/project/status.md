@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d565608`](https://github.com/baabi-boo/AI-GPU/commit/d5656085d844a236f92c22ee1156be61c87505bf)
-counts **98,735 / 500,000 production lines** (19.75%) and **155,377 separate verification lines**.
+The local verified program snapshot at [`ebc1250`](https://github.com/baabi-boo/AI-GPU/commit/ebc1250343da557723a1d22542150cd7ffd0c6fd)
+counts **99,134 / 500,000 production lines** (19.83%) and **156,507 separate verification lines**.
+The [banked guarded HBM wrapper](evidence/b2-wave-16/w16-hbm3e-banked-guarded.json) passed **1,909 checks**.
+Three peer lanes completed actual work while lane zero's physical
+read command was held, and again while its accepted read still
+owed a physical return. Peer lanes accepted three refresh commands
+in each modeled stall. A same-client duplicate tag remained blocked through a
+nine-cycle host response hold; a separate real masked write
+preserved the unselected bytes on readback.
 The [128-byte gzip tensor import](evidence/b2-wave-16/w16-dxa-gzip-readahead-tensor-import-128.json) passed **51,270 checks**.
 Two full guarded write acknowledgments made exactly 128 bytes
 available to the existing rank-five descriptor fetcher. A descriptor

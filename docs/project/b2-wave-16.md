@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`d565608`](https://github.com/baabi-boo/AI-GPU/commit/d5656085d844a236f92c22ee1156be61c87505bf):
-98,735 production lines and 155,377 separate verification lines. The earlier
+[`ebc1250`](https://github.com/baabi-boo/AI-GPU/commit/ebc1250343da557723a1d22542150cd7ffd0c6fd):
+99,134 production lines and 156,507 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1844,6 +1844,17 @@ The valid transposed case read both payload halves and committed
 64 real stock local-memory writes across the two selected lanes.
 The default 64-byte tensor run reproduced its original output exactly.
 The [design](../../hw/rtl/dxa/v2/GZIP_READAHEAD_TENSOR_IMPORT_128.md) records the wired guard/CTA progression and modeled proof. Wave 16 remains open.
+
+## W16-HBM3E-BANKED-GUARDED: separate guarded lane ownership
+
+The [banked guarded HBM wrapper](evidence/b2-wave-16/w16-hbm3e-banked-guarded.json) passed **1,909 checks**.
+Three peer lanes completed actual work while lane zero's physical
+read command was held, and again while its accepted read still
+owed a physical return. Peer lanes accepted three refresh commands
+in each modeled stall. A same-client duplicate tag remained blocked through a
+nine-cycle host response hold; a separate real masked write
+preserved the unselected bytes on readback.
+The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_CHANNELS.md) records the address ownership and saturation proof still pending. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
