@@ -5,8 +5,23 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`0d40b0a`](https://github.com/baabi-boo/AI-GPU/commit/0d40b0a04f91f0eacccb37523440f23606c92ee5)
-counts **103,221 / 500,000 production lines** (20.64%) and **188,761 separate verification lines**.
+The local verified program snapshot at [`eac790f`](https://github.com/baabi-boo/AI-GPU/commit/eac790f589954a4aeaa74163b729795d6347446c)
+counts **103,364 / 500,000 production lines** (20.67%) and **190,352 separate verification lines**.
+The [posted-write owner on guarded memory](evidence/b2-wave-16/w16-l2-p2-guarded-posted-write-owner-top.json) passed
+**4,823** mounted checks. The original depth-two FIFO accepted
+four writes and dequeued three into the new owner; dequeue did not mean
+memory committed them. A separate read completed while the first write
+owed a real return. The first write's held audit blocked the second
+dequeue; only its actual acceptance allowed the real full-FIFO pop and
+push. Two matching writes committed in the model. The third got its own
+true write error and held failed audit, leaving the fourth record in the
+old FIFO. The separate typed-producer case passed **2,392**
+checks for real partial read-modify-write, a matched zero-mask no-op
+without physical data work, and a local address rejection. The
+rejected-first format passed **1,252** checks: the old FIFO
+could fill, but the new owner accepted nothing, no data went to memory,
+and all four modeled lanes refreshed. This does not qualify dirty-cache
+coherence, legacy mixed routing or physical HBM.
 The [clean L2 read through guarded memory](evidence/b2-wave-16/w16-l2-p2-guarded-clean-fill-top.json) passed
 **5,123** mounted checks. A real frozen cache miss waited for its
 original physical read return while the separate typed peer completed.

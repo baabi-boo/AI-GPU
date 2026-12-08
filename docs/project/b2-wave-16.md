@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`0d40b0a`](https://github.com/baabi-boo/AI-GPU/commit/0d40b0a04f91f0eacccb37523440f23606c92ee5):
-103,221 production lines and 188,761 separate verification lines. The earlier
+[`eac790f`](https://github.com/baabi-boo/AI-GPU/commit/eac790f589954a4aeaa74163b729795d6347446c):
+103,364 production lines and 190,352 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2144,6 +2144,26 @@ scope is the aligned lower 64-byte sector and one read-only requester.
 It does not change legacy writeback, default routing, or physical gates.
 
 The [design](../../hw/rtl/coherence/dir/L2_P2_GUARDED_CLEAN_FILL_ENDPOINT.md) describes the actual frozen cache and narrowly scoped fill contract. Wave 16 remains open.
+
+## W16-L2-P2-GUARDED-POSTED-WRITE-OWNER-TOP: held posted-write audit
+
+The [posted-write owner on guarded memory](evidence/b2-wave-16/w16-l2-p2-guarded-posted-write-owner-top.json) passed
+**4,823** mounted checks. The original depth-two FIFO accepted
+four writes and dequeued three into the new owner; dequeue did not mean
+memory committed them. A separate read completed while the first write
+owed a real return. The first write's held audit blocked the second
+dequeue; only its actual acceptance allowed the real full-FIFO pop and
+push. Two matching writes committed in the model. The third got its own
+true write error and held failed audit, leaving the fourth record in the
+old FIFO. The separate typed-producer case passed **2,392**
+checks for real partial read-modify-write, a matched zero-mask no-op
+without physical data work, and a local address rejection. The
+rejected-first format passed **1,252** checks: the old FIFO
+could fill, but the new owner accepted nothing, no data went to memory,
+and all four modeled lanes refreshed. This does not qualify dirty-cache
+coherence, legacy mixed routing or physical HBM.
+
+The [design](../../hw/rtl/coherence/l2_slc/L2_P2_GUARDED_POSTED_WRITE_OWNER.md) describes the original frozen FIFO and explicitly owned write audit. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
