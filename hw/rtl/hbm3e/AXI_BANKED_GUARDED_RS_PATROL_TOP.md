@@ -29,4 +29,25 @@ transport, not a default switch, physical memory qualification,
 or a claim of deployed Chipkill. No external format translation,
 coherence, reset recovery or arbitrary AXI profile is introduced.
 
-Directed native evidence is pending.
+## Configured modeled evidence
+
+The [optional AXI path to four guarded RS lanes](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-patrol-top.json)
+passed **9,084** checks after mounting and **1,091**
+with a rejected first format declaration. When mounted, an older
+read waited for its beat's repair. A younger guard read completed
+first, and an independent masked write completed, but the younger
+read could not pass the older AXI response. A separate uncorrectable
+read returned zero data and SLVERR without a rewrite. The rejected
+format accepted no AXI transaction while all four lanes still refreshed.
+
+```sh
+make wave16-hbm3e-axi-banked-guarded-rs-patrol-top W16_VERILATOR=/path/to/verilator
+```
+
+The repair block prevented a new native offer for the same beat; it
+was not a native request already offered and stalled. The younger
+read was accepted by its guard and paid, not by the host out of order.
+The test checks the exact merged 64-byte write, including untouched
+bytes reconstructed by RS correction, and pays its B response while
+that repair is still owed. Generic Slang/Yosys structural checks
+reported zero problems; they do not measure timing or area.

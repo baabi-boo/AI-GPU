@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`9d757d8`](https://github.com/baabi-boo/AI-GPU/commit/9d757d86773d8de091785af264ede0cb7c526268)
-counts **101,772 / 500,000 production lines** (20.35%) and **174,913 separate verification lines**.
+The local verified program snapshot at [`a2fc3a6`](https://github.com/baabi-boo/AI-GPU/commit/a2fc3a6573080b029b0e99dc6c2d4da1bdee2299)
+counts **101,981 / 500,000 production lines** (20.40%) and **176,117 separate verification lines**.
+The [optional AXI path to four guarded RS lanes](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-patrol-top.json)
+passed **9,084** checks after mounting and **1,091**
+with a rejected first format declaration. When mounted, an older
+read waited for its beat's repair. A younger guard read completed
+first, and an independent masked write completed, but the younger
+read could not pass the older AXI response. A separate uncorrectable
+read returned zero data and SLVERR without a rewrite. The rejected
+format accepted no AXI transaction while all four lanes still refreshed.
 The [owned AF4S scratch reclaim path](evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-reclaim.json) passed **82,771**
 checks on recovery and a newer stock job. After one matched modeled MX
 write error, the trusted owner authorized four guarded cleanup writes.
