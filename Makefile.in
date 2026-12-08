@@ -1246,3 +1246,16 @@ wave16-dxa-rv64-guarded-role-pair-exec-tile:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_role_pair_exec_tile.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_TILE_MAKE)"
+
+# Opt-in paired stock RV64 physical-model instruction media-failure verification.
+.PHONY: wave16-dxa-rv64-guarded-role-pair-exec-media
+W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_MEDIA_OUT ?= $(CURDIR)/wave16-dxa-rv64-guarded-role-pair-exec-media
+W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_MEDIA_MAKE ?= make
+wave16-dxa-rv64-guarded-role-pair-exec-media:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_MEDIA_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_MEDIA_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_role_pair_exec_media.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_MEDIA_MAKE)"
