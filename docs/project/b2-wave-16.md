@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`0aa5862`](https://github.com/baabi-boo/AI-GPU/commit/0aa58625db1e5a36e27e7af5d173751528027d88):
-102,613 production lines and 183,562 separate verification lines. The earlier
+[`74246ab`](https://github.com/baabi-boo/AI-GPU/commit/74246ab2fb2b59f097c355de5ce29894551cf554):
+102,852 production lines and 185,529 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2088,6 +2088,25 @@ an overlapping maintenance offer remained blocked. This covers
 the host upload and explicit loan boundary, not stock execution.
 
 The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_TOP.md) defines the guarded allocation. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-RS-HOST-TILE: protected host upload to stock execution
+
+The [protected upload to two stock tensor cores](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-tile.json) passed
+**46,875** mounted checks. The original accepted host B and a real lower
+WRITE were prerequisites for the loan; an older DCR flush blocked joint
+acceptance until the real matching transport returned. Two genuine metadata
+writes and two reads preceded the stock payload. A scalar audit and bulk peer
+read completed while the first actual payload return was held. The exact
+48-byte decode was checked across six bank writes for each stock consumer.
+Each role executed WAIT and TXBAR, woke, and issued one checked architectural
+load. The unchanged original result and both tagged drains led to retirement,
+followed by a separate checked loan release. A first payload
+read failure passed **24,602** checks without producing a useful
+prefix or authorizing release; no rollback is implied. The rejected-first
+format passed **1,530** checks without accepting a job or data while
+all four modeled lanes refreshed.
+
+See the [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_HOST_TILE.md) for the exact bounded scope. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

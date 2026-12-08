@@ -5,8 +5,22 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`0aa5862`](https://github.com/baabi-boo/AI-GPU/commit/0aa58625db1e5a36e27e7af5d173751528027d88)
-counts **102,613 / 500,000 production lines** (20.52%) and **183,562 separate verification lines**.
+The local verified program snapshot at [`74246ab`](https://github.com/baabi-boo/AI-GPU/commit/74246ab2fb2b59f097c355de5ce29894551cf554)
+counts **102,852 / 500,000 production lines** (20.57%) and **185,529 separate verification lines**.
+The [protected upload to two stock tensor cores](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-host-tile.json) passed
+**46,875** mounted checks. The original accepted host B and a real lower
+WRITE were prerequisites for the loan; an older DCR flush blocked joint
+acceptance until the real matching transport returned. Two genuine metadata
+writes and two reads preceded the stock payload. A scalar audit and bulk peer
+read completed while the first actual payload return was held. The exact
+48-byte decode was checked across six bank writes for each stock consumer.
+Each role executed WAIT and TXBAR, woke, and issued one checked architectural
+load. The unchanged original result and both tagged drains led to retirement,
+followed by a separate checked loan release. A first payload
+read failure passed **24,602** checks without producing a useful
+prefix or authorizing release; no rollback is implied. The rejected-first
+format passed **1,530** checks without accepting a job or data while
+all four modeled lanes refreshed.
 The [protected host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-top.json) passed **15,631**
 checks while mounted and three separate cases for zero-strobe,
 matched physical write error, and a rejected first format. An older
