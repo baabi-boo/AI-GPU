@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`74c5bf0`](https://github.com/baabi-boo/AI-GPU/commit/74c5bf013e75017a906e986c231ff852248a18c2)
-counts **92,054 / 500,000 production lines** (18.41%) and **126,489 separate verification lines**.
+The local verified program snapshot at [`ff4ecf2`](https://github.com/baabi-boo/AI-GPU/commit/ff4ecf285e6c6886a5da1ffdf16c17a7e1e0d480)
+counts **92,425 / 500,000 production lines** (18.48%) and **127,817 separate verification lines**.
+The [guarded stock-local transaction barrier bridge](evidence/b2-wave-16/w16-dxa-guarded-cta-txbar-bridge.json)
+passed 5,111 checks. Genuine stock barrier operations accepted
+EXPECT and ARRIVE before the bridge issued one stock barrier
+notification. A matched modeled read failure retained its four-byte
+local-memory prefix but did not release the barrier.
 The [paired raw LZ4 conformance gate](evidence/b2-wave-16/w16-dxa-rv64-guarded-cta-pair-lz4.json) passed 34,927
 checks. The unchanged guarded path decoded 48 bytes into each
 selected SRAM. A separate decoder failure retained 32 bytes per

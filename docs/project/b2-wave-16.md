@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`74c5bf0`](https://github.com/baabi-boo/AI-GPU/commit/74c5bf013e75017a906e986c231ff852248a18c2):
-92,054 production lines and 126,489 separate verification lines. The earlier
+[`ff4ecf2`](https://github.com/baabi-boo/AI-GPU/commit/ff4ecf285e6c6886a5da1ffdf16c17a7e1e0d480):
+92,425 production lines and 127,817 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1625,6 +1625,15 @@ selected SRAM. A separate decoder failure retained 32 bytes per
 recipient while the underlying memory operations all completed
 cleanly. Both stock programs reported the error and skipped LMEM.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_CTA_PAIR_LZ4.md) records the actual modeled memory and program observations. No production LOC change. Wave 16 remains open.
+
+## W16-DXA-GUARDED-CTA-TXBAR-BRIDGE: actual stock local barrier
+
+The [guarded stock-local transaction barrier bridge](evidence/b2-wave-16/w16-dxa-guarded-cta-txbar-bridge.json)
+passed 5,111 checks. Genuine stock barrier operations accepted
+EXPECT and ARRIVE before the bridge issued one stock barrier
+notification. A matched modeled read failure retained its four-byte
+local-memory prefix but did not release the barrier.
+The [design](../../hw/rtl/dxa/v2/GUARDED_CTA_TXBAR_BRIDGE.md) defines the private trust boundary. Full core firmware, system coherence and Wave 16 remain open.
 
 ## Coherent SoC boundary
 
