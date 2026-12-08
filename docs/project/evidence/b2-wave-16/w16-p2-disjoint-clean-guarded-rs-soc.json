@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "milestone": "P131",
+  "evidence_level": "rtl_verified",
+  "scope": "Opt-in two real die-zero physical home windows with whole-line-disjoint lower and upper clean GETS/PUTS and modeled backing",
+  "parent": "6391a0c781f49d83aaa078ede9645032b6558867",
+  "direct_source": "63242496e9c39ac8bf78fce353777f84b6ac9963",
+  "direct_tree": "5d26e631518292e8efc47c45d2cbec8458641daf",
+  "named_source": "676f13a19f0e684270ebd63ee5a89d2851307473",
+  "named_tree": "ce605d3427986afda35bbf63b9e5881fac62f46c",
+  "production_loc": 110558,
+  "production_delta": 67,
+  "rtl_loc": 101405,
+  "verification_loc_separate": 250901,
+  "production_remaining": 389442,
+  "native_checks_per_direct_or_configured_set": 31323,
+  "direct": {
+    "normal": {
+      "translation": {
+        "sha256": "289a2ac8505586f5d5c46ba32fe5788817ea10bc9ce6d2864547517813b44dc1",
+        "members": 90
+      },
+      "compiled": {
+        "sha256": "29d0f088c54f180faa4195a8c75d1b9441feaebdfff4907487155655f896861c",
+        "members": 105
+      },
+      "linked": {
+        "sha256": "47f3832119f2210d5153f7c2224bdfe100dc66ebb74a62ddae2599e51b828535",
+        "members": 22
+      },
+      "binary_sha256": "67b8619150f7fb75e0332be571b986fda5c1973a42e80b20e7392cd2be47b8e5",
+      "modes": {
+        "mounted": {
+          "checks": 19906,
+          "cycles": 678,
+          "stdout_sha256": "410d0bbf9e4c903a68f716545062903d8b135b6d15916233b3a41639cb859128"
+        },
+        "lower-media-error": {
+          "checks": 8310,
+          "cycles": 282,
+          "stdout_sha256": "698caa6d921534bc1033abbb09a3d45b2f42624b99be269b773a60a46d859c8f"
+        },
+        "wrong-first": {
+          "checks": 1549,
+          "cycles": 64,
+          "stdout_sha256": "1463f0803f04a50e916889ec8697e8a9edde0444a532ca128cfbfe0b82b5d0d0"
+        }
+      }
+    },
+    "overlap": {
+      "translation": {
+        "sha256": "8de93703995450a5c998f09d328636bbad053364c24e991b9f8773c4d81fe218",
+        "members": 89
+      },
+      "compiled": {
+        "sha256": "f3b9cc7858227f6e64b8fbfa64607e3cd658e2fbd4ae9a6b90d06bb6fcad3941",
+        "members": 104
+      },
+      "linked": {
+        "sha256": "5e703a3fb9a0be3abb86c831b1f238c7b01f810f0456119b09d4c655b8ebb790",
+        "members": 18
+      },
+      "binary_sha256": "fe04549f9d141761e786b20197a089f166dbc6015f43a89d7a710f0425783a20",
+      "modes": {
+        "overlap": {
+          "checks": 1558,
+          "cycles": 64,
+          "stdout_sha256": "72f6b52ade3ba36cd3868444080a23082a55dd8eddaa4b6b1266221591d3dd35"
+        }
+      }
+    }
+  },
+  "configured": {
+    "summary_sha256": "f69bab34258ebacc1c6580937e367302b05f6ccb81d5078b5d3cff7ed0150ded",
+    "tracked_roles": 121,
+    "zero_exit_steps": 43,
+    "profiles": {
+      "normal": {
+        "binary_sha256": "01577877a4802ee51b458a344d61cd663993bc57fec819a4484df7d771fe5960",
+        "archive_sha256": "289610e82ee22ad00c3efd808fb301a51ff6bd9ba8c275f3ffa389d956ee4796",
+        "archive_members": 171,
+        "checks": 29765,
+        "actual_mode_bytes_match_direct": true
+      },
+      "overlap": {
+        "binary_sha256": "35b9e8c9121e3b6f6e0c237a26283ef7e435bd689afc33af7b130b18e7287d85",
+        "archive_sha256": "71c7fa726166b2a6bd50c63253840eefdf01807db9fc562592575a9871731795",
+        "archive_members": 168,
+        "checks": 1558,
+        "actual_mode_bytes_match_direct": true
+      }
+    }
+  },
+  "measured_design": {
+    "phy_read_lane_mask": 9,
+    "high_exclusive_end": 4294967296,
+    "lower_modeled_phy_issue": 125,
+    "crossed_upper_public_payment_while_lower_unpaid": 258,
+    "lower_public_payment": 348,
+    "same_line_next_intake": 349,
+    "lower_keep_peer_commit": 500,
+    "upper_last_release_commit": 537,
+    "upper_public_release_while_lower_ack_unpaid": 561,
+    "lower_public_release": 570,
+    "upper_sram_reacquire_after_directory_invalid": 644,
+    "overlap_sampled_outer_format_offers": 57,
+    "overlap_sampled_inner_format_ready": 57,
+    "overlap_sampled_inner_format_valid": 0,
+    "overlap_accepted_declarations": 0,
+    "overlap_accepted_demand": 0,
+    "overlap_real_refresh_mask": 15
+  },
+  "separate_policy": {
+    "profiles": 16,
+    "input_combinations": 1425408,
+    "allowed_vectors": 50,
+    "scope": "combinational admitted input shapes, not mesh/bus acceptance",
+    "stdout_sha256": "06bbba9f52384f934ed89ab532e044752777254342f35989311387ff9288420a",
+    "archive": {
+      "sha256": "068df66dfd40887eca4803130e848162e26e5fcdc4b950e3f3505f62d96d06ec",
+      "members": 31
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

@@ -23,17 +23,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (P130 release tree)
+### Cumulative Verified Progress Snapshot (P131 release tree)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`110,491`** (`22.10%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`110,558`** (`22.11%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(SystemVerilog RTL)* | `101,338` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `101,405` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`248,803`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`250,901`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -1214,6 +1214,17 @@ qualify the optional isolated owner only, not a connection to the actual
 coherent SoC or physical memory, a mapped equivalence proof, or hardware
 performance.
 
+The [optional disjoint clean P2 windows](docs/project/evidence/b2-wave-16/w16-p2-disjoint-clean-guarded-rs-soc.json) passed **31,323** checks per direct or configured verification set.
+The two homes separately served lower and upper sectors over the same
+mesh, including warm SRAM hits and real directory-only reader releases.
+The upper request completed while the modeled lower READ error was still
+withheld, then served a warm SRAM read after that error paid. In a
+separately compiled overlapping-window
+case, the wrapper withheld public READY and downstream VALID while all
+four modeled lanes still refreshed. The separate leaf exercised **1,425,408**
+policy input combinations. This is not same-line mixed-sector authority,
+default routing, dirty ownership, or physical qualification. See the [profile design](hw/rtl/ucie/bridge/P2_DISJOINT_CLEAN_GUARDED_RS_SOC.md).
+
 The [optional upper clean reader release](docs/project/evidence/b2-wave-16/w16-p2-upper-clean-release-guarded-rs-soc.json) passed **23,970** checks in each of two independently linked mounted runs, including
 `make wave16-p2-upper-clean-release-guarded-rs-soc` with a fresh configured build.
 The first real same-way PUTS update kept the peer reader; the final PUTS
@@ -1432,7 +1443,7 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot includes the isolated guard verification sources in the P130 release tree. The fresh configured mounted run used [`7649e8f`](https://github.com/baabi-boo/AI-GPU/commit/7649e8fa4756952c0cd4e2218bb8f168ffcec610). These are local pre-silicon checks, not hosted governance or hardware results.
+The LOC snapshot includes the separately compiled policy tests in the P131 release tree. The configured verification used [`676f13a`](https://github.com/baabi-boo/AI-GPU/commit/676f13a19f0e684270ebd63ee5a89d2851307473). These are local pre-silicon checks, not hosted governance or hardware results.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does

@@ -5,8 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **110,491 / 500,000 production lines** (22.10%) and **248,803 separate verification lines**, including the separately compiled guard tests.
-The fresh configured mounted run used [`7649e8f`](https://github.com/baabi-boo/AI-GPU/commit/7649e8fa4756952c0cd4e2218bb8f168ffcec610).
+This release tree counts **110,558 / 500,000 production lines** (22.11%) and **250,901 separate verification lines**, including the separately compiled policy tests.
+The two fresh configured mounted builds used [`676f13a`](https://github.com/baabi-boo/AI-GPU/commit/676f13a19f0e684270ebd63ee5a89d2851307473).
+The [optional disjoint clean P2 windows](evidence/b2-wave-16/w16-p2-disjoint-clean-guarded-rs-soc.json) passed **31,323** checks per direct or configured verification set.
+The two homes separately served lower and upper sectors over the same
+mesh, including warm SRAM hits and real directory-only reader releases.
+The upper request completed while the modeled lower READ error was still
+withheld, then served a warm SRAM read after that error paid. In a
+separately compiled overlapping-window
+case, the wrapper withheld public READY and downstream VALID while all
+four modeled lanes still refreshed. The separate leaf exercised **1,425,408**
+policy input combinations. This is not same-line mixed-sector authority,
+default routing, dirty ownership, or physical qualification.
+
 The [optional upper clean reader release](evidence/b2-wave-16/w16-p2-upper-clean-release-guarded-rs-soc.json) passed **23,970** checks in each of two independently linked mounted runs, including
 `make wave16-p2-upper-clean-release-guarded-rs-soc` with a fresh configured build.
 The first real same-way PUTS update kept the peer reader; the final PUTS
