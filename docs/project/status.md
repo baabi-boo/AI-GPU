@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`16fab0f`](https://github.com/baabi-boo/AI-GPU/commit/16fab0f5a0f3660fcfea360ab4a9e66ccd543117)
-counts **97,284 / 500,000 production lines** (19.46%) and **147,822 separate verification lines**.
+The local verified program snapshot at [`b8d2748`](https://github.com/baabi-boo/AI-GPU/commit/b8d2748eb6dccbab01c9299504165af3cc2249e3)
+counts **97,501 / 500,000 production lines** (19.50%) and **148,998 separate verification lines**.
+The [guarded stock RV64 instruction endpoint](evidence/b2-wave-16/w16-dxa-rv64-guarded-instruction-mem.json) passed
+3,112 checks. It returned the requested 32-bit word
+and complete stock tag through the real guard/controller with a
+modeled PHY. The actual stock I-side flush waited for both the
+lower read and the held upper response. A genuinely corrected
+read returned the right word, while a separate genuine media
+failure produced no instruction or local fence completion.
+This is an isolated stock-shaped I endpoint with no CPU execution.
 The [shared boot and paired RV64 tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-boot-tile.json) passed
 78,047 checks through one real HBM guard/controller with a
 modeled PHY. The host provisioned the cold memory and both stock

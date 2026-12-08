@@ -76,3 +76,16 @@ of the core-producer and the actual guard/controller/physical return
 path. Reset is not a media write or proof against indistinguishable
 same-token replays after reuse. There is no VM translation, coherent
 instruction/data relationship, shared-cache or default boot path.
+
+Run from an out-of-tree configured build:
+
+```sh
+make wave16-dxa-rv64-guarded-instruction-mem W16_VERILATOR=/path/to/verilator
+```
+
+The [exact receipt](../../../../docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-instruction-mem.json) records 3,112
+checks in 461 cycles. It includes the last legal
+fetch word, real held return and DCR ordering, corrected and failed
+memory outcomes, and separate extra return cases with real matched
+transport still owed. No processor, cache hierarchy, MMU or physical
+media is qualified by this isolated test.
