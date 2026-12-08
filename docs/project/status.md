@@ -5,8 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`6d58da0`](https://github.com/baabi-boo/AI-GPU/commit/6d58da04fc595a73a41645f3ad8ca13723bcdd89)
-counts **102,235 / 500,000 production lines** (20.45%) and **181,604 separate verification lines**.
+The local verified program snapshot at [`0aa5862`](https://github.com/baabi-boo/AI-GPU/commit/0aa58625db1e5a36e27e7af5d173751528027d88)
+counts **102,613 / 500,000 production lines** (20.52%) and **183,562 separate verification lines**.
+The [protected host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-top.json) passed **15,631**
+checks while mounted and three separate cases for zero-strobe,
+matched physical write error, and a rejected first format. An older
+same-ID B could not pay a later arm. The actual full lower WRITE and
+original accepted AXI B were separate prerequisites for the later
+loan. An independent bulk read completed while the WRITE was owed,
+and a real scalar audit read the filled word while B stayed held.
+Five protected client writes were denied without lower work. A
+real loan, matching release and later newer arm accepted in order;
+an overlapping maintenance offer remained blocked. This covers
+the host upload and explicit loan boundary, not stock execution.
 The [scalar and bulk AXI path](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-top.json) passed **14,317**
 checks while mounted and **2,095** when the first format
 declaration was rejected. On the final beat below 4 GiB, a real RS

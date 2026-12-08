@@ -23,4 +23,29 @@ The contract is opt-in and scoped to real admitted writes in this
 modeled service. No default/physical or global memory isolation claim
 and no cache-coherence or reset-recovery claim.
 
-Directed native evidence is pending.
+## Configured modeled evidence
+
+The [protected host upload](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-top.json) passed **15,631**
+checks while mounted and three separate cases for zero-strobe,
+matched physical write error, and a rejected first format. An older
+same-ID B could not pay a later arm. The actual full lower WRITE and
+original accepted AXI B were separate prerequisites for the later
+loan. An independent bulk read completed while the WRITE was owed,
+and a real scalar audit read the filled word while B stayed held.
+Five protected client writes were denied without lower work. A
+real loan, matching release and later newer arm accepted in order;
+an overlapping maintenance offer remained blocked. This covers
+the host upload and explicit loan boundary, not stock execution.
+
+The zero-strobe case also held an actual pre-arm AW across a later
+arm; the old write stayed denied. Its separately accepted new
+zero-strobe B was local OKAY, with no lower write or credit.
+The matched media-error case settled only its own failed WRITE and
+later accepted B, without granting a loan. Wrong-first left all
+mount-dependent inputs unaccepted and still recorded real REF on
+all four modeled lanes. Generic Slang/Yosys reported zero structural
+problems, not timing, performance, or physical qualification.
+
+```sh
+make wave16-hbm3e-axi-banked-guarded-rs-span-u64-fill-top W16_VERILATOR=/path/to/verilator
+```

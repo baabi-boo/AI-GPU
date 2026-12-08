@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`6d58da0`](https://github.com/baabi-boo/AI-GPU/commit/6d58da04fc595a73a41645f3ad8ca13723bcdd89):
-102,235 production lines and 181,604 separate verification lines. The earlier
+[`0aa5862`](https://github.com/baabi-boo/AI-GPU/commit/0aa58625db1e5a36e27e7af5d173751528027d88):
+102,613 production lines and 183,562 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2072,6 +2072,22 @@ merged bytes. Before a rejected format, early scalar W did not fill
 its private slot; all four modeled lanes still refreshed.
 
 The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_U64_TOP.md) defines the scalar scope and modeled boundary. Wave 16 remains open.
+
+## W16-AXI-BANKED-GUARDED-RS-SPAN-U64-FILL-TOP: protected host upload and loan
+
+The [protected host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-top.json) passed **15,631**
+checks while mounted and three separate cases for zero-strobe,
+matched physical write error, and a rejected first format. An older
+same-ID B could not pay a later arm. The actual full lower WRITE and
+original accepted AXI B were separate prerequisites for the later
+loan. An independent bulk read completed while the WRITE was owed,
+and a real scalar audit read the filled word while B stayed held.
+Five protected client writes were denied without lower work. A
+real loan, matching release and later newer arm accepted in order;
+an overlapping maintenance offer remained blocked. This covers
+the host upload and explicit loan boundary, not stock execution.
+
+The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_TOP.md) defines the guarded allocation. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
