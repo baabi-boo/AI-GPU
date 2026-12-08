@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P133 release tree has 111,796 verified
-production lines and 255,138 separate verification lines. The configured
-paired permission mesh ran at [`cca222b`](https://github.com/baabi-boo/AI-GPU/commit/cca222b5361a5e47c7552359233d74448154eca8). The earlier
+Wave 16 is **in progress**. This P134 release tree has 111,796 verified
+production lines and 256,324 separate verification lines. The configured
+paired permission fault checks ran at [`68f85d1`](https://github.com/baabi-boo/AI-GPU/commit/68f85d1e69c1122862140936f5a7832d13279762). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,13 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [mounted paired-permission fault checks](evidence/b2-wave-16/w16-p2-clean-paired-permission-mount-faults.json) passed **70,056** checks in each direct or freshly configured two-model set.
+A matched modeled READ error paid a held clean NACK without failed-home
+directory access or data installation. A separately simulated correctable
+directory lookup denied the one selected request without mutation, then
+a fresh unaffected request paid DATA_S after a warm hit and verified
+permission reread. These tests do not add production code or qualify hardware recovery.
 
 The [optional P2 paired permission mesh](evidence/b2-wave-16/w16-p2-clean-paired-permission-guarded-rs-soc.json) passed **55,958** checks in each independently linked mounted run.
 Two cores acquired clean read permissions for opposite halves of one

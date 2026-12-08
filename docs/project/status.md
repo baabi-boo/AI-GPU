@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,796 / 500,000 production lines** (22.36%) and **255,138 separate verification lines**.
-The fresh configured mounted run used [`cca222b`](https://github.com/baabi-boo/AI-GPU/commit/cca222b5361a5e47c7552359233d74448154eca8).
+This release tree counts **111,796 / 500,000 production lines** (22.36%) and **256,324 separate verification lines**.
+The fresh configured mounted fault runs used [`68f85d1`](https://github.com/baabi-boo/AI-GPU/commit/68f85d1e69c1122862140936f5a7832d13279762).
+The [mounted paired-permission fault checks](evidence/b2-wave-16/w16-p2-clean-paired-permission-mount-faults.json) passed **70,056** checks in each direct or freshly configured two-model set.
+A matched modeled READ error paid a held clean NACK without failed-home
+directory access or data installation. A separately simulated correctable
+directory lookup denied the one selected request without mutation, then
+a fresh unaffected request paid DATA_S after a warm hit and verified
+permission reread. These tests do not add production code or qualify hardware recovery.
+
 The [optional P2 paired permission mesh](evidence/b2-wave-16/w16-p2-clean-paired-permission-guarded-rs-soc.json) passed **55,958** checks in each independently linked mounted run.
 Two cores acquired clean read permissions for opposite halves of one
 physical line, with independently observed valid data rows and a
