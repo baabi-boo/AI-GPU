@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Verify guarded boot and real paired RV64 runtime on the same six-client HBM fabric."""
+"""Verify that the P72 facade preserves the published six-client guarded boot/runtime."""
 import argparse
 import hashlib
 import json
@@ -29,12 +29,15 @@ RUNNER = DV / ("run_" + TARGET + ".py")
 LEGACY_SERVICE = DXA / "VX_dxa_v2_rv64_guarded_role_pair_hbm_tile.sv"
 SERVICE = DXA / "VX_dxa_v2_rv64_guarded_role_pair_boot_tile.sv"
 FABRIC = DXA / "VX_dxa_v2_rv64_guarded_role_pair_hbm_fabric.sv"
+FABRIC_CORE = DXA / "VX_dxa_v2_rv64_guarded_role_pair_hbm_fabric_core.sv"
+INSTRUCTION_MEM = DXA / "VX_dxa_v2_rv64_guarded_instruction_mem.sv"
 BOOT_PROVISIONER = RTL / "hbm3e/VX_hbm3e_guarded_boot_provisioner.sv"
 DERIVER = Path("hw/scripts/derive_guarded_role_core.py")
 CORE_SOURCE = RTL / "core/VX_core.sv"
 BASE_DV_GENERATOR = DV / "derive_p66_role_pair_tile_dv.py"
 P68_DV_GENERATOR = DV / "derive_p68_role_pair_hbm_tile_dv.py"
 DV_GENERATOR = DV / "derive_p70_role_pair_boot_tile_dv.py"
+COMPAT_GENERATOR = DV / "derive_p72_compat_fixtures.py"
 GENERATOR_TEST = Path("hw/dv/hbm_de/check_guarded_role_core_generator.py")
 DERIVED_NAME = "VX_core_guarded_role.sv"
 DERIVED_SHA = "9559ab33fc39c0bebd18784a05cc86b4ae32be1207afdc351428315253aafb3a"
@@ -49,10 +52,15 @@ P68_FIXTURE_SHA256 = {
     'tb_dxa_v2_rv64_guarded_role_pair_hbm_tile.cpp': '446c87f94f86f0b30f77a67fe44a30cf8ed8f1ecd2b6a22c5abc6ed1f4969dbc',
     'tb_dxa_v2_rv64_guarded_role_pair_hbm_tile_top.sv': '1de8026957bccd130a6d29fd72ecc28a943ad3cdcdb085921504f35c48cad415',
 }
-FIXTURE_SHA256 = {
+P70_FIXTURE_SHA256 = {
     'tb_dxa_v2_rv64_guarded_role_pair_boot_tile.cpp': '6a2c3c3d998150215a5fc2065d42a1e4fdcbff782e5f2c4ac4d70620baef948b',
     'tb_dxa_v2_rv64_guarded_role_pair_boot_tile_top.sv': 'b2d632b8d187a6307d4d8a209ff31f77648b8317cdb5331ad040e5d64e1226f1',
 }
+FIXTURE_SHA256 = {**P70_FIXTURE_SHA256,
+    TOP_NAME: 'f47971ef095aafcaa792ac7f8ba910b6799aa269ac54b190e417b66103d5df82',
+}
+COMPAT_RECEIPT = {"mode": "six", "passive_rewrites": 236,
+                  "source_sha256": P70_FIXTURE_SHA256, "output_sha256": FIXTURE_SHA256}
 PARTS = (
     RTL / "VX_gpu_pkg.sv", RTL / "dxa/VX_dxa_pkg.sv", RTL / "VX_trace_pkg.sv",
     *(DXA / ("VX_dxa_v2_" + n + ".sv") for n in ("tensor_map", "de_feed", "engine", "lmem_store", "top", "hbm_read",
@@ -66,7 +74,7 @@ PARTS = (
     DXA / "VX_dxa_v2_guarded_role_island.sv",
     DXA / "VX_dxa_v2_rv64_guarded_role_pair_tile.sv",
     DXA / "VX_dxa_v2_rv64_guarded_ordinary_dmem.sv",
-    LEGACY_SERVICE, BOOT_PROVISIONER, FABRIC, SERVICE,
+    LEGACY_SERVICE, BOOT_PROVISIONER, FABRIC, FABRIC_CORE, INSTRUCTION_MEM, SERVICE,
 )
 INCLUDES = (RTL, *(RTL / n for n in ("libs", "interfaces", "mem", "vm", "cache", "fpu", "core", "dxa", "dxa/v2")))
 CONFIG_FLAGS = ("-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64", "-DVX_CFG_EXT_F_DISABLE", "-DVX_CFG_EXT_D_DISABLE", "-DVX_CFG_EXT_DXA_ENABLE")
@@ -262,12 +270,15 @@ FROZEN_PINS = {
 }
 NEW_PINS = {
     'hw/dv/hbm_de/derive_p70_role_pair_boot_tile_dv.py': 'ffa9164dbde417878d33defea57444b1ef0fc21eba04f9556334ea31c484a683',
+    'hw/dv/hbm_de/derive_p72_compat_fixtures.py': 'e895b1ec3d69815067d1dbecd7cadc45a912787915869943052898dda2d7b413',
+    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_instruction_mem.sv': 'e5f7d6c5a58a8911fea5e38629fcab1d67734e849901bf424548c62ea1f54a1e',
     'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_pair_boot_tile.sv': '67a334f3d6184b38316d7e09369bfbb2ee257d1d6b48fb4e46934acb3e9c2355',
-    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_pair_hbm_fabric.sv': '10efa1467db65d61157ddc591f79d31f9589f3d71d87956beff1afe8e6144f35',
+    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_pair_hbm_fabric.sv': '0295c9f6772bffcc17c029445ab28da31fe12805c4afb65b4a80048f4ebc3e79',
+    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_pair_hbm_fabric_core.sv': '030712c9c10c8c15c35e35a72420256ce2a1e68f97bb4a7dff20dde0fde7ca02',
     'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_pair_hbm_tile.sv': '566d6907ee5900c5c156d584cdab26de070ad7a893c05aba9127258354613983',
 }
 FROZEN_SHA256 = '93e2d4d7834f18445ad792433b69750e0985135475d9006ad764a9d569cd725a'
-RTL_SHA256 = '569b274ac8a79f1bcb02c2c6c034076cdfbb13fe57b69b3a7b8e5404f9c67b64'
+RTL_SHA256 = 'e34282504b2d100d9b44fc04d5c8d1a33479d348a74827b47d75b08174d79a31'
 CONFIGURED_HEADER_SHA256 = {
     'VX_config.vh': 'ae0d0729b61e6cdb1520cf3eb571329867f73b545f0b5920ae1813ff01a75ca5',
     'VX_types.vh': '1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120',
@@ -279,8 +290,8 @@ TOOL_MANIFEST_SHA256 = {
 }
 STOCK_RECORDS = [{'path': 'hw/rtl/libs/VX_popcount.sv', 'code': 'DECLFILENAME', 'line': 17, 'column': 8, 'message': "Filename 'VX_popcount' does not match MODULE name: 'VX_popcount63'", 'source_sha256': '4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c'}, {'path': 'hw/rtl/libs/VX_csa_32.sv', 'code': 'DECLFILENAME', 'line': 19, 'column': 8, 'message': "Filename 'VX_csa_32' does not match MODULE name: 'FullAdder'", 'source_sha256': 'f33bdb27a3c03297ce28b5bb74f3e6fca5a8f4700ce53f169b3425af3108ac13'}, {'path': 'hw/rtl/libs/VX_1rw1r_ram.sv', 'code': 'REDEFMACRO', 'line': 47, 'column': 28, 'message': "Redefining existing define: 'RAM_WRITE_ALL', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165'}, {'path': 'hw/rtl/libs/VX_sp_ram.sv', 'code': 'REDEFMACRO', 'line': 47, 'column': 28, 'message': "Redefining existing define: 'RAM_WRITE_ALL', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad'}, {'path': 'hw/rtl/libs/VX_1rw1r_ram.sv', 'code': 'REDEFMACRO', 'line': 68, 'column': 32, 'message': "Redefining existing define: 'RAM_WRITE_WREN', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165'}, {'path': 'hw/rtl/libs/VX_sp_ram.sv', 'code': 'REDEFMACRO', 'line': 68, 'column': 32, 'message': "Redefining existing define: 'RAM_WRITE_WREN', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 32, 'column': 16, 'message': "Parameter is not used: 'DXA_DESC_SLOT_W'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 50, 'column': 16, 'message': "Parameter is not used: 'DXA_DESC_META_TOTAL_BITS'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 86, 'column': 16, 'message': "Parameter is not used: 'DXA_DEST_ROWMAJOR'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 87, 'column': 16, 'message': "Parameter is not used: 'DXA_DEST_KMAJOR'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 89, 'column': 16, 'message': "Parameter is not used: 'DXA_DEST_BLOCKMAJOR'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}]
 RESULT = {'checks': 78047, 'cycles': 3326, 'boots': 5, 'boot_frames': 60, 'boot_receipts': 5, 'mounts': 1, 'registered_handoffs': 1, 'guard_boot': 119, 'guard_dxa_publish': 2, 'guard_dxa_meta': 2, 'guard_dxa_payload': 5, 'guard_ordinary0': 2, 'guard_ordinary1': 2, 'native': 134, 'phy_writes': 64, 'phy_reads': 70, 'phy_errors': 1, 'boot_write_errors': 1, 'boot_clean_mismatches': 1, 'unowned_same_edge': 1, 'platform_same_edge': 1, 'ordinary_seed_reads': 2, 'true_runtime_writes': 2, 'runtime_groups': 1, 'stock_wakes': 2, 'stock_lmem_loads': 2, 'stock_sram_commits': 12, 'group_retires': 1, 'rejected_runtime_grant': 16, 'blocked_after_failed_boot': 32, 'held_boot_receipts': 40, 'held_boot_input': 1943}
-SEALED_DIRECT_SOURCE = '1b35d80eaaba0bbffcd9e730e55872529af8d663'
-SEALED_DIRECT_TREE = '981b956e7af708960f61aacbd68b1c8d51b0a61a'
+SEALED_DIRECT_SOURCE = 'c67139bd0bbc7ac3ec91540aa353faeb842b625d'
+SEALED_DIRECT_TREE = '658cabfd6c32d02e0392b480886e097da6c3fe0c'
 SEALED_STDOUT_SHA256 = '9a988ef1fc0b014fba3427a5e8053920630b0d8357787aae246774d471f1708f'
 DIAGNOSTIC = re.compile(r"(?im)^[ \t]*%|\b(?:warning|error|fatal(?: error)?)\s*:")
 
@@ -464,8 +475,8 @@ def discover(manifest, cwd, configured, checkout_rtl):
     expected.update(TOOL_MANIFEST_SHA256)
     expected["production-veneer/" + DERIVED_NAME] = DERIVED_SHA
     expected["pair-boot-tile-dv/" + TOP_NAME] = FIXTURE_SHA256[TOP_NAME]
-    if len(expected) != 178 or fingerprints(loaded) != expected:
-        raise GateError("verilator_input_drift", "not exactly the measured 171 checkout HDL, 2 generated HDL, 2 configured headers, 3 tools")
+    if len(expected) != 180 or fingerprints(loaded) != expected:
+        raise GateError("verilator_input_drift", "not exactly the measured 173 checkout HDL, 2 generated HDL, 2 configured headers, 3 tools")
     return loaded, expected
 
 
@@ -552,8 +563,10 @@ def verify(args, out, receipt, phase):
 
     phase[0] = "inputs"
     all_pins = {**FROZEN_PINS, **NEW_PINS}
-    if (len(FROZEN_PINS) != 178 or len(NEW_PINS) != 4 or len(all_pins) != 182 or len(PARTS) != 36
-            or set(FROZEN_PINS) & set(NEW_PINS) or set(NEW_PINS) != {str(SERVICE), str(DV_GENERATOR), str(LEGACY_SERVICE), str(FABRIC)}
+    if (len(FROZEN_PINS) != 178 or len(NEW_PINS) != 7 or len(all_pins) != 185 or len(PARTS) != 38
+            or set(FROZEN_PINS) & set(NEW_PINS)
+            or set(NEW_PINS) != {str(p) for p in (SERVICE, DV_GENERATOR, COMPAT_GENERATOR, LEGACY_SERVICE,
+                                                 FABRIC, FABRIC_CORE, INSTRUCTION_MEM)}
             or not {str(p) for p in PARTS}.issubset(all_pins)
             or manifest_sha(FROZEN_PINS) != FROZEN_SHA256):
         raise GateError("invalid_source_scope", "invalid list of published or new guarded boot/runtime inputs")
@@ -561,10 +574,10 @@ def verify(args, out, receipt, phase):
     if any(p.resolve(strict=True) != p or not p.is_file() for p in source_paths.values()):
         raise GateError("unsealed_source_path", "inputs must be direct checkout files")
     sources = fingerprints(source_paths)
-    if len(sources) != 183 or any(sources[p] != sha for p, sha in all_pins.items()):
+    if len(sources) != 186 or any(sources[p] != sha for p, sha in all_pins.items()):
         raise GateError("source_drift", "a published or released bench input differs from its sealed bytes")
     rtl_ledger = {name: sha for name, sha in all_pins.items() if Path(name).suffix in (".sv", ".vh") and name not in {CORE_SOURCE.as_posix(), (DV / "tb_dxa_v2_rv64_guarded_role_pair_service_top.sv").as_posix()}}
-    if len(rtl_ledger) != 171 or manifest_sha(rtl_ledger) != RTL_SHA256:
+    if len(rtl_ledger) != 173 or manifest_sha(rtl_ledger) != RTL_SHA256:
         raise GateError("invalid_rtl_scope", "checkout Verilator input projection differs")
     checkout_rtl = {ROOT / name: sha for name, sha in rtl_ledger.items()}
     if any(FROZEN_PINS.get(rec["path"]) != rec["source_sha256"] for rec in STOCK_RECORDS):
@@ -612,12 +625,18 @@ def verify(args, out, receipt, phase):
         raise GateError("derived_core_drift", "the exact production core artifact changed")
     p66_fixture = out / "frozen-p66-dv"
     p68_fixture = out / "frozen-p68-dv"
+    p70_fixture = out / "frozen-p70-dv"
     step("derive_frozen_p66", [sys.executable, ROOT / BASE_DV_GENERATOR, ROOT, p66_fixture], timeout=20)
     checked_fixture(p66_fixture, BASE_FIXTURE_SHA256, "published P66 projection changed")
     step("derive_frozen_p68", [sys.executable, ROOT / P68_DV_GENERATOR, p66_fixture, p68_fixture], timeout=20)
     checked_fixture(p68_fixture, P68_FIXTURE_SHA256, "published P68 projection changed")
-    step("derive_fixture", [sys.executable, ROOT / DV_GENERATOR, p68_fixture, fixture], timeout=20)
-    fixture_files = checked_fixture(fixture, FIXTURE_SHA256, "exact generated P70 verification inputs changed")
+    step("derive_frozen_p70", [sys.executable, ROOT / DV_GENERATOR, p68_fixture, p70_fixture], timeout=20)
+    checked_fixture(p70_fixture, P70_FIXTURE_SHA256, "published P70 projection changed")
+    compat_text = step("derive_fixture", [sys.executable, ROOT / COMPAT_GENERATOR, "six", p70_fixture, fixture],
+                       timeout=20)
+    if compat_text != json.dumps(COMPAT_RECEIPT, sort_keys=True) + "\n":
+        raise GateError("compatibility_receipt_changed", "expected exactly 236 passive-only hierarchy rewrites")
+    fixture_files = checked_fixture(fixture, FIXTURE_SHA256, "P72 six-client overlay changed")
     receipt["derived_core"] = {"stock_source": CORE_SOURCE.as_posix(), "stock_sha256": digest(ROOT / CORE_SOURCE),
         "transformer": DERIVER.as_posix(), "transformer_sha256": digest(ROOT / DERIVER),
         "derived_sha256": DERIVED_SHA, "inverse_receipt_sha256": DERIVED_MANIFEST_SHA}
@@ -625,6 +644,8 @@ def verify(args, out, receipt, phase):
     receipt["frozen_p64_fixture_sha256"] = {p.name: sources[p.as_posix()] for p in P64_INPUT_FILES}
     receipt["frozen_p66_fixture_sha256"] = BASE_FIXTURE_SHA256
     receipt["frozen_p68_fixture_sha256"] = P68_FIXTURE_SHA256
+    receipt["frozen_p70_fixture_sha256"] = P70_FIXTURE_SHA256
+    receipt["passive_compatibility"] = COMPAT_RECEIPT
     sources_argv = [*(ROOT / p for p in PARTS), derived_file, fixture_files[TOP_NAME]]
     cpp = fixture_files[CPP_NAME]
     # Only the two front-end actions transport the exact measured stock
@@ -670,7 +691,8 @@ def verify(args, out, receipt, phase):
     sample()
     checked_fixture(p66_fixture, BASE_FIXTURE_SHA256, "postflight P66 projection changed")
     checked_fixture(p68_fixture, P68_FIXTURE_SHA256, "postflight P68 projection changed")
-    checked_fixture(fixture, FIXTURE_SHA256, "postflight P70 projection changed")
+    checked_fixture(p70_fixture, P70_FIXTURE_SHA256, "postflight P70 projection changed")
+    checked_fixture(fixture, FIXTURE_SHA256, "postflight P72 six-client overlay changed")
     if (fingerprints(source_paths) != sources or fingerprints(tool_paths) != tools
             or fingerprints(loaded) != loaded_hashes or fingerprints(config_paths) != CONFIGURED_HEADER_SHA256
             or digest(derived_manifest) != DERIVED_MANIFEST_SHA or digest(derived_file) != DERIVED_SHA
@@ -694,7 +716,8 @@ def main():
     receipt = {
         "schema_version": 1,
         "scope": "opt-in guarded boot and two real stock RV64/KMU islands sharing one six-client guard/controller; "
-                 "modeled PHY and external instruction backing, no legacy execution, default, coherent or device qualification",
+                 "preserved P70 trajectory through the P72 facade with modeled PHY and external instruction backing; "
+                 "no exec-mode, default, coherent or device qualification",
         "bound_direct_source": SEALED_DIRECT_SOURCE,
         "bound_direct_tree": SEALED_DIRECT_TREE,
         "private_core_configuration": "same clock RV64, no VM, stock I/D and LMEM ports, one local SFU, default L1 link latency",
