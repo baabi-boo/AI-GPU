@@ -5,8 +5,17 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d0c9fe2`](https://github.com/baabi-boo/AI-GPU/commit/d0c9fe24d5aef951ab23dbea35da89c7a0f88dc9)
-counts **100,819 / 500,000 production lines** (20.16%) and **168,924 separate verification lines**.
+The local verified program snapshot at [`f27f89a`](https://github.com/baabi-boo/AI-GPU/commit/f27f89ae59ba53f060f81852383a8f89d6fe27b8)
+counts **101,419 / 500,000 production lines** (20.28%) and **171,413 separate verification lines**.
+The [open AF4S-to-stock B-load service](evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-load.json) passed **50,936**
+checks in **2,008** cycles. A fixed 89-byte N8/K32 frame
+produced the exact 128-byte B plane and 32-byte scale plane in modeled
+HBM. The masked scale write preserved the untouched upper 32 bytes of
+its physical beat. Each selected stock CTA (slots 0 and 2) received 160
+checked bytes in local memory and executed one checked load after its
+own wake. The original group result and native retirement preceded
+scratch release. The test did not read back every local-memory byte
+or execute tensor arithmetic.
 The [gzip128-to-stock im2col service](evidence/b2-wave-16/w16-dxa-gzip128-stock-pair-im2col-service.json) passed **40,120**
 checks on its success path and **15,158** on an independent
 matched upper-write-error run. The stock pair did not start until

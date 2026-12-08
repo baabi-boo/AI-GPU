@@ -31,4 +31,22 @@ promise rollback, unauthenticated storage integrity, generic
 sparse pruning or arithmetic, private-format conformance,
 default wiring, or physical HBM operation.
 
-Directed native evidence is pending.
+## Configured modeled evidence
+
+The [open AF4S-to-stock B-load service](../../../../docs/project/evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-load.json) passed **50,936**
+checks in **2,008** cycles. A fixed 89-byte N8/K32 frame
+produced the exact 128-byte B plane and 32-byte scale plane in modeled
+HBM. The masked scale write preserved the untouched upper 32 bytes of
+its physical beat. Each selected stock CTA (slots 0 and 2) received 160
+checked bytes in local memory and executed one checked load after its
+own wake. The original group result and native retirement preceded
+scratch release. The test did not read back every local-memory byte
+or execute tensor arithmetic.
+
+```sh
+make wave16-dxa-af4s-stock-pair-b-load W16_VERILATOR=/path/to/verilator
+```
+
+This receipt covers one positive open-format frame. External board
+instruction/memory responses and PHY completion are modeled. Failed
+publication, default hardware and private formats are not qualified.

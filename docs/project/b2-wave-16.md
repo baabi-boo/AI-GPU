@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`d0c9fe2`](https://github.com/baabi-boo/AI-GPU/commit/d0c9fe24d5aef951ab23dbea35da89c7a0f88dc9):
-100,819 production lines and 168,924 separate verification lines. The earlier
+[`f27f89a`](https://github.com/baabi-boo/AI-GPU/commit/f27f89ae59ba53f060f81852383a8f89d6fe27b8):
+101,419 production lines and 171,413 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1963,6 +1963,21 @@ Scratch was released after the original group result and native
 retirement. On upper-write failure the modeled lower 64-byte
 prefix remained, and no stock launch or scratch release occurred.
 The [design](../../hw/rtl/dxa/v2/GZIP128_STOCK_PAIR_IM2COL_SERVICE.md) states the source, board and scratch ownership boundaries. Wave 16 remains open.
+
+## W16-DXA-AF4S-STOCK-PAIR-B-LOAD: open FP4 image delivery
+
+The [open AF4S-to-stock B-load service](evidence/b2-wave-16/w16-dxa-af4s-stock-pair-b-load.json) passed **50,936**
+checks in **2,008** cycles. A fixed 89-byte N8/K32 frame
+produced the exact 128-byte B plane and 32-byte scale plane in modeled
+HBM. The masked scale write preserved the untouched upper 32 bytes of
+its physical beat. Each selected stock CTA (slots 0 and 2) received 160
+checked bytes in local memory and executed one checked load after its
+own wake. The original group result and native retirement preceded
+scratch release. The test did not read back every local-memory byte
+or execute tensor arithmetic.
+
+The [design](../../hw/rtl/dxa/v2/AF4S_STOCK_PAIR_B_LOAD.md) describes the exact image ownership lease.
+Wave 16 remains open.
 
 ## Coherent SoC boundary
 
