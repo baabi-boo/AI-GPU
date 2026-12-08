@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`6c78ce2`](https://github.com/baabi-boo/AI-GPU/commit/6c78ce26e0dedd7862c2789de4484e4f9f3e533e):
-100,153 production lines and 166,053 separate verification lines. The earlier
+[`d0c9fe2`](https://github.com/baabi-boo/AI-GPU/commit/d0c9fe24d5aef951ab23dbea35da89c7a0f88dc9):
+100,819 production lines and 168,924 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1949,6 +1949,20 @@ barriers and each executed one independently checked stock load. Both groups
 retired under distinct identities without a second boot. This was
 verification only; no production logic changed.
 The [verification design](STOCK_ROLE_PAIR_DEFLATE_VERIFICATION.md) states the source, fixture and platform boundaries. Wave 16 remains open.
+
+## W16-DXA-GZIP128-STOCK-PAIR-IM2COL-SERVICE: staging and stock ownership
+
+The [gzip128-to-stock im2col service](evidence/b2-wave-16/w16-dxa-gzip128-stock-pair-im2col-service.json) passed **40,120**
+checks on its success path and **15,158** on an independent
+matched upper-write-error run. The stock pair did not start until
+the exact 128-byte scratch store was acknowledged and checked.
+It used real im2col source reads and committed 48 bytes to stock LMEM
+in each selected CTA (slots 0 and 2). Each role executed one checked
+stock LMEM load after its own wake.
+Scratch was released after the original group result and native
+retirement. On upper-write failure the modeled lower 64-byte
+prefix remained, and no stock launch or scratch release occurred.
+The [design](../../hw/rtl/dxa/v2/GZIP128_STOCK_PAIR_IM2COL_SERVICE.md) states the source, board and scratch ownership boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

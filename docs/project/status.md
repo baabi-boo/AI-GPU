@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`6c78ce2`](https://github.com/baabi-boo/AI-GPU/commit/6c78ce26e0dedd7862c2789de4484e4f9f3e533e)
-counts **100,153 / 500,000 production lines** (20.03%) and **166,053 separate verification lines**.
+The local verified program snapshot at [`d0c9fe2`](https://github.com/baabi-boo/AI-GPU/commit/d0c9fe24d5aef951ab23dbea35da89c7a0f88dc9)
+counts **100,819 / 500,000 production lines** (20.16%) and **168,924 separate verification lines**.
+The [gzip128-to-stock im2col service](evidence/b2-wave-16/w16-dxa-gzip128-stock-pair-im2col-service.json) passed **40,120**
+checks on its success path and **15,158** on an independent
+matched upper-write-error run. The stock pair did not start until
+the exact 128-byte scratch store was acknowledged and checked.
+It used real im2col source reads and committed 48 bytes to stock LMEM
+in each selected CTA (slots 0 and 2). Each role executed one checked
+stock LMEM load after its own wake.
+Scratch was released after the original group result and native
+retirement. On upper-write failure the modeled lower 64-byte
+prefix remained, and no stock launch or scratch release occurred.
 The [stock-role DEFLATE verification](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-deflate.json) passed **187,903 checks**.
 One fixed-Huffman and one dynamic-Huffman raw block each produced
 the independently checked 32 bytes. Each job committed 32 bytes to

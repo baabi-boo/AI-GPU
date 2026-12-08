@@ -33,5 +33,27 @@ is distinct from the same-edge admission gate.
 External stock instruction/data and board ownership obligations
 are unchanged. This is a new optional pre-silicon composition,
 not a replacement for the stock boot pool, a default/coherent
-route, a rollback promise, or a device qualification. Directed
-native evidence is pending.
+route, a rollback promise, or a device qualification.
+
+## Configured modeled evidence
+
+The [gzip128-to-stock im2col service](../../../../docs/project/evidence/b2-wave-16/w16-dxa-gzip128-stock-pair-im2col-service.json) passed **40,120**
+checks on its success path and **15,158** on an independent
+matched upper-write-error run. The stock pair did not start until
+the exact 128-byte scratch store was acknowledged and checked.
+It used real im2col source reads and committed 48 bytes to stock LMEM
+in each selected CTA (slots 0 and 2). Each role executed one checked
+stock LMEM load after its own wake.
+Scratch was released after the original group result and native
+retirement. On upper-write failure the modeled lower 64-byte
+prefix remained, and no stock launch or scratch release occurred.
+
+```sh
+make wave16-dxa-gzip128-stock-pair-im2col-service W16_VERILATOR=/path/to/verilator
+```
+
+The modeled upper beat was not updated on the failed case. That
+observation is not a rollback or physical memory guarantee. The
+stock instruction and ordinary memory buses were serviced by the
+test board, while the gzip, scratch, metadata and tensor work used
+the instance's guarded HBM path.
