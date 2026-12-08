@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`14f7fdf`](https://github.com/baabi-boo/AI-GPU/commit/14f7fdfd6a9ec6ee586c2ecad5bed432a73fac1c):
-109,459 production lines and 235,278 separate verification lines. The earlier
+[`24360bd`](https://github.com/baabi-boo/AI-GPU/commit/24360bd169efc9bf3dcd091c743a9e77c13cd4d9):
+109,704 production lines and 237,240 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,18 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional failed-source lender custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-lender-custody.json) passed
+**812,835** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-source-lender-custody`. After the true paid
+P124 OK and a separate exact administrative command, the actual selected
+128-byte lender moved to FAILED_HELD and withdrew its stored prepared
+bit. Both original leases, epochs, paid write/B history and peer state
+were retained. A held newer arm stayed denied without blocking the separate
+transition. A genuine matched upper WRITE error granted no custody authority.
+A separate **102,168**-check native test blocked the otherwise eligible
+lower acknowledgment on a current sealed DCR offer while retaining the
+actual FAILED_HELD state. No source was released or made reusable.
 
 The [optional failed-source logical maintenance](evidence/b2-wave-16/w16-dxa-stock-failed-source-window-maintenance.json) passed
 **610,487** checks in each of two fresh mounted builds, including

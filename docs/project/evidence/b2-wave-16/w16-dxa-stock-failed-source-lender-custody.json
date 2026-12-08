@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "milestone": "P125",
+  "evidence_level": "rtl_verified",
+  "scope": "optional actual selected 128-byte lender FAILED_HELD; withdraw the stored prepared projection while keeping existing lease, original payment, peer, audit identities and old failed group; no reallocation or hardware claim",
+  "direct_source": "6f409eb836820089b0bfd1ec8aed9b2900fb0377",
+  "direct_tree": "a6efd01696ae0f7b19d5dbf33eb86d9c64750c43",
+  "named_source": "24360bd169efc9bf3dcd091c743a9e77c13cd4d9",
+  "named_tree": "ff5ed53802a5860845e2a655d37bbd86b05f04f0",
+  "production_loc": 109704,
+  "production_delta": 245,
+  "verification_loc_separate": 237240,
+  "production_remaining": 390296,
+  "checks_in_each_of_two_mounted_builds": 812835,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 194103,
+      "cycles": 3119,
+      "stdout_sha256": "fdd570f956082c43eab4a1d3984b6bc294c0582ca5c9df5d6222237dd25e8a2b"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 114069,
+      "cycles": 1886,
+      "stdout_sha256": "b44ba7d3be20f07d7ab5c991d84cb2021f81427c38532ca2a694791b1f33d54e"
+    },
+    "upper-b-read-media-error": {
+      "checks": 97040,
+      "cycles": 1596,
+      "stdout_sha256": "94007fe7791b1549ec258041995159ee1f286c6574ac6a2073f5788958143ef5"
+    },
+    "wrong-first": {
+      "checks": 3783,
+      "cycles": 64,
+      "stdout_sha256": "8214548da7a05f606a9e8cc21da030278808dcfddafa76177c183e84915723a4"
+    },
+    "p124-maintenance": {
+      "checks": 102140,
+      "cycles": 1856,
+      "stdout_sha256": "fd9d1923622676916125aabc0f6066b3186b3955eece424302aac9ce4089d64e"
+    },
+    "p124-upper-write-media-error": {
+      "checks": 99352,
+      "cycles": 1733,
+      "stdout_sha256": "72b2eb6af994b1df959aac07092153d98f2ad74c1245cf6471e9828232f895cb"
+    },
+    "p125-custody": {
+      "checks": 102538,
+      "cycles": 1869,
+      "stdout_sha256": "d95fc4a28b608e7f8b91c90b78325f44106daa96317aba836a8ad6012839e9ef"
+    },
+    "p125-write-error-denied": {
+      "checks": 99810,
+      "cycles": 1749,
+      "stdout_sha256": "c2b42e878658fa2af7a3b223f0868c958715bb0e47cf50021f90923d8621ffe3"
+    }
+  },
+  "direct_archive_sha256": "e61109b4e2a78e04f0dfc56f671f2a38e1368756a84cb5096073bd7ff8ab78cb",
+  "direct_archive_members": 129,
+  "named_summary_sha256": "5631e140e2c6de540bbd21e1ef3e5c4921e8bf25f0c0d5b098b866e68cb7adb9",
+  "named_binary_sha256": "ace84192d132edf0aec1b7def8482474632c6e41f7f56b8ea6df9b56c17e4b2a",
+  "named_archive_sha256": "03e410d26c574dbb071259182ba5ec6db2510b75a29b1d5627d93f2fc2482d0e",
+  "named_archive_members": 198,
+  "named_actual_steps": 104,
+  "named_tracked_source_roles": 288,
+  "actual_custody": {
+    "prior_p124_paid_cycle": 1847,
+    "separate_command_cycle": 1848,
+    "actual_lender_take_cycle": 1849,
+    "observed_raw_state_cycle": 1850,
+    "lower_ack_paid_cycle": 1851,
+    "public_result_paid_cycle": 1860,
+    "public_result_held_cycles": 8,
+    "denied_rearm_observed_at": [
+      "command",
+      "take",
+      "raw_transition",
+      "lower_ack"
+    ],
+    "prepared_before_after": [
+      3,
+      1
+    ],
+    "loaned_before_after": [
+      2,
+      0
+    ],
+    "failed_held_before_after": [
+      0,
+      2
+    ],
+    "retained_write_mask": 15,
+    "retained_b_paid": 3,
+    "retained_lease_mask": 3,
+    "ordinary_releases": 0,
+    "true_failed_upper_write_case": {
+      "p124_status": 3,
+      "safe_admin_held_samples": 16,
+      "proof_books": 0,
+      "commands": 0,
+      "lender_takes": 0
+    }
+  },
+  "separate_current_dcr": {
+    "checks": 102168,
+    "cycles": 1864,
+    "challenge_cycle": 1851,
+    "prior_actual_p124_paid": 1,
+    "prior_actual_selected_lender_transition": 1,
+    "ordinary_control_takes": 0,
+    "new_lower_ack_payments": 0,
+    "public_results": 0,
+    "retained_failed_held": 2,
+    "retained_leases": 3,
+    "stdout_sha256": "652b441cb8530076a3f410508ddcc6048df0ff67c2b36fddb9a316547f031312",
+    "distinct_probe_binary_sha256": "cd116f1c3ec7082b54f0c6da8e077cdcfd7151e040a8cc5e723a632e4b21567b",
+    "scope": "separate compiler/link of exact existing mounted hardware; real current sealed DCR blocked previously prospective lower ACK, then retained actual changed lender under combined live/diagnostic fence, no rollback claim"
+  },
+  "isolated_owner": {
+    "checks": 3031,
+    "cycles": 616,
+    "modes": 8,
+    "cases": 83,
+    "scope": "exact coordinator alone on modeled pins; includes full-mask paid UNSAFE under hard-fault false and matching typed raw checks",
+    "archive_sha256": "cc03988a9fc2104694617d6af7ae04b7c6d5d07da4b3506dd155c697cec45419",
+    "generic_ports": 68,
+    "generic_cells": 212,
+    "generic_structure_sha256": "8f73ec492b9d90623e67ada34ee797a0cedb7c400d76803627e3bce88303ef9f"
+  },
+  "compiled_causal_controls": {
+    "first_held_p124_valid": {
+      "actual_exit": 1,
+      "cycle": 1839,
+      "raw_log_sha256": "8b3035036bd87c3f4fc529022198a60bec686a01d9ea150137824627a70b6d24",
+      "archive_sha256": "3f72463ebbf716420aac2ac4fdd66bd084532f9951e7f3e4add748b768ed1acb",
+      "scope": "first held P124 VALID made a prospective authorization-book pulse while actual original READY was low. Observer caught it before the bad booking edge or any administrative acceptance/lender take."
+    },
+    "older_raw_arm_blocks": {
+      "actual_exit": 1,
+      "cycle": 5049,
+      "raw_log_sha256": "9aff880058b7e12bbc76c08f1fc82051c09e7bbc38e4c332392be4c44e18fda4",
+      "distinct_probe_binary_sha256": "f62c3e1ac4c1dd91cc177fd820d0b5abc6bdd18be7572de09612cbe10b6c9745",
+      "scope": "same verified positive driver linked against the older pair and child that observed raw rather than accepted ARM. The exact admin command took but a held and denied newer ARM blocked the selected lender take through the bounded run; no selected change or ACK credited."
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

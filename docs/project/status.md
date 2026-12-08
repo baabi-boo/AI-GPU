@@ -5,8 +5,20 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`14f7fdf`](https://github.com/baabi-boo/AI-GPU/commit/14f7fdfd6a9ec6ee586c2ecad5bed432a73fac1c)
-counts **109,459 / 500,000 production lines** (21.89%) and **235,278 separate verification lines**.
+The local verified program snapshot at [`24360bd`](https://github.com/baabi-boo/AI-GPU/commit/24360bd169efc9bf3dcd091c743a9e77c13cd4d9)
+counts **109,704 / 500,000 production lines** (21.94%) and **237,240 separate verification lines**.
+The [optional failed-source lender custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-lender-custody.json) passed
+**812,835** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-source-lender-custody`. After the true paid
+P124 OK and a separate exact administrative command, the actual selected
+128-byte lender moved to FAILED_HELD and withdrew its stored prepared
+bit. Both original leases, epochs, paid write/B history and peer state
+were retained. A held newer arm stayed denied without blocking the separate
+transition. A genuine matched upper WRITE error granted no custody authority.
+A separate **102,168**-check native test blocked the otherwise eligible
+lower acknowledgment on a current sealed DCR offer while retaining the
+actual FAILED_HELD state. No source was released or made reusable.
+
 The [optional failed-source logical maintenance](evidence/b2-wave-16/w16-dxa-stock-failed-source-window-maintenance.json) passed
 **610,487** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-failed-source-window-maintenance`. After the real
