@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "milestone": "P127",
+  "evidence_level": "rtl_verified",
+  "scope": "optional actual selector LIVE to FAILED_ROUTE_CUSTODY, while preserving original active route/windows, both role sequences, failed binder, both lender leases and peer; no release or hardware qualification",
+  "direct_source": "9d46014415cc14351fc1866efad2e93a98594f08",
+  "direct_tree": "a61ff5d861acd7ce8a5371f408a65d0ce47db8d6",
+  "named_source": "4762bbd202b6df1febb8680e19c9ac126eec88af",
+  "named_tree": "ac688ec0fbcf8eb01ebae40d42e7b34eb83ba7e2",
+  "production_loc": 110119,
+  "production_delta": 173,
+  "verification_loc_separate": 242061,
+  "production_remaining": 389881,
+  "checks_in_each_of_two_mounted_builds": 1225217,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 194103,
+      "cycles": 3119,
+      "stdout_sha256": "fdd570f956082c43eab4a1d3984b6bc294c0582ca5c9df5d6222237dd25e8a2b"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 114069,
+      "cycles": 1886,
+      "stdout_sha256": "b44ba7d3be20f07d7ab5c991d84cb2021f81427c38532ca2a694791b1f33d54e"
+    },
+    "upper-b-read-media-error": {
+      "checks": 97040,
+      "cycles": 1596,
+      "stdout_sha256": "94007fe7791b1549ec258041995159ee1f286c6574ac6a2073f5788958143ef5"
+    },
+    "wrong-first": {
+      "checks": 3783,
+      "cycles": 64,
+      "stdout_sha256": "8214548da7a05f606a9e8cc21da030278808dcfddafa76177c183e84915723a4"
+    },
+    "p124-maintenance": {
+      "checks": 102140,
+      "cycles": 1856,
+      "stdout_sha256": "fd9d1923622676916125aabc0f6066b3186b3955eece424302aac9ce4089d64e"
+    },
+    "p124-upper-write-media-error": {
+      "checks": 99352,
+      "cycles": 1733,
+      "stdout_sha256": "72b2eb6af994b1df959aac07092153d98f2ad74c1245cf6471e9828232f895cb"
+    },
+    "p125-custody": {
+      "checks": 102538,
+      "cycles": 1869,
+      "stdout_sha256": "d95fc4a28b608e7f8b91c90b78325f44106daa96317aba836a8ad6012839e9ef"
+    },
+    "p125-write-error-denied": {
+      "checks": 99810,
+      "cycles": 1749,
+      "stdout_sha256": "c2b42e878658fa2af7a3b223f0868c958715bb0e47cf50021f90923d8621ffe3"
+    },
+    "p126-binder-custody": {
+      "checks": 102922,
+      "cycles": 1882,
+      "stdout_sha256": "37e640a15ee35da86597995b933dfc57f341c7a297900fd0f7cd63e1e2c5ca38"
+    },
+    "p126-bad-p125-denied": {
+      "checks": 102880,
+      "cycles": 1882,
+      "stdout_sha256": "114364f82e653d6f3d495f7f69cfbf224af37aecc64ebaed9890151d5b1996a6"
+    },
+    "p127-route-custody": {
+      "checks": 103294,
+      "cycles": 1895,
+      "stdout_sha256": "0d25a288a2ed5a4f6e19b0115f57fe829e584a448eca60b3a163612f4cad81f2"
+    },
+    "p127-bad-p126-denied": {
+      "checks": 103286,
+      "cycles": 1895,
+      "stdout_sha256": "a1fae851d842510bfb9d1e9b6fc4a8dc27f2bf3a95561b0cbdf8d6770308990b"
+    }
+  },
+  "direct_archive_sha256": "a01c8f35ab9c92e7b0c3d6afd4f440d78b233884cb607535e76c8c69f12cd964",
+  "direct_archive_members": 140,
+  "named_summary_sha256": "4b1138e40f3a5251e95035da5835106011b6ef61fd300f287f7dd61339bb77d2",
+  "named_binary_sha256": "a8355d2b72b7f5a756e6f50f5b509361730d68aeec25fe8134e7285ccbd08e10",
+  "named_archive_sha256": "8d94a69cbee670466434a11eee5a02156966a7cf9b42311fe70b96e5f4dab0c7",
+  "named_archive_members": 206,
+  "named_actual_steps": 116,
+  "named_tracked_source_roles": 300,
+  "actual_selector": {
+    "prior_p126_paid_cycle": 1873,
+    "separate_command_cycle": 1874,
+    "actual_selector_take_cycle": 1875,
+    "observed_raw_state_cycle": 1876,
+    "lower_ack_paid_cycle": 1877,
+    "public_result_paid_cycle": 1886,
+    "public_result_held_cycles": 8,
+    "retained_lender_lease_mask": 3,
+    "retained_route_mask": 2,
+    "retained_source_start": 12416,
+    "retained_source_end": 12544,
+    "retained_metadata_start": 12800,
+    "retained_metadata_end": 12928,
+    "paid_p126_bad_command": {
+      "status": 1,
+      "paid_cycle": 1870,
+      "denial_samples": 16,
+      "take_count": 0,
+      "scope": "mounted denial combines non-OK status and absent actual binder custody; status-only denial proved separately with modeled retained pins"
+    }
+  },
+  "separate_current_dcr": {
+    "checks": 103069,
+    "cycles": 1890,
+    "challenge_cycle": 1877,
+    "p126_paid_at": 1873,
+    "route_cmd_at": 1874,
+    "route_take_at": 1875,
+    "route_transition_at": 1876,
+    "prospective_ack": 1,
+    "real_sealed_dcr_offer": 1,
+    "control_take": 0,
+    "raw_veto_before_sticky": 1,
+    "stopped": 1,
+    "route_ack_pay": 0,
+    "public_result": 0,
+    "retained_selector_failed": 1,
+    "retained_binder_failed": 1,
+    "retained_route_mask": 2,
+    "retained_leases": 3,
+    "peer_qualified": 1,
+    "original_revoked": 2,
+    "quiet_tail": 12,
+    "release_a": 0,
+    "release_b": 0,
+    "stdout_sha256": "7a0f8b0ff9b579e1cc97582a312dc60378e00bacc3ea8d8a1088324ca3042252",
+    "binary_sha256": "41cf9e77c692b274f0347f0c2b9f5ecb0d3c94d53c4980f03da0474b33ffc612",
+    "scope": "distinct C++ relink on same exact direct modeled RTL; previously payable ACK blocked at c1877 before sampling, with no undo of observed selector state"
+  },
+  "isolated_selector": {
+    "checks": 4088,
+    "cycles": 513,
+    "cases": 54,
+    "modes": 9,
+    "ports": 69,
+    "cells": 239,
+    "archive_sha256": "7209e9ba7e453a3a22e1852ff9fe9e482457e6d4b1009bf35b2624644b6e83c0"
+  },
+  "isolated_coordinator": {
+    "checks": 189,
+    "cycles": 126,
+    "cases": 29,
+    "ports": 39,
+    "cells": 171,
+    "archive_sha256": "1112b7867992836e5fa6cfb1fa179eb9beafab9878fc423ee6fcc48f279a6fa1"
+  },
+  "compiled_causal_control": {
+    "actual_exit": 1,
+    "cycle": 1865,
+    "stdout_sha256": "30326028aab901d30124697416923f84ab304bb9abcb438c5ee1e6182df213a9",
+    "archive_sha256": "d8c4b80bd63307cae3576455c6d03df1c71fdd3a633781a50e58e332c9aacbaa",
+    "scope": "wrong first VALID as paid fails before prospective proof/command/application sampling; not an accepted bad command"
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

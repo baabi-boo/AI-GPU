@@ -5,8 +5,20 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`15ebe3a`](https://github.com/baabi-boo/AI-GPU/commit/15ebe3a2a1cf81825bc3c36bb4f923658af7bca5)
-counts **109,946 / 500,000 production lines** (21.99%) and **239,733 separate verification lines**.
+The local verified program snapshot at [`4762bbd`](https://github.com/baabi-boo/AI-GPU/commit/4762bbd202b6df1febb8680e19c9ac126eec88af)
+counts **110,119 / 500,000 production lines** (22.02%) and **242,061 separate verification lines**.
+The [optional failed-source route custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-route-custody.json) passed
+**1,225,217** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-source-route-custody`. A true paid P126
+success and a separate command moved the actual selector into
+FAILED_ROUTE_CUSTODY while retaining its original active route,
+source and metadata windows, binder, both lender leases, and peer.
+A genuinely paid P126 BAD_COMMAND, with no binder-state transition,
+did not authorize the selector change. In a separate **103,069**-check
+native test, current sealed DCR blocked an otherwise payable selector
+acknowledgment payment without undoing the observed state. No release, reset,
+or reuse is claimed.
+
 The [optional failed-source binder custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-binder-custody.json) passed
 **1,018,637** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-failed-source-binder-custody`. After the true paid
