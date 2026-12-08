@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`bb6b727`](https://github.com/baabi-boo/AI-GPU/commit/bb6b7274df14e7a9c0cbeb666138138fb62eef1c):
-103,819 production lines and 196,056 separate verification lines. The earlier
+[`b205f06`](https://github.com/baabi-boo/AI-GPU/commit/b205f06ac52af5c117828bfe54d179450894efe0):
+104,027 production lines and 197,996 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2252,6 +2252,34 @@ opt-in modeled raw Snappy frame crossing two physical source beats,
 not one native read crossing a beat or full stock-memory readback.
 
 The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_HOST_BURST_SNAPPY_TILE.md) bounds the exact source and stock scope. Reused projected RTL adds no counted production LOC. Wave 16 remains open.
+
+## W16-HBM3E-AXI-BANKED-GUARDED-RS-SPAN-U64-FILL-PAIR-TOP: two protected resident sources
+
+The [two-resident protected host upload](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-u64-fill-pair-top.json) passed
+**16,285 checks across 557 modeled cycles**. One real serial AXI writer
+kept its first accepted AW through its original B acceptance while a peer
+offered a later AW with the same numeric ID. Each slot paid its own two
+final guard WRITE credits, not intermediate filter events. One source
+remained loaned while its peer completed and took a separate checked
+release. Four genuine modeled readbacks also checked the backing data.
+In this mounted case, accepted local scalar errors did not reach the media
+guard, and repeated samples of a single offered overlapping span showed
+it was not accepted.
+
+The matched upper-B physical WRITE media error passed **14,172 checks
+across 487 modeled cycles**. Three of four physical WRITE attempts paid
+cleanly. B returned its original AXI error, kept exactly the acknowledged
+lower 64-byte prefix without granting a loan, and stayed parked while
+the independent accepted A loan completed its checked release. Four
+modeled readbacks checked prior data, including the unchanged B upper
+beat. This does not establish general rollback. The cold case passed
+**1,823 checks across 64 modeled cycles**: the first wrong-format
+declaration itself was accepted, no host data or lease edge was accepted,
+and all four modeled lanes refreshed. This opt-in path does not claim
+concurrent AW acceptance, stock execution, default integration, or
+physical HBM qualification.
+
+The [design](../../hw/rtl/dxa/v2/GUARDED_HOST_FILL_PAIR.md) documents ownership and release. The new coordinator adds 208 counted production RTL lines; the derived wrapper and verification remain separate. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
