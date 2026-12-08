@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`d07d78d`](https://github.com/baabi-boo/AI-GPU/commit/d07d78dd5dec5f234b8dafe15b768bde90cdbba9):
-99,636 production lines and 160,057 separate verification lines. The earlier
+[`c088ebc`](https://github.com/baabi-boo/AI-GPU/commit/c088ebca23f76772f177637316b62bd54a60a2ea):
+99,789 production lines and 161,029 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1889,6 +1889,18 @@ retire the group while another lane's correction write was owed.
 A malformed span generated no demand traffic; refresh stayed
 independent.
 The [design](../../hw/rtl/hbm3e/BANKED_SECDED_SPAN_SERVICE.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
+
+## W16-HBM3E-BANKED-RS-CODEWORD-TOP: four independent modeled RS1 lanes
+
+The [four-lane guarded RS codeword path](evidence/b2-wave-16/w16-hbm3e-banked-rs-codeword-top.json) passed **5,356 checks**.
+It verified two full modeled repair writes, one corrected ordinary
+read with no rewrite, and one known uncorrectable read. Four peer
+requests retired, and the three peer lanes accepted refresh, while
+a distinct lane-zero native request was held behind an unpaid
+repair. A separate same-beat read stayed behind the real rewrite
+terminal. A rejected format declaration kept data closed while
+all four lane schedulers still refreshed.
+The [design](../../hw/rtl/hbm3e/BANKED_GUARDED_RS_CODEWORD_TOP.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

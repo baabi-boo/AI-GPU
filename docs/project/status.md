@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d07d78d`](https://github.com/baabi-boo/AI-GPU/commit/d07d78dd5dec5f234b8dafe15b768bde90cdbba9)
-counts **99,636 / 500,000 production lines** (19.93%) and **160,057 separate verification lines**.
+The local verified program snapshot at [`c088ebc`](https://github.com/baabi-boo/AI-GPU/commit/c088ebca23f76772f177637316b62bd54a60a2ea)
+counts **99,789 / 500,000 production lines** (19.96%) and **161,029 separate verification lines**.
+The [four-lane guarded RS codeword path](evidence/b2-wave-16/w16-hbm3e-banked-rs-codeword-top.json) passed **5,356 checks**.
+It verified two full modeled repair writes, one corrected ordinary
+read with no rewrite, and one known uncorrectable read. Four peer
+requests retired, and the three peer lanes accepted refresh, while
+a distinct lane-zero native request was held behind an unpaid
+repair. A separate same-beat read stayed behind the real rewrite
+terminal. A rejected format declaration kept data closed while
+all four lane schedulers still refreshed.
 The [banked SECDED span service](evidence/b2-wave-16/w16-hbm3e-banked-secded-span-service.json) passed **2,515 checks**.
 Five genuine reads covered the last five beats below the aligned
 4 GiB exclusive boundary without wrapping. A separate three-stripe requested span paid

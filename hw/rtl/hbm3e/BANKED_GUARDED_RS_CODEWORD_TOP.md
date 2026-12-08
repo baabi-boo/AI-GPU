@@ -30,9 +30,20 @@ observable but does not assert ownership of another lane's debt.
 The fabric does not promise same-client tag ordering or that a new
 offer bypasses that client's held request or selected response.
 
-The directed verification is designed to distinguish an actual stalled lane-0
-native offer from an older guard-owned beat, and observe independent
-peer demand and refresh progress. It is designed to check real modeled write
-commit, independent RS representation and a known uncorrectable
-case. No default, physical HBM/device qualification, measured
-PPA, or Chipkill guarantee changes.
+## Configured modeled evidence
+
+The [four-lane guarded RS codeword path](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-banked-rs-codeword-top.json) passed **5,356 checks**.
+It verified two full modeled repair writes, one corrected ordinary
+read with no rewrite, and one known uncorrectable read. Four peer
+requests retired, and the three peer lanes accepted refresh, while
+a distinct lane-zero native request was held behind an unpaid
+repair. A separate same-beat read stayed behind the real rewrite
+terminal. A rejected format declaration kept data closed while
+all four lane schedulers still refreshed.
+
+```sh
+make wave16-hbm3e-banked-guarded-rs-codeword-top W16_VERILATOR=/path/to/verilator
+```
+
+This is directed evidence for selected modeled transactions, not a
+throughput, default path, physical HBM, or device Chipkill claim.
