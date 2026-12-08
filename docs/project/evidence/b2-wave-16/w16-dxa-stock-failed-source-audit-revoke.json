@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "milestone": "P123",
+  "evidence_level": "rtl_verified",
+  "scope": "optional selected qualification withdrawal only; both original record epochs, peer qualification, backing bytes, selected loan and failed group retained",
+  "direct_source": "0ca973b9863c440ae4903968e2274d584dfb5eb1",
+  "direct_tree": "734a7834430210a1076635a5254e0f5da11d11a1",
+  "named_source": "f0f90f4070a36ce86978aa33d9b3936a2102410c",
+  "named_tree": "e29c192acca5bd20d46816373f933b054e142ab3",
+  "production_loc": 109098,
+  "production_delta": 253,
+  "verification_loc_separate": 233294,
+  "production_remaining": 390902,
+  "checks_in_each_of_two_mounted_builds": 408995,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 194103,
+      "cycles": 3119,
+      "stdout_sha256": "fdd570f956082c43eab4a1d3984b6bc294c0582ca5c9df5d6222237dd25e8a2b"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 114069,
+      "cycles": 1886,
+      "stdout_sha256": "b44ba7d3be20f07d7ab5c991d84cb2021f81427c38532ca2a694791b1f33d54e"
+    },
+    "upper-b-read-media-error": {
+      "checks": 97040,
+      "cycles": 1596,
+      "stdout_sha256": "94007fe7791b1549ec258041995159ee1f286c6574ac6a2073f5788958143ef5"
+    },
+    "wrong-first": {
+      "checks": 3783,
+      "cycles": 64,
+      "stdout_sha256": "8214548da7a05f606a9e8cc21da030278808dcfddafa76177c183e84915723a4"
+    }
+  },
+  "direct_archive_sha256": "ea0a9a2faa88ab80ad94f02eb7efa2776e9c16f82084c38e33a38c240c6b35c3",
+  "direct_archive_members": 121,
+  "named_summary_sha256": "55e5240f4f7b0b9f71323143cf4714ea22295e7b31b7909a9433235d4d7dd07a",
+  "named_binary_sha256": "31c402ee5154fea699bb5a51a21d98e3d0d0c26ea190e8f9ce34a16d93150d74",
+  "named_archive_sha256": "cae7e41eeffef497b47d24b7d70de4f6c2f40d358fc6831c70eeb8dd966d370b",
+  "named_archive_members": 190,
+  "named_actual_steps": 93,
+  "actual_failed_source": {
+    "qualification_writes": 1,
+    "prior_mask": 3,
+    "after_mask": 1,
+    "new_acks": 1,
+    "new_receipts": 1,
+    "public_receipt_held_cycles": 8,
+    "prior_actual_p122_receipt": 1,
+    "raw_source_epoch_changes": 0,
+    "source_release": 0,
+    "source_erase_claim": false
+  },
+  "separate_measured_current_dcr": {
+    "checks": 94906,
+    "cycles": 1581,
+    "challenge_cycle": 1568,
+    "original_p122_paid": 1,
+    "ordinary_control_takes": 0,
+    "new_revoke_apply": 0,
+    "new_revoke_ack": 0,
+    "retained_qualification_mask": 3,
+    "stdout_sha256": "20722068124ecb9930260f8a01fe7607345ddbd7f179df5bfc256015f02be6d8",
+    "scope": "actual prospective current DCR veto and subsequent combined scope/diagnosis retention, not isolated sticky causality"
+  },
+  "isolated_owner": {
+    "checks": 2203,
+    "cycles": 381,
+    "cases": 49,
+    "modes": 6,
+    "scope": "separate modeled pin boundary; not mounted transport/DCR scenarios",
+    "generic_ports": 56,
+    "generic_structural_cells": 154,
+    "generic_mapped_cells": 2062,
+    "archive_sha256": "23b9257330cc900a421386c4fd4df7d1bcc54d1ffe7dbe03f4abb39195e69039"
+  },
+  "isolated_lower": {
+    "checks": 4634,
+    "cycles": 665,
+    "modes": 7,
+    "scope": "real P111 qualification and revocation with modeled lender and guard pins; peer arm and peer checked release checked separately",
+    "archive_sha256": "fc771cfbc2070b8e8b000bdf0332baaebe7d8cc0c66fcd6df0725aa08a0581c8"
+  },
+  "compiled_causal_controls": {
+    "unpaid_snapshot_valid": {
+      "actual_exit": 1,
+      "cycle": 1559,
+      "raw_log_sha256": "a10ecd967b9cd9b844a880503a0a89633b0ff82776652431b35fd1490caade61",
+      "archive_sha256": "a679c2d8c0ec82cbe03a903e01cc291394e99f1ea645690750f727828bd4f426",
+      "scope": "false credit from held original P122 VALID offered lower revocation before the true payment; oracle stops before the bad write edge"
+    },
+    "missing_current_ack_gate": {
+      "actual_exit": 1,
+      "cycle": 7,
+      "raw_log_sha256": "da67f3011d8f10bb2e2462a7a516c3e6179242bbe4eef27e215a1fd4a1c3bfd6",
+      "archive_sha256": "1dac6f7357304b8f4470aac351c49e78d19c44bceef663e16b83d76139e3f0ba",
+      "scope": "original isolated owner without WAIT_ACK safety offered readiness on current DCR-only loss, caught before any unearned ACK; inputs modeled at owner pins"
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

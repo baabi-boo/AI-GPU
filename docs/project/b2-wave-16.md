@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`eaaa703`](https://github.com/baabi-boo/AI-GPU/commit/eaaa703ab034911254a560d1fd2443467bb6180b):
-108,845 production lines and 231,354 separate verification lines. The earlier
+[`f0f90f4`](https://github.com/baabi-boo/AI-GPU/commit/f0f90f4070a36ce86978aa33d9b3936a2102410c):
+109,098 production lines and 233,294 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,18 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional failed-source audit revocation](evidence/b2-wave-16/w16-dxa-stock-failed-source-audit-revoke.json) passed
+**408,995** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-source-audit-revoke`. The modeled upper-B
+READ fault left both earlier resident audits in place. Only after the
+host actually accepted the matching P122 snapshot receipt did the real
+auditor update the selected qualification mask from `11` to `01`. The
+separate typed receipt remained held for eight cycles. Both original audit
+record epochs, the peer's qualification, the modeled source bytes and the
+failed source lease were retained. No source was released or made reusable.
+A separate **94,906**-check test verified that a real current DCR offer
+blocked an otherwise eligible write and retained `11`.
 
 The [optional failed-source snapshot invalidation](evidence/b2-wave-16/w16-dxa-stock-snapshot-disposal.json) passed
 **401,368** checks in each of two fresh mounted builds, including

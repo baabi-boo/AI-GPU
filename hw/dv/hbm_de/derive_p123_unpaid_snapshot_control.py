@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """One local causal mutation: consume only first held P122 VALID as paid."""
 import argparse
 from hashlib import sha256
