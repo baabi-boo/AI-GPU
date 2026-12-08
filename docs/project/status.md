@@ -5,8 +5,21 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`24360bd`](https://github.com/baabi-boo/AI-GPU/commit/24360bd169efc9bf3dcd091c743a9e77c13cd4d9)
-counts **109,704 / 500,000 production lines** (21.94%) and **237,240 separate verification lines**.
+The local verified program snapshot at [`15ebe3a`](https://github.com/baabi-boo/AI-GPU/commit/15ebe3a2a1cf81825bc3c36bb4f923658af7bca5)
+counts **109,946 / 500,000 production lines** (21.99%) and **239,733 separate verification lines**.
+The [optional failed-source binder custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-binder-custody.json) passed
+**1,018,637** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-source-binder-custody`. After the true paid
+P125 success and a separately accepted command, the actual binder for
+the selected 128-byte source entered FAILED_CUSTODY, still active under
+its original group epoch and both member sequences. The prior lender
+state, peer, old lender leases, and held route were unchanged. A genuine
+paid P125 BAD_COMMAND, with no lender-state transition, did not establish
+binder authority. A separate **102,540**-check
+native test blocked an otherwise payable binder acknowledgment on a
+current sealed DCR offer while retaining the observed binder state.
+There is no release, rearm or reuse.
+
 The [optional failed-source lender custody transition](evidence/b2-wave-16/w16-dxa-stock-failed-source-lender-custody.json) passed
 **812,835** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-failed-source-lender-custody`. After the true paid
