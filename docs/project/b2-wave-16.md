@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`a6746cd`](https://github.com/baabi-boo/AI-GPU/commit/a6746cd52e047a036aacb989ec715eb03474dcc4):
-106,695 production lines and 218,800 separate verification lines. The earlier
+[`542811a`](https://github.com/baabi-boo/AI-GPU/commit/542811a58ac2ad1fa8d70fc615cc6414f311e70d):
+107,194 production lines and 220,788 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,18 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional paired-sector storage profile](evidence/b2-wave-16/w16-p2-paired-sector-guarded-rs-storage.json) passed **21,766**
+checks in each of two fresh builds, including the configured
+`make wave16-p2-paired-sector-guarded-rs-storage` target. It couples distinct
+stock cache rows to the banked modeled RS backing. An actual upper-sector
+victim paid one full-strobe modeled write before replacement. Later separate
+modeled reads returned the changed upper word and unchanged lower word. A matching
+modeled upper read error did not install a row, and an independent upper
+request on the other slice completed while the first read was held. A
+separate second-write failure kept both old dirty cache rows, without
+undoing the first modeled write. This is not default or upper-sector
+coherent SoC support, cache recovery, or a physical memory result.
 
 The [paired-sector residency leaf](evidence/b2-wave-16/w16-l2-sector-residency.json) passed **5,256** checks in
 each of two fresh builds, including `make wave16-l2-sector-residency`. Two

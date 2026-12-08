@@ -5,8 +5,20 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`a6746cd`](https://github.com/baabi-boo/AI-GPU/commit/a6746cd52e047a036aacb989ec715eb03474dcc4)
-counts **106,695 / 500,000 production lines** (21.34%) and **218,800 separate verification lines**.
+The local verified program snapshot at [`542811a`](https://github.com/baabi-boo/AI-GPU/commit/542811a58ac2ad1fa8d70fc615cc6414f311e70d)
+counts **107,194 / 500,000 production lines** (21.44%) and **220,788 separate verification lines**.
+The [optional paired-sector storage profile](evidence/b2-wave-16/w16-p2-paired-sector-guarded-rs-storage.json) passed **21,766**
+checks in each of two fresh builds, including the configured
+`make wave16-p2-paired-sector-guarded-rs-storage` target. It couples distinct
+stock cache rows to the banked modeled RS backing. An actual upper-sector
+victim paid one full-strobe modeled write before replacement. Later separate
+modeled reads returned the changed upper word and unchanged lower word. A matching
+modeled upper read error did not install a row, and an independent upper
+request on the other slice completed while the first read was held. A
+separate second-write failure kept both old dirty cache rows, without
+undoing the first modeled write. This is not default or upper-sector
+coherent SoC support, cache recovery, or a physical memory result.
+
 The [paired-sector residency leaf](evidence/b2-wave-16/w16-l2-sector-residency.json) passed **5,256** checks in
 each of two fresh builds, including `make wave16-l2-sector-residency`. Two
 distinct 64-byte sectors can share a line tag but occupy separate rows in
