@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "milestone": "P137",
+  "evidence_level": "rtl_verified",
+  "scope": "Optional same-home clean ingress admission buffer, one unchanged downstream transport owner, two mounted clean GETS scenarios with modeled backing.",
+  "parent": "281cf4ebf5eadcceed65a3d9dd719f640d749aa8",
+  "direct_source": "e9aa02fff9dc872126ed37c6df1db3a71d172032",
+  "direct_tree": "a4d95904c08b0aa24abe7c02511c2e75978528f5",
+  "named_source": "573ea5436555860a29bb0ac0cbcb7e328d60276f",
+  "named_tree": "1e1682c96e02964832e017e6350e9688b7ab6c96",
+  "production_loc": 111886,
+  "production_delta": 31,
+  "rtl_loc": 102733,
+  "verification_loc_separate": 259575,
+  "production_remaining": 388114,
+  "mounted_checks_per_two_scenario_set": 52885,
+  "direct": {
+    "translated": {
+      "sha256": "be4c1f7b6ac6c644824f354f86f8b22cfaa642a5f0ebab425856fbfbbf62ade1",
+      "members": 90
+    },
+    "compiled": {
+      "sha256": "8a861b5b19142fb47f75b512be0e58dc5996380bcbe55861eeb9af1d30951420",
+      "members": 104
+    },
+    "linked": {
+      "sha256": "26f131d273528139f598f3575512f55aa143453efc7ed6e8c35d7aa5dbe66c3e",
+      "members": 19
+    },
+    "elf_sha256": "f8b4acc7aad379887c960a41a685505d11329d1ad4059a32c3f892da4b70a6b5"
+  },
+  "configured": {
+    "summary_sha256": "453a71cf942555574aaa56174ce6d642a2e2e872acdf7cfc6ed3bf131c3d04cd",
+    "tracked_roles": 144,
+    "derived_roles": 58,
+    "zero_exit_stages": 48,
+    "archive_sha256": "d3a35c9227b21ef2b3f42c4bc2f7f16fd9ae795980ae5e3baf6290272c2775d8",
+    "archive_members": 202,
+    "elf_sha256": "6efddce81b30df471778765aa4f2ca971c194b2768e2ec0827a2f6ef4a1dc068"
+  },
+  "mounted_modes": {
+    "distinct_line": {
+      "direct_stdout_sha256": "bd2a7a70cc94798c2e4d939e73f7f87a693cffbca266f8c1fd45245fb79db876",
+      "configured_stdout_matches_direct": true,
+      "checks": 26286,
+      "cycles": 272,
+      "actual_counts": {
+        "checks": 26286,
+        "cycles": 272,
+        "declarations": 1,
+        "core_take": 2,
+        "core_pay": 2,
+        "guarded_offer": 2,
+        "guarded_issue": 2,
+        "order_alloc": 2,
+        "order_retire": 2,
+        "ejection": 2,
+        "buffer_take": 1,
+        "buffer_promote": 1,
+        "pending_samples": 88,
+        "old_phy_held": 8,
+        "after_old_eject_block": 0,
+        "phy_read": 2,
+        "phy_pay": 2,
+        "read_lane_mask": 5,
+        "refresh_mask": 15,
+        "bank_installs": 2,
+        "dir_write": 2,
+        "dir_verified": 2,
+        "older_addr": 8192,
+        "other_addr": 8320,
+        "common_id": 173,
+        "other_bank": 1,
+        "other_bank_row": 4,
+        "other_dir_set": 1,
+        "other_dir_way": 0,
+        "other_dir_word": 33361,
+        "other_dir_parity": 61,
+        "old_phy_pay_at": 63,
+        "old_order_retire_at": 128,
+        "old_eject_at": 141,
+        "old_public_pay_at": 263,
+        "old_public_held": 121,
+        "other_intake_at": 54,
+        "other_guard_offer_at": 143,
+        "other_guard_issue_at": 143,
+        "other_phy_pay_at": 179,
+        "other_public_pay_at": 262,
+        "buffered_at": 54,
+        "promoted_at": 142
+      }
+    },
+    "same_line": {
+      "direct_stdout_sha256": "7a452503810a6f3025e7fa2b1891e5e6767f476d5a5b36799c4e0e4a70e9cb11",
+      "configured_stdout_matches_direct": true,
+      "checks": 26599,
+      "cycles": 280,
+      "actual_counts": {
+        "checks": 26599,
+        "cycles": 280,
+        "declarations": 1,
+        "core_take": 2,
+        "core_pay": 2,
+        "guarded_offer": 2,
+        "guarded_issue": 2,
+        "order_alloc": 2,
+        "order_retire": 2,
+        "ejection": 2,
+        "buffer_take": 0,
+        "buffer_promote": 0,
+        "pending_samples": 0,
+        "old_phy_held": 8,
+        "after_old_eject_block": 8,
+        "phy_read": 2,
+        "phy_pay": 2,
+        "read_lane_mask": 3,
+        "refresh_mask": 15,
+        "bank_installs": 2,
+        "dir_write": 2,
+        "dir_verified": 2,
+        "older_addr": 8192,
+        "other_addr": 8256,
+        "common_id": 173,
+        "other_bank": 0,
+        "other_bank_row": 5,
+        "other_dir_set": 0,
+        "other_dir_way": 0,
+        "other_dir_word": 32886,
+        "other_dir_parity": 228,
+        "old_phy_pay_at": 62,
+        "old_order_retire_at": 127,
+        "old_eject_at": 140,
+        "old_public_pay_at": 150,
+        "old_public_held": 9,
+        "other_intake_at": 151,
+        "other_guard_offer_at": 152,
+        "other_guard_issue_at": 152,
+        "other_phy_pay_at": 188,
+        "other_public_pay_at": 271,
+        "sibling_refused_samples": 97
+      }
+    }
+  },
+  "separate": {
+    "four_state_policy": {
+      "checks": 1280,
+      "archive": {
+        "sha256": "fa6943e2e8016e1646bf02d58c726bb377b9c26bfb8c3a475731895f792d59d2",
+        "members": 6
+      },
+      "scope": "Pure policy only; no mounted signals."
+    },
+    "isolated_guard": {
+      "checks": 25,
+      "archive": {
+        "sha256": "3641877baf0e7aaf254182c13e16e3096edd6e49c15c2a517fe10ace3d0df473",
+        "members": 31
+      },
+      "scope": "Modeled stock pins, including closed media and parked admission; not the mounted SRAM or mesh."
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

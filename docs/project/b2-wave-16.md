@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P136 release tree has 111,855 verified
-production lines and 258,258 separate verification lines. The configured
-paired release readback fault check ran at [`3b21c01`](https://github.com/baabi-boo/AI-GPU/commit/3b21c01f1cab0927c53075434d1cddb7b735fe39). The earlier
+Wave 16 is **in progress**. This P137 release tree has 111,886 verified
+production lines and 259,575 separate verification lines. The configured
+same-home buffer ran at [`573ea54`](https://github.com/baabi-boo/AI-GPU/commit/573ea5436555860a29bb0ac0cbcb7e328d60276f). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,14 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional same-home ingress buffer](evidence/b2-wave-16/w16-p2-clean-paired-buffer-guarded-rs-soc.json) passed **52,885** checks in each independently built mounted set,
+across two clean GETS scenarios. A different line was captured while
+the older modeled read was still owed. It made no offer to the mesh
+until after the predecessor's guarded return was accepted, and paid
+while the older public result was held. The same-line control stayed
+unaccepted through the older public payment. The downstream
+transport kept one owner per home; this is not a throughput measurement.
 
 The [paired release readback fault check](evidence/b2-wave-16/w16-p2-clean-paired-release-verify-fault.json) passed **61,760** checks in each independently linked mounted run.
 A real directory write in the model was followed by one test-only
