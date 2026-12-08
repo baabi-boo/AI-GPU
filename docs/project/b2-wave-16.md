@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`17c7088`](https://github.com/baabi-boo/AI-GPU/commit/17c7088b9a023e7e6a3ac119de5e723c15744ec8):
-106,203 production lines and 217,356 separate verification lines. The earlier
+[`a6746cd`](https://github.com/baabi-boo/AI-GPU/commit/a6746cd52e047a036aacb989ec715eb03474dcc4):
+106,695 production lines and 218,800 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,16 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [paired-sector residency leaf](evidence/b2-wave-16/w16-l2-sector-residency.json) passed **5,256** checks in
+each of two fresh builds, including `make wave16-l2-sector-residency`. Two
+distinct 64-byte sectors can share a line tag but occupy separate rows in
+the existing RTL SRAM bank. An upper-only dirty victim writes back only
+the upper sector. A both-dirty replacement waits for both typed write
+completions. The simulated second-write failure retains both old cache rows
+and dirty bits without undoing the first modeled completion. This is
+isolated verification with a modeled backing responder, not mounted
+upper-sector SoC support.
 
 The [opt-in lower-sector core guard](evidence/b2-wave-16/w16-p2-single-sector-guarded-rs.json) passed **7,520**
 checks in each fresh mounted build, including

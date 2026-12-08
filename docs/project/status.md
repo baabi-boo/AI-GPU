@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`17c7088`](https://github.com/baabi-boo/AI-GPU/commit/17c7088b9a023e7e6a3ac119de5e723c15744ec8)
-counts **106,203 / 500,000 production lines** (21.24%) and **217,356 separate verification lines**.
+The local verified program snapshot at [`a6746cd`](https://github.com/baabi-boo/AI-GPU/commit/a6746cd52e047a036aacb989ec715eb03474dcc4)
+counts **106,695 / 500,000 production lines** (21.34%) and **218,800 separate verification lines**.
+The [paired-sector residency leaf](evidence/b2-wave-16/w16-l2-sector-residency.json) passed **5,256** checks in
+each of two fresh builds, including `make wave16-l2-sector-residency`. Two
+distinct 64-byte sectors can share a line tag but occupy separate rows in
+the existing RTL SRAM bank. An upper-only dirty victim writes back only
+the upper sector. A both-dirty replacement waits for both typed write
+completions. The simulated second-write failure retains both old cache rows
+and dirty bits without undoing the first modeled completion. This is
+isolated verification with a modeled backing responder, not mounted
+upper-sector SoC support.
+
 The [opt-in lower-sector core guard](evidence/b2-wave-16/w16-p2-single-sector-guarded-rs.json) passed **7,520**
 checks in each fresh mounted build, including
 `make wave16-p2-single-sector-guarded-rs`. It refused an upper-half request

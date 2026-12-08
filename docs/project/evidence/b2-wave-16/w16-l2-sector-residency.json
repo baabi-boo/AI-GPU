@@ -1,0 +1,203 @@
+{
+  "actual_frontend_open_count": 15,
+  "assertions_enabled": true,
+  "compiled_objects": 5,
+  "design": "hw/rtl/coherence/l2_slc/PAIRED_SECTOR_RESIDENCY.md",
+  "direct": {
+    "archive_sha256": "c4fbc408bc047a21ddf932d96bb60a1cdaae8e6d96ea3683d8aad3cab25e12ac",
+    "binary_sha256": "f26ff8a33f2c349c7c109a2d88234ac4dad0ac96670b9bdf0c42264b925bb8be",
+    "observed_verfiles_sha256": "3bfa406a8a3f4dab38cbf2e8e26bdd8196d3ef7a7382f4575494dfeedc87d07f",
+    "parent": "cc1b219ab499f05bb782a097be6df49ef2832a8c",
+    "scope": "Fresh native exact private bytes on frozen parent; source snapshot locates matching tracked content.",
+    "sha": "750817817185bce8fde080cb164eb6f746f27ea6",
+    "tree": "59383f50d262e47bb2b92f4afbd219d191443122"
+  },
+  "evidence_level": "rtl_verified",
+  "exact_source_blobs": {
+    "hw/dv/noc_coherence/sim/tb_l2_sector_residency.cpp": "9f154484dffeb11c5a68158e70585c8a716f54f6",
+    "hw/dv/noc_coherence/sim/tb_l2_sector_residency_top.sv": "10decebd0b44249bf1dd6132077129c72454335f",
+    "hw/rtl/coherence/l2_slc/VX_l2_sector_residency.sv": "6b846a9e3bcbd41087623f1ad885d69eeec6f918"
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "isolated_compiled_negative_controls": {
+    "clear-first-paid-dirty": {
+      "cycle": 39,
+      "failure": "shared physical line-way metadata or parity moved outside its accepted commit",
+      "mutant_source_sha256": "5990180beb81eef8b92b6c43f63426c59b7af52d4a45f80905f7ccebcc0e3da5",
+      "observed_raw_sha256": "d89b798df27dd15ee5a4bb5703d075d95ac7157c07de825cc37121e820fda22a",
+      "scope": "Private controlled reconstruction, unchanged driver and assertions; not in release sources."
+    },
+    "collapse-demand-bit6": {
+      "cycle": 24,
+      "failure": "real stock bank request substituted bank/set/widened-way/physical-row or type",
+      "mutant_source_sha256": "30057b12867fa3ad9b62b7edff32720316f690898b760dc5f334f84aab418ec5",
+      "observed_raw_sha256": "c40c7a1edb1d0fcd826857150bc13b0c83748ddf9c74dd063cab374ee5c04d51",
+      "scope": "Private controlled reconstruction, unchanged driver and assertions; not in release sources."
+    }
+  },
+  "limits": [
+    "Modeled typed backing; no mounted coherent SoC, NoC, physical HBM or persistence.",
+    "Failed second modeled write retains both old dirty cache rows, not rollback of the first accepted completion.",
+    "No injected ECC or tag/bank integrity fault, post-park recovery, or exact stale identity discrimination.",
+    "Fixed four-set/four-way/two-bank profile; no change to the default data path."
+  ],
+  "modes": {
+    "both_dirty": {
+      "counts": {
+        "bank_ack": 8,
+        "bank_read": 3,
+        "bank_write": 5,
+        "checks": 1100,
+        "commands": 8,
+        "commits": 5,
+        "cycles": 74,
+        "receipt_clean": 2,
+        "receipt_fail": 0,
+        "refused": 0,
+        "results": 8,
+        "rsp_hold": 6,
+        "wait_receipt": 12,
+        "wb_accept": 2,
+        "wb_hold": 12,
+        "wb_lower": 1,
+        "wb_upper": 1
+      },
+      "native_raw_sha256": "437a387a2f9cec0dc4b12fbc963a713381362170ed9c04a50abe16cf9d4c0f55"
+    },
+    "early_receipt": {
+      "counts": {
+        "bank_ack": 5,
+        "bank_read": 1,
+        "bank_write": 4,
+        "checks": 702,
+        "commands": 5,
+        "commits": 4,
+        "cycles": 50,
+        "receipt_clean": 0,
+        "receipt_fail": 0,
+        "refused": 12,
+        "results": 4,
+        "rsp_hold": 0,
+        "wait_receipt": 0,
+        "wb_accept": 1,
+        "wb_hold": 12,
+        "wb_lower": 1,
+        "wb_upper": 0
+      },
+      "native_raw_sha256": "a28f9617afcff450c23325ecb2b0533eec2e9cf6079ad88b4b5591e20715785d"
+    },
+    "native": {
+      "counts": {
+        "bank_ack": 16,
+        "bank_read": 9,
+        "bank_write": 7,
+        "checks": 1738,
+        "commands": 23,
+        "commits": 7,
+        "cycles": 117,
+        "receipt_clean": 1,
+        "receipt_fail": 0,
+        "refused": 0,
+        "results": 23,
+        "rsp_hold": 18,
+        "wait_receipt": 6,
+        "wb_accept": 1,
+        "wb_hold": 6,
+        "wb_lower": 0,
+        "wb_upper": 1
+      },
+      "native_raw_sha256": "b4d75e6a91936d035bd0cbe046fa5eced130e33f3df984fa1a1ab3c6ce77ee55"
+    },
+    "second_write_failure": {
+      "counts": {
+        "bank_ack": 6,
+        "bank_read": 2,
+        "bank_write": 4,
+        "checks": 1024,
+        "commands": 5,
+        "commits": 4,
+        "cycles": 69,
+        "receipt_clean": 1,
+        "receipt_fail": 1,
+        "refused": 0,
+        "results": 5,
+        "rsp_hold": 6,
+        "wait_receipt": 12,
+        "wb_accept": 2,
+        "wb_hold": 12,
+        "wb_lower": 1,
+        "wb_upper": 1
+      },
+      "native_raw_sha256": "29e4abd57e0fd03b51c579056c6bdd398ba119487373ccd4028da2727b6049c0"
+    },
+    "wrong_sector_receipt": {
+      "counts": {
+        "bank_ack": 5,
+        "bank_read": 1,
+        "bank_write": 4,
+        "checks": 692,
+        "commands": 5,
+        "commits": 4,
+        "cycles": 50,
+        "receipt_clean": 0,
+        "receipt_fail": 0,
+        "refused": 6,
+        "results": 4,
+        "rsp_hold": 0,
+        "wait_receipt": 6,
+        "wb_accept": 1,
+        "wb_hold": 6,
+        "wb_lower": 1,
+        "wb_upper": 0
+      },
+      "native_raw_sha256": "97bd9d2d9b099b0fcce35806cf56829d02f632b8ce93fdb86fceede8aea196f8"
+    }
+  },
+  "named": {
+    "archive_sha256": "dd1113726721908ecacf3f28e7d85d86640b6463ce4bff2ab6f9d516a515c8b3",
+    "binary_sha256": "10aa935f934cc63ab7205ae72f18d75d64f6137debb2aefad3accad9b9715120",
+    "compiler_prerequisite_ledger_sha256": "89d3a3c3f06fbbfb062e7b0c7f67313d489435fe7a116fd6a19900376a87cc72",
+    "frozen_workflow_sha256": "51843e56694686e736ba24c9e8d2f161ff880d67664a9a23eda34ffee8903e34",
+    "ordered_steps": [
+      "git-root-before",
+      "git-head-before",
+      "git-status-before",
+      "git-index-before",
+      "verilator-version",
+      "lint",
+      "translate",
+      "strict-driver",
+      "compile",
+      "simulate-native",
+      "simulate-both-dirty",
+      "simulate-second-write-failure",
+      "simulate-early-receipt",
+      "simulate-wrong-sector-receipt",
+      "git-root-after",
+      "git-head-after",
+      "git-status-after",
+      "git-index-after"
+    ],
+    "parent": "750817817185bce8fde080cb164eb6f746f27ea6",
+    "scope": "Actual newly configured tracked source with pinned unmodified workflow helper.",
+    "sha": "a6746cd52e047a036aacb989ec715eb03474dcc4",
+    "summary_sha256": "5cf71098b5b339b37e98efa47486e5dfda9d3186cc4d082349a4c6a03dd7b24b",
+    "tree": "14c409d8dc3c2f0aa406468cd2240bda629a6929"
+  },
+  "named_diagnostic_count": 0,
+  "native_checks_per_fresh_build": 5256,
+  "ordered_hdl_count": 10,
+  "retained_generic_structure": {
+    "codeword_bits": 576,
+    "native_sram_banks": 2,
+    "rows_per_bank": 16,
+    "scope": "Retained generic hierarchy and memory roles; not physical, mapped timing or equivalence.",
+    "sha256": "f9dde1f900a57ccd73f9cda45747c1100d91aa522ec86ead09509a20f64bebc4",
+    "top_ports": 35
+  },
+  "scope": "Isolated optional paired-sector storage and serial victim retirement on the real stock RTL SRAM/ECC bank with a modeled typed backing responder.",
+  "silicon_measured": false,
+  "target": "wave16-l2-sector-residency"
+}
