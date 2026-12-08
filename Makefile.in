@@ -1077,3 +1077,16 @@ wave16-dxa-rv64-guarded-cta-txbar:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_cta_txbar.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_CTA_TXBAR_MAKE)"
+
+# Opt-in reusable production guarded RV64 service through private TXBAR.
+.PHONY: wave16-dxa-rv64-guarded-txbar-service
+W16_DXA_RV64_GUARDED_TXBAR_SERVICE_OUT ?= $(CURDIR)/wave16-dxa-rv64-guarded-txbar-service
+W16_DXA_RV64_GUARDED_TXBAR_SERVICE_MAKE ?= make
+wave16-dxa-rv64-guarded-txbar-service:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_DXA_RV64_GUARDED_TXBAR_SERVICE_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_DXA_RV64_GUARDED_TXBAR_SERVICE_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_txbar_service.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_TXBAR_SERVICE_MAKE)"
