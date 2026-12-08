@@ -5,8 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`f57f881`](https://github.com/baabi-boo/AI-GPU/commit/f57f88123a227e88d456597e171dadd4ebc5b3db)
-counts **105,721 / 500,000 production lines** (21.14%) and **213,052 separate verification lines**.
+The local verified program snapshot at [`d1f9c04`](https://github.com/baabi-boo/AI-GPU/commit/d1f9c043b2f63b39b3dd8775afaff4ef95d27baf)
+counts **105,861 / 500,000 production lines** (21.17%) and **215,353 separate verification lines**.
+The [opt-in coherent SoC and modeled HBM](evidence/b2-wave-16/w16-p2-guarded-rs-single-die.json)
+passed **30,037** checks in each of two fresh builds, including the configured
+`make wave16-p2-guarded-rs-single-die` target. A real cache victim caused one
+full modeled WRITE; its held write receipt was separate from the original
+coherence acknowledgment. The later cache refill read the changed data back.
+A peer on another slice and stripe retired while the older read was held.
+The tests also checked a matched modeled READ error without a successful fill
+and refusal of backing work after an unsupported format declaration. This is
+a single-die simulation: it leaves the default route unchanged and does not
+qualify physical memory.
+
 The [two-slice P2 response owner](evidence/b2-wave-16/w16-hbm3e-p2-response-owner.json) passed **3,702** asserted
 checks in four standalone modes. A true accepted request records which slice
 owns it and whether it is a read or write. Matching read results feed only the

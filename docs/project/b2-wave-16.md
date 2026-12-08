@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`f57f881`](https://github.com/baabi-boo/AI-GPU/commit/f57f88123a227e88d456597e171dadd4ebc5b3db):
-105,721 production lines and 213,052 separate verification lines. The earlier
+[`d1f9c04`](https://github.com/baabi-boo/AI-GPU/commit/d1f9c043b2f63b39b3dd8775afaff4ef95d27baf):
+105,861 production lines and 215,353 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,17 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in coherent SoC and modeled HBM](evidence/b2-wave-16/w16-p2-guarded-rs-single-die.json)
+passed **30,037** checks in each of two fresh builds, including the configured
+`make wave16-p2-guarded-rs-single-die` target. A real cache victim caused one
+full modeled WRITE; its held write receipt was separate from the original
+coherence acknowledgment. The later cache refill read the changed data back.
+A peer on another slice and stripe retired while the older read was held.
+The tests also checked a matched modeled READ error without a successful fill
+and refusal of backing work after an unsupported format declaration. This is
+a single-die simulation: it leaves the default route unchanged and does not
+qualify physical memory.
 
 The [two-slice P2 response owner](evidence/b2-wave-16/w16-hbm3e-p2-response-owner.json) passed **3,702** asserted
 checks in four standalone modes. A true accepted request records which slice
