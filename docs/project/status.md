@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`4c8b8e3`](https://github.com/baabi-boo/AI-GPU/commit/4c8b8e3d5975aaec70b6e92af3689c8666e28936)
-counts **110,491 / 500,000 production lines** (22.10%) and **247,277 separate verification lines**.
+This release tree counts **110,491 / 500,000 production lines** (22.10%) and **248,803 separate verification lines**, including the separately compiled guard tests.
+The fresh configured mounted run used [`7649e8f`](https://github.com/baabi-boo/AI-GPU/commit/7649e8fa4756952c0cd4e2218bb8f168ffcec610).
+The [optional upper clean reader release](evidence/b2-wave-16/w16-p2-upper-clean-release-guarded-rs-soc.json) passed **23,970** checks in each of two independently linked mounted runs, including
+`make wave16-p2-upper-clean-release-guarded-rs-soc` with a fresh configured build.
+The first real same-way PUTS update kept the peer reader; the final PUTS
+waited through acceptance of the previous acknowledgment and invalidated
+only that directory permission. A new GETS then used retained upper SRAM
+without another modeled backing read. Another **21,723** isolated checks
+and a compiled early-admission control tested the guard's response types
+and acceptance fence. This option adds no dirty writeback, mixed-half
+ownership, snoops, default routing, or physical HBM qualification.
+
 The [optional upper clean P2 mesh](evidence/b2-wave-16/w16-p2-upper-clean-guarded-rs-soc.json) passed **17,237** checks
 in each of two fresh mounted builds, including
 `make wave16-p2-upper-clean-guarded-rs-soc`. Two real RTL mesh paths

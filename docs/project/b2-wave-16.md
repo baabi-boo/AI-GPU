@@ -2503,6 +2503,16 @@ The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the r
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
 
+The [optional upper clean reader release](evidence/b2-wave-16/w16-p2-upper-clean-release-guarded-rs-soc.json) passed **23,970** checks in each of two independently linked mounted runs, including
+`make wave16-p2-upper-clean-release-guarded-rs-soc` with a fresh configured build.
+The first real same-way PUTS update kept the peer reader; the final PUTS
+waited through acceptance of the previous acknowledgment and invalidated
+only that directory permission. A new GETS then used retained upper SRAM
+without another modeled backing read. Another **21,723** isolated checks
+and a compiled early-admission control tested the guard's response types
+and acceptance fence. This option adds no dirty writeback, mixed-half
+ownership, snoops, default routing, or physical HBM qualification.
+
 The [optional upper clean P2 mesh](evidence/b2-wave-16/w16-p2-upper-clean-guarded-rs-soc.json) passed **17,237** checks
 in each of two fresh mounted builds, including
 `make wave16-p2-upper-clean-guarded-rs-soc`. Two real RTL mesh paths

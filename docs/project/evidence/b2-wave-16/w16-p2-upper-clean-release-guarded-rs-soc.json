@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "milestone": "P130",
+  "evidence_level": "rtl_verified",
+  "scope": "Optional die-zero upper-only clean GETS and real directory PUTS through mounted P2 RTL, paired SRAM, and modeled RS backing",
+  "parent": "12955da1b62e9d225b96d3be24c9ccd82c5b6165",
+  "direct_source": "d81a67285ed79acc7e11b4f438b2e3fb40dce5ab",
+  "direct_tree": "54271168dd75326d0ab1525f479d27174d023980",
+  "named_source": "7649e8fa4756952c0cd4e2218bb8f168ffcec610",
+  "named_tree": "faf5fcdab3b5a0006b8c8c7ed4257757dbdf5562",
+  "production_loc": 110491,
+  "production_delta": 0,
+  "rtl_loc": 101338,
+  "verification_loc_separate": 248803,
+  "production_remaining": 389509,
+  "checks_in_each_mounted_run": 23970,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 20108,
+      "cycles": 740,
+      "stdout_sha256": "eacc19b34bd610c10bd9c1cdb81472de434b0614d692bd38c71df51a2237e4e2"
+    },
+    "upper-media-error": {
+      "checks": 2443,
+      "cycles": 102,
+      "stdout_sha256": "91d898619ea36c9cfc54c034c10fadadb34f3f3c035a73f20c90d3ebf89eba81"
+    },
+    "wrong-first": {
+      "checks": 1419,
+      "cycles": 64,
+      "stdout_sha256": "abe9e46139bc50e5087196689169c70989abb5d0591a7cac366b23e40c5e3e6c"
+    }
+  },
+  "actual_release": {
+    "same_directory_way": 0,
+    "two_current_readers_at": 507,
+    "first_commit_kept_peer_at": 549,
+    "first_public_payment_at": 573,
+    "last_distinct_intake_at": 574,
+    "last_same_way_invalidate_at": 590,
+    "last_public_payment_at": 609,
+    "new_shared_permission_from_warm_sram_at": 673,
+    "public_hold_after_transport_cycles": 8,
+    "same_line_denial_samples": 9,
+    "clean_release_acks": 2,
+    "no_update_policy_nacks": 2,
+    "modeled_backing_reads_for_all_legal_gets": 2,
+    "real_later_bank_read_hits": 4,
+    "release_data_path_effects": 0
+  },
+  "direct": {
+    "kind": "strict actual corrected-driver relink of exact asserted compiled RTL",
+    "archive_sha256": "1c2f54b6a2fd2349d3586d6d5947a64618445f79d31e89ae93a25fa8a678745e",
+    "members": 22,
+    "binary_sha256": "06adca436fb51469ae7efc569d91a4ffe06f96e18ac068d9d4dd051556f195c8",
+    "compiled_model_origin": {
+      "archive_sha256": "588a7a77cd1b55bed53cb8df46e9f991dcf553900f1d5a7bcd24352763636b25",
+      "members": 109,
+      "excluded_old_fixture_exit": 1,
+      "excluded_old_fixture_cycle": 623,
+      "stdout_sha256": "abdd50915d30d505101569303e0dca0f87628466bd98453b32898e72121e72f2",
+      "correction": "A vacant stock PUTS evaluates without requesting an allocatable directory way; correct only the checker predicate."
+    }
+  },
+  "configured": {
+    "summary_sha256": "84f618d53f7c4348ac7cc856417b31212cdda57b3835a4e412b51de698b53b8d",
+    "native_archive_sha256": "13b9abcfa24c5d817a0089ac29305519a98a702928bbe80a56d6191123824a77",
+    "binary_sha256": "353b6961dff9550e4be93aa5ae7286420116343ecdd95cca8c9d2ee230484084",
+    "tracked_roles": 113,
+    "zero_exit_steps": 32,
+    "archive_members": 159,
+    "all_three_raw_modes_byte_equal_to_direct": true,
+    "two_error_and_cold_modes_byte_equal_to_p129": true
+  },
+  "isolated": {
+    "checks": 21723,
+    "cases": 26,
+    "cycles": 247,
+    "archive_sha256": "e97a00267c3242b2694f747f0e3de7a9b6b7f81c71cdc6dc10c7e81335d35481",
+    "members": 41,
+    "modes": {
+      "default": {
+        "checks": 7008,
+        "cycles": 80,
+        "cases": 8,
+        "stdout_sha256": "f7944f2ec041e5e16001024ae2d392e69836eaf4189f0676e2ad68a8893c7f41"
+      },
+      "same-line": {
+        "checks": 2733,
+        "cycles": 31,
+        "cases": 3,
+        "stdout_sha256": "f9d70040f0490935673cab588da7a24a3676a1e4bbe1ed1e10fdca0d8c172326"
+      },
+      "wrong": {
+        "checks": 11102,
+        "cycles": 126,
+        "cases": 14,
+        "stdout_sha256": "b7a443b9d6b1f593a5c8bf25451577c497795d23fee7dfff888a6f280b680881"
+      },
+      "early": {
+        "checks": 880,
+        "cycles": 10,
+        "cases": 1,
+        "stdout_sha256": "92d96c589db29a3a8068ef73a69d00a36214120f7928e7b213e094dae2042092"
+      }
+    },
+    "scope": "real guard over modeled pins, including type and integrity shapes; not a mounted injected ECC event"
+  },
+  "isolated_causal_control": {
+    "exit": 1,
+    "cycle": 3,
+    "archive_sha256": "b8cf4565480d1ae79f424d0d75b552feaa7b903a6ad7302f465b7a651f8c52df",
+    "archive_members": 35,
+    "stdout_sha256": "8726cf348739038bb34eb9b04e39d55edfc6d50fb797edf053f71ce97108f6c7",
+    "scope": "Removing only the public-payment portion of the same-line fence allowed prospective bad readiness; no wrong intake was sampled."
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}
