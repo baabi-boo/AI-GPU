@@ -45,12 +45,13 @@ The full-address checks therefore apply to bind, not arbitrary
 post-boot architectural branch targets; this is not CFI, executable
 virtual-memory enforcement, or cryptographic secure boot.
 
-For the bounded example, use prepared pool `[0x50000,0x50800)`,
-role 0 code `[0x50000,0x50100)`, role 1 code
-`[0x50140,0x50240)`, and payload within `[0x50240,0x50800)`.
-The two first instruction beats land on different physical channels.
-The whole pool is 32 beats, including the gap. Two separate 16-beat
-D windows plus the pool fit within the existing P69 boot tag budget.
+The compiled fixture prepared pool `[0x50000,0x50400)` (16 beats),
+including role 0 code `[0x50000,0x50100)`, role 1 code
+`[0x50140,0x50240)`, and the runtime payload grant
+`[0x50240,0x502c0)`. The first instruction beats land on different
+physical channels. The independent D windows `[0x30000,0x30100)` and
+`[0x31000,0x31100)` each cover four more beats, for 24 provisioned
+beats in the compiled cold sequence.
 
 ## Real instruction debt and failure
 
@@ -80,19 +81,27 @@ VM, cross-reset replay protection, default use, or hardware timing.
 Recovery coordinates chip, guard/controller and PHY state and requires
 a new complete boot image proof.
 
-## Evidence to require
+## Configured evidence and limits
 
-Keep P68 and P70 behavior/causal regressions exact, with only the
-necessary passive paths through the unchanged compatibility facades
-retargeted to the real common core. Separately, boot two real stock
-kernels with different code images written entirely through the real
-client-5 provisioner. Require real client-6/7 reads and stock I results
-before executing CLAIM, WAIT and ACK; no external I test responder.
-Check overlapping opposite-channel progress, actual full DCR I/D
-receipts, typed group result with true stock SRAM contents, and that
-retirement still requires true local transport and host consumption.
-Compare compile-time controls that bypass the program or payload
-scope checks. Distinguish a genuine instruction media error, a real
-DXA data-prefix failure, and a denied cross-window instruction offer.
-Run warning-free lint and exact physical-model simulation before
-recording the new gate. A source-only draft is not that evidence.
+From an out-of-tree configured build, run the three independent modes:
+
+```sh
+make wave16-dxa-rv64-guarded-role-pair-exec-tile W16_VERILATOR=/path/to/verilator
+make wave16-dxa-rv64-guarded-role-pair-boot-tile W16_VERILATOR=/path/to/verilator
+make wave16-dxa-rv64-guarded-role-pair-hbm-tile W16_VERILATOR=/path/to/verilator
+```
+
+The [exact receipt](../../../../docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-tile.json) binds the healthy eight-client
+run and the byte-identical observable outcomes of the independent
+five- and six-client workloads. Only passive fixture paths were adapted
+in those older modes. All three lint/translation runs preserve the 11
+exact inherited stock diagnostics, with zero new warning entries. The
+three independently compiled controls check selected instruction data,
+role-local instruction delivery, and real I-flush completion.
+
+The eight-client success exercise does not qualify invalid bindings,
+integrated instruction media-failure containment, cross-window instruction
+faults, or rollback. Its initial full-width entry checks are not post-bind
+high-PC CFI; the stock fetch path truncates the PC. No compressed-stock-ISA,
+cache, VM, default routing, or physical-device behavior is qualified.
+DMA and control lane attestations still exist.

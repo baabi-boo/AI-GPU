@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`b8d2748`](https://github.com/baabi-boo/AI-GPU/commit/b8d2748eb6dccbab01c9299504165af3cc2249e3):
-97,501 production lines and 148,998 separate verification lines. The earlier
+[`bf755f7`](https://github.com/baabi-boo/AI-GPU/commit/bf755f723ab88cac266162c3d538b5a997dea0ca):
+98,189 production lines and 150,512 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1786,6 +1786,18 @@ read returned the right word, while a separate genuine media
 failure produced no instruction or local fence completion.
 This is an isolated stock-shaped I endpoint with no CPU execution.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_INSTRUCTION_MEM.md) documents complete fetch bounds, local stock DCR ordering and held typed faults. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-EXEC-TILE: two stock instruction paths on the shared guard
+
+The [paired RV64 execution tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-tile.json) passed **74,990 checks**.
+One HBM guard with a modeled PHY loaded two distinct stock programs
+and their data at cold boot. Two stock processors then fetched **98 real
+instruction reads** through their private guarded ports without a board
+instruction responder. The run verified real local I/D flush receipts,
+two ordinary stores, 12 stock SRAM commits and host-accepted group
+retirement. The five- and six-client targets reproduced their previous
+94,803- and 78,047-check results byte-for-byte.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_EXEC_TILE.md) documents the integration, exact compatibility scope and remaining qualification. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
