@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "milestone": "P122",
+  "evidence_level": "rtl_verified",
+  "scope": "optional selected cached validity disposal only; unchanged selected original source, modeled backing bytes, failed group and external leases; no erase, reuse or hardware qualification",
+  "direct_source": "e018ca182fada0cbf1fda531f67c71dd5d298913",
+  "direct_tree": "6e41342ff0d56d120e66dfc4717c18c7d8a6edb7",
+  "named_source": "eaaa703ab034911254a560d1fd2443467bb6180b",
+  "named_tree": "322de8aa5fdfae78fa03218f447ea06a24ed6c3d",
+  "production_loc": 108845,
+  "production_delta": 252,
+  "verification_loc_separate": 231354,
+  "production_remaining": 391155,
+  "checks_in_each_of_two_mounted_builds": 401368,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 190990,
+      "cycles": 3119,
+      "stdout_sha256": "884194630cc6ac116e3ae3f900a405d9fc6196436f2770fac2bbf0997a51ffcb"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 112189,
+      "cycles": 1886,
+      "stdout_sha256": "a7e1b8157f8cdd9e3cbafa4e3e288008fe672321f69a9a7e330f4adb6b18b341"
+    },
+    "upper-b-read-media-error": {
+      "checks": 94464,
+      "cycles": 1583,
+      "stdout_sha256": "bd0240f8bf1e8f38526453d947301a79fbe7aeae42f178a359b6962f6745f06c"
+    },
+    "wrong-first": {
+      "checks": 3725,
+      "cycles": 64,
+      "stdout_sha256": "c58f0b5bce1a4aea13f9e78957fc7acb2f4f4a6d2e12e4022ff6b76362f7c2cf"
+    }
+  },
+  "direct_archive_sha256": "13fbd4985c3b5269ebafe83935b23989d4eb1115dbc47c423a4ba1b0f2b3d15b",
+  "direct_archive_members": 119,
+  "named_summary_sha256": "6baa8d6e6e103fe7e5e7d4eeceaaa1ffba1475eee68e732a39892a3bdb52a35a",
+  "named_binary_sha256": "8add46e5e562b5508718931023243fedd4f78379ea763d1b40e315ad9fd1226c",
+  "named_archive_sha256": "404cc31bb3d5a0c6b7fd6cc1bf7931c5658ea5b06c433816030f8123ee91c236",
+  "named_archive_members": 186,
+  "named_actual_steps": 90,
+  "source_closure": {
+    "explicit_hdl": 63,
+    "actual_opens": 199,
+    "inherited_warning_records": 11
+  },
+  "actual_failed_snapshot": {
+    "writes_to_validity": 1,
+    "prior_mask": 1,
+    "after_mask": 0,
+    "public_receipt_held_cycles": 9,
+    "p121_prior_actual_receipt": 1,
+    "shared_decoder_transient_bytes": 37,
+    "committed_lmem_bytes_per_selected_role": 32,
+    "ordinary_source_release": 0,
+    "original_healthy_scope_close": 0,
+    "source_erase_claim": false
+  },
+  "separate_measured_current_dcr": {
+    "checks": 92436,
+    "cycles": 1568,
+    "challenge_cycle": 1555,
+    "ordinary_control_takes": 0,
+    "new_disposal_apply": 0,
+    "new_disposal_receipt": 0,
+    "retained_valid_mask": 1,
+    "retained_source": true,
+    "stdout_sha256": "e1e327ad9eed9938776e3c5977470212be3e5b31dbd301e6a50a0aef86a93284",
+    "archive_sha256": "447a9fa0411639cf6cf2cffecb96694254c11b98c6d4bc5fc53766bb7171e24f",
+    "scope": "current prospective disposal veto and subsequent real sticky tile diagnosis combined, not isolated sticky-only causality"
+  },
+  "isolated_owner": {
+    "checks": 1846,
+    "modes": 6,
+    "scope": "separate native RTL unit runs on modeled pins; generic synthesis measured independently",
+    "generic_ports": 49,
+    "generic_cells": 141,
+    "archive_sha256": "07ecf2efe484449396b26abd7bfd0ce0975be501d95cb4361c72acb478498f92"
+  },
+  "isolated_lower": {
+    "checks": 4818,
+    "modes": 7,
+    "scope": "real snapshot logic via modeled guard-facing transactions, and separate ordinary close fixture",
+    "archive_sha256": "c70be3b1ff271b10ab8a3724043de31ebe948ea6376958d3db3efc85a83ac717"
+  },
+  "compiled_causal_controls": {
+    "unpaid-original-abort": {
+      "actual_exit": 1,
+      "log_sha256": "e8d36c8985e5a71fbd298518b5be9c6786130b8c3b7d10bb866174be5f891c7f",
+      "diagnostic": "FAIL dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile cycle=1547 group=0 phase=hold exact retired-execution result while source remains fenced snapshot invalidation preceded genuine old abort pay or exact quiescent retained mask",
+      "archive_sha256": "7740fe1d76b46150dcdf2cec52723d62f24b12205714ca3355cba4b6b11a5ea3",
+      "changed_role": {
+        "input_sha256": "3d641b799658f2252c1294e1b0a579c9456c1026c2c64c532cee9cef529203ac",
+        "output_sha256": "9c5074fced3727377d3867266de34d0c6d48c5dbe3fc8d7504ae5d33c8c37a50",
+        "one_mutated_role": "VX_dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile_failure_discard_abort_tombstone_snapshot_disposal.sv",
+        "edit_pairs": [
+          [
+            "    VX_dxa_source_snapshot_disposal_owner u_snapshot_disposal (\n",
+            "    logic unearned_selection_q;\n    always_ff @(posedge clk)\n        unearned_selection_q <= reset ? 1'b0 : p121_result_valid;\n    VX_dxa_source_snapshot_disposal_owner u_snapshot_disposal (\n"
+          ],
+          [
+            ".abort_result_paid(p121_result_valid && p121_result_ready),",
+            ".abort_result_paid(p121_result_valid && !unearned_selection_q),"
+          ]
+        ]
+      },
+      "observed_effect": "prospective invalidation refused before the unearned edge sampled; original P121 result still unpaid"
+    },
+    "retain-before-mask": {
+      "actual_exit": 1,
+      "log_sha256": "e1df5bc9be9db5cf5eaae2efd17c22117cfee51d942f56a3f6be927d57fd7a5a",
+      "diagnostic": "FAIL dxa_v2_rv64_guarded_role_pair_rs_audited_resident_buffered_snappy_tile cycle=1556 group=0 phase=hold exact retired-execution result while source remains fenced snapshot state or valid mask diverged from the actual matched clean-payment ledger",
+      "archive_sha256": "15f3644905d40e56f69cf5a64a1a5fad71f632166a5d50b88496a6ec29b10527",
+      "changed_role": {
+        "input_sha256": "4dde90b9c0d61bd61f8029f30634187d988fddbb0b2b0ab8e4942919d58184ce",
+        "output_sha256": "105d5f3f5df404b9e7b29b9059b3dee6a3c3f45b1e7c6499516a401b4462bb2e",
+        "one_mutated_role": "VX_dxa_v2_guarded_source_read_buffer_abort_disposal.sv",
+        "edit_pairs": [
+          [
+            "            end else if (dispose_taken) begin\n                snapshot_valid_q <= '0;\n",
+            "            end else if (dispose_taken) begin\n                snapshot_valid_q <= snapshot_valid_q;\n"
+          ]
+        ]
+      },
+      "observed_effect": "genuine eligible disposal edge sampled but actual resulting mask stayed 01; rejected before new lower ACK or public receipt was accepted"
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}

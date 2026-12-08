@@ -5,8 +5,20 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`91e3819`](https://github.com/baabi-boo/AI-GPU/commit/91e381941069b2ca6677a3d502b1f4cb2d8c4325)
-counts **108,593 / 500,000 production lines** (21.72%) and **229,351 separate verification lines**.
+The local verified program snapshot at [`eaaa703`](https://github.com/baabi-boo/AI-GPU/commit/eaaa703ab034911254a560d1fd2443467bb6180b)
+counts **108,845 / 500,000 production lines** (21.77%) and **231,354 separate verification lines**.
+The [optional failed-source snapshot invalidation](evidence/b2-wave-16/w16-dxa-stock-snapshot-disposal.json) passed
+**401,368** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-snapshot-disposal`. In the modeled upper-B READ
+failure, the original P121 execution-abort receipt was accepted before one
+actual selected snapshot validity update from `01` to `00`. The matching
+disposal receipt was held separately before acceptance. It removed cached
+read authority only. The modeled backing bytes, selected source loan,
+failed group fence and sticky original media error were retained. It did
+not erase data, release the source, or start another job. A separate
+**92,436**-check live control-offer test blocked the otherwise eligible
+invalidation on the same edge and kept the old valid mask.
+
 The [optional stock DXA execution-abort checkpoint](evidence/b2-wave-16/w16-dxa-stock-abort-tombstone.json)
 passed **393,798** checks in each of two fresh mounted builds, including
 `make wave16-dxa-stock-abort-tombstone`. Only the directed modeled media

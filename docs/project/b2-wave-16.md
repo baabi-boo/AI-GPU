@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`91e3819`](https://github.com/baabi-boo/AI-GPU/commit/91e381941069b2ca6677a3d502b1f4cb2d8c4325):
-108,593 production lines and 229,351 separate verification lines. The earlier
+[`eaaa703`](https://github.com/baabi-boo/AI-GPU/commit/eaaa703ab034911254a560d1fd2443467bb6180b):
+108,845 production lines and 231,354 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,18 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional failed-source snapshot invalidation](evidence/b2-wave-16/w16-dxa-stock-snapshot-disposal.json) passed
+**401,368** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-snapshot-disposal`. In the modeled upper-B READ
+failure, the original P121 execution-abort receipt was accepted before one
+actual selected snapshot validity update from `01` to `00`. The matching
+disposal receipt was held separately before acceptance. It removed cached
+read authority only. The modeled backing bytes, selected source loan,
+failed group fence and sticky original media error were retained. It did
+not erase data, release the source, or start another job. A separate
+**92,436**-check live control-offer test blocked the otherwise eligible
+invalidation on the same edge and kept the old valid mask.
 
 The [optional stock DXA execution-abort checkpoint](evidence/b2-wave-16/w16-dxa-stock-abort-tombstone.json)
 passed **393,798** checks in each of two fresh mounted builds, including
