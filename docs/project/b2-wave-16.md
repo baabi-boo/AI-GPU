@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`f0f90f4`](https://github.com/baabi-boo/AI-GPU/commit/f0f90f4070a36ce86978aa33d9b3936a2102410c):
-109,098 production lines and 233,294 separate verification lines. The earlier
+[`14f7fdf`](https://github.com/baabi-boo/AI-GPU/commit/14f7fdfd6a9ec6ee586c2ecad5bed432a73fac1c):
+109,459 production lines and 235,278 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,19 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional failed-source logical maintenance](evidence/b2-wave-16/w16-dxa-stock-failed-source-window-maintenance.json) passed
+**610,487** checks in each of two fresh mounted builds, including
+`make wave16-dxa-stock-failed-source-window-maintenance`. After the real
+P123 receipt was accepted, a distinct explicit command verified two
+full-strobe zero writes and two protected readbacks in the selected modeled
+128-byte window. The matched upper WRITE error confirmed only the lower
+write and made no readback requests. Both cases preserved the peer, failed
+group and original source loan, without release, restart or reuse. A
+separate **101,791**-check native test blocked success on a current sealed
+DCR offer after all four clean payments, while retaining the actual write
+and readback progress. This does not claim erase, reader isolation or
+physical memory qualification.
 
 The [optional failed-source audit revocation](evidence/b2-wave-16/w16-dxa-stock-failed-source-audit-revoke.json) passed
 **408,995** checks in each of two fresh mounted builds, including

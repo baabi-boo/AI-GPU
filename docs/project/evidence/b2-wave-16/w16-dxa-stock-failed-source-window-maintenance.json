@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "milestone": "P124",
+  "evidence_level": "rtl_verified",
+  "scope": "dedicated opt-in retained-source two full-strobe zero WRITEs and protected READs in modeled HBM; no default change, reader isolation, erase, lease release, rearm or physical qualification",
+  "direct_source": "e85358484becd4eb2307c9de3f7b08fee64131c9",
+  "direct_tree": "6bc3f7c76ce3740cae63ab19d9d457f148d6f709",
+  "named_source": "14f7fdfd6a9ec6ee586c2ecad5bed432a73fac1c",
+  "named_tree": "a39e370da741a555fbc1952b09ea152cfa5abe30",
+  "production_loc": 109459,
+  "production_delta": 361,
+  "verification_loc_separate": 235278,
+  "production_remaining": 390541,
+  "checks_in_each_of_two_mounted_builds": 610487,
+  "mounted_modes": {
+    "mounted": {
+      "checks": 194103,
+      "cycles": 3119,
+      "stdout_sha256": "fdd570f956082c43eab4a1d3984b6bc294c0582ca5c9df5d6222237dd25e8a2b"
+    },
+    "upper-b-audit-mismatch": {
+      "checks": 114069,
+      "cycles": 1886,
+      "stdout_sha256": "b44ba7d3be20f07d7ab5c991d84cb2021f81427c38532ca2a694791b1f33d54e"
+    },
+    "upper-b-read-media-error": {
+      "checks": 97040,
+      "cycles": 1596,
+      "stdout_sha256": "94007fe7791b1549ec258041995159ee1f286c6574ac6a2073f5788958143ef5"
+    },
+    "wrong-first": {
+      "checks": 3783,
+      "cycles": 64,
+      "stdout_sha256": "8214548da7a05f606a9e8cc21da030278808dcfddafa76177c183e84915723a4"
+    },
+    "p124-maintenance": {
+      "checks": 102140,
+      "cycles": 1856,
+      "stdout_sha256": "fd9d1923622676916125aabc0f6066b3186b3955eece424302aac9ce4089d64e"
+    },
+    "p124-upper-write-media-error": {
+      "checks": 99352,
+      "cycles": 1733,
+      "stdout_sha256": "72b2eb6af994b1df959aac07092153d98f2ad74c1245cf6471e9828232f895cb"
+    }
+  },
+  "direct_archive_sha256": "1b87df2b0fb4bb590405f42f2659397dd5695f2070c6a72a73e0d0464d7ea225",
+  "direct_archive_members": 125,
+  "named_summary_sha256": "4c8e46b65424401b0458571374a1c2360a48080704daad366d25920efa6476dc",
+  "named_binary_sha256": "9ef0e4e40d66878503bc3bdae5dc2d2f5177b6d773bbabfe18c4a076c9918802",
+  "named_archive_sha256": "2c9575eb3dfc42c7522c71f8db2b58056a9627ab160840076b5d9c78205fb44a",
+  "named_archive_members": 193,
+  "named_actual_steps": 98,
+  "named_tracked_source_roles": 282,
+  "actual_maintenance": {
+    "paid_p123_cycle": 1579,
+    "actual_command_cycle": 1580,
+    "typed_result_held_cycles": 8,
+    "prior_host_command_hold": 8,
+    "clean": {
+      "actual_writes": 2,
+      "actual_reads": 2,
+      "status": 0,
+      "write_confirmed_mask": 3,
+      "read_verified_mask": 3
+    },
+    "matched_upper_write_failure": {
+      "actual_writes_issued": 2,
+      "actual_reads": 0,
+      "new_errors": 1,
+      "status": 3,
+      "write_paid_mask": 3,
+      "write_confirmed_mask": 1,
+      "read_verified_mask": 0
+    },
+    "prior_raw_revoke_mask": 2,
+    "peer_qualification_mask": 1,
+    "retained_source_lease_mask": 3,
+    "ordinary_releases": 0
+  },
+  "separate_current_dcr": {
+    "checks": 101791,
+    "cycles": 1848,
+    "challenge_cycle": 1838,
+    "prior_genuine_guard_payments": 4,
+    "modeled_writes": 2,
+    "modeled_readbacks": 2,
+    "new_control_takes": 0,
+    "held_and_paid_status": 2,
+    "write_confirmed_mask": 3,
+    "read_verified_mask": 3,
+    "public_result_held_cycles": 8,
+    "retained_source": true,
+    "stdout_sha256": "97c129f26d4ee54d9d2f42e4aa7d772a36d3658722b11775bf6921895f93a78e",
+    "distinct_probe_binary_sha256": "95c177010b6a4e8a1c5619498b8e54bf899a60a6ed640d9f34ff245d1770d7b5",
+    "scope": "real current raw sealed-DCR after four matching guard payments, separate exact R3 RTL-library relink, no success or modeled rollback; current and following sticky fences combined"
+  },
+  "isolated_owner": {
+    "checks": 2962,
+    "cycles": 508,
+    "modes": 8,
+    "cases": 38,
+    "matched_issues_and_payments": 54,
+    "true_receipts": 28,
+    "scope": "standalone exact R3 owner on modeled guarded-client pins, no mounted transport or physical proof",
+    "archive_sha256": "b35e453969299afe53813c0bcf5ad97c542dc3124743a5f1091f1e006b67fc08",
+    "generic_ports": 66,
+    "generic_cells": 260,
+    "generic_structure_sha256": "b8859a505425b88972d983b9f938025fb409d7ae34d1edc2473cd5cc2e79f782"
+  },
+  "compiled_causal_controls": {
+    "first_held_predecessor_valid": {
+      "actual_exit": 1,
+      "cycle": 1572,
+      "raw_log_sha256": "c13a6fecea82424ea58d79aa9db7d4d18b786f27b21e379b4907888b41112207",
+      "archive_sha256": "c802e9df6a4afa25e272b95e4871b0fe7ffc04d6f1623a6cfa44df7510aa4c4e",
+      "scope": "first held original P123 VALID was treated as paid and falsely enabled prospective command readiness; oracle stopped before any premature command or c8 request was accepted"
+    },
+    "older_owner_no_final_recheck": {
+      "actual_exit": 1,
+      "cycle": 16,
+      "raw_log_sha256": "31d5ba1b50e484b1e81ce43683cb460f14ce10bf68d159839cf232cf11389ec6",
+      "archive_sha256": "6582be44037c50f2805793097ac1575b09edd4c20dc58d5af812a8c7009ccd24",
+      "scope": "older standalone owner exposed an early result offer after the last read before the challenge injected a fault; no early receipt transfer. This is a chronology control, not a surgical gate mutant."
+    }
+  },
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "silicon_measured": false
+}
