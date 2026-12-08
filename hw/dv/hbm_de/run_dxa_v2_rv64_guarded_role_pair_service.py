@@ -1,0 +1,651 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Verify two real stock RV64 roles through grouped guarded transfer and local TXBARs."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+DV = Path("hw/dv/hbm_de")
+RTL = Path("hw/rtl")
+DXA = RTL / "dxa/v2"
+TARGET = "dxa_v2_rv64_guarded_role_pair_service"
+TOP = "tb_" + TARGET + "_top"
+CPP = DV / ("tb_" + TARGET + ".cpp")
+RUNNER = DV / ("run_" + TARGET + ".py")
+IMPORT = DXA / "VX_dxa_v2_guarded_cta_role_projector.sv"
+ENDPOINT = DXA / "VX_dxa_v2_rv64_guarded_role_txbar_endpoint.sv"
+SERVICE = DXA / "VX_dxa_v2_rv64_guarded_role_pair_service.sv"
+DERIVER = DV / "derive_p60_private_core.py"
+CORE_SOURCE = RTL / "core/VX_core.sv"
+DERIVED_NAME = "VX_core_p60_private.sv"
+DERIVED_SHA = "fc6460496f4bc73c3474655e3d3123ae07cfaefa9c9575a5a8afc21149cbcfd3"
+DERIVED_MANIFEST_SHA = "b95b02161df62bcd949f72cba92ecdf045f374b14f13c707140e04ed3e4c1cae"
+TOP_FILE = DV / (TOP + ".sv")
+PARTS = (
+    RTL / "VX_gpu_pkg.sv", RTL / "dxa/VX_dxa_pkg.sv", RTL / "VX_trace_pkg.sv",
+    *(DXA / ("VX_dxa_v2_" + n + ".sv") for n in ("tensor_map", "de_feed", "engine", "lmem_store", "top", "hbm_read",
+        "hbm", "cta_lmem_bridge", "completion_receiver", "cta_completion_dispatch", "guarded_cta_service",
+        "guarded_descriptor_fetch", "guarded_descriptor_publish", "guarded_descriptor_service", "rv64_cta_mailbox")),
+    *(RTL / "de" / ("VX_de_" + n + ".sv") for n in ("lz_parser", "deflate_parser", "top")),
+    *(RTL / "hbm3e" / ("VX_hbm3e_" + n + ".sv") for n in ("scheduler", "secded", "controller", "beat_guard", "guarded_top")),
+    IMPORT, ENDPOINT, SERVICE, TOP_FILE,
+)
+INCLUDES = (RTL, *(RTL / n for n in ("libs", "interfaces", "mem", "vm", "cache", "fpu", "core", "dxa", "dxa/v2")))
+CONFIG_FLAGS = ("-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64", "-DVX_CFG_EXT_F_DISABLE", "-DVX_CFG_EXT_D_DISABLE", "-DVX_CFG_EXT_DXA_ENABLE")
+ASSERTION_ARGS = ("--assert", "-DASSERTIONS")
+VERSION = "5.050"
+FLOOR = 10 << 30
+START = FLOOR + (256 << 20)
+ABORT = FLOOR + (128 << 20)
+CAP = 128 << 20
+POLL_SECONDS = 0.2
+STEP_SECONDS = 200
+SIM_SECONDS = 60
+MAX_CYCLES = 30000
+FROZEN_PINS = {
+    'VX_config.toml': 'a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf',
+    'VX_types.toml': 'f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23',
+    'ci/gen_config.py': 'b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165',
+    'hw/dv/hbm_de/derive_p60_private_core.py': '2776723c9121ba3bb2c5efeece1a4d7463017252d5aa2bc0ae7b0fd222060337',
+    'hw/rtl/VX_define.vh': '15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd',
+    'hw/rtl/VX_gpu_pkg.sv': 'b6e26da12236279ca4c3a3b158df149045ad3b4cb93ea5facb21f1a4e019d202',
+    'hw/rtl/VX_kmu.sv': 'f2230e6189e75568207adf4dd12e1328f2cd65b7bb6ee38871cdcf764df5ad6b',
+    'hw/rtl/VX_platform.vh': '0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e',
+    'hw/rtl/VX_scope.vh': '14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008',
+    'hw/rtl/VX_trace_pkg.sv': '6db81aed749c9c65ddbc0fd3a50affa99dfabb53d6f23c955c88b34a2b64bab0',
+    'hw/rtl/cache/VX_amo_alu.sv': '2da3e7b5ad77655f15c9a69f92888016e77cf0812a26c07285975e8d47e3097a',
+    'hw/rtl/cache/VX_amo_unit.sv': '8f83bd1e76b2e5197a14eb745133368690e10fe87d005a401e5298a15baae3a4',
+    'hw/rtl/cache/VX_cache_define.vh': '4caa71582e5b176c1c814d7392916e3cc9e0f4cc2dadaf553802853614436bc5',
+    'hw/rtl/core/VX_alu_block.sv': '4b9fc75be1b76bb5ec9918cfd9de4f03f82761179f921f8e13c75f9e4ffed037',
+    'hw/rtl/core/VX_alu_int.sv': '64b247626d043be20075348f60329fbfda2f83e744f1b596dac748aed9b2e276',
+    'hw/rtl/core/VX_alu_muldiv.sv': '4328631d27a683001d21bee270692ebca98e59f637bfef3d08a8536815a0b6de',
+    'hw/rtl/core/VX_alu_unit.sv': 'a5edc04b0d1a8bcc253dffe68df635b6f112221224b448b014df45ca958b76e6',
+    'hw/rtl/core/VX_backend_slice.sv': 'c16a8909a58d6e05c32078997e6ed8ddb5df37bef98b2f15b3ff59255fd96fd0',
+    'hw/rtl/core/VX_bar_unit.sv': '1bdf82a33ed9703c03cf0da331f998f4f8b3bbc1ff8372b013f2d5f5fdb3ae96',
+    'hw/rtl/core/VX_commit.sv': '04627fdb16f266033a71b1f21a13508c6437b01ff6686a569d7dfaea024b9b12',
+    'hw/rtl/core/VX_commit_slice.sv': '056fe729416226aa207c9cb67d33e50dec3bed50d1d8479def4cc55af06f52b6',
+    'hw/rtl/core/VX_compute_slice.sv': '9e3dd62964b8af3eab4ee37759ef06244ed1b26ffbf426d5a244d583d82a11d6',
+    'hw/rtl/core/VX_core.sv': '7fb6d4b1752a8b20875691e146fd6351609b35f119b16f5c724d1ed5ceda103f',
+    'hw/rtl/core/VX_csr_cta.sv': '4b898d47c62497055e461d8debb63dd6a4b3fc18b8eda2d58c2858f68130242a',
+    'hw/rtl/core/VX_csr_data.sv': '69c6642dc667af8d292a84d5e8bd21f03a7166cc7588ee95bfb004ac27e09a63',
+    'hw/rtl/core/VX_csr_mpm.sv': 'ec1f19380d0d1f08de92f33475b7436bdbd89ffcc13d3a5d5f5717006c1e3987',
+    'hw/rtl/core/VX_csr_unit.sv': 'c109c43acab5283dd5ec499694451b7a837412c50f854ee7ac255eb328f42390',
+    'hw/rtl/core/VX_cta_dispatch.sv': '96f8cc32ec0bb6433dc70f23f6e87a94e8e5a7ed21ebaa07e0ae57ef07337903',
+    'hw/rtl/core/VX_dcr_data.sv': '847cc21ba0d1f32336cdbedd8623f1a8da70435981e6b245b0c1cbc5f1a87794',
+    'hw/rtl/core/VX_dcr_flush.sv': 'aefde95834a69cf88cf4ce6eabc5dab848bb9bf58b70bf35e029a0b20e53a2ee',
+    'hw/rtl/core/VX_decode.sv': 'aef819f400283223b0f623bf3fad0a0b8b84f214cc2e3aae5c50dfc3b5b741ff',
+    'hw/rtl/core/VX_dispatcher.sv': 'afff5965c092b16941d166f2f6a4235885b0fecbe26d9f8815cb98918b93b783',
+    'hw/rtl/core/VX_execute.sv': '20c57998f2e5118802c67d694daa2a1e559f332d4757b9f4ec97d5558804863e',
+    'hw/rtl/core/VX_execute_slice.sv': '3d30d4a0c6a519fd6cdbd4da54aaa87d403d2c63db8ce47aafe14afd43ba1f6b',
+    'hw/rtl/core/VX_fetch.sv': 'd9e08efbce8968a71646731d4221d16dbba9c3d44556e77fd3cb6a3f36adff37',
+    'hw/rtl/core/VX_frontend_slice.sv': 'a3cf5c201307c09ce1d578e4afc870e6f191ff72eba3fb3ad543f67bc1490d9a',
+    'hw/rtl/core/VX_frontend_xbar.sv': '2d8065591e133c0c7af7602154d0781da2e52a93348d9964627da1b33b43ca16',
+    'hw/rtl/core/VX_ibuffer.sv': 'db31d82857f634bca317683de7c4b7b759884148bea3e443d2e7907aa9577e2d',
+    'hw/rtl/core/VX_ipdom_stack.sv': '68db2e43bda2b36d344952fcf8beb1b309ead742a92c0cf535b2c82128f5659e',
+    'hw/rtl/core/VX_issue.sv': 'f6b8f93bfe9f70ced4532331ced07eb2fcfd7fafcc792db3e96281bb4b25f92e',
+    'hw/rtl/core/VX_issue_slice.sv': 'e6cb858e1d6ad01d8aad531d850149629f9c5064058b3c9a7816b7451042a9d6',
+    'hw/rtl/core/VX_lane_dispatch.sv': 'a2739469a75a8eeec704e2cb713dbc6063faa1f03d2b35997994f8bf8ae6bd22',
+    'hw/rtl/core/VX_lane_gather.sv': '5f0bf7cc350f7092cdeeb7d989f2fef71807e003e1392099137321dbab797246',
+    'hw/rtl/core/VX_lsu_agu.sv': '3f4689550b3777b2d0a70e33b7e31a2730b5ad96e4f2ba685568cf05c2e868e4',
+    'hw/rtl/core/VX_lsu_block.sv': '3a0354782956209133afa4783b5996d5f55671b97d13758b6bcb009cf7c97970',
+    'hw/rtl/core/VX_lsu_mem_path.sv': 'be73365596801c4d16a31f7041f53755c4ce787e1d238c32013c77eb40c3e50e',
+    'hw/rtl/core/VX_lsu_scheduler.sv': '42e8e2d2ed753192eb990ab7811d1d4b3069603b1e7c1ab403e9411af0c4fd30',
+    'hw/rtl/core/VX_lsu_unit.sv': '0a358e61dd3ec9a847279182c0c4d2223722b866bbc25d290db2bb549079df3a',
+    'hw/rtl/core/VX_mem_unit.sv': '2de7f77ebd35c60c70772b40e538a4403066b4e97f7f0c85c4be55745654fb90',
+    'hw/rtl/core/VX_opc_unit.sv': 'ed1cecdfa6ded1ce5f2de69750040850ff6c165d21634363a4c49893556a6b91',
+    'hw/rtl/core/VX_operands.sv': '66def7a1941247ec210744cec85eb29b1f780825fe7ec1b9e1e4ad04e91dfc35',
+    'hw/rtl/core/VX_pe_switch.sv': '8904f358a68190463ad6e7613397354ca8379077b0cda44bfa764a8546a53828',
+    'hw/rtl/core/VX_scheduler.sv': '2159b76059f0f6c124540df8fc712255b55e79eb7e29ea64462aee04660c5875',
+    'hw/rtl/core/VX_scoreboard.sv': 'b73052daefad197be5bb4c984be2899ec4d576f0f877eaba008e11a49a19bc1f',
+    'hw/rtl/core/VX_sfu_block.sv': '5100b8a7055d37656eed636135a63d9ee63ad8af119c9c2c248a212e7b576307',
+    'hw/rtl/core/VX_sfu_shared.sv': '19aad483360f53ba159622d563938236fbad86c113d6dcb60e348a598d7f26ea',
+    'hw/rtl/core/VX_sfu_unit.sv': '225aa7886e912016dc3f9b05686bc0119e718339733bbfcdc33746fce098cb86',
+    'hw/rtl/core/VX_split_join.sv': '28bdf9ec2560108bde923ccb5fd30f7c1dc46ddf49035ea2ca0bf06d5966fa2c',
+    'hw/rtl/core/VX_uop_packld.sv': '79c942a330816e1f5bd1d2d780ddec319726a48effd4a7bf579a43710411dde8',
+    'hw/rtl/core/VX_uop_sequencer.sv': 'b685e8701dc1b84b49fbda2bfef11d743527d341cf3b01a4ef9fa958f638d187',
+    'hw/rtl/core/VX_warp_sched.sv': '4f66be6583f656460e4d7a47a31cb5ec6d18dac0a09b519356d998baecd5fcf2',
+    'hw/rtl/core/VX_warp_shared_unit.sv': 'f3f4ed256fb4eff50f423c4df8f4e15e8312dd93d6bb5bf2ee182bba6d44d5dd',
+    'hw/rtl/core/VX_wctl_unit.sv': 'da004ac2dc1f89c09c2651634f2a51da414a73e92ccbafced409d970b94712b4',
+    'hw/rtl/de/VX_de_deflate_parser.sv': 'fb25c85c5e7c1f9c50a919cf47d001ffa728a61314389efb936d07a555b95803',
+    'hw/rtl/de/VX_de_lz_parser.sv': 'a4fa637435542e1b1516b28432d6a723c100d95d6d24fc9c4d16b12470285066',
+    'hw/rtl/de/VX_de_top.sv': 'bb3efb060dd2549f401b7fb19e3fe155b5a8109cc15e2765e39fa6f117cca2f3',
+    'hw/rtl/dxa/VX_dxa_completion.sv': 'db3edf78b6851fda2dd0d58d34792ce8c36bfebca69b1506619c9746abded634',
+    'hw/rtl/dxa/VX_dxa_pkg.sv': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134',
+    'hw/rtl/dxa/VX_dxa_req_arb.sv': 'a6e15bd77cfdaf45b087aa10036c2a5e042596dcbe6f8f6405563a71714aaa34',
+    'hw/rtl/dxa/VX_dxa_req_bus_if.sv': 'bb0d3ff3a94c4d83826b3af7fd8c5686d2f991c73680aab02744594acfb15e56',
+    'hw/rtl/dxa/VX_dxa_unit.sv': '7d2fb0098a883644827a0357fc26805ca3c342dbb70bb8bde6a55c17ed64e843',
+    'hw/rtl/dxa/v2/VX_dxa_v2_completion_receiver.sv': '3ecccad7d72e4629605348a79affdfddc56bf0221ec1e3f9767c243ecf5c119b',
+    'hw/rtl/dxa/v2/VX_dxa_v2_cta_completion_dispatch.sv': '0a4cfa7f03313af8c7e8c2ac63859a02c83112ac4ea821f2eb06a7df0a6aa0a1',
+    'hw/rtl/dxa/v2/VX_dxa_v2_cta_lmem_bridge.sv': '5b1fee0925cae4408016b1a0fda795a1856d3642a2291d113c8c2f72ed77cf62',
+    'hw/rtl/dxa/v2/VX_dxa_v2_de_feed.sv': '6e0064684163ac0db96db365c7dd56f3bc03a8dd7bd21e8b9db10f6699ca178a',
+    'hw/rtl/dxa/v2/VX_dxa_v2_engine.sv': '27c7efb6fd9bbe9d25b6b6dd95ec72fdb62fa02ad25e369918f1157bc69f9c59',
+    'hw/rtl/dxa/v2/VX_dxa_v2_guarded_cta_role_projector.sv': '47ef24432014c667f35415c2ab19dc6f07510f341b39f9f5d8ada8f87198de49',
+    'hw/rtl/dxa/v2/VX_dxa_v2_guarded_cta_service.sv': '89fb1b5fea4a79da728e137db7210f72162e27a507224b62076d889e49e8cb5a',
+    'hw/rtl/dxa/v2/VX_dxa_v2_guarded_descriptor_fetch.sv': '307da177338e72a2e75bf2a88fcad8731379538c7ee56b2221cd1cd42e3e7bd3',
+    'hw/rtl/dxa/v2/VX_dxa_v2_guarded_descriptor_publish.sv': '8e855bd87c98fe1d05628635ccce4c7be417196e4a37f3a0809c43ddb13f6020',
+    'hw/rtl/dxa/v2/VX_dxa_v2_guarded_descriptor_service.sv': '38e33aa92f18be6cade6dd4cd452f86a217f6153abd4ca98203672807746275e',
+    'hw/rtl/dxa/v2/VX_dxa_v2_hbm.sv': 'cc21e157c0c99894977e0e04f958e1c66e1492e68bc84eaf67524167c31ca457',
+    'hw/rtl/dxa/v2/VX_dxa_v2_hbm_read.sv': 'f8c2e83212fbce1f26ef3c9825afe9ce5dd5d94177405e5a56a5444286d77b56',
+    'hw/rtl/dxa/v2/VX_dxa_v2_lmem_store.sv': 'b50fa7afce2d1d033f7cb0e86efd390fc011272158467e20e715733ecb96afb8',
+    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_cta_mailbox.sv': 'f2b25c5fcbfbaac8a4a9d75dc73b452890f0910a54f62814cbde7395baebcd8f',
+    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_txbar_endpoint.sv': '59101d7b0acbaf913480d657ed7aac7f554d1834a5d440052ec92aedb7d8b71b',
+    'hw/rtl/dxa/v2/VX_dxa_v2_tensor_map.sv': 'ca3f2ec0936c87f0fdee83e84446b1777fa1e3cf0704eb5a1a7e1dff43cf4b5a',
+    'hw/rtl/dxa/v2/VX_dxa_v2_top.sv': 'f2a2929b79a3c500653e96c25841783cbfa39201690ea9e601b64a0bd0333f05',
+    'hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv': '696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e',
+    'hw/rtl/hbm3e/VX_hbm3e_controller.sv': '3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b',
+    'hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv': 'e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226',
+    'hw/rtl/hbm3e/VX_hbm3e_scheduler.sv': '3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68',
+    'hw/rtl/hbm3e/VX_hbm3e_secded.sv': 'fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024',
+    'hw/rtl/interfaces/VX_branch_ctl_if.sv': '00d5ad6e7f35829b1d099d00e31a74ec6dfd6e8a2ec63d4abc24f34c8fe06f1c',
+    'hw/rtl/interfaces/VX_commit_if.sv': 'cd776836bf07b8e92468ddda045e6d446996f4efc499810b8ce932d874639d72',
+    'hw/rtl/interfaces/VX_commit_sched_if.sv': '018554bb9167a800ed2f1433c5de1f975e44a567e64b453a3d1445c365d31ed0',
+    'hw/rtl/interfaces/VX_dcr_bus_if.sv': '63fe2188f74a60764972953779ad1a4697a2239bf571acb558f7dbf3ec4567f0',
+    'hw/rtl/interfaces/VX_dcr_csr_if.sv': '9f239044597e870bb4de787709b7926687b516e8c757d586708f4dc5ae8f06d8',
+    'hw/rtl/interfaces/VX_dcr_flush_if.sv': '369004c8e7a1121c7ed4cef2889a91827cf3a43fe342a16c561fb6ff6f1091dc',
+    'hw/rtl/interfaces/VX_decode_if.sv': 'd3245856c152e77e571c39667a55e164e876a608890cf5bbc38e3f5173e5173a',
+    'hw/rtl/interfaces/VX_decode_sched_if.sv': '27c60e88750ea84d5b3aabf6db5f442c82f803db617cf70fb66cbef80c9718d1',
+    'hw/rtl/interfaces/VX_dispatch_if.sv': 'bec967c406bd54132de7d70d5eeeb1086a2e651fa2fc43a5c2e36876c0f19125',
+    'hw/rtl/interfaces/VX_execute_if.sv': '5902b04e31dd787cebb400f6dbba4ac5dfbdfeeb25b6d493155d8fbfdade2084',
+    'hw/rtl/interfaces/VX_fetch_if.sv': '778c71a76761a437756745b122346d899e50f47bc56b4ce9f570c2a9679450ba',
+    'hw/rtl/interfaces/VX_ibuffer_if.sv': 'b445d44448d58513902a54a84ea72eb814ad203d85fab8938b5b2431f9fccae3',
+    'hw/rtl/interfaces/VX_issue_sched_if.sv': '7e6ac9ea8e13c0f22f24d8def2d5d53c39cfdf2835935699d87877b7736effa3',
+    'hw/rtl/interfaces/VX_kmu_bus_if.sv': 'c63facfdfd9d62b9086c1a55ebd266f053cadc320233a63898ff5980e759408d',
+    'hw/rtl/interfaces/VX_lsu_sched_if.sv': 'b7f31520bba69b34faec5fdf1bdd733dba95395c2b0515f99b8c7772aa9caada',
+    'hw/rtl/interfaces/VX_operands_if.sv': 'd71828190583a6672fb6a8d935df21b5d247bfcafc1c4df1767a31c8e8c902bc',
+    'hw/rtl/interfaces/VX_result_if.sv': 'c0250e2df689dd8e1998c9bd2ebe6791ceeffa099e4bf46abc78937939a2e275',
+    'hw/rtl/interfaces/VX_sched_csr_if.sv': '0ddb6daefecfa697ca3ab919a4009b0ab52226c2b46af33b6b66407eaac537e3',
+    'hw/rtl/interfaces/VX_schedule_if.sv': 'dd30795aacff92e11b42be0951bf1b66df138c68014f9f78e87791aa0ab1e09b',
+    'hw/rtl/interfaces/VX_scoreboard_if.sv': '9863086baf5cf859a3ef42f17f9f53600c93b6efb32c6f6f9e9bf985892e2df9',
+    'hw/rtl/interfaces/VX_slice_sched_if.sv': '08f82a2e817fc26a8a977be8729b66a34bf66abbfc33556c54ac3c3fc079ee54',
+    'hw/rtl/interfaces/VX_txbar_bus_if.sv': 'e98de56d5e3967b6c8fcd3ff73a733dbc04b639333b3d0294b384f1be3120730',
+    'hw/rtl/interfaces/VX_warp_ctl_if.sv': 'd230776fea8f61f6230aba44a76e070164c2be459e7ad32e1e8d698c6a7e8f4e',
+    'hw/rtl/interfaces/VX_warp_shared_if.sv': 'd97ae70015a73258032ea9c3e0221a1bf273dcd794218052aff8908a3154536d',
+    'hw/rtl/interfaces/VX_writeback_if.sv': '475843f39c82afd5405c4683137bc502346803dbd15365d33763947f11e31919',
+    'hw/rtl/libs/VX_1rw1r_ram.sv': '304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165',
+    'hw/rtl/libs/VX_allocator.sv': '04e71647aa247794381cd052ca24f3edacf633b4a99c3c66fcd141108813666b',
+    'hw/rtl/libs/VX_bits_insert.sv': 'afc80724224bc5f785b4a5e0da8c509fcffa4ba42993dcdd5718fe05a5f2e005',
+    'hw/rtl/libs/VX_bits_remove.sv': '88194ff78bb99a4531021e6df3395b15ae2ed47295ab39e84abc066cc158ac3b',
+    'hw/rtl/libs/VX_csa_32.sv': 'f33bdb27a3c03297ce28b5bb74f3e6fca5a8f4700ce53f169b3425af3108ac13',
+    'hw/rtl/libs/VX_cyclic_arbiter.sv': '65f73270fe159b03cf9b2b55f2726f56d604347bf390788c189b4ce58f8ca447',
+    'hw/rtl/libs/VX_demux.sv': '49a5e32d4b422d5b44dd9138394a850d9e2da05ae5eeb88b827345ba283cf8fc',
+    'hw/rtl/libs/VX_dp_ram.sv': '2708a65f9788390a1d6d52f14f5c80e5c12e24d6c2da0d5024df810b136e7c31',
+    'hw/rtl/libs/VX_elastic_adapter.sv': '53a24a8490ebedd12883d08450d0dbbb3568b21b6b83ace20e257b6aa82662ed',
+    'hw/rtl/libs/VX_elastic_buffer.sv': '2ad0357a2a819f99b17aad1fbd824f6007bf23dc97590d3920b150c8d392a96f',
+    'hw/rtl/libs/VX_fifo_queue.sv': '40e572041434d04acefc5a4280d3a120d616d9ff13a6444bf0302807469bb217',
+    'hw/rtl/libs/VX_find_first.sv': '148dbbfbc0eba6b9bb53a3a6ef656556a90fb71b5630329b206bfbd132cdee90',
+    'hw/rtl/libs/VX_generic_arbiter.sv': '4b748f23f05b10a3393ae209d4218575f9835c01195bf9e396e01444c2661d0b',
+    'hw/rtl/libs/VX_gto_arbiter.sv': '0644a5198aa89edbbea18775b821fb0531d2e4f18ccbf2992d5ac653a061cedd',
+    'hw/rtl/libs/VX_index_buffer.sv': '5dda8752419573bd058a21afd74b16701db2fc552081948ae447986590566aaa',
+    'hw/rtl/libs/VX_lzc.sv': 'a25a05951796e2877886d5ade96304a71d130539fba125376cc14594d1f9eed8',
+    'hw/rtl/libs/VX_matrix_arbiter.sv': 'd843cc7a45de3799f318f51a4e2aba0b10de8807242e68797b5fb490cd8f7966',
+    'hw/rtl/libs/VX_mem_coalescer.sv': '71736318b7a26d0d87ac8e980b5aa96ef5984e0cb0f2b2e3315dc3b722d4677b',
+    'hw/rtl/libs/VX_mem_scheduler.sv': '365798edf862a5cc58b70e7727a338534dd69ddbfb9e4dcfc274d76c7bcac09f',
+    'hw/rtl/libs/VX_nz_iterator.sv': '7fa767643544af5bf1e72988a89ab1a101a0283aef535641aeda2be0c36069f6',
+    'hw/rtl/libs/VX_onehot_encoder.sv': '0a6126e4509848399439ce33e06c04ed9ca3a971b9a941a522e2056d4a7ecada',
+    'hw/rtl/libs/VX_onehot_mux.sv': 'd770e18f95bc6c87c99eba755ab49750ec439a2fc9d2e047daeb2ab5e91b7a97',
+    'hw/rtl/libs/VX_pending_size.sv': '9b39947b0b624bf6cb400ef45f421b50d5d7631aa73acd121c86afc9f164e143',
+    'hw/rtl/libs/VX_pipe_buffer.sv': '177aea5199922fd0d8254ab61bdbbfc0e88306055d3194b19af2aaee71194fe6',
+    'hw/rtl/libs/VX_pipe_register.sv': '5fbb98c7dec6f3a9907cf83cc31e510380286fc34591a052786a0a103bd65cd3',
+    'hw/rtl/libs/VX_popcount.sv': '4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c',
+    'hw/rtl/libs/VX_priority_arbiter.sv': 'b6355a7d82606380f61bcb95c29b6eb72c700cfff24f15e1c0efc2a2cbd23c54',
+    'hw/rtl/libs/VX_priority_encoder.sv': 'f8bd9d4a4cb3b3ffaa39fe058d9ee083c50b80c38d607f64fc842977e53a576a',
+    'hw/rtl/libs/VX_rr_arbiter.sv': 'f201d241be65f955bc565d28d6a2af588a2542f504031805ad0703b9ccd24c0f',
+    'hw/rtl/libs/VX_scan.sv': '1bf0cc6d47c1053b829611be58d3f8eaadcd0622c701e2fae6cd4ae8d2770443',
+    'hw/rtl/libs/VX_serial_div.sv': '83496a3ba70034f4db3d405ca04b850f4db42e65cc030e7c7b49fef1cae31e49',
+    'hw/rtl/libs/VX_serial_mul.sv': '7fe6fe0aee0dbcc62fba69c2da6bd1f9c444f0411b5d2e931a11637fecede30c',
+    'hw/rtl/libs/VX_sp_ram.sv': '2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad',
+    'hw/rtl/libs/VX_stream_arb.sv': 'd3d2b68987de56185c40f691ed6d2ac6b5683684a229016016668750ca37abd4',
+    'hw/rtl/libs/VX_stream_buffer.sv': 'b95c8552d2e712edf377daf63d59ea4838486cc7f655b7b765aa04c43b437203',
+    'hw/rtl/libs/VX_stream_pack.sv': 'eeabfd71df1b575b3cbd73c81da11187772da57ba12f7ac304b08c482d086a19',
+    'hw/rtl/libs/VX_stream_switch.sv': '3267f2567a40b31eca97c5dbf08096d051e15010cafaf6c6a433d7ec4b7682d1',
+    'hw/rtl/libs/VX_stream_unpack.sv': '84df17c9d13fa875ea51bed7603a723b34501dfaca6748f99b47f430428a21fb',
+    'hw/rtl/libs/VX_stream_xbar.sv': '4b9fb5d955d759272d3ed361378bd643491072cb78dc9781e479f66e950bc915',
+    'hw/rtl/libs/VX_transpose.sv': 'ab990cf038d7ffaf43018cb8e22a1de7942e9000497a69ed5ac1d2a8ef18ae65',
+    'hw/rtl/mem/VX_gbar_bus_if.sv': 'd0959ddd955bf28103d6b2d9cd0da3164a19b99ace4d41416dbca68cb6020dd8',
+    'hw/rtl/mem/VX_lmem_engine.sv': '1e9e052b87b67e851be5c23723b6c129dcd63bcae8686ae929b791705dacf8a5',
+    'hw/rtl/mem/VX_lmem_switch.sv': '8e098dbf023b2d97cb06017d2776d2df1566d0bac56d8cff968339b82f0f6cfc',
+    'hw/rtl/mem/VX_lmem_unit.sv': '82dcc9004f3633502e376bd5878edaf3d8672a46eb9878f5426dfd15b99f08b8',
+    'hw/rtl/mem/VX_lsu_adapter.sv': '0624791734950f0f0b8614f186f7c107bb7b4db0e96a6bd390dc8fed9954cd5a',
+    'hw/rtl/mem/VX_lsu_mem_if.sv': '01eaa6e81585645921ba88317e905abe3a79bd2b8028ef577fecfe8f66c5b8c8',
+    'hw/rtl/mem/VX_mem_bus_arb.sv': '1df19ba9606077b8aa3dd172fd1bc4f256006275990ffdd89bf2e88a8e7ebb58',
+    'hw/rtl/mem/VX_mem_bus_if.sv': '5e35f819dc4aa57a4d5ed706527a3b6b0f3380bf6e2ee14e438f88a5786bbd89',
+    'hw/rtl/vm/VX_tlb_pkg.sv': '30b85edfd256c83c8af9ac3776d8542f6a299e1dcee7f34a2fa9b229703ece9e',
+}
+NEW_PINS = {
+    'hw/dv/hbm_de/tb_dxa_v2_rv64_guarded_role_pair_service.cpp': '0d2477b9d79bdf12603ef9f961918a9252b03c632b2579f217f190b49b500de3',
+    'hw/dv/hbm_de/tb_dxa_v2_rv64_guarded_role_pair_service_top.sv': '95163db7ee33bf0a1bef4e6348acdfbeb8d00e0c3dbd8799159dad83e530da88',
+    'hw/rtl/dxa/v2/VX_dxa_v2_rv64_guarded_role_pair_service.sv': '3acc071a940e7bad36867882b358870dccbd44510dbe17af71c7d0dac5acbaef',
+}
+FROZEN_SHA256 = "31b54426f0893fe9f4f0d4a4a2c062ecdfb8310418323c684193b21738304908"
+RTL_SHA256 = "c2f115f31b20256ba6b41ceeb5b90a38e8bd7297fc86a1f95e06c507a79cc7ce"
+CONFIGURED_HEADER_SHA256 = {
+    'VX_config.vh': 'ae0d0729b61e6cdb1520cf3eb571329867f73b545f0b5920ae1813ff01a75ca5',
+    'VX_types.vh': '1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120',
+}
+TOOL_MANIFEST_SHA256 = {
+    'tool/verilator/bin/verilator_bin': '40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586',
+    'tool/verilator/share/verilator/include/verilated_std.sv': '1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94',
+    'tool/verilator/share/verilator/include/verilated_std_waiver.vlt': '1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8',
+}
+STOCK_RECORDS = [{'path': 'hw/rtl/libs/VX_popcount.sv', 'code': 'DECLFILENAME', 'line': 17, 'column': 8, 'message': "Filename 'VX_popcount' does not match MODULE name: 'VX_popcount63'", 'source_sha256': '4f9de6af2cfc56820889a5562a9060a5c9373c5b61eddcff375fdf392da8bc1c'}, {'path': 'hw/rtl/libs/VX_csa_32.sv', 'code': 'DECLFILENAME', 'line': 19, 'column': 8, 'message': "Filename 'VX_csa_32' does not match MODULE name: 'FullAdder'", 'source_sha256': 'f33bdb27a3c03297ce28b5bb74f3e6fca5a8f4700ce53f169b3425af3108ac13'}, {'path': 'hw/rtl/libs/VX_1rw1r_ram.sv', 'code': 'REDEFMACRO', 'line': 47, 'column': 28, 'message': "Redefining existing define: 'RAM_WRITE_ALL', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165'}, {'path': 'hw/rtl/libs/VX_sp_ram.sv', 'code': 'REDEFMACRO', 'line': 47, 'column': 28, 'message': "Redefining existing define: 'RAM_WRITE_ALL', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad'}, {'path': 'hw/rtl/libs/VX_1rw1r_ram.sv', 'code': 'REDEFMACRO', 'line': 68, 'column': 32, 'message': "Redefining existing define: 'RAM_WRITE_WREN', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '304cae4d615e6c736cad6f55628271d2a9ab199493022b621d8e1951d4ad8165'}, {'path': 'hw/rtl/libs/VX_sp_ram.sv', 'code': 'REDEFMACRO', 'line': 68, 'column': 32, 'message': "Redefining existing define: 'RAM_WRITE_WREN', with different value: '`RAM_RESET_BLOCK \\", 'source_sha256': '2933fcb239d5379d20ab970f601497e27edc92dee375b822346a376d8fd411ad'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 32, 'column': 16, 'message': "Parameter is not used: 'DXA_DESC_SLOT_W'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 50, 'column': 16, 'message': "Parameter is not used: 'DXA_DESC_META_TOTAL_BITS'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 86, 'column': 16, 'message': "Parameter is not used: 'DXA_DEST_ROWMAJOR'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 87, 'column': 16, 'message': "Parameter is not used: 'DXA_DEST_KMAJOR'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}, {'path': 'hw/rtl/dxa/VX_dxa_pkg.sv', 'code': 'UNUSEDPARAM', 'line': 89, 'column': 16, 'message': "Parameter is not used: 'DXA_DEST_BLOCKMAJOR'", 'source_sha256': '65b5cedf8779ce936ae9436e67f98a71bf441e26c9b5be5cd1e885ecab479134'}]
+RESULT = {'checks': 53478, 'cycles': 2535, 'groups': 3, 'core_roles': 2, 'stock_waits': 4, 'stock_txbar': 4, 'stock_wakes': 4, 'core_lmem_loads': 4, 'failed_waits': 0, 'failed_wakes': 0, 'failed_loads': 0, 'slot0_fail': 32, 'slot2_fail': 24, 'i_reads': 254, 'i_returns': 254, 'd_reads': 66, 'd_returns': 66, 'native': 25, 'phy_errors': 1, 'bank_commits': 31, 'stock_readbacks': 18, 'held_core0_first': 8, 'held_core2_first': 8, 'group_retires': 2, 'refused_refill': 8}
+SEALED_DIRECT_SOURCE = 'a39cd0b758248796a56fd5c34da98cb18cab873e'
+SEALED_STDOUT_SHA256 = 'bc5ce946d213a22a3d82977fa32d4a985a512db7444369fff50990a1bb756304'
+DIAGNOSTIC = re.compile(r"(?im)^[ \t]*%|\b(?:warning|error|fatal(?: error)?)\s*:")
+
+
+class GateError(RuntimeError):
+    def __init__(self, code, detail):
+        super().__init__(detail)
+        self.code = code
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def fingerprints(paths):
+    return {label: digest(path) for label, path in paths.items()}
+
+
+def manifest_sha(values):
+    return hashlib.sha256("".join(f"{path}\t{sha}\n" for path, sha
+                                  in sorted(values.items())).encode("ascii")).hexdigest()
+
+
+def check_stock_diagnostics(transcript):
+    pattern = re.compile(r"^%Warning-([A-Z0-9_]+): (.+?):([1-9][0-9]*):([1-9][0-9]*): (.*)$")
+    actual = []
+    for line in transcript.splitlines():
+        m = pattern.fullmatch(line)
+        if m is None:
+            if DIAGNOSTIC.search(line):
+                raise GateError("unlisted_diagnostic", "unlisted Verilator diagnostic")
+            continue
+        code, name, row, col, message = m.groups()
+        path = Path(name).resolve()
+        if not path.is_file() or not path.is_relative_to(ROOT):
+            raise GateError("unfrozen_warning_source", "warning outside frozen stock files")
+        actual.append({"path": path.relative_to(ROOT).as_posix(), "code": code, "line": int(row),
+                       "column": int(col), "message": message, "source_sha256": digest(path)})
+    key = lambda record: json.dumps(record, sort_keys=True, separators=(",", ":"))
+    if sorted(actual, key=key) != STOCK_RECORDS:
+        raise GateError("changed_stock_policy", "exact measured inherited diagnostics differ")
+    return STOCK_RECORDS
+
+
+def reject_stock_controls(check, transcript):
+    lines = transcript.splitlines(keepends=True)
+    first = next(index for index, line in enumerate(lines) if line.startswith("%Warning-"))
+    original = lines[first]
+    text_changed = original.rstrip("\n") + " changed diagnostic text\n"
+    negatives = {
+        "extra_stock_record": transcript + original,
+        "missing_stock_record": "".join(lines[:first] + lines[first + 1:]),
+        "changed_stock_record": "".join(lines[:first] + [text_changed] + lines[first + 1:]),
+        "unlisted_diagnostic": transcript + "%Warning-WIDTH: foreign.sv:9:1: not an inherited diagnostic\n",
+        "compiler_warning": transcript + "unmatched.cpp:1:1: warning: additional diagnostic\n",
+        "verilator_error": transcript + "%Error: additional diagnostic\n",
+        "verilator_fatal": transcript + "%Fatal: additional diagnostic\n",
+    }
+    for title, candidate in negatives.items():
+        try:
+            check(candidate)
+        except RuntimeError:
+            continue
+        raise GateError("stock_control_failed", f"stock diagnostic policy accepted {title}")
+    return list(negatives)
+
+
+def digest_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def counters(transcript):
+    grammar = re.escape(f"PASS {TARGET}") + "".join(
+        f" {key}=(0|[1-9][0-9]*)" for key in RESULT
+    ) + r"\n"
+    match = re.fullmatch(grammar, transcript)
+    if not match:
+        raise GateError("invalid_result_record", "expected one complete typed RV64 mailbox result")
+    actual = dict(zip(RESULT, map(int, match.groups())))
+    if (actual != RESULT or digest_text(transcript) != SEALED_STDOUT_SHA256
+            or not (actual["checks"] > 0 and 0 < actual["cycles"] < MAX_CYCLES)):
+        raise GateError("trajectory_changed", "directed typed RV64 mailbox result changed")
+    return actual
+
+
+def reject_counter_controls():
+    good = f"PASS {TARGET}" + "".join(f" {key}={value}" for key, value in RESULT.items()) + "\n"
+    counters(good)
+    bad = ["", good + good, good.rstrip("\n"), good + "FAIL after baseline\n",
+           good + "CHECKS_FAILED=1\n", good + "SVA_FAILURES=1\n",
+           good + "Assertion failed\n", good.replace(TARGET, TARGET + "_other", 1),
+           *(good.replace(f" {key}={value}", f" {key}={value + 1}", 1)
+             for key, value in RESULT.items())]
+    for candidate in bad:
+        try:
+            counters(candidate)
+        except GateError:
+            continue
+        raise GateError("counter_control_failed", "parser accepted a contradictory result")
+    return len(bad)
+
+
+def executable(name):
+    tool = shutil.which(name)
+    if not tool:
+        raise GateError("tool_missing", f"cannot resolve {name}")
+    return Path(tool).absolute()
+
+
+def group_exists(pid, sig=0):
+    try:
+        os.killpg(pid, sig)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def stop_group(process):
+    if group_exists(process.pid, signal.SIGTERM):
+        until = time.monotonic() + 1
+        while time.monotonic() < until:
+            process.poll()
+            if not group_exists(process.pid):
+                break
+            time.sleep(0.02)
+        else:
+            group_exists(process.pid, signal.SIGKILL)
+    process.wait(timeout=2)
+
+
+def disk_sample(path):
+    fs = os.statvfs(path)
+    size = 0
+    for child in path.rglob("*"):
+        try:
+            size += child.lstat().st_blocks * 512
+        except FileNotFoundError:
+            pass  # A tool can discard one of its own transient files.
+    return fs.f_bavail * fs.f_frsize, size
+
+
+def discover(manifest, cwd, configured, checkout_rtl):
+    # Filter only actual opened S records (not C command lines, generated T
+    # products, anything written by the C++ compiler, or directory entries).
+    configured_paths = {configured / "hw" / name: name for name in CONFIGURED_HEADER_SHA256}
+    derived = cwd / "derived-stock-core" / DERIVED_NAME
+    # Bind standard/tool inputs by unique logical basename and pinned bytes,
+    # independent of the selected install's bin vs. libexec layout.
+    tool_labels = {Path(label).name: label for label in TOOL_MANIFEST_SHA256}
+    loaded = {}
+    seen_paths = set()
+    for row in manifest.read_text(encoding="utf-8", errors="strict").splitlines():
+        if not row.startswith("S "):
+            continue
+        words = shlex.split(row)
+        if len(words) < 3 or words[0] != "S":
+            raise GateError("invalid_verilator_manifest", "malformed Verilator source record")
+        path = (cwd / words[-1]).resolve(strict=True)
+        if not path.is_file() or path in seen_paths:
+            raise GateError("invalid_verilator_manifest", "duplicate or non-file elaboration dependency")
+        seen_paths.add(path)
+        if path in configured_paths:
+            label = "configured/hw/" + configured_paths[path]
+        elif path == derived:
+            label = "derived-stock-core/" + DERIVED_NAME
+        elif path in checkout_rtl:
+            label = "repository/" + path.relative_to(ROOT).as_posix()
+        elif path.name in tool_labels and not path.is_relative_to(ROOT) and not path.is_relative_to(cwd):
+            label = tool_labels[path.name]
+        else:
+            raise GateError("unlisted_elaboration_input", "untracked configured, checkout, or Verilator input")
+        if label in loaded:
+            raise GateError("invalid_verilator_manifest", "duplicate logical elaboration dependency")
+        loaded[label] = path
+    expected = {("repository/" + path.relative_to(ROOT).as_posix()): sha for path, sha in checkout_rtl.items()}
+    expected.update({"configured/hw/" + key: value for key, value in CONFIGURED_HEADER_SHA256.items()})
+    expected.update(TOOL_MANIFEST_SHA256)
+    expected["derived-stock-core/" + DERIVED_NAME] = DERIVED_SHA
+    if len(expected) != 170 or fingerprints(loaded) != expected:
+        raise GateError("verilator_input_drift", "not exactly the measured 164 repository and one exact derived core among, 2 configured, 3 tool inputs")
+    return loaded, expected
+
+
+def verify(args, out, receipt, phase):
+    storage = receipt["storage"]
+
+    def sample(first=False):
+        free, size = disk_sample(out)
+        if first:
+            storage["initial_available_bytes"] = free
+        storage["minimum_sampled_available_bytes"] = min(storage.get("minimum_sampled_available_bytes", free), free)
+        storage["peak_sampled_artifact_bytes"] = max(storage.get("peak_sampled_artifact_bytes", size), size)
+        storage["last_sampled_available_bytes"] = free
+        if free < (START if first else ABORT) or size > CAP:
+            raise GateError("storage_envelope", f"{free} available raw bytes, {size} allocated bytes")
+
+    sample(first=True)
+    temporary, configured = out / "tmp", out / "configured"
+    temporary.mkdir()
+    configured.mkdir()
+    env = dict(os.environ, TMPDIR=str(temporary), PYTHONDONTWRITEBYTECODE="1", LC_ALL="C", CCACHE_DISABLE="1", XLEN="64")
+    for name in ("VERILATOR_BIN", "VERILATOR_ROOT", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEFILES",
+                 "OBJCACHE", "CPPFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "CPATH", "CPLUS_INCLUDE_PATH",
+                 "PYTHONPATH", "PYTHONHOME", "BASH_ENV", "ENV"):
+        env.pop(name, None)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    check_stock = None
+
+    def step(label, argv, cwd=out, timeout=STEP_SECONDS, accept_stock=False):
+        phase[0] = label
+        sample()
+        log = out / f"{label}.log"
+        began = time.monotonic()
+        child = None
+        try:
+            with log.open("wb") as stream:
+                child = subprocess.Popen([str(word) for word in argv], cwd=cwd, env=env,
+                                         stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+                try:
+                    while child.poll() is None:
+                        sample()
+                        remaining = timeout - (time.monotonic() - began)
+                        if remaining <= 0:
+                            raise GateError("step_timeout", f"{label} exceeded its {timeout}s bound")
+                        try:
+                            child.wait(timeout=min(remaining, POLL_SECONDS))
+                        except subprocess.TimeoutExpired:
+                            pass
+                    if group_exists(child.pid):
+                        raise GateError("live_process_group", "tool subprocesses outlived the leader")
+                finally:
+                    if child.poll() is None or group_exists(child.pid):
+                        stop_group(child)
+            sample()
+            if time.monotonic() - began > timeout:
+                raise GateError("step_timeout", f"{label} exceeded its {timeout}s bound")
+            if child.returncode != 0:
+                raise GateError("unexpected_exit", f"{label} returned {child.returncode}; see {log.name}")
+        finally:
+            if log.is_file():
+                receipt["steps"][label] = {
+                    "exit_code": child.returncode if child is not None else None,
+                    "log_sha256": digest(log), "limit_seconds": timeout,
+                    "seconds": round(time.monotonic() - began, 3),
+                }
+        transcript = log.read_bytes().decode("utf-8", errors="strict")
+        if accept_stock:
+            try:
+                receipt["steps"][label]["stock_diagnostics"] = check_stock(transcript)
+            except RuntimeError as error:
+                raise GateError("unexpected_stock_diagnostics", str(error)) from error
+        elif DIAGNOSTIC.search(transcript):
+            raise GateError("unexpected_tool_diagnostic", f"{label} reported an unlisted diagnostic")
+        return transcript
+
+    phase[0] = "inputs"
+    all_pins = {**FROZEN_PINS, **NEW_PINS}
+    if (len(FROZEN_PINS) != 167 or len(NEW_PINS) != 3 or len(all_pins) != 170 or len(PARTS) != 30
+            or set(FROZEN_PINS) & set(NEW_PINS) or set(NEW_PINS) != {str(SERVICE), str(TOP_FILE), str(CPP)}
+            or not {str(p) for p in PARTS}.issubset(all_pins)
+            or manifest_sha(FROZEN_PINS) != FROZEN_SHA256):
+        raise GateError("invalid_source_scope", "invalid list of published or new service inputs")
+    source_paths = {p: ROOT / p for p in (*all_pins, RUNNER.as_posix())}
+    if any(p.resolve(strict=True) != p or not p.is_file() for p in source_paths.values()):
+        raise GateError("unsealed_source_path", "inputs must be direct checkout files")
+    sources = fingerprints(source_paths)
+    if len(sources) != 171 or any(sources[p] != sha for p, sha in all_pins.items()):
+        raise GateError("source_drift", "a published or released bench input differs from its sealed bytes")
+    rtl_ledger = {name: sha for name, sha in all_pins.items() if Path(name).suffix in (".sv", ".vh") and name != CORE_SOURCE.as_posix()}
+    if len(rtl_ledger) != 164 or manifest_sha(rtl_ledger) != RTL_SHA256:
+        raise GateError("invalid_rtl_scope", "checkout Verilator input projection differs")
+    checkout_rtl = {ROOT / name: sha for name, sha in rtl_ledger.items()}
+    if any(FROZEN_PINS.get(rec["path"]) != rec["source_sha256"] for rec in STOCK_RECORDS):
+        raise GateError("unbound_stock_warning_source", "diagnostic from an unpinned source")
+    check_stock = check_stock_diagnostics
+    verilator, make, cxx = (executable(name) for name in (args.verilator, args.make, "c++"))
+    tool_paths = {"verilator_launcher": verilator, "make": make, "cxx": cxx}
+    tools = fingerprints(tool_paths)
+    controls = reject_counter_controls()
+    receipt.update(
+        source_sha256=sources, frozen_dependency_sha256=FROZEN_SHA256, checkout_hdl_sha256=RTL_SHA256,
+        tool_launcher_sha256=tools, rejected_parser_controls=controls,
+        inherited_warning_baseline={"count": len(STOCK_RECORDS), "records": STOCK_RECORDS, "steps": ["lint", "translate"]},
+    )
+
+    text = step("verilator.version", [verilator, "--version"], timeout=10)
+    if re.match(r"^Verilator 5\.050(?=\s|$)", text) is None:
+        raise GateError("verilator_version", "the configured gate requires pinned Verilator 5.050")
+    receipt["verilator_version"] = VERSION
+    (configured / "hw").mkdir()
+    gen = ROOT / "ci/gen_config.py"
+    common_config = ("--xlen", "64", "--format", "verilog")
+    step("configure_config", [sys.executable, gen, "--config", ROOT / "VX_config.toml", *common_config,
+         "--output", configured / "hw/VX_config.vh"], cwd=configured, timeout=30)
+    step("configure_types", [sys.executable, gen, "--config", ROOT / "VX_types.toml", *common_config,
+         "--resolved", "--output", configured / "hw/VX_types.vh"], cwd=configured, timeout=30)
+    config_paths = {name: configured / "hw" / name for name in CONFIGURED_HEADER_SHA256}
+    if any(p.resolve(strict=True) != p for p in config_paths.values()) or fingerprints(config_paths) != CONFIGURED_HEADER_SHA256:
+        raise GateError("configured_headers_changed", "isolated B2 XLEN64 generated headers do not match")
+    receipt["configured_header_sha256"] = CONFIGURED_HEADER_SHA256
+    base = [verilator, "--language", "1800-2012", "-DSIMULATION", "-DNDEBUG", "-DASSERTIONS",
+            *CONFIG_FLAGS, "--assert", "-Wall", "--top-module", TOP,
+            *(f"-I{p}" for p in [configured / "hw", *(ROOT / p for p in INCLUDES)])]
+    derived = out / "derived-stock-core"
+    step("derive_core", [sys.executable, ROOT / DERIVER, "--source", ROOT / CORE_SOURCE,
+                         "--out-dir", derived], timeout=20)
+    derived_file = derived / DERIVED_NAME
+    derived_manifest = derived / "p60-core-wiring.json"
+    if (sorted(x.name for x in derived.iterdir()) != sorted([DERIVED_NAME, "p60-core-wiring.json"])
+            or digest(derived_file) != DERIVED_SHA or digest(derived_manifest) != DERIVED_MANIFEST_SHA):
+        raise GateError("derived_core_drift", "the exact private core transformation changed")
+    receipt["derived_core"] = {"stock_source": CORE_SOURCE.as_posix(), "stock_sha256": digest(ROOT / CORE_SOURCE),
+        "transformer": DERIVER.as_posix(), "transformer_sha256": digest(ROOT / DERIVER),
+        "derived_sha256": DERIVED_SHA, "inverse_receipt_sha256": DERIVED_MANIFEST_SHA}
+    sources_argv = [*(ROOT / p for p in PARTS[:-1]), derived_file, ROOT / PARTS[-1]]
+    # Only the two front-end actions transport the exact measured stock
+    # diagnostics. Compilation and simulation stay strictly diagnostic-free.
+    lint = step("lint", [*base, "-Wno-fatal", "--lint-only", "--Mdir", out / "lint", *sources_argv],
+                accept_stock=True)
+    receipt["rejected_warning_controls"] = reject_stock_controls(check_stock, lint)
+    obj = out / "obj"
+    step("translate", [*base, "-Wno-fatal", "--cc", "--exe", "--output-split", "0", "--Mdir", obj,
+                       "-CFLAGS", "-std=c++17", *sources_argv, ROOT / CPP], accept_stock=True)
+    phase[0] = "elaboration_manifest"
+    classes = obj / f"V{TOP}_classes.mk"
+    if re.search(r"^VM_PARALLEL_BUILDS = 0$", classes.read_text(encoding="utf-8"), re.MULTILINE) is None:
+        raise GateError("parallel_or_pch_build", "generated build did not disable split/PCH compilation")
+    manifest = obj / f"V{TOP}__verFiles.dat"
+    loaded, loaded_hashes = discover(manifest, out, configured, checkout_rtl)
+    commands = [row for row in manifest.read_text(encoding="utf-8").splitlines()
+                if row.startswith("C ")]
+    if len(commands) != 1 or not commands[0][2:].startswith(chr(34)) or not commands[0].endswith(chr(34)):
+        raise GateError("unbound_verilator_command", "missing sole actual Verilator command")
+    words = shlex.split(commands[0][3:-1])
+    if (words.count("--top-module") != 1 or words[words.index("--top-module")+1] != TOP
+            or any(word.lstrip("-").split("=", 1)[0] == "prefix" for word in words)
+            or words.count(str(ROOT / CPP)) != 1 or words.count(str(derived_file)) != 1
+            or str(ROOT / CORE_SOURCE) in words
+            or [w for w in words if w.endswith((".cpp", ".cxx", ".cc", ".c", ".C", ".cu"))] != [str(ROOT / CPP)]
+            or words.count("--exe") != 1 or words.count("--cc") != 1
+            or not {"--assert", "-DASSERTIONS"}.issubset(words)):
+        raise GateError("unbound_verilator_command", "actual command differs from exact trial binding")
+    receipt["verilator_command_binding"] = {"hdl_top": TOP, "cpp_fixture": CPP.as_posix(), "explicit_prefix": False}
+    manifests = (digest(manifest), digest(classes))
+    receipt.update(verilator_input_sha256=loaded_hashes, manifest_sha256=manifests[0], classes_sha256=manifests[1])
+    cxx_cmd = shlex.quote(str(cxx))
+    step("compile", [make, "-j1", "-f", f"V{TOP}.mk", "OBJCACHE=", "VM_PARALLEL_BUILDS=0",
+                     f"CXX={cxx_cmd}", f"LINK={cxx_cmd}"], cwd=obj)
+    if any(p.suffix in (".gch", ".pch") for p in out.rglob("*")):
+        raise GateError("unexpected_pch", "focused run generated a precompiled header")
+    binary = obj / f"V{TOP}"
+    binary_sha = digest(binary)
+    result = counters(step("simulate", [binary], timeout=SIM_SECONDS))
+    phase[0] = "postflight"
+    sample()
+    if (fingerprints(source_paths) != sources or fingerprints(tool_paths) != tools
+            or fingerprints(loaded) != loaded_hashes or fingerprints(config_paths) != CONFIGURED_HEADER_SHA256
+            or digest(derived_manifest) != DERIVED_MANIFEST_SHA
+            or (digest(manifest), digest(classes)) != manifests or digest(binary) != binary_sha):
+        raise GateError("verification_inputs_changed", "a bound source, tool, generated header or model changed")
+    receipt.update(counts=result, binary_sha256=binary_sha, assertions_enabled=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out-dir", required=True, type=Path, help="New or empty evidence directory outside the checkout")
+    parser.add_argument("--verilator", default="verilator", help="Project-pinned Verilator 5.050")
+    parser.add_argument("--make", default="make")
+    args = parser.parse_args()
+    out = args.out_dir.resolve()
+    if out.is_relative_to(ROOT):
+        parser.error("--out-dir must be outside the checkout")
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        parser.error("--out-dir must be empty")
+    receipt = {
+        "schema_version": 1,
+        "scope": "opt-in two actual private RV64 stock barrier endpoints consuming independent P62 roles; "
+                 "modeled guarded backend, no shared CPU/HBM coherence, legacy ABI, default route or physical claim",
+        "bound_direct_source": SEALED_DIRECT_SOURCE,
+        "private_core_configuration": "two separate instances of one exact derived private RV64 core, 4x4, no F/D/VM, actual DXA direct LMEM, default stock source unchanged",
+        "xlen": 64,
+        "assertion_flags": list(ASSERTION_ARGS),
+        "storage": {
+            "free_floor_bytes": FLOOR, "required_initial_free_bytes": START, "sampled_abort_bytes": ABORT,
+            "artifact_cap_bytes": CAP, "sample_interval_seconds": POLL_SECONDS,
+        },
+        "steps": {},
+    }
+    phase = ["preflight"]
+    try:
+        verify(args, out, receipt, phase)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        code = error.code if isinstance(error, GateError) else "io_or_tool_setup_failure"
+        receipt.update(outcome="fail", failure={"phase": phase[0], "code": code})
+        print(f"{phase[0]}: {error}", file=sys.stderr)
+    else:
+        receipt["outcome"] = "pass"
+    (out / "summary.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    print(f"DXA paired private RV64 grouped-role barriers {receipt['outcome'].upper()}: summary.json")
+    return int(receipt["outcome"] != "pass")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -537,8 +537,8 @@ module tb_dxa_v2_rv64_guarded_role_pair_service_top import VX_gpu_pkg::*; import
     assign dxa_req_valid[ROLE] = dxa_if.req_valid;
     `UNUSED_VAR (dxa_if.req_data)
 
-    // Slot 0's real service write terminates at the same stock SRAM read by
-    // the RV64 firmware. Test seed/audit uses its separate direct DMA mode.
+    // Each real service write terminates in the selected core's stock SRAM.
+    // That firmware reads the same SRAM; seed/audit uses direct DMA.
     VX_mem_bus_if #(
         .DATA_SIZE(DXA_LMEM_WORD_SIZE), .TAG_WIDTH(DXA_LMEM_OUT_TAG_W),
         .ATTR_WIDTH(DXA_LMEM_ATTR_W), .ADDR_WIDTH(DXA_LMEM_ADDR_W)

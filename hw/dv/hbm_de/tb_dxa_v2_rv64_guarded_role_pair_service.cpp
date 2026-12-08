@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The actual P41 and real stock SRAM are recorded independently of real
-// one-core RV64 firmware, P53 and role 0. Role 1 is a held projection sink,
-// not a second stock CPU, barrier, or event-generation model.
+// The real common P41 and both stock SRAMs are recorded independently
+// of both private stock RV64 firmware instances and their P53 results.
+// Each core can reach its real local barrier without waiting for its peer.
 #include "Vtb_dxa_v2_rv64_guarded_role_pair_service_top.h"
 #include <verilated.h>
 
