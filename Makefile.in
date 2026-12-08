@@ -1259,3 +1259,18 @@ wave16-dxa-rv64-guarded-role-pair-exec-media:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_v2_rv64_guarded_role_pair_exec_media.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_DXA_RV64_GUARDED_ROLE_PAIR_EXEC_MEDIA_MAKE)"
+
+# Opt-in AXI read-ahead with actual shared HBM guard, masked writer and modeled PHY.
+.PHONY: wave16-hbm3e-axi-guarded-read-ahead
+W16_HBM3E_AXI_GUARDED_READ_AHEAD_OUT ?= $(CURDIR)/wave16-hbm3e-axi-guarded-read-ahead
+W16_HBM3E_AXI_GUARDED_READ_AHEAD_MAKE ?= make
+W16_HBM3E_AXI_GUARDED_READ_AHEAD_YOSYS ?= yosys
+wave16-hbm3e-axi-guarded-read-ahead:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_AXI_GUARDED_READ_AHEAD_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_AXI_GUARDED_READ_AHEAD_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_guarded_read_ahead.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AXI_GUARDED_READ_AHEAD_MAKE)" \
+		--yosys "$(W16_HBM3E_AXI_GUARDED_READ_AHEAD_YOSYS)"
