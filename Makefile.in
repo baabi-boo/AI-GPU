@@ -1367,3 +1367,16 @@ wave16-hbm3e-banked-guarded-rs-codeword-top:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_codeword_top.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_BANKED_GUARDED_RS_CODEWORD_TOP_MAKE)"
+
+# Opt-in independent lane-local RS1 patrol controls and receipts.
+.PHONY: wave16-hbm3e-banked-guarded-rs-patrol-service
+W16_HBM3E_BANKED_GUARDED_RS_PATROL_SERVICE_OUT ?= $(CURDIR)/wave16-hbm3e-banked-guarded-rs-patrol-service
+W16_HBM3E_BANKED_GUARDED_RS_PATROL_SERVICE_MAKE ?= make
+wave16-hbm3e-banked-guarded-rs-patrol-service:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_BANKED_GUARDED_RS_PATROL_SERVICE_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_BANKED_GUARDED_RS_PATROL_SERVICE_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_banked_guarded_rs_patrol_service.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_BANKED_GUARDED_RS_PATROL_SERVICE_MAKE)"
