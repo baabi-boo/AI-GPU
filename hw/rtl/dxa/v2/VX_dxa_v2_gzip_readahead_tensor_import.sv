@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 `include "VX_define.vh"
 
-// Opt-in programmable tensor view over one verified gzip import. The
-// actual P49 full-record acknowledgment is the sole authority for the
-// P32 payload window: one 64-byte beat, never the larger writable grant.
-// P32 reads the separate live LE128 descriptor and validates the tensor
-// and swizzled destination ranges before the real P9 transfer accepts.
+// Opt-in programmable tensor view of a verified gzip record: one 64-byte
+// beat by default, or two full beats. Only the exact accepted successful
+// store receipt grants the payload window, never a failed prefix or the
+// larger writable window. P32 reads the separate live LE128 descriptor
+// and proves the source and swizzled destination before P9 accepts.
 //
 // The trusted binder keeps its metadata immutable through fetch, and
 // the record and selected bank endpoint assignments exclusive through
 // accepted host retirement. lease_valid reports only local occupancy.
 // This does not establish stock routing, global isolation, atomic
-// storage, rollback, replay protection or a reset fence.
+// storage, partial HBM tails, rollback, replay protection or a reset fence.
 module VX_dxa_v2_gzip_readahead_tensor_import #(
     parameter integer ADDR_WIDTH = 48,
     parameter integer LMEM_ADDR_WIDTH = 18,
@@ -23,7 +23,9 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     parameter integer DE_HISTORY_BYTES = 65536,
     parameter logic [GUARD_TAG_BITS-1:0] SOURCE_READ_TAG = GUARD_TAG_BITS'(8'hd0),
     parameter logic [GUARD_TAG_BITS-1:0] CTA_READ_TAG = GUARD_TAG_BITS'(8'hd1),
-    localparam integer COUNT_WIDTH = LMEM_ADDR_WIDTH + 1
+    parameter integer RECORD_BYTES = 64,
+    localparam integer COUNT_WIDTH = LMEM_ADDR_WIDTH + 1,
+    localparam integer RECORD_COUNT_BITS = (RECORD_BYTES == 128) ? 8 : 7
 ) (
     input wire                                     clk,
     input wire                                     reset,
@@ -87,8 +89,8 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     output logic                                   rsp_gzip_valid,
     output logic  [2:0]                            rsp_gzip_status,
     output logic  [2:0]                            rsp_raw_error,
-    output logic  [6:0]                            rsp_staged_bytes,
-    output logic  [6:0]                            rsp_committed_bytes,
+    output logic  [RECORD_COUNT_BITS-1:0]           rsp_staged_bytes,
+    output logic  [RECORD_COUNT_BITS-1:0]           rsp_committed_bytes,
     output logic                                   rsp_fetch_valid,
     output logic  [2:0]                            rsp_fetch_status,
     output logic  [1:0]                            rsp_fetch_meta_beats,
@@ -133,8 +135,8 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     wire store_rsp_gzip_valid;
     wire [2:0] store_rsp_gzip_status;
     wire [2:0] store_rsp_raw_error;
-    wire [6:0] store_rsp_staged_bytes;
-    wire [6:0] store_rsp_committed_bytes;
+    wire [RECORD_COUNT_BITS-1:0] store_rsp_staged_bytes;
+    wire [RECORD_COUNT_BITS-1:0] store_rsp_committed_bytes;
 
     wire fetch_rsp_valid, fetch_rsp_ready;
     wire [JOB_TAG_BITS-1:0] fetch_rsp_tag;
@@ -177,16 +179,19 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     localparam integer LMEM_WIDE = COUNT_WIDTH + 1;
     localparam [HBM_WIDE-1:0] HBM_END = HBM_WIDE'(32'h80000000);
     localparam [LMEM_WIDE-1:0] LMEM_END = LMEM_WIDE'(LMEM_ENDPOINT_ROWS) << 5;
-    localparam [6:0] RECORD_BYTES = 7'd64;
+    localparam integer BEAT_BYTES = 64;
+    localparam bit TWO_BEATS = RECORD_BYTES == 128;
+    localparam bit RECORD_GEOMETRY_OK = RECORD_BYTES == BEAT_BYTES || TWO_BEATS;
+    localparam [RECORD_COUNT_BITS-1:0] RECORD_LENGTH = RECORD_COUNT_BITS'(RECORD_BYTES);
     localparam [2:0] OK = 3'd0, BAD_CONTEXT = 3'd1, STORE_FAIL = 3'd2,
                      FETCH_FAIL = 3'd3, CTA_FAIL = 3'd4, PROTOCOL_FAIL = 3'd5;
-    localparam [2:0] STORE_OK = 3'd0, STORE_PROTOCOL = 3'd4,
+    localparam [2:0] STORE_OK = 3'd0, STORE_WRITE_FAIL = 3'd3, STORE_PROTOCOL = 3'd4,
                      FETCH_ACCEPTED = 3'd0, FETCH_PROTOCOL = 3'd5, GZIP_OK = 3'd0;
     localparam [1:0] VERIFY_OK = 2'd0, SOURCE_OK = 2'd0, CTA_OK = 2'd0;
 
     typedef enum logic [2:0] {
         S_IDLE, S_STORE_OFFER, S_STORE_WAIT, S_FETCH_OFFER,
-        S_TENSOR, S_HELD, S_QUARANTINE
+        S_TENSOR, S_HELD, S_QUARANTINE, S_STORE_CHECK
     } state_t;
     state_t state_q;
 
@@ -197,9 +202,9 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     logic [COUNT_WIDTH-1:0] lmem_window_base_q, lmem_window_end_q, expected_bytes_q;
     logic child_admitted_q, suspect_q;
 
-    // The whole trusted metadata interval must exclude the sole HBM beat
-    // this submission can write. The independent destination write grant
-    // may be larger; it is never forwarded to the untrusted tensor parser.
+    // The entire trusted metadata grant must exclude every beat this
+    // submission can write. The store independently checks the whole
+    // destination against the writable grant and the entire source grant.
     wire [HBM_WIDE-1:0] submitted_record_begin = HBM_WIDE'(cmd_dst_addr);
     wire [HBM_WIDE-1:0] submitted_record_end = submitted_record_begin + HBM_WIDE'(RECORD_BYTES);
     wire [HBM_WIDE-1:0] submitted_descriptor_end = HBM_WIDE'(cmd_desc_addr) + HBM_WIDE'(128);
@@ -221,8 +226,6 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
                         && LMEM_WIDE'(cmd_lmem_window_end) <= LMEM_END;
     wire context_ok = descriptor_ok && record_ok && lmem_context_ok;
 
-    assign cmd_ready = !reset && state_q == S_IDLE;
-    wire cmd_fire = cmd_valid && cmd_ready;
     assign lease_valid = !reset && state_q != S_IDLE;
     assign lease_tag = rsp_tag;
     assign lease_child_admitted = lease_valid && child_admitted_q;
@@ -234,21 +237,34 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     wire store_rsp_owned = state_q == S_STORE_WAIT && store_rsp_tag == rsp_tag;
     assign store_rsp_ready = !reset && store_rsp_owned;
     wire store_rsp_fire = store_rsp_valid && store_rsp_ready;
-    wire store_success_shape = store_rsp_committed_bytes == RECORD_BYTES
-                             && store_rsp_verify_valid && store_rsp_verify_status == VERIFY_OK
+    wire store_checked_record = store_rsp_verify_valid && store_rsp_verify_status == VERIFY_OK
                              && store_rsp_source_valid && store_rsp_source_status == SOURCE_OK
                              && store_rsp_source_bytes == input_bytes_q
                              && store_rsp_gzip_valid && store_rsp_gzip_status == GZIP_OK
-                             && store_rsp_raw_error == 0 && store_rsp_staged_bytes == RECORD_BYTES;
+                             && store_rsp_raw_error == 0 && store_rsp_staged_bytes == RECORD_LENGTH;
+    wire store_success_shape = store_rsp_committed_bytes == RECORD_LENGTH && store_checked_record;
+    // In the two-beat mode only a real WRITE-stage failure may retain the
+    // exact previously paid lower beat. Its verified data is not a grant.
+    wire store_failed_prefix_ok = store_rsp_committed_bytes == 0
+                               || (TWO_BEATS && store_checked_record
+                                   && store_rsp_committed_bytes == RECORD_COUNT_BITS'(BEAT_BYTES)
+                                   && (store_rsp_status == STORE_WRITE_FAIL || store_rsp_status == STORE_PROTOCOL));
     wire bad_store_terminal = store_rsp_fire && ((store_rsp_status == STORE_OK)
                             ? !store_success_shape
-                            : store_rsp_status > STORE_PROTOCOL || store_rsp_committed_bytes != 0);
+                            : store_rsp_status > STORE_PROTOCOL || !store_failed_prefix_ok
+                                || (TWO_BEATS && store_rsp_status == STORE_WRITE_FAIL && !store_checked_record));
 
-    // The widened end was proved inside the physical aperture before
-    // launch. Its exclusive value (including 0x80000000) fits the P32
-    // 32-bit window. No metadata bytes supply either bound.
+    // The descriptor gets only the successful store's captured length in
+    // the states it actually owns. Outside those states, the new mode's
+    // interval has no payload authority, even after a paid lower prefix.
+    // The widened preflight limit includes 0x80000000, which fits P32.
+    wire [RECORD_COUNT_BITS-1:0] fetch_payload_bytes =
+        (state_q == S_FETCH_OFFER || state_q == S_TENSOR) ? rsp_committed_bytes : '0;
+    wire [31:0] paid_payload_end =
+        32'(lease_intermediate_addr) + 32'(fetch_payload_bytes);
     wire [31:0] fetch_payload_window_base = 32'(lease_intermediate_addr);
-    wire [31:0] fetch_payload_window_end = fetch_payload_window_base + 32'(RECORD_BYTES);
+    wire [31:0] fetch_payload_window_end = TWO_BEATS ? paid_payload_end
+                                        : fetch_payload_window_base + 32'(RECORD_BYTES);
     wire fetch_cmd_valid = !reset && state_q == S_FETCH_OFFER;
     wire fetch_cmd_fire = fetch_cmd_valid && fetch_cmd_ready;
     wire fetch_rsp_owned = state_q == S_TENSOR && !rsp_fetch_valid && fetch_rsp_tag == rsp_tag;
@@ -283,17 +299,30 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
                                    ? (fetch_rsp_meta_beats != 2'd2 || !(child_admitted_q || cta_cmd_fire))
                                    : (fetch_rsp_corrected || child_admitted_q || cta_cmd_fire)));
     wire bad_agg_terminal = agg_fire && agg_outcome == CTA_OK && !agg_success_shape;
-    wire local_fault_now = (store_rsp_valid && !store_rsp_owned)
+    // Registered child diagnostics veto fresh permission, not work
+    // already offered to a child. A stale or malformed result cannot
+    // replace the genuine receipt required by an existing obligation.
+    wire child_protocol_fault = TWO_BEATS
+        && ((|source_guard_protocol_fault) || source_protocol_fault || verify_protocol_fault
+            || store_protocol_fault || fetch_protocol_fault || cta_guard_protocol_fault
+            || cta_receiver_protocol_fault || cta_dispatch_protocol_fault);
+    wire local_fault_now = child_protocol_fault || (store_rsp_valid && !store_rsp_owned)
                         || (fetch_rsp_valid && !fetch_rsp_owned)
                         || (dxa_cmd_valid && !cta_cmd_owned) || (agg_valid && !agg_owned)
-                        || bad_store_terminal || bad_fetch_terminal || bad_agg_terminal;
+                        || bad_store_terminal || bad_fetch_terminal || bad_agg_terminal
+                        || (TWO_BEATS && store_rsp_fire && store_rsp_status == STORE_PROTOCOL);
+    assign cmd_ready = !reset && RECORD_GEOMETRY_OK && state_q == S_IDLE
+                    && (!TWO_BEATS || !(import_protocol_fault || local_fault_now));
+    wire cmd_fire = cmd_valid && cmd_ready;
     wire store_committed_clean = store_rsp_fire && store_rsp_status == STORE_OK && store_success_shape
                               && !suspect_q && !local_fault_now;
+    wire paid_store_authorizes_fetch = rsp_store_valid && rsp_store_status == STORE_OK
+                                   && rsp_committed_bytes == RECORD_LENGTH;
     wire tensor_complete = rsp_fetch_valid && (!child_admitted_q || rsp_agg_valid);
 
     VX_de_gzip_readahead_store #(
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(25), .JOB_TAG_BITS(JOB_TAG_BITS),
-        .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(SOURCE_READ_TAG)
+        .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(SOURCE_READ_TAG), .RECORD_BYTES(RECORD_BYTES)
     ) u_store (
         .clk, .reset, .cmd_valid(store_cmd_valid), .cmd_ready(store_cmd_ready), .cmd_tag(rsp_tag),
         .cmd_base(base_q), .cmd_bytes(input_bytes_q), .cmd_window_base(window_base_q),
@@ -462,10 +491,25 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
                     state_q <= S_STORE_WAIT;
                 S_STORE_WAIT: if (store_rsp_fire) begin
                     if (store_committed_clean) begin
-                        state_q <= S_FETCH_OFFER;
+                        state_q <= TWO_BEATS ? S_STORE_CHECK : S_FETCH_OFFER;
                     end else begin
                         rsp_status <= (suspect_q || local_fault_now) ? PROTOCOL_FAIL : STORE_FAIL;
                         state_q <= S_HELD;
+                    end
+                end
+                S_STORE_CHECK: begin
+                    // Distinguish acceptance of the completed store from
+                    // new permission. Observe any child fault registered
+                    // on that edge before issuing a descriptor request.
+                    if (!TWO_BEATS) begin
+                        import_protocol_fault <= 1'b1;
+                        state_q <= S_QUARANTINE;
+                    end else if (!paid_store_authorizes_fetch || suspect_q || local_fault_now) begin
+                        rsp_status <= PROTOCOL_FAIL;
+                        import_protocol_fault <= 1'b1;
+                        state_q <= S_HELD;
+                    end else begin
+                        state_q <= S_FETCH_OFFER;
                     end
                 end
                 S_FETCH_OFFER: if (fetch_cmd_fire)
@@ -476,9 +520,9 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
                         expected_bytes_q <= dxa_cmd_expected_bytes;
                     end
                     if (tensor_complete) begin
-                        // A fetched view can write more or less than 64
-                        // bytes, or fail after issuing. The HBM receipt is
-                        // independent of the per-CTA committed counts.
+                        // An admitted tensor can deliver a different
+                        // length or fail after issuing. The HBM receipt
+                        // is independent of the committed counts per CTA.
                         rsp_status <= (suspect_q || local_fault_now) ? PROTOCOL_FAIL
                                     : rsp_fetch_status != FETCH_ACCEPTED ? FETCH_FAIL
                                     : rsp_agg_outcome != CTA_OK ? CTA_FAIL : OK;
@@ -486,7 +530,8 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
                     end
                 end
                 S_HELD: if (rsp_fire)
-                    state_q <= S_IDLE;
+                    state_q <= TWO_BEATS && (import_protocol_fault || local_fault_now)
+                             ? S_QUARANTINE : S_IDLE;
                 S_QUARANTINE: begin end
                 default: begin
                     import_protocol_fault <= 1'b1;
@@ -498,7 +543,8 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
 
 `ifndef SYNTHESIS
     initial begin
-        if (ADDR_WIDTH < 32 || ADDR_WIDTH > 48 || LMEM_ADDR_WIDTH < 7 || LMEM_ADDR_WIDTH > 30
+        if (!RECORD_GEOMETRY_OK
+            || ADDR_WIDTH < 32 || ADDR_WIDTH > 48 || LMEM_ADDR_WIDTH < 7 || LMEM_ADDR_WIDTH > 30
             || DIM_WIDTH < 1 || DIM_WIDTH > 16
             || (NUM_CTA != 1 && NUM_CTA != 3 && NUM_CTA != 8) || JOB_TAG_BITS < 1
             || (GUARD_TAG_BITS != 7 && GUARD_TAG_BITS != 8)
@@ -511,10 +557,12 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     assert property (@(posedge clk) disable iff (reset)
         cmd_fire && !context_ok |=> rsp_valid && rsp_status == BAD_CONTEXT && !(|guard_req_valid));
     assert property (@(posedge clk) disable iff (reset)
-        $rose(fetch_cmd_valid) |-> $past(store_committed_clean));
+        $rose(fetch_cmd_valid) |-> $past(TWO_BEATS
+            ? (state_q == S_STORE_CHECK && paid_store_authorizes_fetch && !suspect_q && !local_fault_now)
+            : store_committed_clean));
     assert property (@(posedge clk) disable iff (reset)
         (fetch_cmd_valid || guard_req_valid[3] || cta_cmd_valid || guard_req_valid[4])
-        |-> rsp_store_valid && rsp_store_status == STORE_OK && rsp_committed_bytes == RECORD_BYTES);
+        |-> paid_store_authorizes_fetch);
     assert property (@(posedge clk) disable iff (reset)
         fetch_cmd_valid |-> (HBM_WIDE'(lease_intermediate_addr) + HBM_WIDE'(RECORD_BYTES) <= HBM_END)
         && (HBM_WIDE'(fetch_payload_window_end) - HBM_WIDE'(fetch_payload_window_base) == HBM_WIDE'(RECORD_BYTES))
@@ -538,7 +586,7 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
     assert property (@(posedge clk) disable iff (reset)
         rsp_valid |-> lease_valid && !cmd_ready);
     assert property (@(posedge clk) disable iff (reset)
-        rsp_valid && rsp_status == OK |-> rsp_store_valid && rsp_committed_bytes == RECORD_BYTES
+        rsp_valid && rsp_status == OK |-> rsp_store_valid && rsp_committed_bytes == RECORD_LENGTH
         && rsp_fetch_valid && rsp_fetch_status == FETCH_ACCEPTED && child_admitted_q
         && rsp_agg_valid && rsp_agg_outcome == CTA_OK);
     assert property (@(posedge clk) disable iff (reset)
@@ -550,5 +598,32 @@ module VX_dxa_v2_gzip_readahead_tensor_import #(
             rsp_agg_valid, rsp_agg_cta_mask, rsp_agg_notified_mask, rsp_agg_outcome, rsp_agg_status,
             rsp_agg_codec_status, rsp_agg_bytes, lease_intermediate_addr, lease_desc_addr,
             lease_cta_mask, lease_child_admitted}));
+
+    if (TWO_BEATS) begin : g_two_beat_assertions
+        assert property (@(posedge clk) disable iff (reset)
+            store_committed_clean |=> state_q == S_STORE_CHECK && paid_store_authorizes_fetch
+                && !fetch_cmd_valid && !guard_req_valid[3] && !guard_req_valid[4]);
+        assert property (@(posedge clk) disable iff (reset)
+            fetch_cmd_valid |-> HBM_WIDE'(paid_payload_end) <= HBM_END
+                && fetch_payload_bytes == RECORD_LENGTH
+                && fetch_payload_window_end == 32'(paid_payload_end));
+        assert property (@(posedge clk) disable iff (reset)
+            fetch_cmd_valid && !fetch_cmd_ready |=> fetch_cmd_valid && $stable({
+                rsp_tag, lease_desc_addr, desc_window_base_q, desc_window_end_q, fetch_payload_window_base,
+                fetch_payload_window_end, lmem_base_q, lmem_window_base_q, lmem_window_end_q, lease_cta_mask}));
+        assert property (@(posedge clk) disable iff (reset)
+            store_rsp_fire && store_rsp_status != STORE_OK |=> rsp_valid
+                && !fetch_cmd_valid && !cta_cmd_valid && !guard_req_valid[3] && !guard_req_valid[4]);
+        assert property (@(posedge clk) disable iff (reset)
+            store_rsp_fire && store_rsp_status == STORE_WRITE_FAIL && !bad_store_terminal
+                && !suspect_q && !local_fault_now |=> rsp_valid && rsp_status == STORE_FAIL
+                && rsp_committed_bytes == $past(store_rsp_committed_bytes));
+        assert property (@(posedge clk) disable iff (reset)
+            rsp_valid && rsp_committed_bytes == RECORD_COUNT_BITS'(BEAT_BYTES)
+                |-> rsp_status != OK && !rsp_fetch_valid && !rsp_agg_valid && !lease_child_admitted
+                && !fetch_cmd_valid && !cta_cmd_valid && !guard_req_valid[3] && !guard_req_valid[4]);
+        assert property (@(posedge clk) disable iff (reset)
+            import_protocol_fault |-> !cmd_ready);
+    end
 `endif
 endmodule

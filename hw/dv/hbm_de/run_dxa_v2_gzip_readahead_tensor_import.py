@@ -126,10 +126,10 @@ FROZEN_PINS = {
 NEW_PINS = {
     'hw/dv/hbm_de/tb_dxa_v2_gzip_readahead_tensor_import.cpp': 'dc9b8b5118c909fcc927205b161faec29a01b9e88cef8168cde7ed950f4b4015',
     'hw/dv/hbm_de/tb_dxa_v2_gzip_readahead_tensor_import_top.sv': '5fb46e02ee96f3bdba144870b578a83adcfd1aa5d7fd3a614863af1a2cbc6cf6',
-    'hw/rtl/dxa/v2/VX_dxa_v2_gzip_readahead_tensor_import.sv': 'b3e2936a8e5260a622255046718a633bebb8c50ad40fd980ba2cf1321e72e4c6',
+    'hw/rtl/dxa/v2/VX_dxa_v2_gzip_readahead_tensor_import.sv': 'fdfa878eed218d3318b1f0557d9491142bcfc1a98deb1d96e55a6b297f2b63a5',
 }
 FROZEN_SHA256 = 'e6c64418d9674057022990d9f80d05523f03f28536ee0a7cce0185c374e6b2ac'
-RTL_SHA256 = '7e9745a81937728a532937e1a7a4de7c4912f1b6208e47a0ef3b1e5f8b0aa51d'
+RTL_SHA256 = 'ff288558a737bd256af02392200ceac3f36eaf5dcd133ea5f3686ac25af76ab7'
 CONFIGURED_HEADER_SHA256 = {
     'VX_config.vh': 'd9a123de82f2fce0a7f5df526be6498c899e379cc0e63613c1534711e5566508',
     'VX_types.vh': '1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120',
