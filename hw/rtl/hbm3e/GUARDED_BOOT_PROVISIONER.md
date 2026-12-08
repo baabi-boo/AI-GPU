@@ -87,3 +87,16 @@ accepted writes, and provides no indistinguishable equal-token replay
 guarantee across reset. Reopening after failure requires a full new proven
 session. No physical-board qualification, ongoing integrity scan, general
 host I/O, instruction handoff, or default GPU integration is claimed here.
+
+Run from an out-of-tree configured build:
+
+```sh
+make wave16-hbm3e-guarded-boot-provisioner W16_VERILATOR=/path/to/verilator
+```
+
+The [exact receipt](../../../../docs/project/evidence/b2-wave-16/w16-hbm3e-guarded-boot-provisioner.json) records 12,003
+checks in 1,811 cycles. It includes true error and
+clean-but-wrong readback through the modeled PHY, explicit acceptance
+of a still-held success under current fault without mount, and the
+last physical beat of the native aperture. No stock core or physical
+media was qualified in this isolated gate.

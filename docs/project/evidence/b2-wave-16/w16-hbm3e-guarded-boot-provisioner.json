@@ -1,0 +1,205 @@
+{
+  "adr": "ADR-007",
+  "baseline": "4a4c5e390bb5282395959c14c26c0e40e63e12da",
+  "checkpoint": "W16-HBM3E-GUARDED-BOOT-PROVISIONER",
+  "counts": {
+    "boots": 11,
+    "checks": 12003,
+    "cycles": 1811,
+    "extra_echoes": 2,
+    "guard_requests": 65,
+    "guard_returns": 65,
+    "held_actual_media_echo": 30,
+    "held_guard_offer": 22,
+    "held_receipt": 77,
+    "held_stream": 1243,
+    "mounts": 1,
+    "native_requests": 65,
+    "native_returns": 65,
+    "phy_errors": 2,
+    "phy_reads": 31,
+    "phy_writes": 34,
+    "receipts": 11,
+    "refused_cold": 7,
+    "refused_refill": 84,
+    "refused_zero": 7,
+    "rejected_clean_mismatch": 1,
+    "rejected_corrected": 1,
+    "stream_accepts": 36,
+    "transport_cuts": 3
+  },
+  "direct_source": {
+    "native_result_sha256": "cb5c041eb031a2613de4fe39e85211e5e6f8b5e4d7a3aee9bbc60248ed95f86a",
+    "revision": "7295608205acd9c4d47857b6c04c7a5a3dc1cebf",
+    "tree": "554f8364a24ecb1f0069559a3a4692ead2de13d5"
+  },
+  "evidence_level": "rtl_verified",
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "invalid_static_window": {
+    "exit": 1,
+    "native_log_sha256": "956ae924c4f05d5628b418ccace86de81fff651a34811b8c1d2aaa2485c7041d",
+    "override": "WINDOW_END=96'h800000000003108000030000",
+    "scope": "Only D0 becomes zero-size; the actual configured top fails at initialization."
+  },
+  "limits": {
+    "core_tile_integrated": false,
+    "cpu_executed": false,
+    "default_route": false,
+    "global_coherence": false,
+    "max_count_all_widths_run": false,
+    "media_rollback": false,
+    "persistent_integrity_attestation": false,
+    "physical_hardware": false
+  },
+  "makefile_in_sha256": "0aeac293771ebe4fdc1509a869d09557a993ecf007bb98d08f54a13bc713d9a7",
+  "named_source": {
+    "revision": "e29f4dc5d690e1d7cedc0322d993fbd5d2165701",
+    "summary_sha256": "bc34ebfa2fabb4e214c0aee86f37687e9a0a469590449c0515f8dd29344288b5",
+    "tree": "5f4fffa797a5e5a364a10812faf7d090e59538b9"
+  },
+  "negative_controls": {
+    "accept-corrected-readback": {
+      "compile_log_sha256": "c1b5cfd08a4262d21e974a2e11b950c3fae67acd85829d7c37c0713de19119fc",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "460c709e0115dffe030cf2995ec3232a3e58fb8e04d1c6cb74f73ed5f70367de",
+      "observation": "hbm3e_guarded_boot_provisioner: case=real-ecc-correction cycle=1045 boot trust did not park exactly on the independent fatal cause",
+      "simulate_log_sha256": "c0dfe2e74109895945703adf9b091e7e53a13d5dc1168d120a9984e77181f403",
+      "source_variant_sha256": "0585bfa15d384e83c1e62c8e6facd709b50f8ec29b7e60fdadf16691831254db",
+      "translate_log_sha256": "264ea7511fec2690b5a9410e48750bc927cd61bbb0371d67a722d734099b5c6d",
+      "witness_scope": "One genuinely corrected, otherwise exact READ no longer caused immediate boot rejection. The checker did not credit corrected contents as trusted."
+    },
+    "accept-high-bit-foreign-tag": {
+      "compile_log_sha256": "bfe559254005debb4cf0ae2e4d28b4985fd814e62c58a460987225e11835b482",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "8a6fbd48d15950f46da127d86f2e15dc666ff12ff40ccab94cbd2cc83e16d75e",
+      "observation": "hbm3e_guarded_boot_provisioner: case=extra-wrong-tag-before-real-echo cycle=1379 boot trust did not park exactly on the independent fatal cause",
+      "simulate_log_sha256": "e7f9a0872e177dfa0eff7fd5f8d6395eb9a87178958b297508a58107175c8562",
+      "source_variant_sha256": "a5ae05256006d6ec209b54de2c917c3f665af1ca3a2bd2b1b53540213d4a6818",
+      "translate_log_sha256": "b835a6c9f0edda4a9b6e9180091268ab1a3d9f192622b505366f3786953cb005",
+      "witness_scope": "An extra full tag with its high bit flipped was accepted logically while the real matched return was still owed. The checker detected missing quarantine before a new trusted prefix was paid."
+    },
+    "mount-before-host-ready": {
+      "compile_log_sha256": "fb79ab64ce9c425ac892ae4acb27620cd02ed67d41adf06fdbe8604f19c938c1",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "45b1eab11c3f5d79364cf9ef904fb0d2a3bcf146d37f2e78e41815baff0b13ba",
+      "observation": "hbm3e_guarded_boot_provisioner: case=positive cycle=298 unaccepted boot receipt could mint run authority, new boot or media",
+      "simulate_log_sha256": "6c47082056fbfb964dd979f445c5957da9640c49c3ba4d78f3bdcbf4b4838b6d",
+      "source_variant_sha256": "4e9babd69fa089ded266c8afa205e899e2dc451cb2d1d67f34c15e2758163c1a",
+      "translate_log_sha256": "fcabed270601353ec1d05033f923a666c336f648c9c8495c9f8398613fcab0f5",
+      "witness_scope": "A previously held success receipt had no host READY. The mutated output asserted the boot authorization pulse; the state machine did not transition to a latched incorrect mount."
+    },
+    "skip-clean-readback-compare": {
+      "compile_log_sha256": "6c5b1977915c156be307ed2db4c3ba3462f74bd3df85873b0cd306eb7d0b0dd6",
+      "compiled_exit_code": 1,
+      "lint_log_sha256": "cd12e114fa188bd422e45b943dc0195caba2870fb9399a383c6fc1352e74c8f1",
+      "observation": "hbm3e_guarded_boot_provisioner: case=clean-codeword-wrong-readback cycle=1334 boot trust did not park exactly on the independent fatal cause",
+      "simulate_log_sha256": "94c580760ad2f02a964dd2c65be9f78dc678c640c3653b1a6e5e2eac60d24f81",
+      "source_variant_sha256": "d016f26bc818cbd9892d66789d94f86e907e7f3f59a260e0f51df8b809739ebf",
+      "translate_log_sha256": "9b9f3ae0737dbcc4e0857c58b1871a4ef8dd66abad0e32966354c756f3bee591",
+      "witness_scope": "A clean, valid ECC codeword carried data different from the accepted host payload. Removing the full comparison suppressed immediate quarantine; no extra trusted prefix was credited by the checker."
+    }
+  },
+  "observed": {
+    "actual_guard_controller_ecc": true,
+    "held_ok_accept_on_current_fault_without_mount": true,
+    "held_ready_gates_mount": true,
+    "last_legal_physical_beat": 33554431,
+    "modeled_phy": true,
+    "range_lengths_beats": [
+      2,
+      1,
+      3
+    ],
+    "sticky_quarantine_and_old_echo_drain": true,
+    "true_clean_exact_read_before_verify": true
+  },
+  "schema_version": 1,
+  "scope": "isolated host boot stream with real HBM guard/controller/SECDED write and clean exact READ, modeled PHY; no stock CPU/firmware, default, cache, coherence or device qualification",
+  "silicon_measured": false,
+  "source_sha256": {
+    "VX_config.toml": "a1c49de52a0373b5f74706528d46bea1181c54f7769dd03994e033c7ddd710bf",
+    "VX_types.toml": "f8eb0b3343f66ebe0a3c9030c8c9150c13638e7c23744b00b2fcf8ce005d5f23",
+    "ci/gen_config.py": "b710a1b80c89d327adf079e61aec9f5d4f950d89342b633b6b00871e50abe165",
+    "hw/dv/hbm_de/run_hbm3e_guarded_boot_provisioner.py": "b30e6ff88847c3ad965e1ea5e4ccf49bf07ca18bc8fb716736d123d93c603f79",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_boot_provisioner.cpp": "127e95035fb75b50ca18f8d50e2a20f91a3a6a3a109fb6741e29bd6671bbf535",
+    "hw/dv/hbm_de/tb_hbm3e_guarded_boot_provisioner_top.sv": "f6c71e1391842d2b339845d7474440a9dabaa544f470bc42ba32dabce8262212",
+    "hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+    "hw/rtl/VX_gpu_pkg.sv": "b6e26da12236279ca4c3a3b158df149045ad3b4cb93ea5facb21f1a4e019d202",
+    "hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+    "hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+    "hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+    "hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_boot_provisioner.sv": "f005fd772f19b17aeb33ccb9c01a874214d3aa255c21cb0e67ab03d4146f6ba8",
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+    "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+    "hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024"
+  },
+  "target": "make wave16-hbm3e-guarded-boot-provisioner",
+  "tool_receipt": {
+    "assertions_enabled": true,
+    "binary_sha256": "0cd521096978613b69b50b0b7dd7883d4f52cd56d9a8c244b7e014a1d730beb6",
+    "classes_sha256": "506586e19019b863e9cca98848c93be8510b2a17b6d88400d9da55382bda6318",
+    "configured_header_sha256": {
+      "VX_config.vh": "ae0d0729b61e6cdb1520cf3eb571329867f73b545f0b5920ae1813ff01a75ca5",
+      "VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120"
+    },
+    "inherited_warning_baseline": {
+      "count": 0,
+      "records": [],
+      "steps": [
+        "lint",
+        "translate"
+      ]
+    },
+    "manifest_sha256": "25e7eb9eb708d04d9651ff5ba9a3d5f99ddcbe9b6ab99f6db6ea21d6f752ffdb",
+    "rejected_parser_controls": 32,
+    "rejected_warning_controls": [
+      "unlisted_diagnostic",
+      "compiler_warning",
+      "verilator_error",
+      "verilator_fatal"
+    ],
+    "storage": {
+      "artifact_cap_bytes": 134217728,
+      "free_floor_bytes": 10737418240,
+      "initial_available_bytes": 11355258880,
+      "last_sampled_available_bytes": 11350802432,
+      "minimum_sampled_available_bytes": 11350802432,
+      "peak_sampled_artifact_bytes": 4456448,
+      "required_initial_free_bytes": 11005853696,
+      "sample_interval_seconds": 0.2,
+      "sampled_abort_bytes": 10871635968
+    },
+    "tool_launcher_sha256": {
+      "cxx": "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d",
+      "make": "8a229baf64671988cfb5af43ba3070c6ce7214cf32bcf96155115559d1466fa7",
+      "verilator_launcher": "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+    },
+    "verilator_command_binding": {
+      "cpp_fixture": "hw/dv/hbm_de/tb_hbm3e_guarded_boot_provisioner.cpp",
+      "explicit_prefix": false,
+      "hdl_top": "tb_hbm3e_guarded_boot_provisioner_top"
+    },
+    "verilator_input_sha256": {
+      "configured/hw/VX_config.vh": "ae0d0729b61e6cdb1520cf3eb571329867f73b545f0b5920ae1813ff01a75ca5",
+      "configured/hw/VX_types.vh": "1896f4b7c3872b40bd0f953e0f200ffa143da631f49150399ca098cc7f5cb120",
+      "repository/hw/dv/hbm_de/tb_hbm3e_guarded_boot_provisioner_top.sv": "f6c71e1391842d2b339845d7474440a9dabaa544f470bc42ba32dabce8262212",
+      "repository/hw/rtl/VX_define.vh": "15b07896d0efee1253a969efa4444cd9d2159b107cc4149258ce37a08c39e0bd",
+      "repository/hw/rtl/VX_gpu_pkg.sv": "b6e26da12236279ca4c3a3b158df149045ad3b4cb93ea5facb21f1a4e019d202",
+      "repository/hw/rtl/VX_platform.vh": "0161f0a9d641fa2c562de7c429ddf4c2bcb518a437b04e5b1ad411bf1067407e",
+      "repository/hw/rtl/VX_scope.vh": "14994f4f9bb6591bf03f2e52ded64351e9859c558919a14e83fe2c72d8fd9008",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_beat_guard.sv": "696abdf3ae060cb191436113caee32e16444b8f790daf19e332d9c1115ead65e",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_controller.sv": "3362bed3e9e1364df63906ff096e109022154f2568e9af580cbcb8255575409b",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_boot_provisioner.sv": "f005fd772f19b17aeb33ccb9c01a874214d3aa255c21cb0e67ab03d4146f6ba8",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_guarded_top.sv": "e32ab05d3e89b1b08c6190ca743fdc8f64ff43b4384ed2bc73801299f5af4226",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_scheduler.sv": "3c7bb748ceeaf761f43b5a192919584c612ab33e00c7825cadb9f80b14dcfa68",
+      "repository/hw/rtl/hbm3e/VX_hbm3e_secded.sv": "fd4b2a4bab1b1f502f660f3c263441c9f108ec12cb8f1c61845ec428d5bb9024",
+      "tool/verilator/bin/verilator_bin": "40a25f2221a514b53ccf4f1ca459f3b9f3060cb0bafd1d8b8f41016664c90586",
+      "tool/verilator/share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
+      "tool/verilator/share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8"
+    },
+    "verilator_version": "5.050"
+  }
+}

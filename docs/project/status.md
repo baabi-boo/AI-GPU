@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`25e6016`](https://github.com/baabi-boo/AI-GPU/commit/25e60167d4875e8b407d42a818a841d8c53d253d)
-counts **96,347 / 500,000 production lines** (19.27%) and **145,250 separate verification lines**.
+The local verified program snapshot at [`e29f4dc`](https://github.com/baabi-boo/AI-GPU/commit/e29f4dc5d690e1d7cedc0322d993fbd5d2165701)
+counts **96,613 / 500,000 production lines** (19.32%) and **146,484 separate verification lines**.
+The [guarded HBM boot provisioner](evidence/b2-wave-16/w16-hbm3e-guarded-boot-provisioner.json) passed 12,003
+checks. Through the real guard/controller and a modeled PHY, the host
+wrote every word in three selected windows and the provisioner read
+each one back for a clean full-beat comparison. Real media errors,
+a correctable read, and a clean ECC codeword with wrong data did not
+qualify boot. A held success receipt did not mount until host
+acceptance, and accepting one during a current transport fault did
+not mount. This is a standalone boot block, not a CPU boot test.
 The [five-client guarded RV64/HBM tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-hbm-tile.json) passed
 94,803 checks with two real stock processors and one real
 guard/controller using a modeled PHY. Both processors' ordinary data

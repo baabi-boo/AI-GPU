@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`25e6016`](https://github.com/baabi-boo/AI-GPU/commit/25e60167d4875e8b407d42a818a841d8c53d253d):
-96,347 production lines and 145,250 separate verification lines. The earlier
+[`e29f4dc`](https://github.com/baabi-boo/AI-GPU/commit/e29f4dc5d690e1d7cedc0322d993fbd5d2165701):
+96,613 production lines and 146,484 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1748,6 +1748,18 @@ failures parked the group. An unrelated true DXA source failure kept
 32 bytes in each stock destination and did not wake either kernel.
 Instruction backing and cold media were modeled.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_HBM_TILE.md) defines whole-grant exclusions, stock and DXA port roles, and held physical ownership. Wave 16 remains open.
+
+## W16-HBM3E-GUARDED-BOOT-PROVISIONER: standalone exact cold readback
+
+The [guarded HBM boot provisioner](evidence/b2-wave-16/w16-hbm3e-guarded-boot-provisioner.json) passed 12,003
+checks. Through the real guard/controller and a modeled PHY, the host
+wrote every word in three selected windows and the provisioner read
+each one back for a clean full-beat comparison. Real media errors,
+a correctable read, and a clean ECC codeword with wrong data did not
+qualify boot. A held success receipt did not mount until host
+acceptance, and accepting one during a current transport fault did
+not mount. This is a standalone boot block, not a CPU boot test.
+The [design](../../hw/rtl/hbm3e/GUARDED_BOOT_PROVISIONER.md) documents one-shot ownership, real readback and independently held reports. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
