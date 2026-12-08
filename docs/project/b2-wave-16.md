@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`bf755f7`](https://github.com/baabi-boo/AI-GPU/commit/bf755f723ab88cac266162c3d538b5a997dea0ca):
-98,189 production lines and 150,512 separate verification lines. The earlier
+[`79f4e65`](https://github.com/baabi-boo/AI-GPU/commit/79f4e655229432af2bdc3d00c063d67a0454307b):
+98,189 production lines and 151,699 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1798,6 +1798,17 @@ two ordinary stores, 12 stock SRAM commits and host-accepted group
 retirement. The five- and six-client targets reproduced their previous
 94,803- and 78,047-check results byte-for-byte.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_EXEC_TILE.md) documents the integration, exact compatibility scope and remaining qualification. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-EXEC-MEDIA: matched failure with independent read debt
+
+The [paired RV64 instruction media-failure test](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-media.json) passed
+**72,268 checks**. A matching physical failure on the
+role-1 instruction read produced one held, typed fault and no stock
+instruction. While runtime admission stayed closed, the independent,
+already-issued role-0 EXIT read completed normally. The fixture left
+a separate genuine D write and the failed instruction's stock debt
+outstanding; it did not certify group retirement or reset recovery.
+See the [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_EXEC_TILE.md) for the scoped test and limitations. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

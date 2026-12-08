@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`bf755f7`](https://github.com/baabi-boo/AI-GPU/commit/bf755f723ab88cac266162c3d538b5a997dea0ca)
-counts **98,189 / 500,000 production lines** (19.64%) and **150,512 separate verification lines**.
+The local verified program snapshot at [`79f4e65`](https://github.com/baabi-boo/AI-GPU/commit/79f4e655229432af2bdc3d00c063d67a0454307b)
+counts **98,189 / 500,000 production lines** (19.64%) and **151,699 separate verification lines**.
+The [paired RV64 instruction media-failure test](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-media.json) passed
+**72,268 checks**. A matching physical failure on the
+role-1 instruction read produced one held, typed fault and no stock
+instruction. While runtime admission stayed closed, the independent,
+already-issued role-0 EXIT read completed normally. The fixture left
+a separate genuine D write and the failed instruction's stock debt
+outstanding; it did not certify group retirement or reset recovery.
 The [paired RV64 execution tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-tile.json) passed **74,990 checks**.
 One HBM guard with a modeled PHY loaded two distinct stock programs
 and their data at cold boot. Two stock processors then fetched **98 real

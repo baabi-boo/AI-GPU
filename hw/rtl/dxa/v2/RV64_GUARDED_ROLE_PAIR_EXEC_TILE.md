@@ -105,3 +105,23 @@ faults, or rollback. Its initial full-width entry checks are not post-bind
 high-PC CFI; the stock fetch path truncates the PC. No compressed-stock-ISA,
 cache, VM, default routing, or physical-device behavior is qualified.
 DMA and control lane attestations still exist.
+
+## Separate modeled instruction media-failure check
+
+The [paired RV64 instruction media-failure test](../../../../docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-media.json) passed
+**72,268 checks**. A matching physical failure on the
+role-1 instruction read produced one held, typed fault and no stock
+instruction. While runtime admission stayed closed, the independent,
+already-issued role-0 EXIT read completed normally. The fixture left
+a separate genuine D write and the failed instruction's stock debt
+outstanding; it did not certify group retirement or reset recovery.
+
+From the configured build, run:
+
+```sh
+make wave16-dxa-rv64-guarded-role-pair-exec-media W16_VERILATOR=/path/to/verilator
+```
+
+This is a distinct verification-only qualification. It does not imply a
+core architectural exception, a completed old peer workload, or new
+physical device coverage; the healthy eight-client gate remains separate.
