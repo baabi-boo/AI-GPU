@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`445f0b0`](https://github.com/baabi-boo/AI-GPU/commit/445f0b05399e5005ee8da9b1a0c9c8c7cdb03b59):
-104,445 production lines and 201,453 separate verification lines. The earlier
+[`168b3e5`](https://github.com/baabi-boo/AI-GPU/commit/168b3e562ee470f405c40e1de386718d46ce301a):
+104,732 production lines and 203,845 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2343,6 +2343,29 @@ lanes refreshed. Separately, the buffer unit passed 327 interface checks;
 it is not part of the mounted result.
 
 The [design](../../hw/rtl/dxa/v2/ROLE_PAIR_RS_RESIDENT_BUFFERED_SNAPPY_TILE.md) bounds immutable snapshot and correction scope. The read buffer adds 224 counted production RTL lines; projections and verification remain separate. Wave 16 remains open.
+
+## W16-HBM3E-AXI-BANKED-GUARDED-RS-SPAN-MIXED-TOP: one host ingress
+
+The [mixed-profile host ingress](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-mixed-top.json) passed **25,582**
+checks across two modeled cases. In the **23,850**-check mounted
+case, a younger scalar read returned while two original bulk reads held
+three already accepted physical-model CAS operations. A held scalar
+result stayed unchanged through eight samples with a real bulk result
+eligible. A scalar request with the same full ID as the earlier bulk
+request could not take until after the bulk final response was accepted.
+
+The original scalar B remained held while a subsequent bulk AW/W was
+blocked over 65 observations. The scalar readback still returned, and
+the following bulk AW took only after actual B retirement. The modeled
+backing observed 11 READs and three WRITEs, including physical-model
+readbacks confirming untouched bytes following the masked scalar write.
+Three locally rejected read beats and one locally rejected write result
+did not reach the backing. The **1,732**-check cold case
+accepted only the wrong first format declaration, not host work, and
+observed one refresh on each modeled lane. Dispatcher unit tests,
+including the two directed invalid-head boundaries, are separate.
+
+The [design](../../hw/rtl/hbm3e/AXI_MIXED_PROFILE_DISPATCH.md) specifies ownership and refusal. The dispatcher adds 287 counted production RTL lines; projections and verification remain separate. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

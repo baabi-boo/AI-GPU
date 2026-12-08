@@ -5,8 +5,27 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`445f0b0`](https://github.com/baabi-boo/AI-GPU/commit/445f0b05399e5005ee8da9b1a0c9c8c7cdb03b59)
-counts **104,445 / 500,000 production lines** (20.89%) and **201,453 separate verification lines**.
+The local verified program snapshot at [`168b3e5`](https://github.com/baabi-boo/AI-GPU/commit/168b3e562ee470f405c40e1de386718d46ce301a)
+counts **104,732 / 500,000 production lines** (20.95%) and **203,845 separate verification lines**.
+The [mixed-profile host ingress](evidence/b2-wave-16/w16-hbm3e-axi-banked-guarded-rs-span-mixed-top.json) passed **25,582**
+checks across two modeled cases. In the **23,850**-check mounted
+case, a younger scalar read returned while two original bulk reads held
+three already accepted physical-model CAS operations. A held scalar
+result stayed unchanged through eight samples with a real bulk result
+eligible. A scalar request with the same full ID as the earlier bulk
+request could not take until after the bulk final response was accepted.
+
+The original scalar B remained held while a subsequent bulk AW/W was
+blocked over 65 observations. The scalar readback still returned, and
+the following bulk AW took only after actual B retirement. The modeled
+backing observed 11 READs and three WRITEs, including physical-model
+readbacks confirming untouched bytes following the masked scalar write.
+Three locally rejected read beats and one locally rejected write result
+did not reach the backing. The **1,732**-check cold case
+accepted only the wrong first format declaration, not host work, and
+observed one refresh on each modeled lane. Dispatcher unit tests,
+including the two directed invalid-head boundaries, are separate.
+
 The [protected source reuse path](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-rs-resident-buffered-snappy-tile.json) passed **319,648**
 checks across four modeled cases. In the **126,848**-check clean
 case, both original source uploads preceded the two sequential stock
