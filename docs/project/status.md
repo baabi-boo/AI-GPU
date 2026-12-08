@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`225e12f`](https://github.com/baabi-boo/AI-GPU/commit/225e12f2da2fd083089ba39d6077b18f45ead1b2)
-counts **95,933 / 500,000 production lines** (19.19%) and **143,721 separate verification lines**.
+The local verified program snapshot at [`25e6016`](https://github.com/baabi-boo/AI-GPU/commit/25e60167d4875e8b407d42a818a841d8c53d253d)
+counts **96,347 / 500,000 production lines** (19.27%) and **145,250 separate verification lines**.
+The [five-client guarded RV64/HBM tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-hbm-tile.json) passed
+94,803 checks with two real stock processors and one real
+guard/controller using a modeled PHY. Both processors' ordinary data
+now uses the same guard as the three DXA services. A held final write
+blocked exact tagged owner drains even after the cores exited and other
+proofs were ready. The stock I-side flush returned while the D-side and
+full DCR receipt waited for that same write. Two separate ordinary media
+failures parked the group. An unrelated true DXA source failure kept
+32 bytes in each stock destination and did not wake either kernel.
+Instruction backing and cold media were modeled.
 The [native ordinary RV64 D-memory adapter](evidence/b2-wave-16/w16-dxa-rv64-guarded-ordinary-dmem.json) passed
 5,146 checks through the real HBM guard/controller and a modeled PHY.
 A masked store preserved every other byte in its physical beat. An

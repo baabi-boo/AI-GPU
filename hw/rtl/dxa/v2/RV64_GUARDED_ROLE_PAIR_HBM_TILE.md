@@ -85,3 +85,18 @@ transports together; it clears protocol state, not committed media. This
 source does not promise rollback, stale same-token rejection, coherence,
 ordinary AMO/IO or architectural fence coverage, VM, a default socket
 route, bitstream timing or physical HBM qualification.
+
+Run from an out-of-tree configured build:
+
+```sh
+make wave16-dxa-rv64-guarded-role-pair-hbm-tile W16_VERILATOR=/path/to/verilator
+```
+
+The [exact receipt](../../../../docs/project/evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-hbm-tile.json) records 94,803
+checks in 3,904 cycles. The exact native test covers all
+five real guard routes, two kind-specific ordinary media failures, a
+separate DXA media failure, and owner drain with two different lead
+cores. Already accepted lower transport/boot may finish after a fatal
+observation; newly qualified ownership or reuse is denied. Neither
+scope claims a rollback, generic traffic stop, stock default route, or
+physical memory qualification.

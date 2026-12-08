@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`225e12f`](https://github.com/baabi-boo/AI-GPU/commit/225e12f2da2fd083089ba39d6077b18f45ead1b2):
-95,933 production lines and 143,721 separate verification lines. The earlier
+[`25e6016`](https://github.com/baabi-boo/AI-GPU/commit/25e60167d4875e8b407d42a818a841d8c53d253d):
+96,347 production lines and 145,250 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1734,6 +1734,20 @@ acknowledgment. Three modeled media failures and separate bad echoes
 did not produce a new successful stock result. This fixture exercises
 the stock D interface and DCR block; it does not run CPU firmware.
 The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ORDINARY_DMEM.md) defines local ordering, widened whole-beat grants and fault quarantine. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-HBM-TILE: paired production shared guarded HBM
+
+The [five-client guarded RV64/HBM tile](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-hbm-tile.json) passed
+94,803 checks with two real stock processors and one real
+guard/controller using a modeled PHY. Both processors' ordinary data
+now uses the same guard as the three DXA services. A held final write
+blocked exact tagged owner drains even after the cores exited and other
+proofs were ready. The stock I-side flush returned while the D-side and
+full DCR receipt waited for that same write. Two separate ordinary media
+failures parked the group. An unrelated true DXA source failure kept
+32 bytes in each stock destination and did not wake either kernel.
+Instruction backing and cold media were modeled.
+The [design](../../hw/rtl/dxa/v2/RV64_GUARDED_ROLE_PAIR_HBM_TILE.md) defines whole-grant exclusions, stock and DXA port roles, and held physical ownership. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
