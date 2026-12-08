@@ -1550,6 +1550,19 @@ wave16-hbm3e-axi-banked-guarded-rs-span-u64-fill-top:
 	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_rs_span_u64_fill_top.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_TOP_MAKE)"
 
+# Opt-in two accepted host WRITE credits and an original checked loan.
+.PHONY: wave16-hbm3e-axi-banked-guarded-rs-span-u64-fill-burst-top
+W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_BURST_TOP_OUT ?= $(CURDIR)/wave16-hbm3e-axi-banked-guarded-rs-span-u64-fill-burst-top
+W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_BURST_TOP_MAKE ?= make
+wave16-hbm3e-axi-banked-guarded-rs-span-u64-fill-burst-top:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_BURST_TOP_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_BURST_TOP_OUT)"); \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 "$(VORTEX_HOME)/hw/dv/hbm_de/run_hbm3e_axi_banked_guarded_rs_span_u64_fill_burst_top.py" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_HBM3E_AXI_BANKED_GUARDED_RS_SPAN_U64_FILL_BURST_TOP_MAKE)"
+
 # Opt-in mounted host upload followed by the two real RV64 stock tensor consumers.
 .PHONY: wave16-dxa-rv64-guarded-role-pair-rs-host-tile
 W16_DXA_RV64_GUARDED_ROLE_PAIR_RS_HOST_TILE_OUT ?= $(CURDIR)/wave16-dxa-rv64-guarded-role-pair-rs-host-tile
