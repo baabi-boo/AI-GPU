@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`eac790f`](https://github.com/baabi-boo/AI-GPU/commit/eac790f589954a4aeaa74163b729795d6347446c):
-103,364 production lines and 190,352 separate verification lines. The earlier
+[`53222b9`](https://github.com/baabi-boo/AI-GPU/commit/53222b9606aa52b2d68a19e04d80770468242361):
+103,532 production lines and 191,920 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2164,6 +2164,25 @@ and all four modeled lanes refreshed. This does not qualify dirty-cache
 coherence, legacy mixed routing or physical HBM.
 
 The [design](../../hw/rtl/coherence/l2_slc/L2_P2_GUARDED_POSTED_WRITE_OWNER.md) describes the original frozen FIFO and explicitly owned write audit. Wave 16 remains open.
+
+## W16-L2-P2-CLEAN-READ-POSTED-WRITE-TOP: independent clients on one guarded array
+
+The [joint clean-read and posted-write path](evidence/b2-wave-16/w16-l2-p2-clean-read-posted-write-top.json)
+passed **5,412** mounted checks. A low-window write remained
+owed while a lower-sector read in the disjoint high window used the same
+local ID and completed an actual frozen cache fill. A later read with a new
+ID hit that cache without a second backing READ. After the real write
+return, its held audit did not block a second high-window lower-sector
+cache miss. The separate write-error case passed **5,684**
+checks: the actual matching modeled error parked only the writer. Cold
+and warm cache reads finished during the held failed audit, and another
+cache miss paid after the audit while a new posted write was denied.
+The rejected-first format passed **1,129** checks with no new
+owner, no physical data operation, and refresh on all four modeled lanes.
+The result covers the selected disjoint stripes and independent
+endpoints, not writable cache aliases, legacy mixed routing, or hardware.
+
+The [design](../../hw/rtl/hbm3e/CLEAN_READ_POSTED_WRITE_TOP.md) describes the exact disjoint windows and independently owned responses. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

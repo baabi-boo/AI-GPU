@@ -5,8 +5,22 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`eac790f`](https://github.com/baabi-boo/AI-GPU/commit/eac790f589954a4aeaa74163b729795d6347446c)
-counts **103,364 / 500,000 production lines** (20.67%) and **190,352 separate verification lines**.
+The local verified program snapshot at [`53222b9`](https://github.com/baabi-boo/AI-GPU/commit/53222b9606aa52b2d68a19e04d80770468242361)
+counts **103,532 / 500,000 production lines** (20.71%) and **191,920 separate verification lines**.
+The [joint clean-read and posted-write path](evidence/b2-wave-16/w16-l2-p2-clean-read-posted-write-top.json)
+passed **5,412** mounted checks. A low-window write remained
+owed while a lower-sector read in the disjoint high window used the same
+local ID and completed an actual frozen cache fill. A later read with a new
+ID hit that cache without a second backing READ. After the real write
+return, its held audit did not block a second high-window lower-sector
+cache miss. The separate write-error case passed **5,684**
+checks: the actual matching modeled error parked only the writer. Cold
+and warm cache reads finished during the held failed audit, and another
+cache miss paid after the audit while a new posted write was denied.
+The rejected-first format passed **1,129** checks with no new
+owner, no physical data operation, and refresh on all four modeled lanes.
+The result covers the selected disjoint stripes and independent
+endpoints, not writable cache aliases, legacy mixed routing, or hardware.
 The [posted-write owner on guarded memory](evidence/b2-wave-16/w16-l2-p2-guarded-posted-write-owner-top.json) passed
 **4,823** mounted checks. The original depth-two FIFO accepted
 four writes and dequeued three into the new owner; dequeue did not mean
