@@ -1,0 +1,139 @@
+{
+  "actual_opened_sources": 137,
+  "assertions_enabled": true,
+  "compiled_cpp_objects": 167,
+  "design": "hw/rtl/ucie/bridge/P2_SINGLE_SECTOR_GUARD.md",
+  "direct": {
+    "archive_sha256": "ce3665cb2a760545e86c8008b0699b0a0b91279fc46624286b88c269390e8fcb",
+    "binary_sha256": "a536bfbc482f2f7c564a8377ef46286a3bd479fa3e27418e42e07e641f72d2cb",
+    "input_scope": "Private fresh native on frozen parent with byte-identical mounted roles.",
+    "parent": "bd13c39f6be8bcb94dc56a887e4538f86e583460",
+    "sha": "9cca5e0d4cb69f07950290ca5d4904916be2cd5f",
+    "thin_sha256": "97344a079ef3c0470647c026a016a0b53692dd142e1614ee95163d54f54c0c44",
+    "tree": "57795fca85be0334b5ec14391414d79c6d0110f4",
+    "verfiles_sha256": "64479b1952bde98e7b89b84087fdcf48f7175ecb52b009816751d83ab54d1c07"
+  },
+  "evidence_level": "rtl_verified",
+  "explicit_hdl_sources": 119,
+  "foundry_signoff": false,
+  "fpga_measured": false,
+  "hosted_governance_verified": false,
+  "inherited_diagnostic_sites": [
+    "VX_sp_ram.sv:47 RAM_WRITE_ALL",
+    "VX_sp_ram.sv:68 RAM_WRITE_WREN",
+    "VX_popcount.sv:17 DECLFILENAME"
+  ],
+  "isolated_generic_map": {
+    "cells": 8639,
+    "flip_flops": 2629,
+    "mapped_sha256": "f1b57b70e3648b67be1cf58b06ccacc4044ca163b58da88a27a36fd561a4a0b9",
+    "ports": 13,
+    "scope": "Generic leaf map with intentional arbitration; no equivalence or physical timing."
+  },
+  "isolated_unit_not_added_to_mounted": {
+    "archive_sha256": "90ff42c2b95fa3087d5554be72c9b4458c5dcf7509a66bb13bae0d791da1f2a7",
+    "checks": 3605,
+    "modes": {
+      "directed": {
+        "checks": 2086,
+        "cycles": 114,
+        "raw_sha256": "ba169d282aee3edd7310d9e3cf23acca400ab09af4643e0f564bf6d5e58259ba"
+      },
+      "early-response": {
+        "checks": 661,
+        "cycles": 41,
+        "raw_sha256": "6bcfb93a37b41c1003e5e89e863609715c0a1343c0e7933d55a5879bf11760b6"
+      },
+      "same-line": {
+        "checks": 858,
+        "cycles": 47,
+        "raw_sha256": "583e62ebe97d52cc89549e9ceb15429cf0f2c3a0e67d2c22ad8a84130c2dbd48"
+      }
+    },
+    "scope": "Separate RTL simulation of the compiled guard with a modeled stock interface and port-local fault behavior."
+  },
+  "limits": [
+    "No upper-sector storage; defaults and P114 source unchanged.",
+    "No physical memory, timing, throughput, persistence, multi-die or general coherence qualification.",
+    "Original PUTM acknowledgment is not a modeled PHY WRITE, typed backing receipt or persistence.",
+    "Contested same-line priority rotation and refused early head are isolated results, not mounted multi-owner or recovery claims."
+  ],
+  "mounted_each_fresh_execution": {
+    "counts": {
+      "backing_req": 3,
+      "checks": 7520,
+      "core_req": 7,
+      "core_rsp": 7,
+      "cycles": 526,
+      "east_heads": 1,
+      "fg_req": 3,
+      "guard_pass": 6,
+      "guard_return": 6,
+      "lane_req": 3,
+      "local_err": 1,
+      "local_hold": 130,
+      "lower_warm": 1,
+      "mesh_req": 6,
+      "native_req": 3,
+      "owner_req": 3,
+      "peer_during_local": 1,
+      "phy_complete": 3,
+      "phy_reads": 3,
+      "phy_writes": 0,
+      "putm_tails": 1,
+      "refresh_mask": 15,
+      "slc_fills": 3,
+      "slc_hits": 3,
+      "slc_writes": 4,
+      "slice_req": 6,
+      "stock_wb_ack": 1,
+      "typed_reads": 3,
+      "west_heads": 5
+    },
+    "raw_log_sha256": "a23c8fe9b27d9f7abdf286ad6c2a9059e2f1562e3f77c653854ff8f933b080cb"
+  },
+  "named": {
+    "archive_sha256": "f3e96e8f349c8470be24f19badd9f2bfceeffb22e377c4c298ce05f418507027",
+    "binary_sha256": "2f0f135fd28950210494ab60588deea5b325118f09532fb2e3c9842f3b70ebf8",
+    "compiler_prerequisite_sha256": "b969bebfa19c39695951c8c978d94e3165cd31ab60281469bc103e4e744748b3",
+    "frozen_workflow_sha256": "4ccee496f585ccf666706b1a4a536b23ec2e8a6a1ec27f445cd842a7841d5e96",
+    "input_scope": "Fresh configured tracked source with pinned unmodified P114 workflow.",
+    "ordered_steps": [
+      "git-root-before",
+      "git-head-before",
+      "git-status-before",
+      "git-index-before",
+      "verilator-version",
+      "configure-config",
+      "configure-types",
+      "derive-p91-span",
+      "derive-p58-addr26",
+      "derive-p58-addr26-manifest",
+      "lint",
+      "translate",
+      "compile-split",
+      "list-thin-archive",
+      "simulate-mounted",
+      "git-root-after",
+      "git-head-after",
+      "git-status-after",
+      "git-index-after"
+    ],
+    "parent": "9cca5e0d4cb69f07950290ca5d4904916be2cd5f",
+    "sha": "17c7088b9a023e7e6a3ac119de5e723c15744ec8",
+    "summary_sha256": "761f3b862a1df33dfcf4bfa1537566a26ef09cc1579a2fe388a48fda05c7deb1",
+    "thin_sha256": "7ed778f6c7cbe4aa0e18f1e0a224f7ab6c7056c1abac7e7ed85009872aa04801",
+    "tree": "30198624cba5d965fb6a34e7090506f18e65d839",
+    "verfiles_sha256": "10e35e3c3f4bb4ba0be0e113114919d0432827852ebceff9bd54aea4cafed916"
+  },
+  "scope": "Opt-in lower-sector core admission through the unchanged P114 single-die coherent SoC and modeled guarded backing.",
+  "silicon_measured": false,
+  "source_blobs": {
+    "hw/dv/noc_coherence/sim/tb_p2_single_sector_guarded_rs_soc_top.cpp": "5ad19b95bf852bc43bb5e27a5fd982a51aab23de",
+    "hw/dv/noc_coherence/sim/tb_p2_single_sector_guarded_rs_soc_top.sv": "f6b9c38f03acfd38df432059cacec6a1b35f9e55",
+    "hw/rtl/ucie/bridge/VX_p2_single_sector_core_guard.sv": "0464e90e367c3e05ef59f9370246ca19048db959",
+    "hw/rtl/ucie/bridge/VX_p2_single_sector_guarded_rs_soc_top.sv": "fb995ddd5339fd45b1be6e016e829c59702fd49e"
+  },
+  "target": "wave16-p2-single-sector-guarded-rs",
+  "unique_thin_model_members": 164
+}

@@ -5,8 +5,18 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`d1f9c04`](https://github.com/baabi-boo/AI-GPU/commit/d1f9c043b2f63b39b3dd8775afaff4ef95d27baf)
-counts **105,861 / 500,000 production lines** (21.17%) and **215,353 separate verification lines**.
+The local verified program snapshot at [`17c7088`](https://github.com/baabi-boo/AI-GPU/commit/17c7088b9a023e7e6a3ac119de5e723c15744ec8)
+counts **106,203 / 500,000 production lines** (21.24%) and **217,356 separate verification lines**.
+The [opt-in lower-sector core guard](evidence/b2-wave-16/w16-p2-single-sector-guarded-rs.json) passed **7,520**
+checks in each fresh mounted build, including
+`make wave16-p2-single-sector-guarded-rs`. It refused an upper-half request
+before the stock cache. A request on another line, slice and stripe returned
+while the local error was held, and a later lower-half cache hit returned the
+original 64 bytes without another memory read. The test observed an original stock PUTM
+acknowledgment but no modeled PHY WRITE. Another **3,605** checks
+exercised the isolated guard, including same-line arbitration and early reply
+refusal. This does not add upper-half storage or modify the default route.
+
 The [opt-in coherent SoC and modeled HBM](evidence/b2-wave-16/w16-p2-guarded-rs-single-die.json)
 passed **30,037** checks in each of two fresh builds, including the configured
 `make wave16-p2-guarded-rs-single-die` target. A real cache victim caused one
