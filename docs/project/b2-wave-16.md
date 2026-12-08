@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`7ac5756`](https://github.com/baabi-boo/AI-GPU/commit/7ac57565059c4e6ac55ca2a41e13c688de250178):
-99,297 production lines and 158,729 separate verification lines. The earlier
+[`d07d78d`](https://github.com/baabi-boo/AI-GPU/commit/d07d78dd5dec5f234b8dafe15b768bde90cdbba9):
+99,636 production lines and 160,057 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1878,6 +1878,17 @@ was admitted by its lane guard but did not issue natively until the
 matching repair write completed. The peer repair and clean readback
 completed while that write return was still owed.
 The [design](../../hw/rtl/hbm3e/BANKED_SECDED_PATROL_SERVICE.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
+
+## W16-HBM3E-BANKED-SECDED-SPAN-SERVICE: contiguous physical spans
+
+The [banked SECDED span service](evidence/b2-wave-16/w16-hbm3e-banked-secded-span-service.json) passed **2,515 checks**.
+Five genuine reads covered the last five beats below the aligned
+4 GiB exclusive boundary without wrapping. A separate three-stripe requested span paid
+only the two capped reads. A genuine uncorrectable lane did not
+retire the group while another lane's correction write was owed.
+A malformed span generated no demand traffic; refresh stayed
+independent.
+The [design](../../hw/rtl/hbm3e/BANKED_SECDED_SPAN_SERVICE.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
 
 ## Coherent SoC boundary
 

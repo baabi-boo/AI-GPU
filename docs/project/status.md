@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`7ac5756`](https://github.com/baabi-boo/AI-GPU/commit/7ac57565059c4e6ac55ca2a41e13c688de250178)
-counts **99,297 / 500,000 production lines** (19.86%) and **158,729 separate verification lines**.
+The local verified program snapshot at [`d07d78d`](https://github.com/baabi-boo/AI-GPU/commit/d07d78dd5dec5f234b8dafe15b768bde90cdbba9)
+counts **99,636 / 500,000 production lines** (19.93%) and **160,057 separate verification lines**.
+The [banked SECDED span service](evidence/b2-wave-16/w16-hbm3e-banked-secded-span-service.json) passed **2,515 checks**.
+Five genuine reads covered the last five beats below the aligned
+4 GiB exclusive boundary without wrapping. A separate three-stripe requested span paid
+only the two capped reads. A genuine uncorrectable lane did not
+retire the group while another lane's correction write was owed.
+A malformed span generated no demand traffic; refresh stayed
+independent.
 The [banked SECDED patrol service](evidence/b2-wave-16/w16-hbm3e-banked-secded-patrol-service.json) passed **2,251 checks**.
 Two opted-in patrols corrected and rewrote real modeled codewords
 through separate guards. One genuine uncorrectable read produced a

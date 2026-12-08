@@ -29,5 +29,24 @@ five beats select lanes 3/0/1/2/3, all local exclusive ends become
 0x40000000, and no end is sent as a real beat. A nonuniform high
 prefix can prove that a lane outside the actual budget never gets
 a command. A separate real media failure with another lane's repair
-still owed should not permit early aggregate completion. These are
-modeled verification goals, not already observed results.
+still owed should not permit early aggregate completion. The
+configured cases below exercise these boundaries against the modeled PHY.
+
+## Configured modeled evidence
+
+The [banked SECDED span service](../../../docs/project/evidence/b2-wave-16/w16-hbm3e-banked-secded-span-service.json) passed **2,515 checks**.
+Five genuine reads covered the last five beats below the aligned
+4 GiB exclusive boundary without wrapping. A separate three-stripe requested span paid
+only the two capped reads. A genuine uncorrectable lane did not
+retire the group while another lane's correction write was owed.
+A malformed span generated no demand traffic; refresh stayed
+independent.
+
+```sh
+make wave16-hbm3e-banked-guarded-secded-span-service W16_VERILATOR=/path/to/verilator
+```
+
+The next queued span remained backpressured through the previous
+aggregate's acceptance edge. This directed test does not measure
+foreground load, child timeout or unsolicited terminal behavior; it
+does not assert a globally completed byte prefix.
