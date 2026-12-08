@@ -1950,6 +1950,21 @@ wave16-p2-upper-clean-guarded-rs-soc:
 	PYTHONDONTWRITEBYTECODE=1 python3 -B "$$runner" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_P2_UPPER_CLEAN_GUARDED_RS_SOC_MAKE)"
 
+# Opt-in upper clean reader releases at the actual directory over the real P2 mesh.
+.PHONY: wave16-p2-upper-clean-release-guarded-rs-soc
+W16_P2_UPPER_CLEAN_RELEASE_GUARDED_RS_SOC_OUT ?= $(CURDIR)/wave16-p2-upper-clean-release-guarded-rs-soc
+W16_P2_UPPER_CLEAN_RELEASE_GUARDED_RS_SOC_MAKE ?= make
+wave16-p2-upper-clean-release-guarded-rs-soc:
+	@set -eu; \
+	out=$$(PYTHONDONTWRITEBYTECODE=1 python3 -B -c \
+		'from pathlib import Path; import sys; root, out = (Path(s).resolve() for s in sys.argv[1:]); sys.exit("Set W16_P2_UPPER_CLEAN_RELEASE_GUARDED_RS_SOC_OUT outside the source checkout") if root in (out, *out.parents) else print(out)' \
+		"$(VORTEX_HOME)" "$(W16_P2_UPPER_CLEAN_RELEASE_GUARDED_RS_SOC_OUT)"); \
+	runner="$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_p2_upper_clean_release_guarded_rs_soc.py"; \
+	PYTHONDONTWRITEBYTECODE=1 python3 -B "$$runner" --verify-seal-only >/dev/null; \
+	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
+	PYTHONDONTWRITEBYTECODE=1 python3 -B "$$runner" \
+		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_P2_UPPER_CLEAN_RELEASE_GUARDED_RS_SOC_MAKE)"
+
 # Opt-in ownerless resident dirty drain with real directory and modeled storage.
 .PHONY: wave16-p2-typed-coherent-rs-resident-drain
 W16_P2_TYPED_COHERENT_RS_RESIDENT_DRAIN_OUT ?= $(CURDIR)/wave16-p2-typed-coherent-rs-resident-drain
