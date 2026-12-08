@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-The local verified program snapshot at [`12cba63`](https://github.com/baabi-boo/AI-GPU/commit/12cba63a5254e081fcdce449ed1735d38bfc58ee)
-counts **100,153 / 500,000 production lines** (20.03%) and **163,586 separate verification lines**.
+The local verified program snapshot at [`9da0de4`](https://github.com/baabi-boo/AI-GPU/commit/9da0de494a1191f1c0c10392f86ed10fa16d1c15)
+counts **100,153 / 500,000 production lines** (20.03%) and **164,896 separate verification lines**.
+The [stock-role Snappy verification](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-snappy.json) passed **132,744 checks**.
+The rank-five raw stream produced 48 bytes and committed exact
+swizzled writes to each selected stock bank. Both roles woke on
+their real barriers and each executed an independently checked
+load. The second job used clean modeled memory but contained an
+invalid zero-distance copy. It paid the declared input tail,
+reported a real typed error, and produced no tensor writes, wakes,
+or successful group retirement. No production logic changed.
 The [banked AXI SECDED path](evidence/b2-wave-16/w16-hbm3e-axi-banked-secded-patrol-top.json) passed **3,049 checks**.
 An older read of a scrubbing beat waited behind the true repair
 return. A younger read paid its guard receipt but could not pass

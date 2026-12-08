@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
 Wave 16 is **in progress**. The verified program LOC snapshot is pinned to
-[`12cba63`](https://github.com/baabi-boo/AI-GPU/commit/12cba63a5254e081fcdce449ed1735d38bfc58ee):
-100,153 production lines and 163,586 separate verification lines. The earlier
+[`9da0de4`](https://github.com/baabi-boo/AI-GPU/commit/9da0de494a1191f1c0c10392f86ed10fa16d1c15):
+100,153 production lines and 164,896 separate verification lines. The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -1926,6 +1926,18 @@ was still owed. The last aligned beat below 4 GiB wrote and read
 back on lane three. Out-of-range and in-range page crossings
 returned their respective AXI errors without demand traffic.
 The [design](../../hw/rtl/hbm3e/AXI_BANKED_GUARDED_SECDED_PATROL_TOP.md) keeps the physical/media and source limits explicit. Wave 16 remains open.
+
+## W16-DXA-RV64-GUARDED-ROLE-PAIR-EXEC-SNAPPY: rank-five stock verification
+
+The [stock-role Snappy verification](evidence/b2-wave-16/w16-dxa-rv64-guarded-role-pair-exec-snappy.json) passed **132,744 checks**.
+The rank-five raw stream produced 48 bytes and committed exact
+swizzled writes to each selected stock bank. Both roles woke on
+their real barriers and each executed an independently checked
+load. The second job used clean modeled memory but contained an
+invalid zero-distance copy. It paid the declared input tail,
+reported a real typed error, and produced no tensor writes, wakes,
+or successful group retirement. No production logic changed.
+The [verification design](STOCK_ROLE_PAIR_SNAPPY_VERIFICATION.md) states the source, fixture and platform boundaries. Wave 16 remains open.
 
 ## Coherent SoC boundary
 
