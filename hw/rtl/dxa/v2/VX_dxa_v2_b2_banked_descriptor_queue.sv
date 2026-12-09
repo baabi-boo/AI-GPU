@@ -16,7 +16,8 @@ module VX_dxa_v2_b2_banked_descriptor_queue
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
     parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
     parameter bit WIDE_LMEM_WINDOW = 1'b0,
-    parameter bit EXPORT_STAGE_OBSERVATION = 1'b0
+    parameter bit EXPORT_STAGE_OBSERVATION = 1'b0,
+    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -151,7 +152,12 @@ output wire publish_guard_req_valid,
     output wire stage_obs_ready,
     output wire [63:0] stage_obs_ticket,
     output wire [31:0] stage_obs_epoch,
-    output wire [7:0] stage_obs_tag
+    output wire [7:0] stage_obs_tag,
+    // Same-edge observations of the stock queue retirement path.
+    output wire retire_obs_fire,
+    output wire retire_obs_nonreusable,
+    output wire [63:0] retire_obs_ticket,
+    output wire [31:0] retire_obs_epoch
 );
     wire axi_arvalid;
     wire axi_arready;
@@ -239,7 +245,8 @@ output wire publish_guard_req_valid,
         .COMPLETION_BASE(COMPLETION_BASE), .DE_HISTORY_BYTES(DE_HISTORY_BYTES),
         .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID),
         .WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW),
-        .EXPORT_STAGE_OBSERVATION(EXPORT_STAGE_OBSERVATION)
+        .EXPORT_STAGE_OBSERVATION(EXPORT_STAGE_OBSERVATION),
+        .EXPORT_RETIRE_OBSERVATION(EXPORT_RETIRE_OBSERVATION)
     ) host (
         .clk, .reset, .trusted_profile_enabled, .stop_new, .axil, .completion_axi, .dma_bus_if,
         // Only gates new trusted acquisition, never an already-owned AR/R,
@@ -268,6 +275,7 @@ output wire publish_guard_req_valid,
         .host_second_bresp, .staged_tail, .qualified_tail, .retired_tail,
         .slot_live, .dispatch_owed, .busy, .parked,
         .protocol_fault,
-        .stage_obs_valid, .stage_obs_ready, .stage_obs_ticket, .stage_obs_epoch, .stage_obs_tag
+        .stage_obs_valid, .stage_obs_ready, .stage_obs_ticket, .stage_obs_epoch, .stage_obs_tag,
+        .retire_obs_fire, .retire_obs_nonreusable, .retire_obs_ticket, .retire_obs_epoch
     );
 endmodule

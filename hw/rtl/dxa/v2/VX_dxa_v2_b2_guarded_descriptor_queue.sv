@@ -12,7 +12,8 @@ module VX_dxa_v2_b2_guarded_descriptor_queue
     parameter int DE_HISTORY_BYTES = 65536,
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
     parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
-    parameter bit WIDE_LMEM_WINDOW = 1'b0
+    parameter bit WIDE_LMEM_WINDOW = 1'b0,
+    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -95,7 +96,12 @@ output wire publish_guard_req_valid,
     output wire dispatch_owed,
     output wire busy,
     output wire parked,
-    output wire protocol_fault
+    output wire protocol_fault,
+    // Same-edge observations of the stock queue retirement path.
+    output wire retire_obs_fire,
+    output wire retire_obs_nonreusable,
+    output wire [63:0] retire_obs_ticket,
+    output wire [31:0] retire_obs_epoch
 );
     localparam logic [2:0] CTA_MASK = 3'b101;
     localparam int STAGE_BITS = $bits(stage_desc_t);
@@ -158,6 +164,17 @@ output wire publish_guard_req_valid,
     wire retire_valid, retire_ready, retire_reusable;
     wire [63:0] retire_ticket;
     wire [31:0] retire_epoch;
+
+    // The host report can pay without releasing the queue slot. Observe
+    // the real stock accept separately from an explicit nonreusable pay.
+    assign retire_obs_fire = EXPORT_RETIRE_OBSERVATION
+        && (retire_valid === 1'b1) && (retire_ready === 1'b1);
+    assign retire_obs_nonreusable = EXPORT_RETIRE_OBSERVATION
+        && (retire_valid === 1'b1) && (retire_reusable === 1'b0);
+    wire retire_observed = retire_obs_fire || retire_obs_nonreusable;
+    assign retire_obs_ticket = retire_observed ? retire_ticket : 64'd0;
+    assign retire_obs_epoch  = retire_observed ? retire_epoch : 32'd0;
+
     wire slot_b = !dispatch_ticket[6];
     // Revalidate against the same fixed profile after staging.
     wire [13:0] lmem_window_end = WIDE_LMEM_WINDOW
