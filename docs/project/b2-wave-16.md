@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P174 release tree has 124,744 verified
-production lines and 292,126 separate verification lines. The configured
-Snappy descriptor authoring ran at [`d32d9f6`](https://github.com/baabi-boo/AI-GPU/commit/d32d9f63fa1d2500268646c49fec86068480b3cc). The earlier
+Wave 16 is **in progress**. This P175 release tree has 124,760 verified
+production lines and 292,361 separate verification lines. The configured
+raw LZ4 round trip ran at [`6263438`](https://github.com/baabi-boo/AI-GPU/commit/6263438fe503b95b2dca61c559963950c01b43e3). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P175: Author and model raw LZ4 blocks
+
+The [raw LZ4 round trip](evidence/b2-wave-16/w16-dxa-le128-lz4-tool.json) creates descriptors with `pack-lz4` and uses the stock modeled decompressor on caller input.
+Its **183** CLI checks covered exact readback, a real LZ4 format error with original `[32,0,32]` committed counts and no LSU readback, a wrong-codec result, and stock source-span rejection.
+See the [descriptor authoring guide](guarded-le128-tool.md).
 
 ## P174: Author raw Snappy input records
 

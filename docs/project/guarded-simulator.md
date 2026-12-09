@@ -31,18 +31,18 @@ To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 
 | Input | Exact size | Meaning |
 |---|---:|---|
-| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a rank-one result without swizzle or im2col, plain or raw Snappy. |
+| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a rank-one result without swizzle or im2col, plain, raw Snappy, or raw LZ4. |
 | `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
 
-For compressed input, set the LE128 compression flag and Snappy-block codec,
+For compressed input, set the LE128 compression flag and Snappy-block or LZ4-block codec,
 and set `input_bytes` to the exact raw stream length. The payload image is
 still exactly 384 bytes and contains that stream starting at the descriptor's
 source byte address within the slot aperture (file offset = source address
 minus aperture base). The simulator passes the bytes
-to the stock model; it does not decode Snappy on the host or accept Snappy
-framing. Other codecs are outside this CLI profile. Use the host tool's
-[`pack-snappy` command](guarded-le128-tool.md) to author a descriptor. Supply
-the raw compressed data separately.
+to the stock model. The simulator does not decode the stream on the host
+or accept framed Snappy or LZ4. Raw DEFLATE remains outside this CLI profile.
+Use [`pack-snappy` or `pack-lz4`](guarded-le128-tool.md) to author the matching
+descriptor and supply the raw compressed data separately.
 
 ```sh
 make wave16-dxa-guarded-sim-snappy-test W16_VERILATOR=/path/to/verilator/bin/verilator
@@ -55,7 +55,7 @@ elements cannot start at either fixed local-memory destination. The stock
 ingress checks the source span against its aperture; a canonical in-profile
 record can still fail that check. For plain records, the modeled stock tensor
 mapper interprets signed origins, byte strides, and out-of-bounds fill. Raw
-Snappy input is a contiguous byte stream instead.
+compressed input is a contiguous byte stream instead.
 
 For plain records, use the [host descriptor tool](guarded-le128-tool.md).
 

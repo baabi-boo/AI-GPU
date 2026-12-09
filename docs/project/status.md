@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,744 / 500,000 production lines** (24.95%) and **292,126 separate verification lines**.
-The configured Snappy descriptor authoring used [`d32d9f6`](https://github.com/baabi-boo/AI-GPU/commit/d32d9f63fa1d2500268646c49fec86068480b3cc).
+This release tree counts **124,760 / 500,000 production lines** (24.95%) and **292,361 separate verification lines**.
+The configured raw LZ4 round trip used [`6263438`](https://github.com/baabi-boo/AI-GPU/commit/6263438fe503b95b2dca61c559963950c01b43e3).
+The [raw LZ4 round trip](evidence/b2-wave-16/w16-dxa-le128-lz4-tool.json) creates descriptors with `pack-lz4` and uses the stock modeled decompressor on caller input.
+Its **183** CLI checks covered exact readback, a real LZ4 format error with original `[32,0,32]` committed counts and no LSU readback, a wrong-codec result, and stock source-span rejection.
+See the [descriptor authoring guide](guarded-le128-tool.md).
+
 The [LE128 command-line tool](evidence/b2-wave-16/w16-dxa-le128-snappy-tool.json) now writes descriptors for raw Snappy blocks with `pack-snappy`.
 An end-to-end proof passed **150** checks using descriptors emitted by the tool. The modeled stock path accepted valid inputs, retained the real partial report for a bad copy offset, and rejected an out-of-window source span.
 See the [descriptor authoring guide](guarded-le128-tool.md).

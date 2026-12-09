@@ -59,6 +59,30 @@ rejected source span, and a genuine malformed-copy report. An independent
 C++ suite passed 80 checks across 34 cases for the new authoring command.
 The existing plain CLI and C++ regression suites still pass.
 
+## Author a raw LZ4 descriptor
+
+```sh
+./sw/runtime/dxa-le128 pack-lz4 --source 0x23c --extent 12 \
+  --element-bits 16 --input-bytes 12 > A.le128
+```
+
+As with `pack-snappy`, this writes only a 128-byte descriptor. The example
+describes a 12-byte raw LZ4 block that decodes to 24 bytes. Supply the raw
+block separately; a framed LZ4 file is not accepted by this profile.
+The stock model decides whether the declared source span fits and validates
+the block when it runs.
+
+```sh
+make wave16-dxa-le128-lz4-roundtrip-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The [P175 evidence](evidence/b2-wave-16/w16-dxa-le128-lz4-tool.json) binds [`6263438`](https://github.com/baabi-boo/AI-GPU/commit/6263438fe503b95b2dca61c559963950c01b43e3) to **183** checks across
+six host-tool and four simulator processes and **44** separate C++ checks.
+The malformed LZ4 case reported a format error after 32 committed bytes
+per selected CTA; the same valid LZ4 bytes labeled Snappy reported a size
+error with no committed bytes for that slot. Neither failed batch exposed
+LSU readback. The proof scope is modeled, not a hardware qualification.
+
 ## Test the full path
 
 ```sh
