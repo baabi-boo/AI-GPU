@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P141 release tree has 111,910 verified
-production lines and 261,710 separate verification lines. The configured
-clean-fill placement check ran at [`5d92b84`](https://github.com/baabi-boo/AI-GPU/commit/5d92b84259fce1f4392fca26c8797fa8a20f3ea5). The earlier
+Wave 16 is **in progress**. This P142 release tree has 111,927 verified
+production lines and 262,576 separate verification lines. The configured
+clean demand repair check ran at [`a21d8e2`](https://github.com/baabi-boo/AI-GPU/commit/a21d8e2c3304e95a238bd1ea1bb723672392907e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,14 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional clean demand repair](evidence/b2-wave-16/w16-p2-clean-paired-sram-demand-repair.json) passed **56,782** modeled SoC checks.
+A correctable SRAM read repaired the affected word locally before the
+normal response paid. The next read used the repaired row, reported
+no correction, and did not trigger more backing traffic. The original
+no-repair control offered a corrected endpoint hit without a scrub acknowledgment.
+The checker stopped before accepting it; no public result was sampled.
+The [design guide](../../hw/rtl/coherence/l2_slc/P2_CLEAN_DEMAND_REPAIR.md) separates this modeled result from physical qualification.
 
 The [optional clean-fill placement](evidence/b2-wave-16/w16-p2-clean-paired-sram-empty-way.json) passed **51,075** checks.
 An occupied clean way kept both sectors in SRAM rows 4 and 5 while a

@@ -5,8 +5,16 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,910 / 500,000 production lines** (22.38%) and **261,710 separate verification lines**.
-The configured clean-fill placement check used [`5d92b84`](https://github.com/baabi-boo/AI-GPU/commit/5d92b84259fce1f4392fca26c8797fa8a20f3ea5).
+This release tree counts **111,927 / 500,000 production lines** (22.39%) and **262,576 separate verification lines**.
+The configured clean demand repair check used [`a21d8e2`](https://github.com/baabi-boo/AI-GPU/commit/a21d8e2c3304e95a238bd1ea1bb723672392907e).
+The [optional clean demand repair](evidence/b2-wave-16/w16-p2-clean-paired-sram-demand-repair.json) passed **56,782** modeled SoC checks.
+A correctable SRAM read repaired the affected word locally before the
+normal response paid. The next read used the repaired row, reported
+no correction, and did not trigger more backing traffic. The original
+no-repair control offered a corrected endpoint hit without a scrub acknowledgment.
+The checker stopped before accepting it; no public result was sampled.
+The [design guide](../../hw/rtl/coherence/l2_slc/P2_CLEAN_DEMAND_REPAIR.md) separates this modeled result from physical qualification.
+
 The [optional clean-fill placement](evidence/b2-wave-16/w16-p2-clean-paired-sram-empty-way.json) passed **51,075** checks.
 An occupied clean way kept both sectors in SRAM rows 4 and 5 while a
 different line in the same data-SRAM set used empty row 0. The three later warm
