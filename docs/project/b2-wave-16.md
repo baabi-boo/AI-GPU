@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P156 release tree has 116,673 verified
-production lines and 277,143 separate verification lines. The configured
-coherent P2 same-address repair check ran at [`78a00df`](https://github.com/baabi-boo/AI-GPU/commit/78a00df955dfc67caa84ff60c9c202d0c2ff17bc). The earlier
+Wave 16 is **in progress**. This P157 release tree has 116,741 verified
+production lines and 277,654 separate verification lines. The configured
+coherent P2 pause and resume check ran at [`6179f0f`](https://github.com/baabi-boo/AI-GPU/commit/6179f0ff01404cbe08833a604303cda778b2e7ea). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,10 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in coherent P2 pause and resume check](evidence/b2-wave-16/w16-p2-guarded-rs-paused.json) passed **9,732** modeled checks.
+An independent coherent read completed while patrol was paused. Resume restarted the entire interval,
+and an accepted disable prevented a third round. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_PAUSED.md).
 
 The [opt-in coherent P2 repair check](evidence/b2-wave-16/w16-p2-guarded-rs-repair.json) passed **5,054** modeled checks.
 An unrelated coherent read completed while the original corrective write was held. The same-address

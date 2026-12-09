@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **116,673 / 500,000 production lines** (23.33%) and **277,143 separate verification lines**.
-The configured coherent P2 same-address repair check used [`78a00df`](https://github.com/baabi-boo/AI-GPU/commit/78a00df955dfc67caa84ff60c9c202d0c2ff17bc).
+This release tree counts **116,741 / 500,000 production lines** (23.35%) and **277,654 separate verification lines**.
+The configured coherent P2 pause and resume check used [`6179f0f`](https://github.com/baabi-boo/AI-GPU/commit/6179f0ff01404cbe08833a604303cda778b2e7ea).
+The [opt-in coherent P2 pause and resume check](evidence/b2-wave-16/w16-p2-guarded-rs-paused.json) passed **9,732** modeled checks.
+An independent coherent read completed while patrol was paused. Resume restarted the entire interval,
+and an accepted disable prevented a third round. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_PAUSED.md).
+
 The [opt-in coherent P2 repair check](evidence/b2-wave-16/w16-p2-guarded-rs-repair.json) passed **5,054** modeled checks.
 An unrelated coherent read completed while the original corrective write was held. The same-address
 read waited for the matching native write receipt before issuing. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_REPAIR.md).
