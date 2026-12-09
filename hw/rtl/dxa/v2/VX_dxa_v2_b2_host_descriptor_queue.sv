@@ -13,7 +13,8 @@ module VX_dxa_v2_b2_host_descriptor_queue
     parameter int DE_HISTORY_BYTES = 65536,
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
     parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
-    parameter bit WIDE_LMEM_WINDOW = 1'b0
+    parameter bit WIDE_LMEM_WINDOW = 1'b0,
+    parameter bit EXPORT_STAGE_OBSERVATION = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -121,12 +122,26 @@ output wire publish_guard_req_valid,
     output wire dispatch_owed,
     output wire busy,
     output wire parked,
-    output wire protocol_fault
+    output wire protocol_fault,
+    // Observations of the existing ingress-to-queue stage interface.
+    output wire stage_obs_valid,
+    output wire stage_obs_ready,
+    output wire [63:0] stage_obs_ticket,
+    output wire [31:0] stage_obs_epoch,
+    output wire [7:0] stage_obs_tag
 );
     wire stage_in_valid, stage_in_ready;
     wire [63:0] stage_in_ticket;
     wire [31:0] stage_in_epoch;
     stage_desc_t incoming;
+
+    // VALID and READY are observed independently. A stalled checked
+    // descriptor is still visible; observation cannot accept or change it.
+    assign stage_obs_valid  = EXPORT_STAGE_OBSERVATION ? stage_in_valid : 1'b0;
+    assign stage_obs_ready  = EXPORT_STAGE_OBSERVATION ? stage_in_ready : 1'b0;
+    assign stage_obs_ticket = EXPORT_STAGE_OBSERVATION ? stage_in_ticket : 64'd0;
+    assign stage_obs_epoch  = EXPORT_STAGE_OBSERVATION ? stage_in_epoch : 32'd0;
+    assign stage_obs_tag    = EXPORT_STAGE_OBSERVATION ? incoming.tag : 8'd0;
 
     VX_dxa_v2_b2_descriptor_host_ingress #(
         .META_BASE(META_BASE), .AXI_ID_WIDTH(HOST_ID_W), .AXI_ID(HOST_ID),

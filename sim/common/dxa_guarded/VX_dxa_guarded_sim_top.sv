@@ -255,6 +255,10 @@ module VX_dxa_guarded_sim_top
     wire [2:0][7:0] unused_cta_tag;
     wire [2:0][1:0] unused_cta_outcome;
     wire [2:0][13:0] unused_cta_bytes;
+    wire unused_stage_obs_valid, unused_stage_obs_ready;
+    wire [63:0] unused_stage_obs_ticket;
+    wire [31:0] unused_stage_obs_epoch;
+    wire [7:0] unused_stage_obs_tag;
 
     VX_dxa_v2_b2_banked_descriptor_queue #(
         .DE_HISTORY_BYTES(512),.HOST_ID(6'h19),.WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW)
@@ -292,10 +296,14 @@ module VX_dxa_guarded_sim_top
         .host_report(host_service),.host_success(host.success),
         .host_first_bresp(host.first_bresp),.host_second_bresp(host.second_bresp),
         .staged_tail,.qualified_tail,.retired_tail,.slot_live,.dispatch_owed,
-        .busy(queue_busy),.parked(queue_parked),.protocol_fault(queue_protocol_fault)
+        .busy(queue_busy),.parked(queue_parked),.protocol_fault(queue_protocol_fault),
+        .stage_obs_valid(unused_stage_obs_valid),.stage_obs_ready(unused_stage_obs_ready),
+        .stage_obs_ticket(unused_stage_obs_ticket),.stage_obs_epoch(unused_stage_obs_epoch),
+        .stage_obs_tag(unused_stage_obs_tag)
     );
     `UNUSED_VAR({unused_cta_valid,unused_cta_tag,unused_cta_outcome,unused_cta_bytes,
-                 metadata_busy,metadata_parked,dispatch_owed});
+                 metadata_busy,metadata_parked,dispatch_owed,unused_stage_obs_valid,unused_stage_obs_ready,
+                 unused_stage_obs_ticket,unused_stage_obs_epoch,unused_stage_obs_tag});
 
     VX_hbm3e_guarded_top #(.CLIENTS(3),.CLIENT_TAG_BITS(8),.NATIVE_TAG_BITS(8)) device_guard (
         .clk,.reset,.req_valid,.req_ready,.req_op,.req_beat,.req_tag,.req_data,.req_strobe,
