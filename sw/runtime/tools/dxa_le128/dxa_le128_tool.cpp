@@ -27,6 +27,7 @@ constexpr std::string_view usage =
     "  dxa-le128 pack --source N --shape N --extent N --element-bits 8|16|32\n"
     "      [--origin N] [--stride N] [--fill N]\n"
     "  dxa-le128 pack-snappy --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
+    "  dxa-le128 pack-lz4 --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 inspect [--] FILE\n"
     "\n"
     "pack writes one binary 128-byte plain rank-one record to standard output.\n"
@@ -34,10 +35,23 @@ constexpr std::string_view usage =
     "stride defaults to the element byte width and can be zero. Origin and\n"
     "fill default to zero. Use decimal or 0x hexadecimal; only origin can have\n"
     "a leading minus sign. The device separately checks the source span.\n"
-    "pack-snappy writes one binary rank-one descriptor for a raw Snappy block,\n"
-    "also limited to 1 to 36 decoded bytes. --input-bytes is the block length,\n"
-    "not the image size. It does not read, compress, or validate payload bytes.\n"
+    "pack-snappy writes one binary rank-one descriptor for a raw Snappy block;\n"
+    "pack-lz4 does the same for a raw LZ4 block (not an LZ4 frame). Both are\n"
+    "limited to 1 to 36 decoded bytes. --input-bytes is the block length,\n"
+    "not the image size. Neither reads, compresses, or validates payload bytes.\n"
     "inspect describes one canonical record, not its device eligibility.\n";
+
+enum class PackMode { none, plain, snappy, lz4 };
+
+constexpr PackMode pack_mode(std::string_view verb) noexcept {
+    if (verb == "pack")
+        return PackMode::plain;
+    if (verb == "pack-snappy")
+        return PackMode::snappy;
+    if (verb == "pack-lz4")
+        return PackMode::lz4;
+    return PackMode::none;
+}
 
 enum Option : std::size_t { source, shape, extent, element_bits, origin, stride, fill, input_bytes, option_count };
 constexpr std::array<std::string_view, option_count> names{
@@ -89,9 +103,11 @@ int write(std::ostream& out, std::ostream& err, std::string_view bytes) {
     return out ? 0 : fail(io_failure, err, "cannot write standard output");
 }
 
-int pack(bool snappy, int argc, const char* const argv[], std::ostream& out, std::ostream& err) {
-    const auto unknown_option = snappy ? "unknown pack-snappy option (see --help)"
-                                       : "unknown pack option (see --help)";
+int pack(PackMode mode, int argc, const char* const argv[], std::ostream& out, std::ostream& err) {
+    const bool compressed = mode == PackMode::snappy || mode == PackMode::lz4;
+    const auto unknown_option = mode == PackMode::lz4 ? "unknown pack-lz4 option (see --help)"
+        : mode == PackMode::snappy ? "unknown pack-snappy option (see --help)"
+        : "unknown pack option (see --help)";
     std::array<bool, option_count> seen{};
     std::array<std::uint64_t, option_count> numbers{};
     std::int32_t signed_origin = 0;
@@ -101,7 +117,7 @@ int pack(bool snappy, int argc, const char* const argv[], std::ostream& out, std
         if (it == names.end())
             return fail(invalid, err, unknown_option);
         const auto j = static_cast<std::size_t>(it - names.begin());
-        if (snappy ? (j == shape || j == origin || j == stride || j == fill) : (j == input_bytes))
+        if (compressed ? (j == shape || j == origin || j == stride || j == fill) : (j == input_bytes))
             return fail(invalid, err, unknown_option);
         if (seen[j])
             return fail(invalid, err, "repeated option", names[j]);
@@ -113,10 +129,10 @@ int pack(bool snappy, int argc, const char* const argv[], std::ostream& out, std
         seen[j] = true;
     }
     for (std::size_t i = source; i <= element_bits; ++i) {
-        if ((!snappy || i != shape) && !seen[i])
+        if ((!compressed || i != shape) && !seen[i])
             return fail(invalid, err, "missing required option", names[i]);
     }
-    if (snappy && !seen[input_bytes])
+    if (compressed && !seen[input_bytes])
         return fail(invalid, err, "missing required option", names[input_bytes]);
 
     const auto bits = numbers[element_bits];
@@ -130,7 +146,7 @@ int pack(bool snappy, int argc, const char* const argv[], std::ostream& out, std
     const auto result_bytes = numbers[extent] * element_bytes;
     if (result_bytes == 0 || result_bytes > 36)
         return fail(invalid, err, "packed profile result must be 1 to 36 bytes");
-    if (snappy && (numbers[input_bytes] == 0 || numbers[input_bytes] > std::numeric_limits<std::uint32_t>::max()))
+    if (compressed && (numbers[input_bytes] == 0 || numbers[input_bytes] > std::numeric_limits<std::uint32_t>::max()))
         return fail(invalid, err, "--input-bytes must be 1 to 4294967295");
 
     Descriptor desc{};
@@ -138,11 +154,11 @@ int pack(bool snappy, int argc, const char* const argv[], std::ostream& out, std
     desc.element_log2 = (bits == 8) ? std::uint8_t{0} : (bits == 16) ? std::uint8_t{1} : std::uint8_t{2};
     desc.source = numbers[source];
     desc.axes[0].extent = static_cast<std::uint16_t>(numbers[extent]);
-    if (snappy) {
+    if (compressed) {
         // Only the descriptor is authored here. Stock validates the source
         // span and decoder input; the affine controls remain canonical zero.
         desc.compressed = true;
-        desc.codec = Codec::snappy_block;
+        desc.codec = mode == PackMode::lz4 ? Codec::lz4_block : Codec::snappy_block;
         desc.input_bytes = static_cast<std::uint32_t>(numbers[input_bytes]);
     } else {
         desc.axes[0].shape = static_cast<std::uint16_t>(numbers[shape]);
@@ -214,13 +230,13 @@ int run(int argc, const char* const argv[], std::ostream& out, std::ostream& err
     if (argc < 2)
         return fail(invalid, err, "missing command (see --help)");
     const auto verb = std::string_view(argv[1]);
-    const bool snappy = verb == "pack-snappy";
-    const bool pack_command = verb == "pack" || snappy;
+    const auto mode = pack_mode(verb);
+    const bool pack_command = mode != PackMode::none;
     if ((argc == 2 && verb == "--help")
         || (argc == 3 && (pack_command || verb == "inspect") && std::string_view(argv[2]) == "--help"))
         return write(out, err, usage);
     if (pack_command)
-        return pack(snappy, argc - 2, argv + 2, out, err);
+        return pack(mode, argc - 2, argv + 2, out, err);
     if (verb != "inspect")
         return fail(invalid, err, "unknown command (see --help)");
     const bool separator = argc == 4 && std::string_view(argv[2]) == "--";

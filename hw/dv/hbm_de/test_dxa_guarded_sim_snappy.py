@@ -132,7 +132,7 @@ def main():
     p.deny(p.run("bad-compressed-span",3,a,data_a,outside,data_b),result="rejected",status=4)
     excess=p.write("b-input-385.le128",wire(0x480,4,9,385))
     p.deny(p.run("oversize-stock-compressed-span",3,a,data_a,excess,data_b),result="rejected",status=4)
-    other=p.write("b-lz4.le128",wire(0x5f6,4,9,len(raw_b),codec=0))
+    other=p.write("b-deflate.le128",wire(0x5f6,4,9,len(raw_b),codec=2))
     p.deny(p.run("unsupported-codec",2,a,data_a,other,data_b),result="malformed-input",status=0)
     print(f"PASS p173_guarded_sim_snappy checks={p.checks} runs={p.runs}")
 

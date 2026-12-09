@@ -3003,3 +3003,13 @@ wave16-dxa-le128-snappy-roundtrip-test: wave16-dxa-guarded-sim-snappy-test
 	    --tool "$(CURDIR)/sw/runtime/dxa-le128" --simulator "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim" \
 	    --out "$$d/results"; \
 	printf 'P174 tool-to-Snappy artifacts: %s\n' "$$d/results"
+
+# Author exact raw LZ4 descriptors and pass them through actual stock RTL.
+.PHONY: wave16-dxa-le128-lz4-roundtrip-test
+wave16-dxa-le128-lz4-roundtrip-test: wave16-dxa-le128-snappy-roundtrip-test
+	@set -eu; \
+	d=$$(mktemp -d "$(CURDIR)/sw/runtime/le128-lz4-test.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_le128_lz4_cli.py" \
+	    --tool "$(CURDIR)/sw/runtime/dxa-le128" --simulator "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim" \
+	    --out "$$d/results"; \
+	printf 'P175 tool-to-LZ4 artifacts: %s\n' "$$d/results"
