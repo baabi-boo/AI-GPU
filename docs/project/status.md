@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,722 / 500,000 production lines** (24.94%) and **291,827 separate verification lines**.
-The configured raw Snappy simulator used [`81d4875`](https://github.com/baabi-boo/AI-GPU/commit/81d4875651fca6eaade678d2074cc682477ace18).
+This release tree counts **124,744 / 500,000 production lines** (24.95%) and **292,126 separate verification lines**.
+The configured Snappy descriptor authoring used [`d32d9f6`](https://github.com/baabi-boo/AI-GPU/commit/d32d9f63fa1d2500268646c49fec86068480b3cc).
+The [LE128 command-line tool](evidence/b2-wave-16/w16-dxa-le128-snappy-tool.json) now writes descriptors for raw Snappy blocks with `pack-snappy`.
+An end-to-end proof passed **150** checks using descriptors emitted by the tool. The modeled stock path accepted valid inputs, retained the real partial report for a bad copy offset, and rejected an out-of-window source span.
+See the [descriptor authoring guide](guarded-le128-tool.md).
+
 The [opt-in raw Snappy simulator proof](evidence/b2-wave-16/w16-dxa-guarded-snappy.json) passed **408** checks in seven CLI processes.
 Modeled CTA readback matched the caller blocks, including after a literal changed. The bad copy offset produced the original failed report with `[4,0,4]` committed counts and no LSU readback.
 See the [simulator guide](guarded-simulator.md).

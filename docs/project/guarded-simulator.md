@@ -40,10 +40,9 @@ still exactly 384 bytes and contains that stream starting at the descriptor's
 source byte address within the slot aperture (file offset = source address
 minus aperture base). The simulator passes the bytes
 to the stock model; it does not decode Snappy on the host or accept Snappy
-framing. Other codecs are outside this CLI profile. The CLI authoring tool
-currently packs only plain records. For Snappy descriptors, use the canonical
-[LE128 C++ encoder](../../sw/runtime/include/experimental/dxa_le128.h) or the
-files produced by the Snappy proof target.
+framing. Other codecs are outside this CLI profile. Use the host tool's
+[`pack-snappy` command](guarded-le128-tool.md) to author a descriptor. Supply
+the raw compressed data separately.
 
 ```sh
 make wave16-dxa-guarded-sim-snappy-test W16_VERILATOR=/path/to/verilator/bin/verilator

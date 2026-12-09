@@ -27,11 +27,37 @@ hexadecimal. Only origin may be negative. Origin and fill default to zero;
 stride defaults to element size in bytes. An explicit zero stride repeats
 the addressed value for in-bounds elements.
 
-The authoring subset is rank one, uncompressed, 8-, 16-, or 32-bit elements,
+The plain `pack` command authors uncompressed rank-one records with 8-, 16-, or 32-bit elements,
 and up to 36 result bytes. `inspect` validates the exact file length and
 canonical LE128 fields before printing them. It does not guarantee that a
 record fits a simulator slot or its source aperture. The stock modeled
 ingress still decides whether a source span is allowed.
+
+## Author a raw Snappy descriptor
+
+```sh
+./sw/runtime/dxa-le128 pack-snappy --source 0x23f --extent 12 \
+  --element-bits 16 --input-bytes 9 > A.le128
+```
+
+This writes one 128-byte rank-one descriptor for a nine-byte raw Snappy
+block and a 24-byte decoded result. The command does not open, compress,
+or check the payload, and does not take plain affine options. It derives
+the output size from extent and element width. Put the already-compressed
+block at the specified source offset in the separate 384-byte input image.
+See the [simulator input rules](guarded-simulator.md) for the source apertures.
+The stock model still decides whether the complete declared source span fits.
+
+```sh
+make wave16-dxa-le128-snappy-roundtrip-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The [P174 receipt](evidence/b2-wave-16/w16-dxa-le128-snappy-tool.json) binds the fresh source [`d32d9f6`](https://github.com/baabi-boo/AI-GPU/commit/d32d9f63fa1d2500268646c49fec86068480b3cc) to 150
+checks across 12 CLI invocations (nine host-tool and three simulator
+processes), including actual modeled readback, a
+rejected source span, and a genuine malformed-copy report. An independent
+C++ suite passed 80 checks across 34 cases for the new authoring command.
+The existing plain CLI and C++ regression suites still pass.
 
 ## Test the full path
 
@@ -49,6 +75,6 @@ model rejected its span, with no device PHY reads or writes, completion
 Bs, or LSU row reads in that case. A separate C++ unit passed 189 checks
 across 64 cases.
 
-The configured source is [`3ed36e2`](https://github.com/baabi-boo/AI-GPU/commit/3ed36e245d381665a488cedd1632d1525688503f). See the [P172 evidence](evidence/b2-wave-16/w16-dxa-le128-tool.json).
+The P172 plain tool's configured source is [`3ed36e2`](https://github.com/baabi-boo/AI-GPU/commit/3ed36e245d381665a488cedd1632d1525688503f). See the [P172 evidence](evidence/b2-wave-16/w16-dxa-le128-tool.json).
 The proof covers Linux host authoring and the modeled simulator. It is
 not a physical GPU, performance, DMA, or Windows qualification claim.
