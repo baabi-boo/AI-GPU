@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **120,469 / 500,000 production lines** (24.09%) and **284,263 separate verification lines**.
-The configured guarded descriptor queue used [`10f3e92`](https://github.com/baabi-boo/AI-GPU/commit/10f3e928312eefc2abda55e88ecfd5e30710942b).
+This release tree counts **121,043 / 500,000 production lines** (24.21%) and **285,025 separate verification lines**.
+The configured checked host descriptor intake used [`1ca611d`](https://github.com/baabi-boo/AI-GPU/commit/1ca611ddb55b3ce243329bf8ee1ac4ffdb332a30).
+The [opt-in checked host descriptor intake](evidence/b2-wave-16/w16-host-descriptor-ingress.json) passed **23,100** checks across seven modeled runs.
+It stages only a record validated after its two matching host reads, not on a raw return or doorbell write. Malformed responses and clean invalid records did not stage work.
+See the [design guide](../../hw/rtl/dxa/v2/B2_HOST_DESCRIPTOR_INGRESS.md).
+
 The [opt-in trusted descriptor queue](evidence/b2-wave-16/w16-guarded-descriptor-queue.json) passed **24,024** checks through the stock doorbell, guarded descriptor service, and completion writer.
 Slot reuse requires two matched successful B responses and acceptance of the separate typed host report. A wrong ID on the second B or an accepted partial high-half tail write did not release either slot.
 See the [design guide](../../hw/rtl/dxa/v2/B2_GUARDED_DESCRIPTOR_QUEUE.md).

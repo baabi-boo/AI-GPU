@@ -1,0 +1,220 @@
+{
+  "actual_compiler_dependencies": 23,
+  "actual_frontend_opens": 73,
+  "configured_binary_sha256": "d62ab1ddd374bb5eb5da5563815c417ecd924314faccd0016d6a200ec88d0184",
+  "configured_source": "1ca611ddb55b3ce243329bf8ee1ac4ffdb332a30",
+  "configured_step_stdout_sha256": {
+    "clean-bad-record": "c1f01d36c219b6249a4b02b2b2501521074adbe869bfffb0132c2105edba6fb3",
+    "clean-bad-span": "0d063fa6e0e7968fec3a60a54c2153fb3449651db78f03494ccfcc9f18b31aed",
+    "compile-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "compile-rtl": "30d59cefcf2ca09d5393a8fe11f4851e3e26b492898fec33c3dbca980dae8845",
+    "derive-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-parent-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-parent-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-head-after": "84c6c5e7c549a0ca1958143a53615568b5724ba5867bc71fc46cde68c158711f",
+    "git-head-before": "84c6c5e7c549a0ca1958143a53615568b5724ba5867bc71fc46cde68c158711f",
+    "git-index-after": "e27cb11b725f9d67e55056f7d28ca80c957d058b608af4b1687a60e0a6ddb112",
+    "git-index-before": "e27cb11b725f9d67e55056f7d28ca80c957d058b608af4b1687a60e0a6ddb112",
+    "git-root-after": "09497697d6149f5a1ff22c7d8cb5eefb059d2dea207da9c700bbd5feb2127b5d",
+    "git-root-before": "09497697d6149f5a1ff22c7d8cb5eefb059d2dea207da9c700bbd5feb2127b5d",
+    "git-status-after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-status-before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "link": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "lower-source-slverr": "1d652c30b28b61fce20ad017e9869376dc461d7c5c9f8d47629d04a5802b641e",
+    "normal": "a14c3dc56c3544d484ad8d07c047f4fe8d20b5963a825f23b6579eb95492b9ac",
+    "not-last": "dd151497554dadaefbecab48b4d0d02beae811043446c4d3b71130e49b25873a",
+    "runtime-members": "6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def",
+    "source-slverr": "e1598cd150cc93f55a2dea12215e9604763edb9c9ab8d8bba87fce69a089018d",
+    "split-members": "8b779dc316e00adf6463f612ab58bc8fbcb6e0a37a8e42ee2f7c8a93934d0f31",
+    "translate": "2e73746a15cfd51b6fd90c6ea0bbd7c1113593b012d45a3a5a60ac9aa922c7fc",
+    "version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+    "wrong-source-rid": "507bfd32962e01e264e2650d903eb67eeaff62ce22109d26a2a96693945c7e7b"
+  },
+  "configured_storage": {
+    "initial_available_bytes": 11279220736,
+    "maximum_sampled_artifact_bytes": 13227601,
+    "minimum_sampled_available_bytes": 11265691648
+  },
+  "configured_summary_sha256": "45e4a2af30aee4a0033f04fba0cbdb6f52fbed5126e746e63a175d2c5ec277a4",
+  "configured_tracker_preview_sha256": "b61b084b0f9c3c9e27173ee56789b349755f9355f0f11c206ab56ac0ac2ee920",
+  "configured_tree": "95cce37fede1038fe991dfc28852df7e76c65db4",
+  "custody": {
+    "archive_sha256": "f83e1858691092053b0d441376acc600cc54af07ea5dd957b3e9ebe3a50594e2",
+    "member_ledger_sha256": "6acb2299f4046c866dfcbefd094bc9a7946d2e434c81f3829ea3d63f706c967f",
+    "members": 99
+  },
+  "direct_model_elf_sha256": "1ea2cb134f2ed2e3a9c31eba74a32160cc89060c912d0fbaf99b379c48012fcb",
+  "evidence_level": "rtl_verified",
+  "generic_leaf_synthesis": {
+    "generic_cells": 2303,
+    "log": "549837be1341edc184007590256a88c014769e3b69bde421c3268b252eb7f304",
+    "netlist": "548caff32b0ae88a53aa86a584c137e95497d6644df9e12429c813ca138c851e",
+    "ports": 34,
+    "source_sha256": "515868318765f8f143baf1d27b59432febd4f65d67233aa5ece9cd54d61d7e6c",
+    "tool": "Yosys 0.71+211 (git sha1 bc7e35f27, Release, Clang /usr/bin/clang++ 21.1.8)"
+  },
+  "inherited_exact_stock_warning_count": 5,
+  "isolated_reader": {
+    "binary_sha256": "44a3722e5448de94eb0382a7807c49c7252131ef20ec0ba764591c761ede4ecc",
+    "checks": 429,
+    "obj_archive_sha256": "e561b74a0ad6190979307602b03614983033036a640d37ec3c54abf82f0fffac",
+    "scenarios": 13,
+    "stdout_sha256": "1da8c7df22626daed903e758d63d0e55534f0c9854242bdad19e9881e52ec11b"
+  },
+  "milestone": "P164",
+  "modes": {
+    "clean-bad-record": {
+      "counts": {
+        "checks": 1282,
+        "completion_b": 0,
+        "cta_writes": 0,
+        "cycles": 83,
+        "dispatches": 0,
+        "first_ar_held": 3,
+        "host_ar": 2,
+        "host_paid": 0,
+        "host_r": 2,
+        "host_r_delays": 8,
+        "ingest_commands": 1,
+        "ingress_reports": 1,
+        "stage_paid": 0,
+        "stock_read": 0,
+        "typed_denials": 1
+      },
+      "stdout_sha256": "c1f01d36c219b6249a4b02b2b2501521074adbe869bfffb0132c2105edba6fb3"
+    },
+    "clean-bad-span": {
+      "counts": {
+        "checks": 1295,
+        "completion_b": 0,
+        "cta_writes": 0,
+        "cycles": 84,
+        "dispatches": 0,
+        "first_ar_held": 3,
+        "host_ar": 2,
+        "host_paid": 0,
+        "host_r": 2,
+        "host_r_delays": 8,
+        "ingest_commands": 1,
+        "ingress_reports": 1,
+        "stage_paid": 0,
+        "stock_read": 0,
+        "typed_denials": 1
+      },
+      "stdout_sha256": "0d063fa6e0e7968fec3a60a54c2153fb3449651db78f03494ccfcc9f18b31aed"
+    },
+    "lower-source-slverr": {
+      "counts": {
+        "checks": 1153,
+        "completion_b": 0,
+        "cta_writes": 0,
+        "cycles": 74,
+        "dispatches": 0,
+        "first_ar_held": 3,
+        "host_ar": 1,
+        "host_paid": 0,
+        "host_r": 1,
+        "host_r_delays": 4,
+        "ingest_commands": 1,
+        "ingress_reports": 1,
+        "stage_paid": 0,
+        "stock_read": 0,
+        "typed_denials": 1
+      },
+      "stdout_sha256": "1d652c30b28b61fce20ad017e9869376dc461d7c5c9f8d47629d04a5802b641e"
+    },
+    "normal": {
+      "counts": {
+        "checks": 15673,
+        "completion_b": 4,
+        "cta_writes": 20,
+        "cycles": 948,
+        "dispatches": 2,
+        "first_ar_held": 3,
+        "host_ar": 4,
+        "host_paid": 2,
+        "host_r": 4,
+        "host_r_delays": 16,
+        "ingest_commands": 2,
+        "ingress_reports": 2,
+        "stage_paid": 2,
+        "stock_read": 27,
+        "typed_denials": 0
+      },
+      "stdout_sha256": "a14c3dc56c3544d484ad8d07c047f4fe8d20b5963a825f23b6579eb95492b9ac"
+    },
+    "not-last": {
+      "counts": {
+        "checks": 1215,
+        "completion_b": 0,
+        "cta_writes": 0,
+        "cycles": 79,
+        "dispatches": 0,
+        "first_ar_held": 3,
+        "host_ar": 2,
+        "host_paid": 0,
+        "host_r": 2,
+        "host_r_delays": 8,
+        "ingest_commands": 1,
+        "ingress_reports": 0,
+        "stage_paid": 0,
+        "stock_read": 0,
+        "typed_denials": 0
+      },
+      "stdout_sha256": "dd151497554dadaefbecab48b4d0d02beae811043446c4d3b71130e49b25873a"
+    },
+    "source-slverr": {
+      "counts": {
+        "checks": 1267,
+        "completion_b": 0,
+        "cta_writes": 0,
+        "cycles": 82,
+        "dispatches": 0,
+        "first_ar_held": 3,
+        "host_ar": 2,
+        "host_paid": 0,
+        "host_r": 2,
+        "host_r_delays": 8,
+        "ingest_commands": 1,
+        "ingress_reports": 1,
+        "stage_paid": 0,
+        "stock_read": 0,
+        "typed_denials": 1
+      },
+      "stdout_sha256": "e1598cd150cc93f55a2dea12215e9604763edb9c9ab8d8bba87fce69a089018d"
+    },
+    "wrong-source-rid": {
+      "counts": {
+        "checks": 1215,
+        "completion_b": 0,
+        "cta_writes": 0,
+        "cycles": 79,
+        "dispatches": 0,
+        "first_ar_held": 3,
+        "host_ar": 2,
+        "host_paid": 0,
+        "host_r": 2,
+        "host_r_delays": 8,
+        "ingest_commands": 1,
+        "ingress_reports": 0,
+        "stage_paid": 0,
+        "stock_read": 0,
+        "typed_denials": 0
+      },
+      "stdout_sha256": "507bfd32962e01e264e2650d903eb67eeaff62ce22109d26a2a96693945c7e7b"
+    }
+  },
+  "mounted_checks": 23100,
+  "mounted_cycles": 1429,
+  "ordered_hdl": 41,
+  "parent": "3b86d30056f6f3b2fcee77590a21ddd15b9dae34",
+  "production_delta": 574,
+  "production_loc": 121043,
+  "production_loc_remaining": 378957,
+  "production_rtl_loc": 111890,
+  "schema_version": 1,
+  "target": "wave16-host-descriptor-ingress",
+  "verification_delta": 762,
+  "verification_loc_separate": 285025
+}
