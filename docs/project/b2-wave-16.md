@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P184 release tree has 125,316 verified
-production lines and 295,210 separate verification lines. The configured
-modeled SECDED proof ran at [`16935a5`](https://github.com/baabi-boo/AI-GPU/commit/16935a56cdb04bd6937264a54ad4b32062c2bcfc). The earlier
+Wave 16 is **in progress**. This P185 release tree has 126,104 verified
+production lines and 297,199 separate verification lines. The configured
+DXA-to-INT8 mounted proof ran at [`b7af193`](https://github.com/baabi-boo/AI-GPU/commit/b7af193f01f41550c318c5bff1f01fecde6605ec). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P185: Run actual INT8 compute from a guarded DXA transfer
+
+The [guarded DXA-to-INT8 proof](evidence/b2-wave-16/w16-dxa-lmem64-tmem-i8.json) moved modeled stock CTA0 local-memory data into native tensor memory and ran the stock signed 4×4×8 array without a host operand copy. Two input cases matched all 16 independently scored I32 cells; the original slot B report was held for four cycles before acceptance. Rank-two input, an original completion-write error and an original source ECC failure performed no optional import or compute. See the [integration guide](guarded-lmem-int8.md).
 
 ## P184: Exercise actual stock SECDED correction and detection
 

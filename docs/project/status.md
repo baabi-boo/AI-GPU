@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **125,316 / 500,000 production lines** (25.06%) and **295,210 separate verification lines**.
-The configured modeled SECDED proof used [`16935a5`](https://github.com/baabi-boo/AI-GPU/commit/16935a56cdb04bd6937264a54ad4b32062c2bcfc).
+This release tree counts **126,104 / 500,000 production lines** (25.22%) and **297,199 separate verification lines**.
+The configured DXA-to-INT8 mounted proof used [`b7af193`](https://github.com/baabi-boo/AI-GPU/commit/b7af193f01f41550c318c5bff1f01fecde6605ec).
+The [guarded DXA-to-INT8 proof](evidence/b2-wave-16/w16-dxa-lmem64-tmem-i8.json) moved modeled stock CTA0 local-memory data into native tensor memory and ran the stock signed 4×4×8 array without a host operand copy. Two input cases matched all 16 independently scored I32 cells; the original slot B report was held for four cycles before acceptance. Rank-two input, an original completion-write error and an original source ECC failure performed no optional import or compute. See the [integration guide](guarded-lmem-int8.md).
+
 The [modeled SECDED proof](evidence/b2-wave-16/w16-dxa-modeled-ecc.json) exercised the actual stock ECC result on paid payload reads. One altered bit was corrected and both selected CTAs returned unchanged bytes. Two altered bits in the same codeword lane were detected in two separate slot tests, with no lower PHY error flag and no final LSU readback. See the [modeled ECC guide](guarded-simulator.md#exercise-modeled-secded-correction-and-detection).
 
 The [modeled completion-error option](evidence/b2-wave-16/w16-dxa-modeled-completion-error.json) returns a matched failed host write response while retaining the original inner CTA byte report. All four response positions were verified. Failure in A left both slots live; failure in B retained A's retirement. Neither case exposed final LSU readback. See the [simulator guide](guarded-simulator.md#inject-one-modeled-host-completion-error).
