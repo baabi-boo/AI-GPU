@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P181 release tree has 125,138 verified
-production lines and 294,144 separate verification lines. The configured
-wide simulator round trip ran at [`b6f77ed`](https://github.com/baabi-boo/AI-GPU/commit/b6f77edd433c4cd1321783254c7ba989a0da193a). The earlier
+Wave 16 is **in progress**. This P182 release tree has 125,197 verified
+production lines and 294,535 separate verification lines. The configured
+modeled read-error proof ran at [`53136ba`](https://github.com/baabi-boo/AI-GPU/commit/53136ba51be3df106ff9a10b9165d6b694168e70). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P182: Exercise a paid modeled payload read failure
+
+The [one-shot modeled read-error option](evidence/b2-wave-16/w16-dxa-modeled-read-error.json) reaches the stock fault path without changing the input bytes. A late slot A failure retained 80 acknowledged bytes per selected CTA while B completed. A still completed successfully in the separate case that failed B's first payload read. Both batches retained their original completion reports and exposed no final LSU readback. An armed but unused beat did not change the ordinary result. See the [simulator fault guide](guarded-simulator.md#inject-one-modeled-payload-read-error).
 
 ## P181: Widen the optional stock simulator result window
 

@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **125,138 / 500,000 production lines** (25.03%) and **294,144 separate verification lines**.
-The configured wide simulator round trip used [`b6f77ed`](https://github.com/baabi-boo/AI-GPU/commit/b6f77edd433c4cd1321783254c7ba989a0da193a).
+This release tree counts **125,197 / 500,000 production lines** (25.04%) and **294,535 separate verification lines**.
+The configured modeled read-error proof used [`53136ba`](https://github.com/baabi-boo/AI-GPU/commit/53136ba51be3df106ff9a10b9165d6b694168e70).
+The [one-shot modeled read-error option](evidence/b2-wave-16/w16-dxa-modeled-read-error.json) reaches the stock fault path without changing the input bytes. A late slot A failure retained 80 acknowledged bytes per selected CTA while B completed. A still completed successfully in the separate case that failed B's first payload read. Both batches retained their original completion reports and exposed no final LSU readback. An armed but unused beat did not change the ordinary result. See the [simulator fault guide](guarded-simulator.md#inject-one-modeled-payload-read-error).
+
 The [wide guarded simulator profile](evidence/b2-wave-16/w16-dxa-guarded-sim-wide.json) raises the opt-in result limit to 96 bytes per selected CTA while preserving the 36-byte default. In the actual stock model, CTA 0 and CTA 2 each returned all 96 plain bytes and 95 raw-Snappy decoded bytes across 16 accepted modeled LSU row replies in total. The default binary rejected the same wide inputs before model traffic; the wide binary still rejected a stock source-span violation. See the [wide simulator guide](guarded-simulator.md#use-the-opt-in-wide-profile).
 
 The [payload image builder](evidence/b2-wave-16/w16-dxa-payload-image.json) assembles exact 384-byte simulator inputs from bounded, non-overlapping binary segments. The host tool builds without Verilator. The optional stock-model test read a padded plain image and a raw Snappy stream ending at the window boundary; both selected CTAs returned the expected bytes. See the [simulator guide](guarded-simulator.md#assemble-payload-images).

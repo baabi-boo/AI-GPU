@@ -161,3 +161,32 @@ selected CTAs, the original binary's early rejection of the same files,
 and protected-ingress rejection of a source span that starts inside its
 original window but ends past it. No device demand was issued for that case. This is a modeled profile, not hardware qualification or measured
 device performance.
+
+## Inject one modeled payload read error
+
+Append `--model-read-error ADDRESS` after the two descriptor/payload
+pairs to exercise the stock error path. For example, with a compatible
+wide fixture:
+
+```sh
+./sim/dxa_guarded/dxa-guarded-sim-wide A.le128 A.payload B.le128 B.payload --model-read-error 0x340
+make wave16-dxa-guarded-sim-read-error-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+Give one 64-byte-aligned address in A's `[0x200,0x380)` or B's
+`[0x480,0x600)` read-only modeled payload window. Decimal and
+`0x` hexadecimal work. The first accepted READ of a populated
+matching beat gets a real modeled error completion with the original
+token. The injection itself leaves the selected modeled payload bytes
+unchanged. An unaligned address or
+one outside the payload apertures is rejected before the model runs.
+
+The optional `FAULT` line reports `paid=1` only after the matching
+completion is accepted. `paid=0` means it was not observed as paid
+(for example, the selected beat was not read). A fault can leave
+the stock report's earlier committed byte count intact without
+authorizing any final LSU readback. The retained no-option run results
+are unchanged, and the default stays at 36 bytes. The help text documents
+the new option. The option
+works in both simulator binaries; the configured fault fixtures use the
+wide profile. It has no path to real hardware.
