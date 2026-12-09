@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P211 release tree has 129,921 verified
-production lines and 317,995 separate verification lines. The configured
-opt-in readback close-out proof ran at [`3948e0d`](https://github.com/baabi-boo/AI-GPU/commit/3948e0dae320edae7f7f88fa7e2763eca49abfca). The earlier
+Wave 16 is **in progress**. This P212 release tree has 130,604 verified
+production lines and 318,438 separate verification lines. The configured
+verified write-window close proof ran at [`3acf8b3`](https://github.com/baabi-boo/AI-GPU/commit/3acf8b338e44cce0802cc2c27fbf798e7530106e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P212: Retire the earlier write grant after a matched result pays
+
+The [verified write-window close](evidence/b2-wave-16/w16-dxa-verified-write-close.json) preserves the earlier write grant through the accepted matching verification report and then pays the separate stock write-window revoke. See [the replay guide and scope](dxa-verified-write-close.md).
 
 ## P211: Revoke the verified readback window before reporting
 

@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,921 / 500,000 production lines** (25.98%) and **317,995 separate verification lines**.
-The configured opt-in readback close-out proof used [`3948e0d`](https://github.com/baabi-boo/AI-GPU/commit/3948e0dae320edae7f7f88fa7e2763eca49abfca).
+This release tree counts **130,604 / 500,000 production lines** (26.12%) and **318,438 separate verification lines**.
+The configured verified write-window close proof used [`3acf8b3`](https://github.com/baabi-boo/AI-GPU/commit/3acf8b338e44cce0802cc2c27fbf798e7530106e).
+The [verified write-window close](evidence/b2-wave-16/w16-dxa-verified-write-close.json) preserves the earlier write grant through the accepted matching verification report and then pays the separate stock write-window revoke. See [the replay guide and scope](dxa-verified-write-close.md).
+
 The [opt-in readback close-out](evidence/b2-wave-16/w16-dxa-readback-revoke.json) pays the actual HBM read-window revoke response before reporting verification. The earlier install and read evidence stay intact. See [the replay guide and limits](dxa-readback-revoke.md).
 
 The [mapped TMEM retirement repair](evidence/b2-wave-16/w16-dxa-tmem-paid-route.json) preserves acceptance of a valid paid import identity in generic synthesis. The protected result export and verification cases repeat on the repaired RTL. See [the replay guide](dxa-tmem-paid-route.md).

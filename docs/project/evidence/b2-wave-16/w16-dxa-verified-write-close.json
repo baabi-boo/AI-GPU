@@ -1,0 +1,137 @@
+{
+  "cumulative": {
+    "production": 130604,
+    "remaining": 369396,
+    "rtl": 117339,
+    "verification": 318438
+  },
+  "focused": {
+    "active_witness_cases": 5,
+    "active_witness_checks": 17,
+    "binder_cases": 6,
+    "binder_checks": 39,
+    "causal_bypass_failures": 2,
+    "default_grant_checks": 106,
+    "default_witness_checks": 50,
+    "profile_elfs": {
+      "binder": "1694f6e2a6ccc10c375cbdc2e02b6608545bb493031266e7e7e0b66c9c56552c",
+      "binder_prepaid": "43844ca6443de8b680b3f4491934199de972462affddef75038226b45802d77b",
+      "grant_default": "d12ea98d72ab3aadd5fa7451da37bc2c74e9aa8c931ba7cfd23f2f96f12d1f9f",
+      "witness": "57a24597ce35dba19708563acef55bf4a007efbf17a5af629f3e043e9cc8a762",
+      "witness_default": "d0b0d8800dac063f71c606e65fff26554c96de490dd47584b2b7d497d6bd16a7",
+      "witness_false_drop": "c023719ab58fd0e58ea510d4dee071e349b5952acda3b53b907493786d9edaa4"
+    },
+    "receipt_sha256": "e9b5c6942f6af4a7459dc8bc3670375524c6f422db8ebff3da7b6a745ea08923"
+  },
+  "mounted": {
+    "archive": {
+      "archive_sha256": "0ddaf4a775fb64f822fbebc7157e7eb87d9c7ff34526acb6017e4cc1416fe79b",
+      "member_ledger_sha256": "1c90ccd758a67931619a70e3803a5b75097e97510c90685e3225dd0c109e2c76",
+      "members": 440
+    },
+    "cases": {
+      "bad_crc": {
+        "checks": 5865,
+        "cycles": 608,
+        "read_close": {
+          "held": 0,
+          "pays": 0,
+          "takes": 0,
+          "window_active": 0
+        },
+        "stdout_sha256": "4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442",
+        "write_close": {
+          "held": 0,
+          "pays": 0,
+          "takes": 0,
+          "witness_closed": 0,
+          "write_active": 0
+        }
+      },
+      "match": {
+        "checks": 9721,
+        "cycles": 982,
+        "read_close": {
+          "held": 11,
+          "pays": 1,
+          "takes": 1,
+          "window_active": 0
+        },
+        "stdout_sha256": "d7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc",
+        "write_close": {
+          "held": 11,
+          "pays": 1,
+          "takes": 1,
+          "witness_closed": 1,
+          "write_active": 0
+        }
+      },
+      "read_clean_mismatch": {
+        "checks": 9623,
+        "cycles": 968,
+        "read_close": {
+          "held": 11,
+          "pays": 1,
+          "takes": 1,
+          "window_active": 0
+        },
+        "stdout_sha256": "3408359e4e6c537001fdbec40787b37a4da18394aa432d143e0dad42f04dc9d3",
+        "write_close": {
+          "held": 0,
+          "pays": 0,
+          "takes": 0,
+          "witness_closed": 0,
+          "write_active": 1
+        }
+      },
+      "read_media": {
+        "checks": 9623,
+        "cycles": 968,
+        "read_close": {
+          "held": 11,
+          "pays": 1,
+          "takes": 1,
+          "window_active": 0
+        },
+        "stdout_sha256": "6460f9efe8a3890f9b4f6e6be51c7221444e4e2ce30481f7a9fd7d22dddf26b5",
+        "write_close": {
+          "held": 0,
+          "pays": 0,
+          "takes": 0,
+          "witness_closed": 0,
+          "write_active": 1
+        }
+      },
+      "write_media": {
+        "checks": 9025,
+        "cycles": 882,
+        "read_close": {
+          "held": 0,
+          "pays": 0,
+          "takes": 0,
+          "window_active": 0
+        },
+        "stdout_sha256": "db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214",
+        "write_close": {
+          "held": 0,
+          "pays": 0,
+          "takes": 0,
+          "witness_closed": 0,
+          "write_active": 1
+        }
+      }
+    },
+    "checks": 43857,
+    "cycles": 4408,
+    "elf_sha256": "31c4456e7a7674b4865c944045bd8b7f8a98ce79790e83a9ad8f7978d4726a0b",
+    "opened_roles": 102,
+    "ordered_hdl": 96,
+    "summary_sha256": "0f48a922e2975e1a14aed1bde29645baa4856702c76362dc4648090cb7b561fb"
+  },
+  "previous_release": "ac8e23911c7484fcba3ba231b8458b54928745c2",
+  "scope": "optional modeled paid write-window close after exact matching report",
+  "source": "3acf8b338e44cce0802cc2c27fbf798e7530106e",
+  "stage": "P212",
+  "tree": "afe3932eb1d251b28f7c04723ff7846edc38794f",
+  "wave": 16
+}
