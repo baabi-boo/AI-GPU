@@ -51,8 +51,13 @@ bool profile_accepts(const le128::Descriptor& d) noexcept {
     // This is a simulator profile limit only. Do not read or parse caller
     // input here: stock P32 still owns the compressed source span and the
     // actual modeled decompressor owns every stream result.
-    return !d.compressed || d.codec==le128::Codec::snappy_block
-                         || d.codec==le128::Codec::lz4_block;
+    if (!d.compressed) return true;
+    switch (d.codec) {
+        case le128::Codec::snappy_block:
+        case le128::Codec::lz4_block:
+        case le128::Codec::deflate_raw: return true;
+        default: return false;
+    }
 }
 
 template<std::size_t N, typename Wide>
