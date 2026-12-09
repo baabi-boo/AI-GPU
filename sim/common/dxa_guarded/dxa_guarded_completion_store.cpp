@@ -9,7 +9,12 @@ constexpr std::uint64_t base_address = 0x1000;
 constexpr std::uint64_t line_size = 64;
 constexpr std::uint64_t delay = 3;
 constexpr unsigned maximum_paid = 4; // Two lines each for the two bounded slots.
+constexpr std::uint8_t okay = 0, slverr = 2;
 }
+
+CompletionStore::CompletionStore(std::optional<unsigned> one_shot_error) noexcept
+    : fault_(one_shot_error && (*one_shot_error == 0u || *one_shot_error > maximum_paid)),
+      one_shot_error_(one_shot_error) {}
 
 bool CompletionStore::reject() noexcept {
     fault_ = true;
@@ -23,6 +28,9 @@ void CompletionStore::join() noexcept {
         fault_ = true;
         return;
     }
+    // At most one pair is joined, so paid_ is also the exact prior ordinal
+    // frontier. Latch the outcome with this pair's existing due cycle.
+    joined_error_ = one_shot_error_ && *one_shot_error_ == paid_ + 1u;
     due_ = clock_ + delay;
 }
 
@@ -48,18 +56,22 @@ bool CompletionStore::accept_write(const Write& event) noexcept {
 std::optional<CompletionStore::Response> CompletionStore::response() const noexcept {
     if (!due_ || *due_ > clock_)
         return std::nullopt;
-    return Response{address_->id, 0}; // Exactly one owned, bounded accepted word pair.
+    return Response{address_->id, joined_error_ ? slverr : okay};
 }
 
 bool CompletionStore::pay(std::uint8_t exact_id) noexcept {
     const auto owed = response();
     if (!owed || owed->id != exact_id)
         return reject();
-    memory_[paid_ & 1u] = write_->bytes;
+    if (owed->code == okay)
+        memory_[paid_ & 1u] = write_->bytes;
+    else
+        ++paid_injected_errors_;
     ++paid_;
     address_.reset();
     write_.reset();
     due_.reset();
+    joined_error_ = false;
     return true;
 }
 

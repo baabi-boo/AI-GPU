@@ -23,11 +23,19 @@ public:
     };
     struct Response { std::uint8_t id; std::uint8_t code; };
 
+    // One-based paid-pair order, not a slot/address or configurable payload.
+    explicit CompletionStore(std::optional<unsigned> one_shot_error = std::nullopt) noexcept;
+
     [[nodiscard]] bool aw_ready() const noexcept { return !fault_ && paid_<4u && !address_; }
     [[nodiscard]] bool w_ready() const noexcept { return !fault_ && paid_<4u && !write_; }
     [[nodiscard]] bool good() const noexcept { return !fault_; }
     [[nodiscard]] bool idle() const noexcept { return !address_ && !write_; }
     [[nodiscard]] unsigned paid() const noexcept { return paid_; }
+    [[nodiscard]] unsigned paid_injected_errors() const noexcept { return paid_injected_errors_; }
+    // An installed diagnostic beat, if any, at index 0 or 1. Not an ACK.
+    [[nodiscard]] std::optional<Beat> diagnostic_line(unsigned index) const noexcept {
+        return index < memory_.size() ? memory_[index] : std::nullopt;
+    }
     [[nodiscard]] std::optional<Response> response() const noexcept;
 
     [[nodiscard]] bool accept_address(const Address& event) noexcept;
@@ -41,6 +49,9 @@ private:
 
     bool fault_ = false;
     unsigned paid_ = 0;
+    unsigned paid_injected_errors_ = 0;
+    std::optional<unsigned> one_shot_error_;
+    bool joined_error_ = false;
     std::uint64_t clock_ = 0;
     std::optional<std::uint64_t> due_{};
     std::optional<Address> address_{};

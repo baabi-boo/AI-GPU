@@ -346,6 +346,31 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         need(digest==media_spec["stdout_sha256"],"media injection unit differs from exact direct receipt")
         media_details={"media_injected":{"files":media_files,"unit_stdout_sha256":digest,
             "unit_binary_sha256":h(media_unit),"fixture_run_sha256":h(fixture_check)}}
+    completion_details={}
+    completion_cases=completion_unit=None
+    completion_spec=extension.get("completion_injected") if extension is not None else None
+    if completion_spec is not None:
+        need(wide_cases is not None,"modeled completion fault proof requires the exact wide profile")
+        completion_cases,completion_files=cli_evidence(completion_spec["marker"],completion_spec["artifact"],completion_spec["files"])
+        need(completion_cases.parent.parent==app and completion_cases.parent.name.startswith("completion-error-test."),
+             "unexpected modeled fault fixture directory")
+        fixture_check=completion_cases.parent/"fixture-check.log"
+        need(fixture_check.read_bytes()==wide_spec["marker"]+b"\n","modeled fault inputs were not exercised")
+        copies=("a.le128","a.payload","b.le128","b.payload")
+        need(all(completion_files[n]==wide_details["wide_model"]["files"][n] and
+                 h(completion_cases.parent/"fixtures"/n)==completion_files[n] for n in copies),
+             "fault controls changed the exact authored payload or descriptor")
+        u=src/completion_spec["source"]
+        need(u.relative_to(src) in roles,"unbound completion injection unit")
+        completion_unit=out/"completion-injected-unit"
+        scope.exec("completion-injected-unit-link",("/usr/bin/g++","-std=c++17","-O2","-Wall","-Wextra",
+            "-Wconversion","-Wsign-conversion","-Werror","-pedantic-errors","-I"+str(src/SIM),
+            u,state/"dxa_guarded_completion_store.o","-o",completion_unit),out,maximum=90)
+        stdout=scope.exec("completion-injected-unit",(completion_unit,),out,maximum=90)
+        digest=sha256(stdout).hexdigest()
+        need(digest==completion_spec["stdout_sha256"],"completion injection unit differs from exact direct receipt")
+        completion_details={"completion_injected":{"files":completion_files,"unit_stdout_sha256":digest,
+            "unit_binary_sha256":h(completion_unit),"fixture_run_sha256":h(fixture_check)}}
     payload_exe=None
     if extension is not None and "payload_builder" in extension:
         spec=extension["payload_builder"]
@@ -454,6 +479,13 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         shutil.copy2(media_unit,fr/media_unit.name)
         need(h(fr/media_unit.name)==media_details["media_injected"]["unit_binary_sha256"],
              "modeled fault unit custody failed")
+    if completion_cases is not None:
+        fr=proof/"completion-injected";fr.mkdir()
+        for f in sorted(completion_cases.iterdir()):shutil.copy2(f,fr/f.name)
+        shutil.copy2(completion_cases.parent/"fixture-check.log",fr/"fixture-check.log")
+        shutil.copy2(completion_unit,fr/completion_unit.name)
+        need(h(fr/completion_unit.name)==completion_details["completion_injected"]["unit_binary_sha256"],
+             "modeled fault unit custody failed")
     receipt=shared["archive_phase"](scope,"cli-proof")
     need(prior["checkout"](scope,src,roles,"after")==head,"configured snapshot diverged")
     checked(bound|kit_pins|support|native)
@@ -462,7 +494,7 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         "consumer_dependency_sha256":consumer_roles,"binary_sha256":h(elf),"cli_file_sha256":test_inputs,
         **({"size_cli_file_sha256":size_inputs} if size_inputs is not None else {}),
         **({"snappy_cli_file_sha256":snappy_inputs} if snappy_inputs is not None else {}),
-        **tool_details,**wide_details,**media_details,
+        **tool_details,**wide_details,**media_details,**completion_details,
         "helper_unit_stdout_sha256":sha256(unit_log).hexdigest(),"helper_unit_binary_sha256":h(unit),
         "packages":package,"custody":receipt,"storage":{"initial_available_bytes":scope.start,
         "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak,

@@ -427,8 +427,8 @@ class Engine {
     }
 
 public:
-    explicit Engine(std::optional<std::uint32_t> read_error)
-        : device_(device_layout(read_error)) {}
+    Engine(std::optional<std::uint32_t> read_error,std::optional<unsigned> completion_error)
+        : device_(device_layout(read_error)),host_memory_(completion_error) {}
 
     SimulationResult run(const SimulationInput& input,const std::array<batch::Job,2>& jobs) {
         SimulationResult result{};
@@ -465,6 +465,7 @@ public:
         result.metadata=metadata_.stats();
         result.device=device_.stats();
         result.paid_completion_writes=host_memory_.paid();
+        result.paid_injected_completion_errors=host_memory_.paid_injected_errors();
         result.paid_lsu_rows=paid_lsu_rows_;
         result.staged_tail=dut_.staged_tail; result.qualified_tail=dut_.qualified_tail;
         result.retired_tail=dut_.retired_tail; result.live_slots=dut_.slot_live;
@@ -476,6 +477,12 @@ public:
 } // namespace
 
 SimulationResult simulate_guarded(const SimulationInput& input) {
+    if(input.model_completion_error &&
+       (input.model_read_error || *input.model_completion_error==0 || *input.model_completion_error>4)) {
+        SimulationResult invalid{};
+        invalid.status=SimulationStatus::malformed_input;
+        return invalid;
+    }
     if (input.model_read_error) {
         const auto address=*input.model_read_error;
         const bool allowed=address%64==0 && std::any_of(payload_base.begin(),payload_base.end(),
@@ -498,7 +505,7 @@ SimulationResult simulate_guarded(const SimulationInput& input) {
         job.epoch=0x124u+static_cast<std::uint32_t>(i);
         job.tag=0xa7;
     }
-    return Engine{input.model_read_error}.run(input,jobs);
+    return Engine{input.model_read_error,input.model_completion_error}.run(input,jobs);
 }
 
 } // namespace vortex::dxa::sim

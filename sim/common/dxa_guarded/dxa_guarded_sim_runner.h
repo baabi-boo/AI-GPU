@@ -30,6 +30,8 @@ struct SimulationInput {
     std::array<Payload, 2> payloads;
     // Optional, exact modeled payload beat address. Not a host or device address.
     std::optional<std::uint32_t> model_read_error{};
+    // Optional, one-based modeled host-completion B, not a command or slot number.
+    std::optional<unsigned> model_completion_error{};
 };
 struct SimulationResult {
     SimulationStatus status = SimulationStatus::poisoned;
@@ -40,6 +42,7 @@ struct SimulationResult {
     std::array<std::array<std::optional<Readback>, 2>, 2> load{};
     MediaStats metadata{}, device{};
     unsigned paid_completion_writes = 0;
+    unsigned paid_injected_completion_errors = 0;
     unsigned paid_lsu_rows = 0;
     std::uint64_t staged_tail = 0, qualified_tail = 0, retired_tail = 0;
     std::uint8_t live_slots = 0;

@@ -25,7 +25,7 @@ bool read_exact(const char* path, std::array<std::uint8_t,N>& out) {
     return extra==std::char_traits<char>::eof() && input.eof() && !input.bad();
 }
 
-std::optional<std::uint32_t> parse_beat_address(std::string_view text) noexcept {
+std::optional<std::uint32_t> parse_unsigned(std::string_view text) noexcept {
     int base=10;
     if(text.size()>2 && text[0]=='0' && (text[1]=='x' || text[1]=='X')) {
         base=16;
@@ -119,7 +119,8 @@ int main(int argc,char** argv) {
 #else
         "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-36 result bytes each with 8-, 16- or 32-bit elements.\n"
 #endif
-        "Append --model-read-error ADDRESS to fail the first accepted read of one aligned payload beat.\n";
+        "Append --model-read-error ADDRESS to fail the first accepted read of one aligned payload beat.\n"
+        "Or append --model-completion-error ORDINAL to fail one paid host-completion response (1-4).\n";
     if(argc==2 && std::string_view(argv[1])=="--help") {
         std::cout<<usage;
         return 0;
@@ -130,9 +131,14 @@ int main(int argc,char** argv) {
     }
     sim::SimulationInput input{};
     if(argc==7) {
-        if(std::string_view(argv[5])!="--model-read-error" ||
-           !(input.model_read_error=parse_beat_address(argv[6]))) {
-            std::cerr<<"dxa-guarded-sim: invalid --model-read-error byte address\n";
+        const auto option=std::string_view(argv[5]);
+        const auto value=parse_unsigned(argv[6]);
+        if(option=="--model-read-error" && value) {
+            input.model_read_error=value;
+        } else if(option=="--model-completion-error" && value && *value>=1 && *value<=4) {
+            input.model_completion_error=static_cast<unsigned>(*value);
+        } else {
+            std::cerr<<"dxa-guarded-sim: expected one modeled read-error address or completion-error ordinal 1-4\n";
             return 2;
         }
     }
@@ -148,6 +154,9 @@ int main(int argc,char** argv) {
         if(input.model_read_error && result.status!=sim::SimulationStatus::malformed_input)
             std::cout<<"FAULT address=0x"<<std::hex<<*input.model_read_error<<std::dec
                      <<" paid="<<result.device.paid_injected_read_errors<<'\n';
+        if(input.model_completion_error && result.status!=sim::SimulationStatus::malformed_input)
+            std::cout<<"FAULT completion_ordinal="<<*input.model_completion_error
+                     <<" paid="<<result.paid_injected_completion_errors<<'\n';
         return exit_status(result.status);
     } catch(const std::exception& e) {
         std::cerr<<"dxa-guarded-sim: "<<e.what()<<'\n';
