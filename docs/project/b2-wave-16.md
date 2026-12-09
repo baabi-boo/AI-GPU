@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P168 release tree has 122,908 verified
-production lines and 289,240 separate verification lines. The configured
-trusted host transport ran at [`27a2d08`](https://github.com/baabi-boo/AI-GPU/commit/27a2d081eefebd27709bafcc3fc60862d898d608). The earlier
+Wave 16 is **in progress**. This P169 release tree has 123,211 verified
+production lines and 290,360 separate verification lines. The configured
+detailed guarded transport client ran at [`78ff0c1`](https://github.com/baabi-boo/AI-GPU/commit/78ff0c122de1e0909831e1c8e4547267a2e00f99). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P169: Detailed guarded transport client
+
+The [opt-in detailed host client](evidence/b2-wave-16/w16-dxa-transport-client.json) passed **89,378** checks across eight modeled runs and **6,498** separate host-only checks.
+It preserves the original partial [8,0,8] service result after a modeled payload-read error. In a separate run it retains the clean inner [20,0,20] result when the original completion writer's second B returns SLVERR.
+See the [host client guide](../../sw/runtime/include/experimental/DXA_TRANSPORT_CLIENT.md).
 
 ## P168: Trusted guarded host transport
 

@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **122,908 / 500,000 production lines** (24.58%) and **289,240 separate verification lines**.
-The configured trusted host transport used [`27a2d08`](https://github.com/baabi-boo/AI-GPU/commit/27a2d081eefebd27709bafcc3fc60862d898d608).
+This release tree counts **123,211 / 500,000 production lines** (24.64%) and **290,360 separate verification lines**.
+The configured detailed guarded transport client used [`78ff0c1`](https://github.com/baabi-boo/AI-GPU/commit/78ff0c122de1e0909831e1c8e4547267a2e00f99).
+The [opt-in detailed host client](evidence/b2-wave-16/w16-dxa-transport-client.json) passed **89,378** checks across eight modeled runs and **6,498** separate host-only checks.
+It preserves the original partial [8,0,8] service result after a modeled payload-read error. In a separate run it retains the clean inner [20,0,20] result when the original completion writer's second B returns SLVERR.
+See the [host client guide](../../sw/runtime/include/experimental/DXA_TRANSPORT_CLIENT.md).
+
 The [opt-in trusted host transport](evidence/b2-wave-16/w16-dxa-guarded-transport.json) passed **65,957** checks across eight modeled runs, plus **847** independent writer checks.
 Command capture, actual stock transfer, and accepted typed result are separate. The older stock HOST receipt cannot pay ahead of the original unpaid HI B.
 See the [transport guide](../../hw/rtl/dxa/v2/B2_GUARDED_HOST_TRANSPORT.md).
