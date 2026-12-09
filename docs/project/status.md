@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **114,171 / 500,000 production lines** (22.83%) and **267,769 separate verification lines**.
-The configured I32 tile writeback check used [`6707b06`](https://github.com/baabi-boo/AI-GPU/commit/6707b062ac23fa2b724462614d6cefa206a23cf5).
+This release tree counts **114,971 / 500,000 production lines** (22.99%) and **269,247 separate verification lines**.
+The configured protected result export check used [`8504bc6`](https://github.com/baabi-boo/AI-GPU/commit/8504bc6c41858786516f58013df0f821f97ba55e).
+The [opt-in protected result export](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-result-export.json) passed **37,513**
+modeled write-and-refetch checks and **37,459** for a matched modeled write failure.
+The independent stock AXI read refetched all 64 bytes from memory in the success case.
+The offered host read address stayed unaccepted in the failure case, so no backing read or host response occurred. See the [guide](../../hw/rtl/dxa/v2/I32_RESULT_EXPORT.md).
+
 The [opt-in I32 tile writeback](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-writeback.json) passed **25,535**
 modeled store-and-readback checks and **20,236** for CRC rejection.
 The separately compiled **25,591** comparison still completed all eight

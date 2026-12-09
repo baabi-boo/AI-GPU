@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P146 release tree has 114,171 verified
-production lines and 267,769 separate verification lines. The configured
-I32 tile writeback check ran at [`6707b06`](https://github.com/baabi-boo/AI-GPU/commit/6707b062ac23fa2b724462614d6cefa206a23cf5). The earlier
+Wave 16 is **in progress**. This P147 release tree has 114,971 verified
+production lines and 269,247 separate verification lines. The configured
+protected result export check ran at [`8504bc6`](https://github.com/baabi-boo/AI-GPU/commit/8504bc6c41858786516f58013df0f821f97ba55e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,11 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in protected result export](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-result-export.json) passed **37,513**
+modeled write-and-refetch checks and **37,459** for a matched modeled write failure.
+The independent stock AXI read refetched all 64 bytes from memory in the success case.
+The offered host read address stayed unaccepted in the failure case, so no backing read or host response occurred. See the [guide](../../hw/rtl/dxa/v2/I32_RESULT_EXPORT.md).
 
 The [opt-in I32 tile writeback](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-writeback.json) passed **25,535**
 modeled store-and-readback checks and **20,236** for CRC rejection.
