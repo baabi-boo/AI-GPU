@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "dxa_cold_kpair_sim_runner.h"
+#include "VVX_dxa_v2_guarded_cold_kpair_tile.h"
+
+#include <array>
+#include <cstdint>
+#include <stdexcept>
+#include <type_traits>
+#include <tuple>
+#include <utility>
+
+namespace vortex::dxa::cold_kpair::sim {
+namespace {
+using Tile=VVX_dxa_v2_guarded_cold_kpair_tile;
+namespace backend=::vortex::dxa::sim;
+using Ready=std::array<bool,7>;
+
+template<class Wide,std::size_t N>
+void to_wire(Wide& wire,const std::array<std::uint8_t,N>& bytes) {
+    static_assert(N%4==0);
+    for(std::size_t i=0;i<N;i+=4)
+        wire[i/4]=std::uint32_t(bytes[i])|(std::uint32_t(bytes[i+1])<<8)|
+                  (std::uint32_t(bytes[i+2])<<16)|(std::uint32_t(bytes[i+3])<<24);
+}
+
+template<class Wide>
+backend::Codeword from_wire(const Wide& wire) {
+    backend::Codeword bytes{};
+    for(std::size_t i=0;i<bytes.size();++i)
+        bytes[i]=std::uint8_t(wire[i/4]>>(8*(i%4)));
+    return bytes;
+}
+
+void drive_command(Tile& t,const std::optional<Offer>& offer) {
+    t.prepare_valid=0; t.boot_start_valid=0; t.boot_data_valid=0; t.import_valid=0;
+    t.compute_valid=0; t.auth_valid=0; t.export_cmd_valid=0; t.verify_cmd_valid=0;
+    if(!offer)
+        return;
+    std::visit([&](const auto& cmd) {
+        using T=std::decay_t<decltype(cmd)>;
+        if constexpr(std::is_same_v<T,Prepare>) {
+            t.prepare_id=cmd.id;t.prepare_valid=1;
+        } else if constexpr(std::is_same_v<T,BootStart>) {
+            t.boot_start_id=cmd.id;t.boot_start_valid=1;
+        } else if constexpr(std::is_same_v<T,BootData>) {
+            t.boot_data_id=cmd.id;t.boot_data_addr=cmd.address;
+            to_wire(t.boot_data,cmd.bytes);t.boot_data_valid=1;
+        } else if constexpr(std::is_same_v<T,Import>) {
+            t.import_epoch=cmd.epoch;t.import_base=cmd.address;
+            t.import_bytes=cmd.bytes;t.import_tag=cmd.tag;t.import_valid=1;
+        } else if constexpr(std::is_same_v<T,Compute>) {
+            t.compute_epoch=cmd.epoch;t.compute_desc_id=cmd.descriptor;t.compute_valid=1;
+        } else if constexpr(std::is_same_v<T,Authorize>) {
+            t.auth_epoch=cmd.epoch;t.auth_valid=1;
+        } else if constexpr(std::is_same_v<T,Export>) {
+            t.export_cmd_epoch=cmd.epoch;t.export_cmd_desc_id=cmd.descriptor;
+            t.export_cmd_tag=cmd.tag;t.export_cmd_valid=1;
+        } else if constexpr(std::is_same_v<T,Verify>) {
+            t.verify_cmd_epoch=cmd.epoch;t.verify_cmd_desc_id=cmd.descriptor;
+            t.verify_cmd_export_tag=cmd.export_tag;t.verify_cmd_tag=cmd.tag;t.verify_cmd_valid=1;
+        }
+    },offer->command);
+}
+
+bool command_taken(const Tile& t) {
+    return (t.prepare_valid && t.prepare_ready) || (t.boot_start_valid && t.boot_start_ready) ||
+        (t.boot_data_valid && t.boot_data_ready) || (t.import_valid && t.import_ready) ||
+        (t.compute_valid && t.compute_ready) || (t.auth_valid && t.auth_ready) ||
+        (t.export_cmd_valid && t.export_cmd_ready) || (t.verify_cmd_valid && t.verify_cmd_ready);
+}
+
+void drive_responses(Tile& t,const Ready& r) {
+    t.prepare_rsp_ready=r[0];t.boot_rsp_ready=r[1];t.result_ready=r[2];t.write_rsp_ready=r[3];
+    t.auth_rsp_ready=r[4];t.export_rsp_ready=r[5];t.verify_rsp_ready=r[6];
+}
+
+Ready visible_responses(const Tile& t) {
+    return {bool(t.prepare_rsp_valid),bool(t.boot_rsp_valid),bool(t.result_valid),bool(t.write_rsp_valid),
+            bool(t.auth_rsp_valid),bool(t.export_rsp_valid),bool(t.verify_rsp_valid)};
+}
+
+Receipt read_response(const Tile& t,ReportKind kind) {
+    switch(kind) {
+        case ReportKind::prepare:return PrepareReport{t.prepare_rsp_id,t.prepare_rsp_status,
+            t.prepare_rsp_stock_seen,t.prepare_rsp_alloc_status,t.prepare_rsp_query_status};
+        case ReportKind::boot:return BootReport{t.boot_rsp_id,t.boot_rsp_status,t.boot_rsp_committed_beats,
+            t.boot_rsp_verified_beats,bool(t.boot_rsp_fault_addr_valid),t.boot_rsp_fault_addr};
+        case ReportKind::import_frame:return ImportReport{t.result_epoch,t.result_tag,t.result_status,
+            t.result_de_status,t.result_gzip_status,t.result_tmem_paid,t.result_row_qualified,bool(t.result_de_paid)};
+        case ReportKind::compute:return ComputeReport{t.write_rsp_epoch,t.write_rsp_desc_id,
+            t.write_rsp_status,t.write_rsp_st_status,t.write_rsp_write_mask,bool(t.write_rsp_tile_paid),
+            bool(t.write_rsp_tile_array_paid),bool(t.write_rsp_st_paid)};
+        case ReportKind::authorize:return AuthorizeReport{t.auth_rsp_epoch,t.auth_rsp_tag,t.auth_rsp_status,
+            t.auth_rsp_cfg_status,bool(t.auth_rsp_cfg_paid)};
+        case ReportKind::export_result:return ExportReport{t.export_rsp_epoch,t.export_rsp_dst,
+            t.export_rsp_desc_id,t.export_rsp_tag,t.export_rsp_status,t.export_rsp_verified_bytes,
+            t.export_rsp_write_status,bool(t.export_rsp_write_paid),bool(t.export_rsp_write_error),
+            bool(t.export_rsp_write_corrected)};
+        case ReportKind::verify:return VerifyReport{t.verify_rsp_epoch,t.verify_rsp_dst,
+            t.verify_rsp_desc_id,t.verify_rsp_export_tag,t.verify_rsp_tag,t.verify_rsp_status,
+            t.verify_rsp_verified_bytes,t.verify_rsp_cfg_status,t.verify_rsp_read_status,
+            bool(t.verify_rsp_cfg_paid),bool(t.verify_rsp_read_paid),bool(t.verify_rsp_read_error),
+            bool(t.verify_rsp_read_corrected)};
+    }
+    throw std::logic_error("unrecognized typed report kind");
+}
+
+template<class T> auto receipt_fields(const T& r) {
+    if constexpr(std::is_same_v<T,PrepareReport>)
+        return std::tie(r.id,r.status,r.stock_seen,r.alloc_status,r.query_status);
+    else if constexpr(std::is_same_v<T,BootReport>)
+        return std::tie(r.id,r.status,r.committed,r.verified,r.fault_address_valid,r.fault_address);
+    else if constexpr(std::is_same_v<T,ImportReport>)
+        return std::tie(r.epoch,r.tag,r.status,r.de_status,r.gzip_status,r.tmem_paid,r.row_qualified,r.de_paid);
+    else if constexpr(std::is_same_v<T,ComputeReport>)
+        return std::tie(r.epoch,r.descriptor,r.status,r.store_status,r.write_mask,r.tile_paid,r.array_paid,r.store_paid);
+    else if constexpr(std::is_same_v<T,AuthorizeReport>)
+        return std::tie(r.epoch,r.tag,r.status,r.config_status,r.config_paid);
+    else if constexpr(std::is_same_v<T,ExportReport>)
+        return std::tie(r.epoch,r.dst,r.descriptor,r.tag,r.status,r.bytes,r.write_status,
+                        r.write_paid,r.write_error,r.write_corrected);
+    else
+        return std::tie(r.epoch,r.dst,r.descriptor,r.export_tag,r.tag,r.status,r.bytes,r.config_status,r.read_status,
+                        r.config_paid,r.read_paid,r.read_error,r.read_corrected);
+}
+
+bool same_receipt(const Receipt& a,const Receipt& b) {
+    if(a.index()!=b.index()) return false;
+    return std::visit([&](const auto& fields) {
+        using T=std::decay_t<decltype(fields)>;
+        return receipt_fields(fields)==receipt_fields(std::get<T>(b));
+    },a);
+}
+
+void drive_phy(Tile& t,const backend::PhyMedia& media) {
+    t.phy_cmd_ready=0;t.phy_cpl_valid=0;t.phy_cpl_error=0;
+    for(std::size_t lane=0;lane<2;++lane) {
+        if(media.ready(lane)) t.phy_cmd_ready|=1u<<lane;
+        t.phy_cpl_token[lane]=0;
+        const auto cpl=media.completion(lane);
+        to_wire(t.phy_cpl_rcode[lane],cpl ? cpl->read_codeword : backend::Codeword{});
+        if(cpl) {
+            t.phy_cpl_valid|=1u<<lane;
+            t.phy_cpl_token[lane]=cpl->token;
+            if(cpl->media_error) t.phy_cpl_error|=1u<<lane;
+        }
+    }
+}
+
+struct PhyEdge {
+    std::array<std::optional<std::uint32_t>,2> payments{};
+    std::array<std::optional<backend::PhyCommand>,2> accepts{};
+    bool bad_opcode=false;
+};
+
+PhyEdge sample_phy(const Tile& t) {
+    PhyEdge sample;
+    for(std::size_t lane=0;lane<2;++lane) {
+        const unsigned bit=1u<<lane;
+        if(t.phy_cpl_valid&t.phy_cpl_ready&bit) sample.payments[lane]=t.phy_cpl_token[lane];
+        if(t.phy_cmd_valid&t.phy_cmd_ready&bit) {
+            const auto op=t.phy_cmd_op[lane];
+            if(op>std::uint8_t(backend::PhyOp::refresh)) {
+                sample.bad_opcode=true;
+                continue;
+            }
+            sample.accepts[lane]=backend::PhyCommand{backend::PhyOp(op),t.phy_cmd_bank[lane],
+                t.phy_cmd_row[lane],t.phy_cmd_col[lane],t.phy_cmd_token[lane],
+                from_wire(t.phy_cmd_wcode[lane])};
+        }
+    }
+    return sample;
+}
+
+bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
+    // Rejected model events latch a diagnostic. Keep it local so a
+    // separate lane's valid event on this same clock still takes effect.
+    bool good=!edge.bad_opcode;
+    for(std::size_t lane=0;lane<edge.payments.size();++lane) {
+        if(!edge.payments[lane]) continue;
+        auto staged=media;
+        if(staged.pay(lane,*edge.payments[lane])) media=std::move(staged);
+        else good=false;
+    }
+    for(std::size_t lane=0;lane<edge.accepts.size();++lane) {
+        if(!edge.accepts[lane]) continue;
+        auto staged=media;
+        if(staged.accept(lane,*edge.accepts[lane])) media=std::move(staged);
+        else good=false;
+    }
+    return good;
+}
+} // namespace
+
+RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
+                         Identity id,unsigned hold_cycles,std::uint32_t budget) {
+    RunResult out;
+    auto client=Client::create(id,bytes,length);
+    if(!client || budget<8 || hold_cycles>budget/8) return out;
+    backend::MediaConfig cfg;
+    cfg.lanes=2;cfg.latency=8;
+    cfg.windows[0]={source_begin,source_end,false,true};
+    cfg.windows[1]={destination,destination+std::uint32_t(beat_bytes),false,true};
+    backend::PhyMedia media(cfg);
+    if(!media.good()) return out;
+    Tile t;
+    std::array<std::optional<Receipt>,7> held_receipts{};
+    // Reset both endpoint scopes together. Nothing drives a job, report
+    // acceptance, or lower media transaction during these reset clocks.
+    t.reset=1;t.phy_platform_ready=0;
+    drive_command(t,{});
+    drive_responses(t,{});
+    drive_phy(t,media);
+    for(int i=0;i<4;++i) {t.clk=0;t.eval();t.clk=1;t.eval();}
+    t.reset=0;t.phy_platform_ready=1;
+    bool drive_held_boot_data=false;
+    bool retained_command=false;
+    while(client->outcome()==Outcome::running && out.cycles<budget) {
+        t.clk=0;
+        auto offer=client->present();
+        const auto owed=client->response_ready();
+        Ready ready{};
+        if(owed) {
+            const auto k=std::size_t(*owed);
+            ready[k]=out.held_report_samples[k]>=hold_cycles;
+        }
+        drive_responses(t,ready);
+        drive_phy(t,media);
+        if(offer && std::holds_alternative<BootData>(offer->command) && !drive_held_boot_data) {
+            // Fixed P218 stock readiness is independent of boot_data_valid.
+            // Do not expose a younger beat while an older beat can still fail.
+            drive_command(t,{});
+            t.eval();
+            if(!t.boot_data_ready || t.boot_rsp_valid || t.protocol_fault ||
+               t.boot_next_addr!=std::get<BootData>(offer->command).address)
+                offer.reset();
+        }
+        drive_command(t,offer);
+        t.eval();
+
+        const bool taken=offer && command_taken(t);
+        const auto next=taken && std::holds_alternative<BootData>(offer->command)
+            ? std::optional<std::uint32_t>(t.boot_next_addr) : std::nullopt;
+        const auto phy=sample_phy(t);
+        const auto visible=visible_responses(t);
+        std::array<std::optional<Receipt>,7> sampled{};
+        bool wrong_head=false;
+        for(std::size_t k=0;k<visible.size();++k) {
+            if(visible[k]) {
+                sampled[k]=read_response(t,static_cast<ReportKind>(k));
+                if(!owed || k!=std::size_t(*owed) ||
+                   (held_receipts[k] && !same_receipt(*held_receipts[k],*sampled[k])))
+                    wrong_head=true;
+            } else if(held_receipts[k]) {
+                wrong_head=true;
+            }
+        }
+        const bool premature=(owed==ReportKind::prepare && t.allocation_live) ||
+            (owed==ReportKind::boot && t.source_open) ||
+            (owed==ReportKind::import_frame && t.published) ||
+            (owed==ReportKind::authorize && t.dest_grant_live) ||
+            (owed==ReportKind::verify && (!t.dest_grant_live || t.write_close_complete));
+        Observations observed{bool(t.allocation_live),bool(t.source_open),bool(t.published),
+            bool(t.dest_grant_live),bool(t.write_close_complete),bool(t.protocol_fault),t.published_epoch};
+
+        // None of the host or media accounting above may outlive an edge
+        // which did not clock. Commit every independent sampled transfer.
+        t.clk=1;t.eval();
+        ++out.cycles;
+        const bool phy_good=commit_phy(phy,media);
+        const bool advanced=media.advance();
+        observed.protocol_fault|=wrong_head || premature || !phy_good || !advanced;
+        retained_command=offer.has_value() && !taken;
+        drive_held_boot_data=retained_command && std::holds_alternative<BootData>(offer->command);
+        if(taken) {
+            ++out.accepted_commands;
+            if(!client->accept(*offer,next)) out.adapter_fault=true;
+        }
+        // Use witnesses before processing any newly paid report. A live bit
+        // on the old edge cannot qualify a phase just opened by that report.
+        client->observe(observed,offer.has_value() && !taken);
+        for(std::size_t k=0;k<sampled.size();++k) {
+            if(!sampled[k]) continue;
+            if(!ready[k]) {
+                if(!held_receipts[k]) held_receipts[k]=sampled[k];
+                ++out.held_report_samples[k];
+                continue;
+            }
+            held_receipts[k].reset();
+            ++out.sampled_report_payments;
+            client->receive(*sampled[k]);
+            // Keep raw transfer count distinct from validated receipt content.
+            if(client->last_report() && same_receipt(*client->last_report(),*sampled[k]))
+                out.paid_reports[k]=client->last_report();
+        }
+        if(out.adapter_fault) break;
+    }
+    out.media=media.stats();
+    out.media_idle=media.idle();
+    out.undrained=client->response_ready().has_value() || retained_command || out.adapter_fault || !out.media_idle;
+    out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
+    out.timed_out=client->outcome()==Outcome::running && out.cycles>=budget;
+    out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
+    if(out.adapter_fault || (out.outcome==Outcome::complete && (!out.write_closed || out.undrained)))
+        out.outcome=Outcome::protocol_fault;
+    t.final();
+    return out;
+}
+} // namespace vortex::dxa::cold_kpair::sim

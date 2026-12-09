@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Build the actual product-top file-fed simulator in a configured scratch tree."""
+import argparse
+from hashlib import file_digest
+import json
+from pathlib import Path
+import re
+import runpy
+import shlex
+import subprocess
+
+TOP="VX_dxa_v2_guarded_cold_kpair_tile"
+MODEL="V"+TOP
+SIM=Path("sim/common/dxa_cold_kpair")
+PRIOR=Path("hw/dv/hbm_de/run_p158_tmem_i8_kpair.py")
+PRIOR_SHA="ec58eddd8a24ea90a0312a1e8b8706e83857acf1964cdd6aff57e48d5a833e61"
+RTL=Path("hw/rtl")
+
+
+def h(f):
+    with f.open("rb") as stream:
+        return file_digest(stream,"sha256").hexdigest()
+
+
+def git(root,*args):
+    return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
+
+
+def build(source,config,out,ver):
+    commands={}
+    def run(name,args,limit=180):
+        encoded=list(map(str,args))
+        r=subprocess.run(encoded,cwd=out,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                         timeout=limit,check=False)
+        (out/(name+".log")).write_bytes(r.stdout)
+        commands[name]={"argv":encoded,"exit_code":r.returncode,"output_sha256":h(out/(name+".log"))}
+        if r.returncode:
+            raise RuntimeError(f"{name} exited {r.returncode}; see its retained log")
+        return r.stdout
+
+    if out.is_relative_to(source) or config.is_relative_to(source) or any(out.iterdir()):
+        raise ValueError("requires a clean out-of-tree build and an empty evidence directory")
+    head=git(source,"rev-parse","HEAD")
+    if git(source,"status","--porcelain","--untracked-files=all"):
+        raise ValueError("product simulator source must be an exact clean checkout")
+    cfg=(config/"config.mk").read_text()
+    if not (re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",cfg,re.M)
+            and re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",cfg,re.M)):
+        raise ValueError("requires RV64 B2 tile configuration")
+    manifest=json.loads((source/SIM/"product-rtl.json").read_text())
+    ordered=[]
+    for name,digest in manifest:
+        p=source/name
+        if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
+            raise ValueError("changed product HDL role: "+name)
+        ordered.append(p)
+    if len(ordered)!=102 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+        raise ValueError("wrong product HDL closure")
+    if h(source/PRIOR)!=PRIOR_SHA:
+        raise ValueError("changed split-Verilator recipe")
+    prior=runpy.run_path(str(source/PRIOR))
+    tool=run("verilator-version",[ver,"--version"])
+    if not tool.startswith(b"Verilator 5.050 "):
+        raise ValueError("requires the pinned Verilator release")
+    vr=(ver.parent/"../share/verilator").resolve(strict=True)
+    rtl=source/RTL; obj=out/"obj"
+    vlt=source/"hw/unittest/verilator.vlt.in"
+    argv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
+          "-Wall","-DASSERTIONS","-DSIMULATION","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
+          *("-I"+str(x) for x in (config/"hw",rtl,rtl/"libs",rtl/"tmem",rtl/"tcu/v2")),
+          vlt,"--Mdir",obj,"--top-module",TOP,"--output-split","20000",*ordered]
+    raw=run("product-translate",argv,230)
+    if re.search(rb"(?im)^\s*%(?:warning|error)",raw):
+        raise RuntimeError("unexpected product RTL frontend diagnostics")
+    meta=(obj/(MODEL+"__verFiles.dat")).read_text().splitlines()
+    observed={}
+    invoked=[]
+    for line in meta:
+        if line.startswith("S "):
+            row=shlex.split(line)
+            role=Path(row[-1])
+            if role in observed or role.resolve(strict=True)!=role or role.stat().st_size!=int(row[1]):
+                raise ValueError("unexpected Verilator source record")
+            observed[role]=h(role)
+        elif line.startswith("C "):
+            invoked.append(shlex.split(shlex.split(line)[1]))
+    tools=(ver.with_name("verilator_bin"),vr/"include/verilated_std.sv",vr/"include/verilated_std_waiver.vlt")
+    implicit=(rtl/"VX_scope.vh",rtl/"VX_platform.vh")
+    expected={path:digest for path,(_,digest) in zip(ordered,manifest,strict=True)}
+    expected.update({role:h(role) for role in (*tools,*implicit,vlt)})
+    if observed!=expected or invoked!=[list(map(str,argv[1:]))]:
+        raise ValueError("actual product RTL role set or argv changed")
+    include=vr/"include"
+    cpp_roles=[
+        source/"sw/runtime/common/dxa_cold_kpair_client.cpp",
+        source/SIM/"dxa_cold_kpair_sim_runner.cpp",
+        source/SIM/"dxa_cold_kpair_sim_main.cpp",
+        source/"sim/common/dxa_guarded/dxa_hbm_phy_media.cpp",
+    ]
+    compiled=[]
+    for cpp in cpp_roles:
+        target=out/(cpp.stem+".o")
+        run("compile-"+cpp.stem,["/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
+            "-I"+str(obj),"-I"+str(source/"sw/runtime/include"),"-isystem",include,
+            "-isystem",include/"vltstd","-c",cpp,"-o",target])
+        compiled.append(target)
+    fragment=out/"split-no-pch.mk"
+    fragment.write_text(prior["FRAGMENT"])
+    if h(fragment)!=prior["FRAGMENT_SHA"]:
+        raise ValueError("changed linked model recipe")
+    archive=obj/(MODEL+"__ALL.a")
+    runtime=obj/"libverilated.a"
+    run("compile-product-rtl",["/usr/bin/make","-C",obj,"-j1","-f",MODEL+".mk","-f",fragment,
+        "VM_DEFAULT_RULES=0","VM_PARALLEL_BUILDS=1","OBJCACHE=","CXX=/usr/bin/g++","LINK=/usr/bin/g++",
+        "AR=/usr/bin/ar --thin","OPT_FAST=-O0","OPT_SLOW=-O0",archive.name,runtime.name],900)
+    members={}
+    for name,lib in (("model",archive),("runtime",runtime)):
+        with lib.open("rb") as stream:
+            if stream.read(8)!=b"!<thin>\n":
+                raise ValueError("not the required split archive form")
+        listed=run(name+"-members",["/usr/bin/ar","t",lib.relative_to(out)]).decode().splitlines()
+        if len(set(listed))!=len(listed):
+            raise ValueError("duplicate linked object")
+        for item in listed:
+            o=(out/item).resolve(strict=True)
+            if o.parent!=obj or o.suffix!=".o":
+                raise ValueError("foreign linked compiler artifact")
+            members[item]=h(o.with_suffix(".d"))
+    exe=out/"dxa-cold-kpair-sim"
+    run("link",["/usr/bin/g++",*compiled,archive,runtime,"-pthread","-lpthread","-latomic","-o",exe])
+    with exe.open("rb") as stream:
+        if stream.read(4)!=b"\x7fELF":
+            raise ValueError("link did not produce an ELF")
+    if head!=git(source,"rev-parse","HEAD") or git(source,"status","--porcelain","--untracked-files=all"):
+        raise ValueError("source changed while building")
+    if any(h(role)!=digest for role,digest in observed.items()):
+        raise ValueError("verified RTL source or tool changed while building")
+    receipt=dict(source_head=head,manifest_sha256=h(source/SIM/"product-rtl.json"),
+                 ordered_rtl=[str(p.relative_to(source)) for p in ordered],
+                 actual_opens={str(p):v for p,v in observed.items()},
+                 cpp_roles={str(p.relative_to(source)):h(p) for p in cpp_roles},
+                 model_members=members,header_sha256=h(obj/(MODEL+".h")),elf_sha256=h(exe),commands=commands)
+    (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
+    print(exe)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for role in ("source","configured","output","verilator"):
+        p.add_argument("--"+role,type=Path,required=True)
+    a=p.parse_args()
+    build(*(Path.resolve(role,strict=True) for role in (a.source,a.configured,a.output,a.verilator)))
+
+
+if __name__=="__main__":
+    main()

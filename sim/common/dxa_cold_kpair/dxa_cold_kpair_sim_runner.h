@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+#ifndef AIGPU_DXA_COLD_KPAIR_SIM_RUNNER_H
+#define AIGPU_DXA_COLD_KPAIR_SIM_RUNNER_H
+
+#include "experimental/dxa_cold_kpair_client.h"
+#include "../dxa_guarded/dxa_hbm_phy_media.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+namespace vortex::dxa::cold_kpair::sim {
+
+struct RunResult {
+    Outcome outcome=Outcome::protocol_fault;
+    std::uint32_t cycles=0;
+    std::array<std::optional<Receipt>,7> paid_reports{};
+    std::array<std::uint32_t,7> held_report_samples{};
+    unsigned accepted_commands=0;
+    unsigned sampled_report_payments=0;
+    bool adapter_fault=false;
+    bool media_idle=false;
+    bool undrained=false;
+    bool write_closed=false;
+    bool timed_out=false;
+    vortex::dxa::sim::MediaStats media{};
+};
+
+// The runner starts from empty writable modeled media. No preload or raw
+// access to the tile's guarded data plane is exposed to the file caller.
+RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
+                         Identity id,unsigned hold_cycles=11,
+                         std::uint32_t cycle_budget=20'000);
+
+} // namespace vortex::dxa::cold_kpair::sim
+#endif

@@ -3775,3 +3775,33 @@ wave16-dxa-guarded-cold-product-tile:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
 	    --guarded-cold-product-tile --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
 	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"
+
+.PHONY: wave16-dxa-guarded-cold-host-sim wave16-dxa-guarded-cold-host-sim-check wave16-dxa-guarded-cold-client
+wave16-dxa-guarded-cold-host-sim wave16-dxa-guarded-cold-host-sim-check:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P219 file-fed cold K-pair simulator: %s\n' "$$binary"; \
+	if test "$@" = wave16-dxa-guarded-cold-host-sim-check; then \
+	  python3 -I -S -B "$$src/test_dxa_cold_kpair_sim.py" \
+	    --source "$(VORTEX_HOME)" --binary "$$binary" --output "$$out/file-proof"; \
+	fi
+
+wave16-dxa-guarded-cold-client:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sw/runtime"; \
+	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -I"$$src/include" \
+	    "$$src/common/dxa_cold_kpair_client.cpp" "$$src/tests/test_dxa_cold_kpair_client.cpp" \
+	    -o "$$out/client"; \
+	"$$out/client" >"$$out/run.log"; \
+	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=492' "$$out/run.log"
