@@ -230,6 +230,37 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
             extra_receipts[label]={"stdout_sha256":digest,"binary_sha256":h(extra)}
         if extra_receipts:
             tool_details["additional_tool_units"]=extra_receipts
+    payload_exe=None
+    if extension is not None and "payload_builder" in extension:
+        spec=extension["payload_builder"]
+        runtime=build/RT
+        payload_exe=runtime/"dxa-payload-image"
+        payload_state=runtime/".dxa-payload-image"
+        payload_src=src/RT/"tools/dxa_payload_image"
+        parts=("dxa_payload_image_main","dxa_payload_image")
+        argv=[shlex.split(row.decode()) for row in log.splitlines()
+              if (str(payload_exe)+".tmp").encode() in row and row.startswith(b"/usr/bin/g++ ")]
+        need(argv==[["/usr/bin/g++",*(str(payload_state/(n+".o")) for n in parts),
+                    "-o",str(payload_exe)+".tmp"]],
+             "payload builder must link only its own objects")
+        includes={}
+        for n in parts:
+            f=payload_state/(n+".d")
+            line=f.read_text().replace(chr(92)+chr(10)," ").splitlines()[0].split()
+            need(line==[str(payload_state/(n+".o"))+":",str(payload_src/(n+".cpp")),
+                        str(payload_src/"dxa_payload_image.h")],"unbound payload builder dependency "+n)
+            includes[n]=h(f)
+        u=src/spec["source"]
+        need(u.relative_to(src) in roles,"unbound payload builder unit")
+        unit=out/"payload-image-unit"
+        scope.exec("payload-image-unit-link",("/usr/bin/g++","-std=c++17","-O2","-Wall","-Wextra",
+            "-Wconversion","-Wsign-conversion","-Werror","-pedantic-errors","-I"+str(payload_src),
+            u,payload_state/"dxa_payload_image.o","-o",unit),out,maximum=90)
+        stdout=scope.exec("payload-image-unit",(unit,),out,maximum=90)
+        digest=sha256(stdout).hexdigest()
+        need(digest==spec["stdout_sha256"],"payload-image unit differs from independent receipt")
+        tool_details["payload_builder"]={"binary_sha256":h(payload_exe),"consumer_dependency_sha256":includes,
+                                         "unit_stdout_sha256":digest,"unit_binary_sha256":h(unit)}
     deps={}
     for name,objarchive in (("split",model_dir/(MODEL+"__ALL.a")),("runtime",model_dir/"libverilated.a")):
         raw=scope.exec(name+"-members",("/usr/bin/ar","t",objarchive.relative_to(state)),state)
@@ -278,6 +309,8 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         for label,(directory,_) in tool_cases.items():
             scoped=proof/("tool-"+label); scoped.mkdir()
             for f in sorted(directory.iterdir()): shutil.copy2(f,scoped/f.name)
+    if payload_exe is not None:
+        shutil.copy2(payload_exe,proof/"dxa-payload-image")
     shutil.copy2(elf,proof/"dxa-guarded-sim")
     need(h(proof/"dxa-guarded-sim")==h(elf),"wrong archive ELF")
     doc(proof/"read-roles.json",{str(p):v for p,v in actual.items()})

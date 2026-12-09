@@ -138,3 +138,28 @@ $(DXA_LE128_TOOL_EXE): $(DXA_LE128_TOOL_OBJS) $(DXA_LE128_ARCHIVE)
 
 dxa-le128-tool-clean:
 	rm -f -- "$(DXA_LE128_TOOL_EXE)" "$(DXA_LE128_TOOL_EXE).tmp" $(DXA_LE128_TOOL_OBJS) $(DXA_LE128_TOOL_OBJS:.o=.d)
+
+# Byte-exact payload-image builder for the standalone simulator only.
+DXA_PAYLOAD_IMAGE_SOURCE := $(VORTEX_HOME)/sw/runtime/tools/dxa_payload_image
+DXA_PAYLOAD_IMAGE_DIR := $(CURDIR)/.dxa-payload-image
+DXA_PAYLOAD_IMAGE_EXE := $(CURDIR)/dxa-payload-image
+DXA_PAYLOAD_IMAGE_PARTS := dxa_payload_image_main dxa_payload_image
+DXA_PAYLOAD_IMAGE_OBJS := $(addprefix $(DXA_PAYLOAD_IMAGE_DIR)/,$(addsuffix .o,$(DXA_PAYLOAD_IMAGE_PARTS)))
+DXA_PAYLOAD_IMAGE_FLAGS := -std=c++17 -O2 -Wall -Wextra -Wconversion -Wsign-conversion -Werror -pedantic-errors
+
+.PHONY: dxa-payload-image-tool dxa-payload-image-clean
+dxa-payload-image-tool: $(DXA_PAYLOAD_IMAGE_EXE)
+
+$(DXA_PAYLOAD_IMAGE_OBJS): $(DXA_PAYLOAD_IMAGE_DIR)/%.o: $(DXA_PAYLOAD_IMAGE_SOURCE)/%.cpp \
+		$(DXA_PAYLOAD_IMAGE_SOURCE)/dxa_payload_image.h $(ROOT_DIR)/config.mk Makefile
+	@mkdir -p "$(@D)"
+	$(CXX) $(DXA_PAYLOAD_IMAGE_FLAGS) -MMD -MP -MF "$(@:.o=.d)" -c "$<" -o "$@"
+
+$(DXA_PAYLOAD_IMAGE_EXE): $(DXA_PAYLOAD_IMAGE_OBJS)
+	$(CXX) $(LDFLAGS) $(DXA_PAYLOAD_IMAGE_OBJS) -o "$@.tmp"
+	mv -f -- "$@.tmp" "$@"
+
+-include $(DXA_PAYLOAD_IMAGE_OBJS:.o=.d)
+
+dxa-payload-image-clean:
+	rm -f -- "$(DXA_PAYLOAD_IMAGE_EXE)" "$(DXA_PAYLOAD_IMAGE_EXE).tmp" $(DXA_PAYLOAD_IMAGE_OBJS) $(DXA_PAYLOAD_IMAGE_OBJS:.o=.d)
