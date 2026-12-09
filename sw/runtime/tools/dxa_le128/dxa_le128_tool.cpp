@@ -31,6 +31,9 @@ constexpr std::string_view usage =
     "      [--origin0 N] [--origin1 N] [--fill N]\n"
     "  dxa-le128 pack-affine --source N --element-bits 8|16|32\n"
     "      --axis SHAPE:EXTENT:STRIDE[:ORIGIN] [--axis ...] [--fill N]\n"
+    "  dxa-le128 pack-im2col --source N --element-bits 8|16|32\n"
+    "      --axis SHAPE:EXTENT:STRIDE[:ORIGIN] (five axes)\n"
+    "      --batch N --step X:Y --dilation X:Y [--pad X:Y] [--fill N]\n"
     "  dxa-le128 pack-snappy --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 pack-lz4 --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 pack-deflate --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
@@ -47,6 +50,10 @@ constexpr std::string_view usage =
     "pack-affine accepts one to five axes in order; axis 0 varies fastest.\n"
     "Specify each byte stride; omit :ORIGIN to use zero. Its result also must\n"
     "be 1 to 36 bytes, and fill defaults to zero.\n"
+    "pack-im2col expects output axes C, OX, OY, KX, KY in that order. The first\n"
+    "four shape/stride pairs describe physical C, W, H, N; the fifth pair\n"
+    "must be zero. Step, dilation and pad are X:Y. Pad and fill default to zero;\n"
+    "the result is limited to 1 to 36 bytes.\n"
     "pack-snappy writes one binary rank-one descriptor for a raw Snappy block;\n"
     "pack-lz4 does the same for a raw LZ4 block (not an LZ4 frame), and\n"
     "pack-deflate for a raw DEFLATE stream (not zlib or gzip). Each result is\n"
@@ -56,12 +63,13 @@ constexpr std::string_view usage =
 
 enum Option : std::size_t {
     source, shape, extent, element_bits, origin, stride, fill, input_bytes,
-    shape0, shape1, extent0, extent1, stride0, stride1, origin0, origin1, axis_option, option_count
+    shape0, shape1, extent0, extent1, stride0, stride1, origin0, origin1, axis_option,
+    image_batch, image_step, image_dilation, image_pad, option_count
 };
 constexpr std::array<std::string_view, option_count> names{
     "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill", "--input-bytes",
     "--shape0", "--shape1", "--extent0", "--extent1", "--stride0", "--stride1", "--origin0", "--origin1",
-    "--axis"
+    "--axis", "--batch", "--step", "--dilation", "--pad"
 };
 
 using OptionMask = std::uint32_t;
@@ -83,32 +91,37 @@ constexpr auto compressed_required = common_required | option_bits(extent, input
 constexpr auto affine2_required = common_required | option_bits(shape0, shape1, extent0, extent1, stride0, stride1);
 constexpr auto affine2_optional = option_bits(origin0, origin1, fill);
 constexpr auto affine_required = common_required | option_bits(axis_option);
+constexpr auto im2col_required = affine_required | option_bits(image_batch, image_step, image_dilation);
+constexpr auto image_pair_options = option_bits(image_step, image_dilation, image_pad);
 constexpr auto origin_options = option_bits(origin, origin0, origin1);
 constexpr std::uint64_t max_result_bytes = 36;
 
 enum class AxisLayout { single, named_pair, repeated };
+enum class RecordKind { plain, compressed, im2col };
 struct PackMode {
     std::string_view verb;
     std::string_view unknown_option;
     OptionMask required, optional;
     AxisLayout axes;
-    bool compressed;
+    RecordKind kind;
     Codec codec;
 };
 
-constexpr std::array<PackMode, 6> pack_modes{{
+constexpr std::array<PackMode, 7> pack_modes{{
     {"pack", "unknown pack option (see --help)",
-        plain_required, plain_optional, AxisLayout::single, false, Codec::lz4_block},
+        plain_required, plain_optional, AxisLayout::single, RecordKind::plain, Codec::lz4_block},
     {"pack-affine2", "unknown pack-affine2 option (see --help)",
-        affine2_required, affine2_optional, AxisLayout::named_pair, false, Codec::lz4_block},
+        affine2_required, affine2_optional, AxisLayout::named_pair, RecordKind::plain, Codec::lz4_block},
     {"pack-affine", "unknown pack-affine option (see --help)",
-        affine_required, option_bit(fill), AxisLayout::repeated, false, Codec::lz4_block},
+        affine_required, option_bit(fill), AxisLayout::repeated, RecordKind::plain, Codec::lz4_block},
+    {"pack-im2col", "unknown pack-im2col option (see --help)",
+        im2col_required, option_bits(image_pad, fill), AxisLayout::repeated, RecordKind::im2col, Codec::lz4_block},
     {"pack-snappy", "unknown pack-snappy option (see --help)",
-        compressed_required, 0, AxisLayout::single, true, Codec::snappy_block},
+        compressed_required, 0, AxisLayout::single, RecordKind::compressed, Codec::snappy_block},
     {"pack-lz4", "unknown pack-lz4 option (see --help)",
-        compressed_required, 0, AxisLayout::single, true, Codec::lz4_block},
+        compressed_required, 0, AxisLayout::single, RecordKind::compressed, Codec::lz4_block},
     {"pack-deflate", "unknown pack-deflate option (see --help)",
-        compressed_required, 0, AxisLayout::single, true, Codec::deflate_raw},
+        compressed_required, 0, AxisLayout::single, RecordKind::compressed, Codec::deflate_raw},
 }};
 
 struct AxisOptions { Option shape, extent, stride, origin; };
@@ -156,6 +169,18 @@ bool parse_origin(std::string_view text, std::int32_t& out) {
     return true;
 }
 
+using ImagePair = std::array<std::uint64_t, 2>;
+
+bool parse_image_pair(std::string_view text, ImagePair& out) {
+    const auto colon = text.find(':');
+    ImagePair values{};
+    if (colon == std::string_view::npos || !parse_unsigned(text.substr(0, colon), values[0])
+        || !parse_unsigned(text.substr(colon + 1), values[1]))
+        return false;
+    out = values;
+    return true;
+}
+
 struct ParsedAxis {
     std::uint64_t shape = 0, extent = 0, stride = 0;
     std::int32_t origin = 0;
@@ -191,6 +216,7 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
     OptionMask seen = 0;
     std::array<std::uint64_t, option_count> numbers{};
     std::array<std::int32_t, option_count> signed_numbers{};
+    std::array<ImagePair, image_pad - image_step + 1> image_pairs{};
     std::array<ParsedAxis, Descriptor{}.axes.size()> axes{};
     std::size_t axis_count = 0;
     for (int i = 0; i < argc; i += 2) {
@@ -213,6 +239,9 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
             if (!parse_axis(value, axes[axis_count]))
                 return fail(invalid, err, "invalid --axis (use SHAPE:EXTENT:STRIDE[:ORIGIN])");
             ++axis_count;
+        } else if ((image_pair_options & mask) != 0) {
+            if (!parse_image_pair(value, image_pairs[j - image_step]))
+                return fail(invalid, err, "invalid X:Y pair for", names[j]);
         } else {
             const bool okay = (origin_options & mask) != 0 ? parse_origin(value, signed_numbers[j])
                                                            : parse_unsigned(value, numbers[j]);
@@ -235,6 +264,13 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
     const bool repeated = mode.axes == AxisLayout::repeated;
     const bool pair = mode.axes == AxisLayout::named_pair;
     const auto rank = repeated ? axis_count : (pair ? 2u : 1u);
+    const bool compressed = mode.kind == RecordKind::compressed;
+    const bool im2col = mode.kind == RecordKind::im2col;
+    if (im2col && rank != axes.size())
+        return fail(invalid, err, "pack-im2col requires exactly five --axis entries");
+    if (im2col && (axes.back().shape != 0 || axes.back().stride != 0))
+        return fail(invalid, err, "fifth im2col axis shape and stride must be zero");
+
     Descriptor desc{};
     desc.rank = static_cast<std::uint8_t>(rank);
     desc.element_log2 = (bits == 8) ? std::uint8_t{0} : (bits == 16) ? std::uint8_t{1} : std::uint8_t{2};
@@ -255,13 +291,13 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
         result_bytes *= axis.extent;
         auto& dest = desc.axes[i];
         dest.extent = static_cast<std::uint16_t>(axis.extent);
-        if (!mode.compressed) {
+        if (!compressed) {
             dest.shape = static_cast<std::uint16_t>(axis.shape);
             dest.origin = axis.origin;
             dest.stride = axis.stride;
         }
     }
-    if (mode.compressed) {
+    if (compressed) {
         // Only the descriptor is authored here. Stock validates the source
         // span and decoder input; the affine controls remain canonical zero.
         if (numbers[input_bytes] == 0 || numbers[input_bytes] > std::numeric_limits<std::uint32_t>::max())
@@ -271,6 +307,24 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
         desc.input_bytes = static_cast<std::uint32_t>(numbers[input_bytes]);
     } else {
         desc.out_of_bounds_fill = numbers[fill];
+    }
+    if (im2col) {
+        constexpr auto max_field = std::numeric_limits<std::uint16_t>::max();
+        if (numbers[image_batch] > max_field)
+            return fail(invalid, err, "field-width:", names[image_batch]);
+        for (std::size_t i = 0; i < image_pairs.size(); ++i) {
+            if (image_pairs[i][0] > max_field || image_pairs[i][1] > max_field)
+                return fail(invalid, err, "field-width:", names[image_step + i]);
+        }
+        const auto narrowed_pair = [&image_pairs](Option field) {
+            const auto& v = image_pairs[field - image_step];
+            return std::array<std::uint16_t, 2>{static_cast<std::uint16_t>(v[0]), static_cast<std::uint16_t>(v[1])};
+        };
+        desc.im2col = true;
+        desc.image.batch = static_cast<std::uint16_t>(numbers[image_batch]);
+        desc.image.step = narrowed_pair(image_step);
+        desc.image.dilation = narrowed_pair(image_dilation);
+        desc.image.pad = narrowed_pair(image_pad);
     }
     desc.expected_bytes = static_cast<std::uint32_t>(result_bytes);
     WireRecord record{};

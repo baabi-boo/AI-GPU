@@ -43,8 +43,12 @@ MediaConfig device_layout() noexcept {
 bool profile_accepts(const le128::Descriptor& d) noexcept {
     // Eight-byte elements cannot start at either stock destination (both
     // are four-byte aligned). Leave source containment to the guarded RTL.
-    if (d.rank == 0 || d.rank > d.axes.size() || d.element_log2 > 2 || d.swizzle || d.im2col
+    if (d.rank == 0 || d.rank > d.axes.size() || d.element_log2 > 2 || d.swizzle
         || (d.compressed && d.rank!=1))
+        return false;
+    // im2col has five tile axes but four physical source axes. Keep the
+    // absent physical shape/stride at the authoring profile's explicit zero.
+    if (d.im2col && (d.rank != 5 || d.compressed || d.axes[4].shape || d.axes[4].stride))
         return false;
     auto bytes=std::uint32_t{1} << d.element_log2;
     for (unsigned axis=0;axis<d.rank;++axis) {
