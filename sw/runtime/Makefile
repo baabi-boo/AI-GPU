@@ -87,3 +87,28 @@ dxa-guarded-batch-install: dxa-guarded-batch
 	$(MAKE) dxa-le128-install DXA_LE128_INSTALLDIR="$(DXA_BATCH_INSTALLDIR)"
 	install -m 0644 "$(DXA_LE128_INCLUDE)/dxa_guarded_batch.h" "$(DXA_BATCH_INSTALLDIR)/include/dxa_guarded_batch.h"
 	install -m 0644 "$(DXA_BATCH_ARCHIVE)" "$(DXA_BATCH_INSTALLDIR)/lib/libvortex-dxa-guarded-batch.a"
+
+# Optional typed client for the fixed P168 transport; not a runtime backend.
+DXA_TRANSPORT_SOURCE := $(VORTEX_HOME)/sw/runtime/common/dxa_transport_client.cpp
+DXA_TRANSPORT_ARCHIVE := $(CURDIR)/libvortex-dxa-transport-client.a
+DXA_TRANSPORT_OBJ := $(CURDIR)/.dxa-transport-client/dxa_transport_client.o
+DXA_TRANSPORT_CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wconversion -Wsign-conversion -Werror -pedantic-errors
+
+.PHONY: dxa-transport-client dxa-transport-client-clean dxa-transport-client-install
+dxa-transport-client: $(DXA_TRANSPORT_ARCHIVE) dxa-guarded-batch
+
+$(DXA_TRANSPORT_OBJ): $(DXA_TRANSPORT_SOURCE) $(DXA_LE128_INCLUDE)/dxa_transport_client.h $(DXA_LE128_INCLUDE)/dxa_guarded_batch.h $(DXA_LE128_INCLUDE)/dxa_le128.h $(ROOT_DIR)/config.mk
+	@mkdir -p "$(@D)"
+	$(CXX) $(DXA_TRANSPORT_CXXFLAGS) -I"$(DXA_LE128_INCLUDE)" -c "$<" -o "$@"
+
+$(DXA_TRANSPORT_ARCHIVE): $(DXA_TRANSPORT_OBJ)
+	$(AR) rcs "$@" "$<"
+
+dxa-transport-client-clean:
+	rm -f "$(DXA_TRANSPORT_ARCHIVE)" "$(DXA_TRANSPORT_OBJ)"
+
+dxa-transport-client-install: dxa-transport-client
+	@test -n "$(DXA_TRANSPORT_INSTALLDIR)" || { echo "Set DXA_TRANSPORT_INSTALLDIR to an explicit prefix." >&2; exit 2; }
+	$(MAKE) dxa-guarded-batch-install DXA_BATCH_INSTALLDIR="$(DXA_TRANSPORT_INSTALLDIR)"
+	install -m 0644 "$(DXA_LE128_INCLUDE)/dxa_transport_client.h" "$(DXA_TRANSPORT_INSTALLDIR)/include/dxa_transport_client.h"
+	install -m 0644 "$(DXA_TRANSPORT_ARCHIVE)" "$(DXA_TRANSPORT_INSTALLDIR)/lib/libvortex-dxa-transport-client.a"
