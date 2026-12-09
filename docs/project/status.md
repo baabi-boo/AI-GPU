@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **131,279 / 500,000 production lines** (26.26%) and **319,652 separate verification lines**.
-The configured stock TMEM lease proof used [`a0d6a8b`](https://github.com/baabi-boo/AI-GPU/commit/a0d6a8ba8691602b4a8cd6ea798954a8af1b2382).
+This release tree counts **131,369 / 500,000 production lines** (26.27%) and **320,266 separate verification lines**.
+The configured guarded cold source upload proof used [`fa1d822`](https://github.com/baabi-boo/AI-GPU/commit/fa1d8228b358973a11b002137581576caad2aafa).
+The [guarded cold source upload](evidence/b2-wave-16/w16-dxa-guarded-cold-source-upload.json) uses real accepted source writes and verification reads through a fifth client of the modeled memory controller. The original import waits for the paid boot report and settled mount. See [the replay guide](dxa-guarded-cold-source-upload.md).
+
 The [stock TMEM lease](evidence/b2-wave-16/w16-dxa-stock-tmem-lease.json) gates the guarded export service on an actual ALLOC, a separate exact QUERY and a paid setup report. The mounted service no longer infers allocation from a testbench hierarchy probe. See [the replay guide](dxa-stock-tmem-lease.md).
 
 The [reusable guarded export service](evidence/b2-wave-16/w16-dxa-guarded-export-service.json) now owns the original export, readback and window-close wiring inside production RTL. Its optional mounted replay also checked the early write-media opt-out. See [the replay guide and scope](dxa-guarded-export-service.md).
