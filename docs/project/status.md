@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **116,563 / 500,000 production lines** (23.31%) and **276,041 separate verification lines**.
-The configured coherent P2 programmable patrol check used [`889d689`](https://github.com/baabi-boo/AI-GPU/commit/889d6899f8528a1c0c3a69e6ff42a38026a4de65).
+This release tree counts **116,673 / 500,000 production lines** (23.33%) and **276,633 separate verification lines**.
+The configured coherent P2 partitioned patrol check used [`d0ad0b4`](https://github.com/baabi-boo/AI-GPU/commit/d0ad0b43b115d7bb1c875e7f993a32c9d7fc543e).
+The [opt-in coherent P2 partitioned patrol](evidence/b2-wave-16/w16-p2-guarded-rs-partitioned.json) passed **6,525** focused modeled checks.
+A separate **3,459**-check simulation refused one window crossing the two permitted ranges, despite an
+unrelated coherent read completing normally. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_PARTITIONED.md).
+
 The [opt-in coherent P2 programmable patrol](evidence/b2-wave-16/w16-p2-guarded-rs-programmable.json) passed **5,155** modeled checks.
 A new epoch waited for the first report to be accepted. An unrelated coherent read completed while
 the second patrol read was held; a refill and warm hit followed. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_PROGRAMMABLE.md).

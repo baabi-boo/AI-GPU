@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P154 release tree has 116,563 verified
-production lines and 276,041 separate verification lines. The configured
-coherent P2 programmable patrol check ran at [`889d689`](https://github.com/baabi-boo/AI-GPU/commit/889d6899f8528a1c0c3a69e6ff42a38026a4de65). The earlier
+Wave 16 is **in progress**. This P155 release tree has 116,673 verified
+production lines and 276,633 separate verification lines. The configured
+coherent P2 partitioned patrol check ran at [`d0ad0b4`](https://github.com/baabi-boo/AI-GPU/commit/d0ad0b43b115d7bb1c875e7f993a32c9d7fc543e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,10 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in coherent P2 partitioned patrol](evidence/b2-wave-16/w16-p2-guarded-rs-partitioned.json) passed **6,525** focused modeled checks.
+A separate **3,459**-check simulation refused one window crossing the two permitted ranges, despite an
+unrelated coherent read completing normally. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_PARTITIONED.md).
 
 The [opt-in coherent P2 programmable patrol](evidence/b2-wave-16/w16-p2-guarded-rs-programmable.json) passed **5,155** modeled checks.
 A new epoch waited for the first report to be accepted. An unrelated coherent read completed while
