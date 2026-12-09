@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P165 release tree has 121,750 verified
-production lines and 285,870 separate verification lines. The configured
-protected banked descriptor intake ran at [`473811a`](https://github.com/baabi-boo/AI-GPU/commit/473811ad3c207d7b2b34c4285e9ee60691985ac1). The earlier
+Wave 16 is **in progress**. This P166 release tree has 121,969 verified
+production lines and 286,972 separate verification lines. The configured
+DXA LE128 host codec and RTL comparison ran at [`d443603`](https://github.com/baabi-boo/AI-GPU/commit/d443603dae53cae6c91c7453b1279d4cacfac434). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P166: DXA LE128 host codec
+
+The [opt-in DXA LE128 C++17 codec](evidence/b2-wave-16/w16-dxa-le128.json) passed **7,294** host-only checks and **8,311** separate differential checks against the unchanged stock RTL publisher and fetcher.
+The optional package builds and installs independently of the default runtime. It validates record structure, not address authorization or dynamic span admission.
+See the [codec guide](../../sw/runtime/include/experimental/DXA_LE128.md).
 
 ## P165: Protected banked metadata intake
 

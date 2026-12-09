@@ -1,0 +1,98 @@
+{
+  "actual_compiler_dependencies": 8,
+  "actual_frontend_opens": 6,
+  "configured_source": "d443603dae53cae6c91c7453b1279d4cacfac434",
+  "configured_step_stdout_sha256": {
+    "compile-rtl": "b365f1950061a194829c0a76b7cb5c323aca40a899d02307684c3e71db3e1de0",
+    "differential": "9421c941892f79222e91c3c2b983ca31e744f78fae6ac1a52600c980875a4bbc",
+    "driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-head-after": "4cec0f70721eb020f60d548055dd052b8ca2e30b1e77f4fe3f4ae5b363057bed",
+    "git-head-before": "4cec0f70721eb020f60d548055dd052b8ca2e30b1e77f4fe3f4ae5b363057bed",
+    "git-index-after": "820623937d9a97472c83541b5db961882620e476410901a77f477bcbf559a8df",
+    "git-index-before": "820623937d9a97472c83541b5db961882620e476410901a77f477bcbf559a8df",
+    "git-root-after": "4af96292e1dcd5a5716e508350a45a4d77ba8134bf17f4245ab852b76ae0a77e",
+    "git-root-before": "4af96292e1dcd5a5716e508350a45a4d77ba8134bf17f4245ab852b76ae0a77e",
+    "git-status-after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-status-before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "host-unit": "5e8b50827955e2dc735518f9d731f1e131397ce0b19863a3ad690f2e312cdbf5",
+    "host-unit-link": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mounted-link": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "runtime-archive": "e1d4d6fef43f4ecbc1d6c2756710da37ea7cfa0b72a88575c0865f06adf900f6",
+    "runtime-install": "7370ff1a1ae7f597981031575bbb44959ef6dbb030aeefd444696fba63b3ef96",
+    "runtime-member-bytes": "05d81511bb293dd706e883ad3877826de58d923dae29db82d6ea87f7f500942d",
+    "runtime-members": "0bfd7274e4e185144cc58f62e6089c690a2d512890e528a1395c8f95e4449cd3",
+    "runtime-symbols": "9f7740913ba7f7b15a01eb1c69d052a1de765c9bcca49b109f4c4a1dec015587",
+    "sim-runtime-members": "6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def",
+    "split-members": "b858ef5edff44593ce6379b3cfb99f61ff2eddc7f07a47ea18dcfb0c805f6a36",
+    "translate": "667fbd11e541d8415aa4e3760ea2a9292a613593d17950b15ede3c3115919024",
+    "version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d"
+  },
+  "configured_storage": {
+    "initial_available_bytes": 11278827520,
+    "maximum_sampled_artifact_bytes": 1934157,
+    "minimum_sampled_available_bytes": 11276701696
+  },
+  "configured_summary_sha256": "a34d469855de3920cc65b8a54118f927ce13632d4f67cc6a480e8030fdc1cd0c",
+  "configured_tracker_preview_sha256": "d9b7ba16a44d75ec8b8cecd6399c6e957aad6f03f262edf97bbae3cc19933756",
+  "configured_tree": "61e1e1609fdc143304740b4c0d170307e832ddec",
+  "custody": {
+    "archive_sha256": "52c7b0014c041d51eb4a161743c9f83578d0290640ecb7e17558ddfae3b44de3",
+    "member_ledger_sha256": "3818cc567cf9ca6905924bd07e3ab91c2cf605e14e476a404073265a82f5f151",
+    "members": 47
+  },
+  "differential": {
+    "binary_sha256": "8d4d9e5dd8052cb014095041c8d124a9abc89b6a8ecf9b910c7a62823e1f998c",
+    "counts": {
+      "bad_records": 14,
+      "bad_spans": 3,
+      "cases": 101,
+      "checks": 8311,
+      "cycles": 2979,
+      "held_commands": 336,
+      "held_reads": 204,
+      "held_reports": 303,
+      "held_writes": 80,
+      "host_wire_cases": 59,
+      "p32_actual_reads": 202,
+      "p32_commands": 84,
+      "p32_results": 101,
+      "p33_actual_writes": 84,
+      "p33_results": 42,
+      "p33_wire_cases": 42
+    },
+    "direct_binary_sha256": "6564e70414c5d278be14ea1167f90f4f488714ba720a565deb9621748ef84c39",
+    "stdout_sha256": "9421c941892f79222e91c3c2b983ca31e744f78fae6ac1a52600c980875a4bbc"
+  },
+  "evidence_level": "rtl_verified",
+  "host_only": {
+    "binary_sha256": "27c901b0d52e77c3012ad77a355c79b5312259816b17f32a598d0a2946b2e420",
+    "counts": {
+      "checks": 7294,
+      "encode_denials": 289,
+      "golden": 5,
+      "random_denials": 480,
+      "random_valid": 240,
+      "wire_denials": 294
+    },
+    "stdout_sha256": "5e8b50827955e2dc735518f9d731f1e131397ce0b19863a3ad690f2e312cdbf5"
+  },
+  "milestone": "P166",
+  "ordered_hdl": 3,
+  "package": {
+    "installed_header_sha256": "d6ba3ab7f3b6484175c83a5bc6e2daed15b43eed7e0c64d184f5690a773100c5",
+    "installed_library_sha256": "ed0f7239d272e1d02af9ac297977a6399689067de6f1b0e79516cdccece84b44",
+    "runtime_archive_sha256": "ed0f7239d272e1d02af9ac297977a6399689067de6f1b0e79516cdccece84b44",
+    "runtime_object_sha256": "05d81511bb293dd706e883ad3877826de58d923dae29db82d6ea87f7f500942d"
+  },
+  "parent": "c45b36d6254b2493a51d3f73a823347f461a18dd",
+  "production_delta": 219,
+  "production_driver_runtime_loc": 219,
+  "production_loc": 121969,
+  "production_loc_remaining": 378031,
+  "production_rtl_loc": 112597,
+  "schema_version": 1,
+  "target": "wave16-dxa-le128",
+  "translator_diagnostics": 0,
+  "verification_delta": 1102,
+  "verification_loc_separate": 286972
+}
