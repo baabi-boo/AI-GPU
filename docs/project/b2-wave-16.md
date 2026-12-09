@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P167 release tree has 122,251 verified
-production lines and 287,977 separate verification lines. The configured
-guarded host submission ran at [`d1ce266`](https://github.com/baabi-boo/AI-GPU/commit/d1ce26698bf5245c4f5bdd08064ff3511ca9c578). The earlier
+Wave 16 is **in progress**. This P168 release tree has 122,908 verified
+production lines and 289,240 separate verification lines. The configured
+trusted host transport ran at [`27a2d08`](https://github.com/baabi-boo/AI-GPU/commit/27a2d081eefebd27709bafcc3fc60862d898d608). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P168: Trusted guarded host transport
+
+The [opt-in trusted host transport](evidence/b2-wave-16/w16-dxa-guarded-transport.json) passed **65,957** checks across eight modeled runs, plus **847** independent writer checks.
+Command capture, actual stock transfer, and accepted typed result are separate. The older stock HOST receipt cannot pay ahead of the original unpaid HI B.
+See the [transport guide](../../hw/rtl/dxa/v2/B2_GUARDED_HOST_TRANSPORT.md).
 
 ## P167: Host-owned guarded batch submission
 

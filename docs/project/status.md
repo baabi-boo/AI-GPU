@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **122,251 / 500,000 production lines** (24.45%) and **287,977 separate verification lines**.
-The configured guarded host submission used [`d1ce266`](https://github.com/baabi-boo/AI-GPU/commit/d1ce26698bf5245c4f5bdd08064ff3511ca9c578).
+This release tree counts **122,908 / 500,000 production lines** (24.58%) and **289,240 separate verification lines**.
+The configured trusted host transport used [`27a2d08`](https://github.com/baabi-boo/AI-GPU/commit/27a2d081eefebd27709bafcc3fc60862d898d608).
+The [opt-in trusted host transport](evidence/b2-wave-16/w16-dxa-guarded-transport.json) passed **65,957** checks across eight modeled runs, plus **847** independent writer checks.
+Command capture, actual stock transfer, and accepted typed result are separate. The older stock HOST receipt cannot pay ahead of the original unpaid HI B.
+See the [transport guide](../../hw/rtl/dxa/v2/B2_GUARDED_HOST_TRANSPORT.md).
+
 The [opt-in guarded host batch](evidence/b2-wave-16/w16-dxa-guarded-batch.json) passed **45,830** checks across five actual modeled runs, plus **2,055** separate host-only checks.
 The C++17 session drives protected provisioning, checked staging, the stock split doorbell, and exact typed completion summaries. No default backend or device transport changed.
 See the [host submission guide](../../sw/runtime/include/experimental/DXA_GUARDED_BATCH.md).

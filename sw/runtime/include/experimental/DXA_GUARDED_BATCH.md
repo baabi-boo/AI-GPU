@@ -67,5 +67,6 @@ storage for the metadata and payload. It does not establish deployment,
 PCIe, host coherence, hardware grants, physical HBM, recovery, or timing.
 
 Run `make wave16-dxa-guarded-batch W16_VERILATOR=/absolute/path/to/verilator`
-from a fresh out-of-tree RV64 `aigpu-b2-tile` build with pinned Verilator 5.050.
+from a fresh out-of-tree RV64 `aigpu-b2-tile` build of the exact configured
+source linked below, with pinned Verilator 5.050.
 Configured source: [`d1ce266`](https://github.com/baabi-boo/AI-GPU/commit/d1ce26698bf5245c4f5bdd08064ff3511ca9c578). [Exact evidence](../../../../docs/project/evidence/b2-wave-16/w16-dxa-guarded-batch.json).
