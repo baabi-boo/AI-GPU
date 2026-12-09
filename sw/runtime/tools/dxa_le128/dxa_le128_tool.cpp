@@ -26,6 +26,9 @@ constexpr std::string_view usage =
     "Usage:\n"
     "  dxa-le128 pack --source N --shape N --extent N --element-bits 8|16|32\n"
     "      [--origin N] [--stride N] [--fill N]\n"
+    "  dxa-le128 pack-affine2 --source N --element-bits 8|16|32\n"
+    "      --shape0 N --shape1 N --extent0 N --extent1 N --stride0 N --stride1 N\n"
+    "      [--origin0 N] [--origin1 N] [--fill N]\n"
     "  dxa-le128 pack-snappy --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 pack-lz4 --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 pack-deflate --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
@@ -36,6 +39,9 @@ constexpr std::string_view usage =
     "stride defaults to the element byte width and can be zero. Origin and\n"
     "fill default to zero. Use decimal or 0x hexadecimal; only origin can have\n"
     "a leading minus sign. The device separately checks the source span.\n"
+    "pack-affine2 writes one binary plain rank-two record; axis 0 varies fastest.\n"
+    "Both byte strides are required (zero broadcasts); origins and fill default to zero.\n"
+    "Its result also must be 1 to 36 bytes.\n"
     "pack-snappy writes one binary rank-one descriptor for a raw Snappy block;\n"
     "pack-lz4 does the same for a raw LZ4 block (not an LZ4 frame), and\n"
     "pack-deflate for a raw DEFLATE stream (not zlib or gzip). Each result is\n"
@@ -43,24 +49,63 @@ constexpr std::string_view usage =
     "or block length, not the image size. No payload is read or validated.\n"
     "inspect describes one canonical record, not its device eligibility.\n";
 
+enum Option : std::size_t {
+    source, shape, extent, element_bits, origin, stride, fill, input_bytes,
+    shape0, shape1, extent0, extent1, stride0, stride1, origin0, origin1, option_count
+};
+constexpr std::array<std::string_view, option_count> names{
+    "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill", "--input-bytes",
+    "--shape0", "--shape1", "--extent0", "--extent1", "--stride0", "--stride1", "--origin0", "--origin1"
+};
+
+using OptionMask = std::uint32_t;
+static_assert(option_count <= std::numeric_limits<OptionMask>::digits);
+
+constexpr OptionMask option_bit(std::size_t slot) noexcept {
+    return OptionMask{1} << slot;
+}
+
+template<typename... Slots>
+constexpr OptionMask option_bits(Slots... slots) noexcept {
+    return (OptionMask{0} | ... | option_bit(slots));
+}
+
+constexpr auto common_required = option_bits(source, element_bits);
+constexpr auto plain_required = common_required | option_bits(shape, extent);
+constexpr auto plain_optional = option_bits(origin, stride, fill);
+constexpr auto compressed_required = common_required | option_bits(extent, input_bytes);
+constexpr auto affine2_required = common_required | option_bits(shape0, shape1, extent0, extent1, stride0, stride1);
+constexpr auto affine2_optional = option_bits(origin0, origin1, fill);
+constexpr auto origin_options = option_bits(origin, origin0, origin1);
+constexpr std::uint64_t max_result_bytes = 36;
+
 struct PackMode {
     std::string_view verb;
     std::string_view unknown_option;
+    OptionMask required, optional;
+    std::uint8_t rank;
     bool compressed;
     Codec codec;
 };
 
-constexpr std::array<PackMode, 4> pack_modes{{
-    {"pack", "unknown pack option (see --help)", false, Codec::lz4_block},
-    {"pack-snappy", "unknown pack-snappy option (see --help)", true, Codec::snappy_block},
-    {"pack-lz4", "unknown pack-lz4 option (see --help)", true, Codec::lz4_block},
-    {"pack-deflate", "unknown pack-deflate option (see --help)", true, Codec::deflate_raw},
+constexpr std::array<PackMode, 5> pack_modes{{
+    {"pack", "unknown pack option (see --help)",
+        plain_required, plain_optional, 1, false, Codec::lz4_block},
+    {"pack-affine2", "unknown pack-affine2 option (see --help)",
+        affine2_required, affine2_optional, 2, false, Codec::lz4_block},
+    {"pack-snappy", "unknown pack-snappy option (see --help)",
+        compressed_required, 0, 1, true, Codec::snappy_block},
+    {"pack-lz4", "unknown pack-lz4 option (see --help)",
+        compressed_required, 0, 1, true, Codec::lz4_block},
+    {"pack-deflate", "unknown pack-deflate option (see --help)",
+        compressed_required, 0, 1, true, Codec::deflate_raw},
 }};
 
-enum Option : std::size_t { source, shape, extent, element_bits, origin, stride, fill, input_bytes, option_count };
-constexpr std::array<std::string_view, option_count> names{
-    "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill", "--input-bytes"
-};
+struct AxisOptions { Option shape, extent, stride, origin; };
+constexpr AxisOptions linear_axis{shape, extent, stride, origin};
+constexpr std::array<AxisOptions, 2> affine2_axes{{
+    {shape0, extent0, stride0, origin0}, {shape1, extent1, stride1, origin1}
+}};
 
 int fail(int code, std::ostream& err, std::string_view message, std::string_view field = {}) {
     err << "dxa-le128: " << message;
@@ -108,63 +153,71 @@ int write(std::ostream& out, std::ostream& err, std::string_view bytes) {
 }
 
 int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream& out, std::ostream& err) {
-    const bool compressed = mode.compressed;
-    std::array<bool, option_count> seen{};
+    OptionMask seen = 0;
     std::array<std::uint64_t, option_count> numbers{};
-    std::int32_t signed_origin = 0;
+    std::array<std::int32_t, option_count> signed_numbers{};
     for (int i = 0; i < argc; i += 2) {
         const auto option = std::string_view(argv[i]);
         const auto it = std::find(names.begin(), names.end(), option);
         if (it == names.end())
             return fail(invalid, err, mode.unknown_option);
         const auto j = static_cast<std::size_t>(it - names.begin());
-        if (compressed ? (j == shape || j == origin || j == stride || j == fill) : (j == input_bytes))
+        const auto mask = option_bit(j);
+        if (((mode.required | mode.optional) & mask) == 0)
             return fail(invalid, err, mode.unknown_option);
-        if (seen[j])
+        if ((seen & mask) != 0)
             return fail(invalid, err, "repeated option", names[j]);
         if (i + 1 == argc)
             return fail(invalid, err, "missing value for", names[j]);
         const auto value = std::string_view(argv[i + 1]);
-        if (!(j == origin ? parse_origin(value, signed_origin) : parse_unsigned(value, numbers[j])))
+        const bool okay = (origin_options & mask) != 0 ? parse_origin(value, signed_numbers[j])
+                                                       : parse_unsigned(value, numbers[j]);
+        if (!okay)
             return fail(invalid, err, "invalid number for", names[j]);
-        seen[j] = true;
+        seen |= mask;
     }
-    for (std::size_t i = source; i <= element_bits; ++i) {
-        if ((!compressed || i != shape) && !seen[i])
+    const auto missing = mode.required & ~seen;
+    for (std::size_t i = 0; i < option_count; ++i) {
+        if ((missing & option_bit(i)) != 0)
             return fail(invalid, err, "missing required option", names[i]);
     }
-    if (compressed && !seen[input_bytes])
-        return fail(invalid, err, "missing required option", names[input_bytes]);
 
     const auto bits = numbers[element_bits];
     if (bits != 8 && bits != 16 && bits != 32)
         return fail(invalid, err, "--element-bits must be 8, 16, or 32");
-    if (numbers[shape] > std::numeric_limits<std::uint16_t>::max())
-        return fail(invalid, err, "field-width:", names[shape]);
-    if (numbers[extent] > std::numeric_limits<std::uint16_t>::max())
-        return fail(invalid, err, "field-width:", names[extent]);
     const auto element_bytes = bits / 8;
-    const auto result_bytes = numbers[extent] * element_bytes;
-    if (result_bytes == 0 || result_bytes > 36)
-        return fail(invalid, err, "packed profile result must be 1 to 36 bytes");
-    if (compressed && (numbers[input_bytes] == 0 || numbers[input_bytes] > std::numeric_limits<std::uint32_t>::max()))
-        return fail(invalid, err, "--input-bytes must be 1 to 4294967295");
-
+    auto result_bytes = element_bytes;
     Descriptor desc{};
-    desc.rank = 1;
+    desc.rank = mode.rank;
     desc.element_log2 = (bits == 8) ? std::uint8_t{0} : (bits == 16) ? std::uint8_t{1} : std::uint8_t{2};
     desc.source = numbers[source];
-    desc.axes[0].extent = static_cast<std::uint16_t>(numbers[extent]);
-    if (compressed) {
+    for (std::size_t i = 0; i < mode.rank; ++i) {
+        const auto fields = mode.rank == 1 ? linear_axis : affine2_axes[i];
+        if (numbers[fields.shape] > std::numeric_limits<std::uint16_t>::max())
+            return fail(invalid, err, "field-width:", names[fields.shape]);
+        const auto count = numbers[fields.extent];
+        if (count > std::numeric_limits<std::uint16_t>::max())
+            return fail(invalid, err, "field-width:", names[fields.extent]);
+        if (count == 0 || count > max_result_bytes / result_bytes)
+            return fail(invalid, err, "packed profile result must be 1 to 36 bytes");
+        result_bytes *= count;
+        auto& axis = desc.axes[i];
+        axis.extent = static_cast<std::uint16_t>(count);
+        if (!mode.compressed) {
+            axis.shape = static_cast<std::uint16_t>(numbers[fields.shape]);
+            axis.origin = signed_numbers[fields.origin];
+            axis.stride = (seen & option_bit(fields.stride)) != 0 ? numbers[fields.stride] : element_bytes;
+        }
+    }
+    if (mode.compressed) {
         // Only the descriptor is authored here. Stock validates the source
         // span and decoder input; the affine controls remain canonical zero.
+        if (numbers[input_bytes] == 0 || numbers[input_bytes] > std::numeric_limits<std::uint32_t>::max())
+            return fail(invalid, err, "--input-bytes must be 1 to 4294967295");
         desc.compressed = true;
         desc.codec = mode.codec;
         desc.input_bytes = static_cast<std::uint32_t>(numbers[input_bytes]);
     } else {
-        desc.axes[0].shape = static_cast<std::uint16_t>(numbers[shape]);
-        desc.axes[0].origin = signed_origin;
-        desc.axes[0].stride = seen[stride] ? numbers[stride] : element_bytes;
         desc.out_of_bounds_fill = numbers[fill];
     }
     desc.expected_bytes = static_cast<std::uint32_t>(result_bytes);

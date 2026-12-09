@@ -93,7 +93,7 @@ void report(const sim::SimulationResult& r) {
 int main(int argc,char** argv) {
     constexpr const char* usage="Usage: dxa-guarded-sim A.le128 A.payload B.le128 B.payload\n"
         "Provide two 128-byte canonical LE128 records and two 384-byte payload images.\n"
-        "Scope: two rank-one records; plain, raw Snappy, raw LZ4 or raw DEFLATE, 1-36 result bytes each, with 8-, 16- or 32-bit elements.\n";
+        "Scope: two records, plain rank one or two, or raw compressed rank one; 1-36 result bytes each with 8-, 16- or 32-bit elements.\n";
     if(argc==2 && std::string_view(argv[1])=="--help") {
         std::cout<<usage;
         return 0;

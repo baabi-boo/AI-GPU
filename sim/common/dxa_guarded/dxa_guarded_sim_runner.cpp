@@ -43,11 +43,17 @@ MediaConfig device_layout() noexcept {
 bool profile_accepts(const le128::Descriptor& d) noexcept {
     // Eight-byte elements cannot start at either stock destination (both
     // are four-byte aligned). Leave source containment to the guarded RTL.
-    if (d.rank != 1 || d.element_log2 > 2 || d.swizzle || d.im2col)
+    if (d.rank == 0 || d.rank > 2 || d.element_log2 > 2 || d.swizzle || d.im2col
+        || (d.compressed && d.rank!=1))
         return false;
-    const auto bytes = std::uint32_t{d.axes[0].extent} << d.element_log2;
-    if (!bytes || bytes>max_result_bytes || d.expected_bytes!=bytes)
-        return false;
+    auto bytes=std::uint32_t{1} << d.element_log2;
+    for (unsigned axis=0;axis<d.rank;++axis) {
+        // Each successful step is at most 36; the next canonical extent
+        // fits in eight bits, so the product also fits before checking it.
+        bytes*=d.axes[axis].extent;
+        if (bytes==0 || bytes>max_result_bytes) return false;
+    }
+    if (d.expected_bytes!=bytes) return false;
     // This is a simulator profile limit only. Do not read or parse caller
     // input here: stock P32 still owns the compressed source span and the
     // actual modeled decompressor owns every stream result.
