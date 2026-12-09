@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **123,211 / 500,000 production lines** (24.64%) and **290,360 separate verification lines**.
-The configured detailed guarded transport client used [`78ff0c1`](https://github.com/baabi-boo/AI-GPU/commit/78ff0c122de1e0909831e1c8e4547267a2e00f99).
+This release tree counts **124,464 / 500,000 production lines** (24.89%) and **290,992 separate verification lines**.
+The configured standalone guarded simulator used [`8c9b6a7`](https://github.com/baabi-boo/AI-GPU/commit/8c9b6a7e7a9fa981c7e5f534d12a49b288faa9c9).
+The [standalone guarded DXA simulator](evidence/b2-wave-16/w16-dxa-guarded-sim.json) passed **275** checks across seven CLI runs, plus **398** separate helper checks.
+Changing only the input payload files changed all four readbacks from the modeled LSU in each successful run. A canonical record with an out-of-window span was rejected before device PHY reads or writes, completion writes, or LSU reads.
+See the [simulator build and input guide](guarded-simulator.md).
+
 The [opt-in detailed host client](evidence/b2-wave-16/w16-dxa-transport-client.json) passed **89,378** checks across eight modeled runs and **6,498** separate host-only checks.
 It preserves the original partial [8,0,8] service result after a modeled payload-read error. In a separate run it retains the clean inner [20,0,20] result when the original completion writer's second B returns SLVERR.
 See the [host client guide](../../sw/runtime/include/experimental/DXA_TRANSPORT_CLIENT.md).

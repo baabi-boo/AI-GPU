@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P169 release tree has 123,211 verified
-production lines and 290,360 separate verification lines. The configured
-detailed guarded transport client ran at [`78ff0c1`](https://github.com/baabi-boo/AI-GPU/commit/78ff0c122de1e0909831e1c8e4547267a2e00f99). The earlier
+Wave 16 is **in progress**. This P170 release tree has 124,464 verified
+production lines and 290,992 separate verification lines. The configured
+standalone guarded simulator ran at [`8c9b6a7`](https://github.com/baabi-boo/AI-GPU/commit/8c9b6a7e7a9fa981c7e5f534d12a49b288faa9c9). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P170: File-fed guarded DXA simulator
+
+The [standalone guarded DXA simulator](evidence/b2-wave-16/w16-dxa-guarded-sim.json) passed **275** checks across seven CLI runs, plus **398** separate helper checks.
+Changing only the input payload files changed all four readbacks from the modeled LSU in each successful run. A canonical record with an out-of-window span was rejected before device PHY reads or writes, completion writes, or LSU reads.
+See the [simulator build and input guide](guarded-simulator.md).
 
 ## P169: Detailed guarded transport client
 
