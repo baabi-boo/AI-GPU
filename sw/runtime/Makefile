@@ -112,3 +112,29 @@ dxa-transport-client-install: dxa-transport-client
 	$(MAKE) dxa-guarded-batch-install DXA_BATCH_INSTALLDIR="$(DXA_TRANSPORT_INSTALLDIR)"
 	install -m 0644 "$(DXA_LE128_INCLUDE)/dxa_transport_client.h" "$(DXA_TRANSPORT_INSTALLDIR)/include/dxa_transport_client.h"
 	install -m 0644 "$(DXA_TRANSPORT_ARCHIVE)" "$(DXA_TRANSPORT_INSTALLDIR)/lib/libvortex-dxa-transport-client.a"
+
+# Opt-in LE128 command-line authoring/inspection. This links only the host
+# codec; no simulator, driver, or hardware backend is built for this target.
+DXA_LE128_TOOL_SOURCE := $(VORTEX_HOME)/sw/runtime/tools/dxa_le128
+DXA_LE128_TOOL_DIR := $(CURDIR)/.dxa-le128-tool
+DXA_LE128_TOOL_EXE := $(CURDIR)/dxa-le128
+DXA_LE128_TOOL_PARTS := dxa_le128_tool_main dxa_le128_tool
+DXA_LE128_TOOL_OBJS := $(addprefix $(DXA_LE128_TOOL_DIR)/,$(addsuffix .o,$(DXA_LE128_TOOL_PARTS)))
+DXA_LE128_TOOL_FLAGS := -std=c++17 -O2 -Wall -Wextra -Wconversion -Wsign-conversion -Werror -pedantic-errors
+
+.PHONY: dxa-le128-tool dxa-le128-tool-clean
+dxa-le128-tool: $(DXA_LE128_TOOL_EXE)
+
+$(DXA_LE128_TOOL_OBJS): $(DXA_LE128_TOOL_DIR)/%.o: $(DXA_LE128_TOOL_SOURCE)/%.cpp \
+		$(DXA_LE128_TOOL_SOURCE)/dxa_le128_tool.h $(DXA_LE128_INCLUDE)/dxa_le128.h $(ROOT_DIR)/config.mk Makefile
+	@mkdir -p "$(@D)"
+	$(CXX) $(DXA_LE128_TOOL_FLAGS) -I"$(DXA_LE128_INCLUDE)" -MMD -MP -MF "$(@:.o=.d)" -c "$<" -o "$@"
+
+$(DXA_LE128_TOOL_EXE): $(DXA_LE128_TOOL_OBJS) $(DXA_LE128_ARCHIVE)
+	$(CXX) $(LDFLAGS) $(DXA_LE128_TOOL_OBJS) "$(DXA_LE128_ARCHIVE)" -o "$@.tmp"
+	mv -f -- "$@.tmp" "$@"
+
+-include $(DXA_LE128_TOOL_OBJS:.o=.d)
+
+dxa-le128-tool-clean:
+	rm -f -- "$(DXA_LE128_TOOL_EXE)" "$(DXA_LE128_TOOL_EXE).tmp" $(DXA_LE128_TOOL_OBJS) $(DXA_LE128_TOOL_OBJS:.o=.d)

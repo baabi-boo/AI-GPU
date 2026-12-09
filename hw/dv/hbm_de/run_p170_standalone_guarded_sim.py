@@ -90,12 +90,12 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     target="wave16-dxa-guarded-sim-test" if extension is None else extension["target"]
     log=scope.exec("cli-entry",("/usr/bin/make","-C",build,"-j1",target,
         "W16_VERILATOR="+str(ver),"CXX=/usr/bin/g++","AR=/usr/bin/ar"),out,maximum=480)
-    def cli_evidence(marker,artifact,expected):
+    def cli_evidence(marker,artifact,expected,area=app):
         need(log.splitlines().count(marker)==1,"missing exact public CLI verification "+target)
         destinations=re.findall(rb"^"+re.escape(artifact)+rb": (.*)$",log,re.M)
         need(len(destinations)==1,"ambiguous CLI evidence path")
         cases=Path(os.fsdecode(destinations[0]))
-        need(cases.resolve(strict=True)==cases and cases.is_relative_to(app) and cases.name=="results",
+        need(cases.resolve(strict=True)==cases and cases.is_relative_to(area) and cases.name=="results",
              "unbound CLI directory")
         roles={p.name:h(p) for p in cases.iterdir()}
         need(roles==expected,"fresh file inputs or actual CLI receipts differ")
@@ -106,6 +106,17 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     if extension is not None:
         size_cases,size_inputs=cli_evidence(extension["marker"],extension["artifact"],extension["cli_files"])
         need(size_cases!=cases,"distinct CLI test directories required")
+    tool_cases={}
+    if extension is not None and "tool_tests" in extension:
+        runtime=build/RT
+        for group,spec in extension["tool_tests"].items():
+            area=runtime/spec["area"]
+            # The test creates an exclusive mktemp directory. Require both
+            # the prescribed parent prefix and exact independently measured bytes.
+            parent_candidates=[p for p in runtime.iterdir() if p.name.startswith(area.name+".")]
+            need(len(parent_candidates)==1,"ambiguous descriptor-tool test directory")
+            tool_cases[group]=cli_evidence(spec["marker"],spec["artifact"],spec["files"],parent_candidates[0])
+        need(len({c[0] for c in tool_cases.values()})==len(tool_cases),"aliased descriptor-tool CLI results")
     need(re.match(rb"Verilator 5\.050(?:\s|$)",(state/"version.log").read_bytes()),"wrong actual translator")
     legacy=runpy.run_path(str(src/stock["STOCK"]))
     warn=legacy["stock_checker"](src/stock["TOOLS"],roles[stock["TOOLS"]])
@@ -158,6 +169,46 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
               str(model_dir/(MODEL+"__ALL.a")),str(model_dir/"libverilated.a"),
               "-pthread","-lpthread","-latomic","-o","dxa-guarded-sim.tmp"]
     need(cmdline==[expected],"actual link did not consume exact installed archives and simulator objects")
+    tool_details={}
+    if tool_cases:
+        runtime=build/RT
+        tool=runtime/"dxa-le128"
+        tool_state=runtime/".dxa-le128-tool"
+        parts=("dxa_le128_tool_main","dxa_le128_tool")
+        tool_args=[shlex.split(row.decode()) for row in log.splitlines()
+                   if (str(tool)+".tmp").encode() in row and row.startswith(b"/usr/bin/g++ ")]
+        codec=(runtime/"libvortex-dxa-le128.a")
+        need(tool_args==[["/usr/bin/g++",*(str(tool_state/(n+".o")) for n in parts),
+                         str(codec),"-o",str(tool)+".tmp"]],
+             "descriptor tool did not link exactly the host codec and its two objects")
+        need(h(codec)==package["dxa-le128"]["archive_sha256"],"descriptor tool codec differs from installed simulator codec")
+        header_base=src/RT/"include/experimental"
+        tool_src=src/RT/"tools/dxa_le128"
+        tool_deps={}
+        for n in parts:
+            dep=tool_state/(n+".d")
+            primary=dep.read_text().replace(chr(92)+chr(10)," ").splitlines()[0].split()
+            # GCC -MP adds empty rules after the real compile dependency row.
+            target=str(tool_state/(n+".o"))+":"
+            need(primary[0]==target and primary[1]==str(tool_src/(n+".cpp")),"wrong descriptor tool compilation")
+            found=set(primary[2:])
+            want={str(tool_src/"dxa_le128_tool.h")}
+            if n=="dxa_le128_tool":want.add(str(header_base/"dxa_le128.h"))
+            need(found==want,"unexpected descriptor tool C++ dependency scope "+n)
+            tool_deps[n]=h(dep)
+        unit_spec=extension["tool_unit"]
+        unit_src=src/unit_spec["source"]
+        need(unit_src.relative_to(src) in roles,"unbound descriptor-tool source unit")
+        cli_unit=out/"descriptor-tool-unit"
+        scope.exec("descriptor-tool-unit-link",("/usr/bin/g++","-std=c++17","-O2","-Wall","-Wextra",
+            "-Wconversion","-Wsign-conversion","-Werror","-pedantic-errors",
+            "-I"+str(tool_src),"-I"+str(header_base),unit_src,tool_state/"dxa_le128_tool.o",
+            codec,"-o",cli_unit),out,maximum=90)
+        cli_unit_stdout=scope.exec("descriptor-tool-unit",(cli_unit,),out,maximum=90)
+        need(sha256(cli_unit_stdout).hexdigest()==unit_spec["stdout_sha256"],"descriptor-tool unit differs from independent receipt")
+        tool_details={"tool_binary_sha256":h(tool),"tool_consumer_dependency_sha256":tool_deps,
+                      "tool_cli_file_sha256":{n:fields[1] for n,fields in tool_cases.items()},
+                      "tool_unit_stdout_sha256":sha256(cli_unit_stdout).hexdigest(),"tool_unit_binary_sha256":h(cli_unit)}
     deps={}
     for name,objarchive in (("split",model_dir/(MODEL+"__ALL.a")),("runtime",model_dir/"libverilated.a")):
         raw=scope.exec(name+"-members",("/usr/bin/ar","t",objarchive.relative_to(state)),state)
@@ -198,6 +249,11 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     if size_cases is not None:
         scoped=proof/"size-cases"; scoped.mkdir()
         for f in sorted(size_cases.iterdir()): shutil.copy2(f,scoped/f.name)
+    if tool_cases:
+        shutil.copy2(build/RT/"dxa-le128",proof/"dxa-le128")
+        for label,(directory,_) in tool_cases.items():
+            scoped=proof/("tool-"+label); scoped.mkdir()
+            for f in sorted(directory.iterdir()): shutil.copy2(f,scoped/f.name)
     shutil.copy2(elf,proof/"dxa-guarded-sim")
     need(h(proof/"dxa-guarded-sim")==h(elf),"wrong archive ELF")
     doc(proof/"read-roles.json",{str(p):v for p,v in actual.items()})
@@ -216,6 +272,7 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         "ordered_hdl":53,"actual_opens":85,"actual_compiler_dependencies":len(deps),
         "consumer_dependency_sha256":consumer_roles,"binary_sha256":h(elf),"cli_file_sha256":test_inputs,
         **({"size_cli_file_sha256":size_inputs} if size_inputs is not None else {}),
+        **tool_details,
         "helper_unit_stdout_sha256":sha256(unit_log).hexdigest(),"helper_unit_binary_sha256":h(unit),
         "packages":package,"custody":receipt,"storage":{"initial_available_bytes":scope.start,
         "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak,
