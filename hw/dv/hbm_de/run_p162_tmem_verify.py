@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Rebuild and run optional P162 under a configured exact checkout."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import runpy
+import shlex
+import sys
+
+DV=Path("hw/dv/hbm_de")
+RTL=Path("hw/rtl")
+SCOPE=Path("hw/dv/noc_coherence/sim/run_p141_clean_paired_sram_empty_way.py")
+PREV=DV/"run_p159_guarded_gzip128_tmem_kpair.py"
+PRIOR=DV/"run_p158_tmem_i8_kpair.py"
+BASE_BANK=RTL/"tmem/banks/VX_tmem_sram_bank.sv"
+OWNER=RTL/"dxa/v2/VX_dxa_v2_tmem_i32_kpair_retire_owner.sv"
+ROUTE=RTL/"dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv"
+BINDER=RTL/"dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired.sv"
+BOARD=DV/"tb_p159_guarded_gzip128_tmem_kpair.sv"
+DRIVER=DV/"tb_p159_guarded_gzip128_tmem_kpair.cpp"
+PROJ_BOARD=DV/"derive_p160_retire_board.py"
+PROJ_DRV=DV/"derive_p160_retire_driver.py"
+PROJ_MISMATCH=DV/"derive_p160_row4_clean_mismatch.py"
+PROJ_EXPORT_BOARD=DV/"derive_p161_export_board.py"
+PROJ_EXPORT_DRIVER=DV/"derive_p161_export_driver.py"
+WINDOW=RTL/"hbm3e/VX_hbm3e_guarded_window_port.sv"
+GRANT=RTL/"dxa/v2/VX_dxa_v2_hbm_result_write_grant.sv"
+EXPORT=RTL/"dxa/v2/VX_dxa_v2_guarded_kpair_result_egress_owner.sv"
+MOUNT=RTL/"dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export.sv"
+PROJ_VERIFY_BOARD=DV/"derive_p162_verify_board.py"
+PROJ_VERIFY_DRIVER=DV/"derive_p162_verify_driver.py"
+WITNESS=RTL/"dxa/v2/VX_dxa_v2_p161_write_authority_witness.sv"
+READ_OWNER=RTL/"dxa/v2/VX_dxa_v2_guarded_kpair_result_verify_owner.sv"
+READ_COMPANION=RTL/"dxa/v2/VX_dxa_v2_guarded_kpair_result_verify.sv"
+TOP="tb_p162_guarded_gzip128_tmem_verify"
+MODEL="V"+TOP
+# Sealing fills these maps exclusively from actual receipts; the template
+# cannot be executed or generate an unearned progress record.
+EVIDENCE={'projected': {'p160_board': 'be4580a625417ff330c4432e083855c9d7ebe8977fcc02b21ba0155f9a559138', 'p160_driver': 'c804574edd72ea1c4004307aae434e99b06a9013d51050696ad665af921687d5', 'mismatch': 'f5b1616fb0c11b4b1ea546d159455f80264e9f797708146faefe1f06751265ed', 'board': 'd95651db66e43e0d1dfa6bd0495041ad088cd865999c0f232b5f0b6095d85640', 'driver': '19e53afd6af38d7fde544dacf0ae307c984a5a3196f98dcf0834f4fd1494beb8', 'p161_board': '7c796dbe0e05f5cb3839e00b8f8cb5a3ddd9f824b1515ac898ca8abf2da40278', 'p161_driver': '06b4b5c424f8b2ffb75c91382a411bb566d89c0bd8704f0a1742fb8bedb4ad29'}, 'normal': {'header': 'ec79a65d22e68bc1ddca11f8cce2f29e8010622b0d2e2989c05ab1e3f9925881', 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'eb3326c1919128107bb9bdef93c3f959202c6fa5a37ff082c50e73f9bc71c442', 'bad_crc': '0aae361c6d8afd4e60de31ec9b752fbaba64857939f0101398400f364b6a9e6f', 'write_media': '079b97393c86ab83def20b193845d2874205222e5a611af39d9a74ef3a0f4108', 'read_clean_mismatch': '39aac1b315ac4dabdd63277beff35d06a40eb8f8a7bf377175ffd06acfd7690a', 'read_media': 'a44701623c6128d5cea65f711584fad8322e5678c38ee2a2c7f5d36b0743846c'}, 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2}, 'clean-mismatch': {'header': 'ec79a65d22e68bc1ddca11f8cce2f29e8010622b0d2e2989c05ab1e3f9925881', 'prereqs': 'cbdedc9949164eb60e6461d767bbb0cf4a5bb123e0b7622f683e93718eb969ba', 'raw': {'tmem_clean_mismatch': '19dc9442cac34810b10bbae401b9cc7b3c4ac1d0931bccb289c11078bb12c3ec'}, 'split': '30b5f5249256e7977851e30ef2c9557d0204e9d5fbd4603b77f5c6c0bb139f5c', 'split_count': 137, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2}}
+SOURCE_PINS={'hw/dv/hbm_de/run_p159_guarded_gzip128_tmem_kpair.py': 'f180bf2fe3bccf11320d108668a75b276dbfb4e18eb76ac4b3a5069b854007c6', 'hw/dv/hbm_de/run_p158_tmem_i8_kpair.py': 'ec58eddd8a24ea90a0312a1e8b8706e83857acf1964cdd6aff57e48d5a833e61', 'hw/dv/noc_coherence/sim/run_p141_clean_paired_sram_empty_way.py': 'af2166e1ae28848c91a26a43e5ddea9bb3d80d8d368a55eabfd162f4f39c8c5f', 'hw/dv/hbm_de/p159_gzip_kpair_fixture.hpp': '4ff634b2d193a9b76af01d4b3d477c89625aedf24de6853195607d430a4830cf', 'hw/dv/hbm_de/derive_p159_stock_tmem_fixture.py': 'fc536cda6cc35976ec00aa0ed886eae4778ea7f061b78ba78fb427a9c8730f23', 'hw/dv/hbm_de/tb_p159_guarded_gzip128_tmem_kpair.sv': '3e96f86ac3a810eed041036bdba5aa33f9d962fd0b686aa8809175e12fe6e1aa', 'hw/dv/hbm_de/tb_p159_guarded_gzip128_tmem_kpair.cpp': '0cdf6b464d7d14b5746a0482477d202b24bdd68bf5f462e83b84fc21f6ef86ac', 'hw/rtl/de/VX_de_gzip128_tmem_import_owner.sv': 'c7bda5cc85834ced5ce34f3e6d7fc5a999c429e360e4530bc77eeb4f7eb7c14a', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair.sv': '6f169160b0f7f9deb9b8d2aadebc55809da462163cff2e40704125c6b37f01ac', 'hw/rtl/dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv': 'bfa1ede9e1cf6ba5db2c84e392da2d21dfb8fb014c5c33a58a2488c544c02e01', 'hw/rtl/dxa/v2/VX_dxa_v2_tmem_i8_kpair_consumer.sv': '8b5d62bddea3878f41427089492469a3aca1ca09cec3637c31381cc2bff1783e', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip_tmem_top.sv': '8ce1e289cee5de720094d5e45b51179135bd888e5792ae430f47d9ade60426d2', 'hw/rtl/tmem/banks/VX_tmem_sram_bank.sv': 'c9258611d58374d72e0e37102601379254dd60c3fee3550c5dae5b03b5f6728f', 'Makefile.in': 'fe1beaf4940500e2bfc55e693c188b1997e4a3a769e899e8050ae9da2ce778c8', 'hw/rtl/dxa/v2/VX_dxa_v2_tmem_i32_kpair_retire_owner.sv': 'a30bc07295adbed165144544030f5aa0534a5f35275e72ef5bf3c4b40045bd1d', 'hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv': 'b4916c331819f2d5328dac8f4188e8041c1a3e94048d08558a80239c4ce666ed', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired.sv': 'f56f3cab1e654b552393dbea03f0b925b811a9dcbf289a79b50b223fd8dd61a2', 'hw/dv/hbm_de/derive_p160_retire_board.py': '43363a4fd3ce8463f876e8ef85c66775937f1bf26ddfd3770cc1c1a94a9529bb', 'hw/dv/hbm_de/derive_p160_retire_driver.py': '93a8529233ab8e0ca3db12c7827afdfad664f8e39b8d223f003029db7454f0eb', 'hw/dv/hbm_de/derive_p160_row4_clean_mismatch.py': 'e851bda33518aa60ceb4b080b608a548e64acbea0ef08ee021ee49d6b7dcf6b3', 'hw/dv/hbm_de/tb_p160_retire_route.sv': '0cbca38f06a9ba892865d6e7e530811f890f6408a865f013fc6f8e9aff366d94', 'hw/dv/hbm_de/tb_p160_kpair_retire_owner.sv': '89b870d0829ca7fecf551e879d7efb97a00f8e4ab007f21a60d6971055e5c9c2', 'hw/dv/hbm_de/run_p160_tmem_retired.py': '77b3dfaf4b4457ac61728a176317f46d87897f6b35131b4d3cce2d7d1b13c5d6', 'hw/dv/hbm_de/derive_p161_export_board.py': '712273f512b4207c16f37eeabfd19faf38c7ed34c4cc1e69886f0a871ef49048', 'hw/dv/hbm_de/derive_p161_export_driver.py': '4a61c120bd726dd01d2edfaa77d1d60f3d537549013d4d721e0ef2501bb5ed4c', 'hw/dv/hbm_de/tb_p161_hbm_result_write_grant.sv': '45b9973e11ce2db6b90ea445b6cff4a812bc136bba8805431d1ea4eb8ec9760a', 'hw/dv/hbm_de/tb_p161_kpair_result_egress_owner.sv': '77044314332b766fc9fd30736c5ff2be1f16b3446db34a19d85d45eb95f31ed7', 'hw/rtl/dxa/v2/VX_dxa_v2_hbm_result_write_grant.sv': '94b09b3559a8e497b780f6b0e52e051082b9a17c087918452461fb9e096af610', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_result_egress_owner.sv': '643f1dc6cd7269483e88965566d702d49e3b7075804dee248c442b047ace2469', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export.sv': '9b0538ceee4c5a1b06d19cd969709c85671fb9aa11a75c423c1d1b47b1331187', 'hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv': '0deb6f377782f161d9fe3cc1bb9122cfcb0abe9945cb4c6f55196abb29569ee9', 'hw/dv/hbm_de/run_p161_tmem_export.py': '640eb83509cd379ed11f52897ce5f559fd92e43905ae561de1a10e5baf25cd9a', 'hw/rtl/dxa/v2/VX_dxa_v2_p161_write_authority_witness.sv': 'ac7f2b1a1a151784ce87358946112a05f8518eba94b980df36ce8f2f8c4d56a3', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_result_verify_owner.sv': 'cc999948b397ce82a1ac3a1fb3f9143c9688a162fbbede7b632643eedd8be708', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_result_verify.sv': 'cf28fc84c429eb7aa72f813e91857d44830add6741d77ba6207c4c095c857e0d', 'hw/dv/hbm_de/derive_p162_verify_board.py': 'a7af1aab616352aa048e781d02ef98e81e1b7f810ea947dbefb7765fc397aee1', 'hw/dv/hbm_de/derive_p162_verify_driver.py': '30f3fb2f471f486c91c72b765bbea528b9305e5b52a4fbe402784a30a2f73da9', 'hw/dv/hbm_de/p162_paid_media_cell.hpp': 'a61fd699a10687e196398c12d0cfed150f1e4f3720b7797e85c26b9933d005ce', 'hw/dv/hbm_de/tb_p162_write_authority_witness.sv': '530c089192f3202b84b44a515b7c22a4725fa9b4153931691a813fd92ea94bf7', 'hw/dv/hbm_de/tb_p162_kpair_result_verify_owner.sv': '34651e05f4b9495f409b9bd02a561d579b068fdd61272f27cbec57f6a3cad9e2', 'hw/dv/hbm_de/test-paid-media-cell.cpp': '87fde6be13896655c15f8985d4e231d1d15e8396a3a35d49768f0d4db5ee4ccb'}
+MODES={"normal":(("match",()),("bad_crc",("bad-crc",)),("write_media",("write-media",)),
+                 ("read_clean_mismatch",("read-clean-mismatch",)),("read_media",("read-media",))),
+       "clean-mismatch":(("tmem_clean_mismatch",("clean-mismatch",)),)}
+
+def need(ok,why):
+    if not ok: raise ValueError(why)
+
+def dig(p):
+    with p.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+
+def wrote(p,data):
+    with p.open("x") as f: json.dump(data,f,indent=2,sort_keys=True)
+
+def sha(data): return hashlib.sha256(data).hexdigest()
+
+def checked(want):
+    for p,h in want.items():
+        need(p.is_file() and not p.is_symlink() and dig(p)==h,f"unpinned source role {p}")
+
+def scan_reads(path,arguments,expected):
+    cmd=[]
+    observed={}
+    for line in path.read_text().splitlines():
+        row=shlex.split(line)
+        if not row: continue
+        if row[0]=="C":
+            need(len(row)==2,"invalid actual frontend invocation row")
+            cmd.append(shlex.split(row[1]))
+        elif row[0]=="S":
+            p=Path(row[-1])
+            need(len(row)==9 and p in expected and p not in observed and p.resolve(strict=True)==p and
+                 p.stat().st_size==int(row[1]),"rolled forward unverified actual frontend role")
+            observed[p]=dig(p)
+    need(cmd==[list(map(str,arguments[1:]))] and observed==expected and len(observed)==97,
+         "actual opened source set differs")
+    return {str(p):v for p,v in observed.items()}
+
+def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode):
+    pins=EVIDENCE[mode]
+    folder=scope.path/mode; folder.mkdir()
+    obj=folder/"obj"; include=vr/"include"; rtl=source/RTL
+    inv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
+         "-Wall","-DASSERTIONS","-DSIMULATION","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
+         *("-I"+str(p) for p in (build/"hw",rtl,rtl/"libs",rtl/"tmem",rtl/"tcu/v2")),
+         source/"hw/unittest/verilator.vlt.in","--Mdir",obj,"--top-module",TOP,"--output-split","20000",*inputs]
+    raw=scope.exec(mode+"-translate",inv,folder,maximum=180)
+    need(not re.search(rb"(?im)^\s*%(?:warning|error)",raw),"native frontend diagnostic")
+    wrote(folder/"actual-opens.json",scan_reads(obj/(MODEL+"__verFiles.dat"),inv,expect))
+    need(dig(obj/(MODEL+".h"))==pins["header"],"unbound actual generated ABI")
+    scope.exec(mode+"-compile-driver",("/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
+        "-I"+str(obj),"-I"+str(source/DV),"-isystem",include,"-isystem",include/"vltstd","-c",driver,"-o","driver.o"),folder,maximum=90)
+    fragment=folder/"split-no-pch.mk"; fragment.write_text(prior["FRAGMENT"])
+    need(dig(fragment)==prior["FRAGMENT_SHA"],"unbound split recipe")
+    archive=obj/(MODEL+"__ALL.a"); lib=obj/"libverilated.a"
+    scope.exec(mode+"-compile-rtl",("/usr/bin/make","-C",obj,"-j1","-f",MODEL+".mk","-f",fragment,
+        "VM_DEFAULT_RULES=0","VM_PARALLEL_BUILDS=1","OBJCACHE=","CXX=/usr/bin/g++","LINK=/usr/bin/g++",
+        "AR=/usr/bin/ar --thin","OPT_FAST=-O0","OPT_SLOW=-O0",archive.name,lib.name),folder,maximum=900)
+    need(not any(p.name.endswith((".gch",".pch","__ALL.cpp")) for p in obj.iterdir()),"unexpected unity or PCH build")
+    prereqs={}
+    for role,arc in (("split",archive),("runtime",lib)):
+        with arc.open("rb") as f: need(f.read(8)==b"!<thin>\n","wrong archive form")
+        rows=scope.exec(mode+"-"+role+"-members",("/usr/bin/ar","t",arc.relative_to(folder)),folder)
+        names=rows.decode().splitlines()
+        need(len(names)==len(set(names))==pins[role+"_count"] and sha(rows)==pins[role],
+             "actual ordered compiler membership changed")
+        for name in names:
+            p=(folder/name).resolve(strict=True)
+            need(p.parent==obj and p.suffix==".o" and name not in prereqs,"unbound actual object dependency")
+            prereqs[name]=dig(p.with_suffix(".d"))
+    wrote(folder/"compiler-dependencies.json",prereqs)
+    need(dig(folder/"compiler-dependencies.json")==pins["prereqs"],"native dependency graph/bytes changed")
+    exe=folder/MODEL
+    scope.exec(mode+"-link",("/usr/bin/g++","driver.o",archive,lib,"-pthread","-lpthread","-latomic","-o",exe),folder)
+    with exe.open("rb") as f: need(f.read(4)==b"\x7fELF" and os.access(exe,os.X_OK),"no fresh executable")
+    outcome={}
+    for label,options in MODES[mode]:
+        run=scope.exec(label,(exe,*options),folder,maximum=90)
+        need(sha(run)==pins["raw"][label],"fresh case differs from actual direct verified terminal")
+        outcome[label]={"stdout_sha256":sha(run),"terminal":run.decode().strip()}
+    checked(expect)
+    return {"ordered_hdl":len(inputs),"actual_opens":len(expect),"actual_header":pins["header"],
+            "compiler_prerequisites_sha256":pins["prereqs"],"binary_sha256":dig(exe),
+            "opened_ledger_sha256":dig(folder/"actual-opens.json"),"cases":outcome}
+
+def run(a):
+    need(EVIDENCE is not None and SOURCE_PINS is not None,"P162 direct observations have not been sealed")
+    source,build,out,vr,ver=(Path(getattr(a,k)).resolve(strict=True) for k in
+        ("source_root","build_root","out_dir","verilator_root","verilator"))
+    need(not build.is_relative_to(source) and out.is_relative_to(build) and build!=out and not any(out.iterdir()),
+         "fresh exact out-of-tree checkout required")
+    config=(build/"config.mk").read_text()
+    need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M) and
+         re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"requires configured RV64 tile profile")
+    seeds={Path(p):v for p,v in SOURCE_PINS.items()}
+    checked({source/p:v for p,v in seeds.items()})
+    prev=runpy.run_path(str(source/PREV)); prior=runpy.run_path(str(source/PRIOR))
+    scoped=runpy.run_path(str(source/SCOPE))
+    ordered,implicit,stock=prev["stock"](source)
+    roles=seeds|stock
+    this=Path(__file__).resolve().relative_to(source); roles[this]=dig(source/this)
+    tracked={source/p:v for p,v in roles.items()}; checked(tracked)
+    kit=vr.parents[1]
+    need(vr==kit/"share/verilator" and ver==kit/"bin/verilator","unbound Verilator tool root")
+    tools={kit/p:v for p,v in scoped["TOOL_FILES"].items()}
+    native={Path(p):v for p,v in (scoped["NATIVE_EXECUTABLES"]|prior["AUX_TOOLS"]).items()}
+    support={vr/"include"/p:dig(vr/"include"/p) for p in prior["SUPPORT"]}
+    need(sha("".join(f"{v}  {p.name}\n" for p,v in support.items()).encode())==prior["SUPPORT_SHA"],
+         "native compact support closure differs")
+    support[vr/"include/verilated.mk"]=prior["MAKE_RULES_SHA"]
+    checked(tools|support)
+    need(all(dig(p)==v for p,v in native.items()),"native tools changed")
+    tmp=out/"tmp";tmp.mkdir()
+    env={k:os.environ[k] for k in ("PATH","HOME") if k in os.environ}
+    env.update(LC_ALL="C",CCACHE_DISABLE="1",PYTHONDONTWRITEBYTECODE="1",VERILATOR_ROOT=str(vr),TMPDIR=str(tmp))
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    scope=scoped["ScopedRun"](out,env)
+    head=prior["checkout"](scope,source,roles,"before")
+    need(re.match(rb"Verilator 5\.050(?:\s|$)",scope.exec("version",(ver,"--version"),out)),"wrong translator version")
+    stage=out/"generated";stage.mkdir()
+    board=stage/(TOP+".sv")
+    driver=stage/(TOP+".cpp")
+    stock_mount=stage/"p159_stock_tmem_fixture.sv"
+    variant=stage/"mismatch"/BASE_BANK.name
+    ancestor=stage/"p160"; ancestor.mkdir()
+    p160_board=ancestor/"tb_p160_guarded_gzip128_tmem_retired.sv"
+    p160_driver=ancestor/"tb_p160_guarded_gzip128_tmem_retired.cpp"
+    intermediate=stage/"p161"; intermediate.mkdir()
+    p161_board=intermediate/"tb_p161_guarded_gzip128_tmem_export.sv"
+    p161_driver=intermediate/"tb_p161_guarded_gzip128_tmem_export.cpp"
+    P=prev["PROJ"]
+    F=prev["FROM"]
+    for name,helper,source_path,dst,want in (
+        ("bind-stock",P,source/F,stock_mount,prev["FIXTURE"]),
+        ("derive-p160-board",PROJ_BOARD,source/BOARD,p160_board,EVIDENCE["projected"]["p160_board"]),
+        ("derive-export-board",PROJ_EXPORT_BOARD,p160_board,p161_board,EVIDENCE["projected"]["p161_board"]),
+        ("derive-verify-board",PROJ_VERIFY_BOARD,p161_board,board,EVIDENCE["projected"]["board"]),
+        ("derive-p160-driver",PROJ_DRV,source/DRIVER,p160_driver,EVIDENCE["projected"]["p160_driver"]),
+        ("derive-export-driver",PROJ_EXPORT_DRIVER,p160_driver,p161_driver,EVIDENCE["projected"]["p161_driver"]),
+        ("derive-verify-driver",PROJ_VERIFY_DRIVER,p161_driver,driver,EVIDENCE["projected"]["driver"]),
+        ("derive-mismatch",PROJ_MISMATCH,source/BASE_BANK,variant,EVIDENCE["projected"]["mismatch"]),
+    ):
+        scope.exec(name,(sys.executable,"-B",source/helper,"--source",source_path,"--out",dst),stage)
+        need(dig(dst)==want,"wrong source-derived verify fixture")
+    extra=[prev[k] for k in ("PKG","KPAIR","OWNER","TOP_RTL")]+[OWNER,ROUTE,BINDER,WINDOW]
+    inc=vr/"include"
+    base={source/p:tracked[source/p] for p in (*ordered,*implicit,*extra,GRANT,EXPORT,MOUNT,WITNESS,READ_OWNER,READ_COMPANION)}|{board:dig(board),stock_mount:dig(stock_mount)}
+    base.update({p:tools[p] for p in (ver.with_name("verilator_bin"),inc/"verilated_std.sv",inc/"verilated_std_waiver.vlt")})
+    result={}
+    for mode in MODES:
+        chosen=[source/p for p in (*ordered,*extra)]+[stock_mount,source/GRANT,source/EXPORT,source/MOUNT,source/WITNESS,source/READ_OWNER,source/READ_COMPANION,board]
+        expected=dict(base)
+        if mode=="clean-mismatch":
+            chosen[chosen.index(source/BASE_BANK)]=variant
+            del expected[source/BASE_BANK]
+            expected[variant]=dig(variant)
+        need(len(chosen)==len(set(chosen))==91,"unexpected ordered file roles")
+        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode)
+        result[mode]["custody"]=scoped["archive_phase"](scope,mode)
+    need(prior["checkout"](scope,source,roles,"after")==head,"exact checkout drift")
+    checked(tracked|tools|support)
+    need(all(dig(p)==v for p,v in native.items()),"native tools changed after proof")
+    wrote(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":result,
+          "storage":{"initial_available_bytes":scope.start,"minimum_sampled_available_bytes":scope.min_free,
+                     "maximum_sampled_artifact_bytes":scope.peak}})
+    print(f"P162 configured evidence: {out/'summary.json'}")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    for n in ("source-root","build-root","out-dir","verilator","verilator-root"):
+        p.add_argument("--"+n,required=True)
+    run(p.parse_args())
