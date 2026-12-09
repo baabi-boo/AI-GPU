@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P171 release tree has 124,492 verified
-production lines and 291,176 separate verification lines. The configured
-variable-size guarded simulator ran at [`d9df588`](https://github.com/baabi-boo/AI-GPU/commit/d9df5887436d2e01b23c1afcd411914f26148e42). The earlier
+Wave 16 is **in progress**. This P172 release tree has 124,720 verified
+production lines and 291,657 separate verification lines. The configured
+LE128 tool round trip ran at [`3ed36e2`](https://github.com/baabi-boo/AI-GPU/commit/3ed36e245d381665a488cedd1632d1525688503f). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P172: Author and inspect LE128 DXA records
+
+The [host LE128 descriptor tool](evidence/b2-wave-16/w16-dxa-le128-tool.json) creates and inspects canonical input files without building the simulator.
+The real modeled path accepted records authored by the tool and returned the expected 12- and 36-byte results on both selected CTAs. It separately rejected a canonical record whose source span was one byte too long.
+See the [descriptor authoring and inspection guide](guarded-le128-tool.md).
 
 ## P171: Bounded variable-size guarded DXA readback
 

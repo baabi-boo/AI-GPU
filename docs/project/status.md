@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,492 / 500,000 production lines** (24.90%) and **291,176 separate verification lines**.
-The configured variable-size guarded simulator used [`d9df588`](https://github.com/baabi-boo/AI-GPU/commit/d9df5887436d2e01b23c1afcd411914f26148e42).
+This release tree counts **124,720 / 500,000 production lines** (24.94%) and **291,657 separate verification lines**.
+The configured LE128 tool round trip used [`3ed36e2`](https://github.com/baabi-boo/AI-GPU/commit/3ed36e245d381665a488cedd1632d1525688503f).
+The [host LE128 descriptor tool](evidence/b2-wave-16/w16-dxa-le128-tool.json) creates and inspects canonical input files without building the simulator.
+The real modeled path accepted records authored by the tool and returned the expected 12- and 36-byte results on both selected CTAs. It separately rejected a canonical record whose source span was one byte too long.
+See the [descriptor authoring and inspection guide](guarded-le128-tool.md).
+
 The [variable-size guarded DXA simulator](evidence/b2-wave-16/w16-dxa-guarded-sim-sizes.json) supports **1–36 result bytes per selected CTA** with rank-one, uncompressed 8-, 16-, or 32-bit elements.
 It reads only the modeled local-memory rows that contain committed bytes. Eight fresh CLI invocations passed **493** checks, and the original seven-invocation CLI suite still passed **275** checks.
 See the [simulator build and input guide](guarded-simulator.md).

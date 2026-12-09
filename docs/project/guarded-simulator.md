@@ -42,6 +42,8 @@ ingress checks the source span against its aperture; a canonical in-profile
 record can still fail that check. Signed origins, byte strides, and
 out-of-bounds fill are interpreted by the modeled stock datapath.
 
+To create your own records, use the [host descriptor tool](guarded-le128-tool.md).
+
 Use `byte-and-max-a.le128`, `byte-and-max-b.le128`, `a.payload`, and
 `b.payload` from the variable-size results to run the 1-byte/36-byte example.
 
