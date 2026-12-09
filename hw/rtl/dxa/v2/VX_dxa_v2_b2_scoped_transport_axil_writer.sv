@@ -88,7 +88,7 @@ module VX_dxa_v2_b2_scoped_transport_axil_writer #(
     wire live = (reset === 1'b0);
     wire owned_b = state_q == WAIT_B && aw_paid_q && w_paid_q;
     wire exact_b = owned_b && (axil.bvalid === 1'b1)
-        && ((^axil.bresp) !== 1'bx);
+        && (((^axil.bresp) === 1'b0) || ((^axil.bresp) === 1'b1));
     wire bad_b_now = (axil.bvalid !== 1'b0) && !exact_b;
     wire unexpected_read = (axil.rvalid !== 1'b0);
     wire raw_fault = bad_b_now || unexpected_read;
