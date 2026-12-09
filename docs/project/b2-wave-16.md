@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P191 release tree has 127,983 verified
-production lines and 303,578 separate verification lines. The configured
-third-page stock POST proof ran at [`f6a346f`](https://github.com/baabi-boo/AI-GPU/commit/f6a346f63d8260b506255e8e8b7765ceb3f91dc8). The earlier
+Wave 16 is **in progress**. This P192 release tree has 128,346 verified
+production lines and 304,425 separate verification lines. The configured
+typed third host client ran at [`662bbf2`](https://github.com/baabi-boo/AI-GPU/commit/662bbf255b0e3b4220ff681d437163f16c947e22). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P192: Drive third POST and retirement through a typed client
+
+The [typed third host client](evidence/b2-wave-16/w16-dxa-typed-third-client.json) issued the modeled third POST and observed the genuine original completions and retirements at 320 and 384. It uses separate actual activation, checked stage, POST, host grant and retirement witnesses. See the [typed client guide](../../sw/runtime/include/experimental/DXA_THIRD_POST_CLIENT.md).
 
 ## P191: Dispatch and retire the third protected pair
 

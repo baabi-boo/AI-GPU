@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **127,983 / 500,000 production lines** (25.60%) and **303,578 separate verification lines**.
-The configured third-page stock POST proof used [`f6a346f`](https://github.com/baabi-boo/AI-GPU/commit/f6a346f63d8260b506255e8e8b7765ceb3f91dc8).
+This release tree counts **128,346 / 500,000 production lines** (25.67%) and **304,425 separate verification lines**.
+The configured typed third host client used [`662bbf2`](https://github.com/baabi-boo/AI-GPU/commit/662bbf255b0e3b4220ff681d437163f16c947e22).
+The [typed third host client](evidence/b2-wave-16/w16-dxa-typed-third-client.json) issued the modeled third POST and observed the genuine original completions and retirements at 320 and 384. It uses separate actual activation, checked stage, POST, host grant and retirement witnesses. See the [typed client guide](../../sw/runtime/include/experimental/DXA_THIRD_POST_CLIENT.md).
+
 The [third-page stock POST proof](evidence/b2-wave-16/w16-dxa-third-post.json) posted, dispatched and retired tickets 320 and 384 without another reset. A first-job completion-write error instead kept both slots owned and prevented ticket 384 from dispatching. See the [third POST guide](third-protected-page-post.md).
 
 The [repeat protected metadata proof](evidence/b2-wave-16/w16-dxa-repeat-metadata.json) reopened a third modeled descriptor page without a reset and staged tickets 320 and 384. Qualification and retirement stayed at 256: the new jobs did not dispatch. A failed replacement write kept the page closed, and a separate failed metadata read denied new staging and retry. See the [repeat lifecycle guide](repeat-protected-metadata.md).
