@@ -6,7 +6,8 @@ module VX_tmem_top
 #(
     parameter int NUM_BANKS  = TMEM_NUM_BANKS,
     parameter int BANK_DEPTH = TMEM_BANK_DEPTH_WORDS,
-    parameter int LANES      = 8
+    parameter int LANES      = 8,
+    parameter bit EXPORT_FULL_WRITE_COMMIT = 0
 ) (
     input  logic                                clk,
     input  logic                                reset,
@@ -132,7 +133,10 @@ module VX_tmem_top
     output logic [31:0]                         ecc_ce_count_out,
     output logic [31:0]                         ecc_ue_count_out,
     output logic [4:0]                          occupied_granules_out,
-    output logic [4:0]                          peak_granules_out
+    output logic [4:0]                          peak_granules_out,
+    output logic [NUM_BANKS-1:0]                full_write_commit_valid,
+    output logic [NUM_BANKS-1:0][TMEM_BANK_ADDR_W-1:0] full_write_commit_addr,
+    output logic [NUM_BANKS-1:0][63:0]           full_write_commit_data
 );
 
     // Live region table & granule bitmap
@@ -836,7 +840,8 @@ module VX_tmem_top
     VX_tmem_bank_array #(
         .NUM_BANKS  (NUM_BANKS),
         .BANK_DEPTH (BANK_DEPTH),
-        .LANES      (LANES)
+        .LANES      (LANES),
+        .EXPORT_FULL_WRITE_COMMIT (EXPORT_FULL_WRITE_COMMIT)
     ) u_bank_array (
         .clk                (clk),
         .reset              (reset),
@@ -873,7 +878,10 @@ module VX_tmem_top
         .rd_b_conflict_ways (rd_b_conflict_ways_w),
         .wr_conflict_ways   (wr_conflict_ways_w),
         .ecc_ce_count       (bank_ecc_ce_count_w),
-        .ecc_ue_count       (bank_ecc_ue_count_w)
+        .ecc_ue_count       (bank_ecc_ue_count_w),
+        .full_write_commit_valid (full_write_commit_valid),
+        .full_write_commit_addr  (full_write_commit_addr),
+        .full_write_commit_data  (full_write_commit_data)
     );
 
     // -------------------------------------------------------------------------

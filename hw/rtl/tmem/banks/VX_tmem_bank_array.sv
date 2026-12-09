@@ -4,7 +4,8 @@
 module VX_tmem_bank_array #(
     parameter int NUM_BANKS       = VX_tmem_pkg::TMEM_NUM_BANKS,        // 32
     parameter int BANK_DEPTH      = VX_tmem_pkg::TMEM_BANK_DEPTH_WORDS, // 1024 (32*1024*8B = 256 KiB)
-    parameter int LANES           = 8                                   // concurrent request lanes per port
+    parameter int LANES           = 8,                                  // concurrent request lanes per port
+    parameter bit EXPORT_FULL_WRITE_COMMIT = 0
 ) (
     input  logic                                clk,
     input  logic                                reset,
@@ -46,7 +47,12 @@ module VX_tmem_bank_array #(
     output logic [5:0]                          rd_b_conflict_ways,
     output logic [5:0]                          wr_conflict_ways,
     output logic [31:0]                         ecc_ce_count,
-    output logic [31:0]                         ecc_ue_count
+    output logic [31:0]                         ecc_ue_count,
+    // Edge-qualified full writes only; no partial RMW, scrub or ECC injection.
+    output logic [NUM_BANKS-1:0]                full_write_commit_valid,
+    output logic [NUM_BANKS-1:0][VX_tmem_pkg::TMEM_BANK_ADDR_W-1:0]
+                                                full_write_commit_addr,
+    output logic [NUM_BANKS-1:0][63:0]          full_write_commit_data
 );
     import VX_tmem_pkg::*;
 
@@ -536,6 +542,22 @@ module VX_tmem_bank_array #(
     for (genvar g_b = 0; g_b < NUM_BANKS; ++g_b) begin : g_tmem_banks
         logic bank_inj_en;
         assign bank_inj_en = ecc_inj_en && (ecc_inj_bank == TMEM_BANK_ID_W'(g_b));
+
+        if (EXPORT_FULL_WRITE_COMMIT) begin : g_export_full_write
+            // The bank's IDLE full-write branch drives all three SRAM mirrors
+            // on this edge. The upstream store ACK instead pays arbiter intake.
+            assign full_write_commit_valid[g_b] = !reset
+                && bank_wr_valid[g_b] && bank_wr_ready[g_b]
+                && (&bank_wr_be[g_b]) && !bank_inj_en;
+            assign full_write_commit_addr[g_b] = full_write_commit_valid[g_b]
+                ? bank_wr_addr[g_b] : '0;
+            assign full_write_commit_data[g_b] = full_write_commit_valid[g_b]
+                ? bank_wr_data[g_b] : '0;
+        end else begin : g_hide_full_write
+            assign full_write_commit_valid[g_b] = 1'b0;
+            assign full_write_commit_addr[g_b]  = '0;
+            assign full_write_commit_data[g_b]  = '0;
+        end
 
         VX_tmem_sram_bank #(
             .BANK_ID    (g_b),
