@@ -136,3 +136,28 @@ The host-only checks need neither the simulator nor Verilator. The
 optional `make wave16-dxa-payload-image-sim-test` exercises both authoring
 tools and the stock simulator. These images do not check descriptor
 semantics, encode compression, or touch a device.
+
+## Use the opt-in wide profile
+
+From the out-of-tree configured build directory:
+
+```sh
+make wave16-dxa-guarded-sim-wide W16_VERILATOR=/path/to/verilator/bin/verilator
+./sim/dxa_guarded/dxa-guarded-sim-wide A.le128 A.payload B.le128 B.payload
+make wave16-dxa-guarded-sim-wide-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+Author each over-36-byte descriptor with `dxa-le128 … --result-limit 96`.
+The LE128 record and 384-byte payload formats do not change. The wide
+build keeps A/B destination bases at `0x03c` and `0x13c`; the exclusive
+destination ends are `0x09c` and `0x19c`. Both the protected ingress and
+stock publisher use those static limits. The original simulator and its
+stock window still admit at most 36 result bytes. Source windows, allowed
+element widths, and the existing no-swizzle rule do not change.
+
+The [source-bound wide proof](evidence/b2-wave-16/w16-dxa-guarded-sim-wide.json)
+checks the actual 96-byte plain and 95-byte raw-Snappy result on both
+selected CTAs, the original binary's early rejection of the same files,
+and protected-ingress rejection of a source span that starts inside its
+original window but ends past it. No device demand was issued for that case. This is a modeled profile, not hardware qualification or measured
+device performance.

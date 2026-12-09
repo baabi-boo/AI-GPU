@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P180 release tree has 125,095 verified
-production lines and 293,889 separate verification lines. The configured
-payload-image round trip ran at [`cc14a5b`](https://github.com/baabi-boo/AI-GPU/commit/cc14a5ba48d4e25fd6058ac7629ef16f6ebe5a88). The earlier
+Wave 16 is **in progress**. This P181 release tree has 125,138 verified
+production lines and 294,144 separate verification lines. The configured
+wide simulator round trip ran at [`b6f77ed`](https://github.com/baabi-boo/AI-GPU/commit/b6f77edd433c4cd1321783254c7ba989a0da193a). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P181: Widen the optional stock simulator result window
+
+The [wide guarded simulator profile](evidence/b2-wave-16/w16-dxa-guarded-sim-wide.json) raises the opt-in result limit to 96 bytes per selected CTA while preserving the 36-byte default. In the actual stock model, CTA 0 and CTA 2 each returned all 96 plain bytes and 95 raw-Snappy decoded bytes across 16 accepted modeled LSU row replies in total. The default binary rejected the same wide inputs before model traffic; the wide binary still rejected a stock source-span violation. See the [wide simulator guide](guarded-simulator.md#use-the-opt-in-wide-profile).
 
 ## P180: Build standalone simulator payload images
 

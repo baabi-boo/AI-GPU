@@ -192,6 +192,14 @@ without changing either input image or B's readback. A one-byte full-shape
 overflow was rejected by stock ingress; the standalone profile rejected
 a nonzero dummy shape before starting the model.
 
+## Choose the opt-in wide result limit
+
+All `pack` verbs accept `--result-limit 96` for the [optional wide
+simulator](guarded-simulator.md#use-the-opt-in-wide-profile).
+Omitting the option, or choosing `--result-limit 36`, retains the
+36-byte authoring limit. This choice does not appear in the canonical
+record, authorize a source span, or select the wide simulator build.
+
 ## Build the separate payload images
 
 The descriptor tool emits one 128-byte metadata record, not a payload.
