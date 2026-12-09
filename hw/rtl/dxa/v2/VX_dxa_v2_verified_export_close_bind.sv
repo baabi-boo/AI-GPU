@@ -5,7 +5,8 @@
 // read-window revocation enabled. None of these observations drives READY.
 module VX_dxa_v2_verified_export_close_bind #(
     parameter int DESC_ID_W = 8,
-    parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0
+    parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
+    parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -100,6 +101,12 @@ module VX_dxa_v2_verified_export_close_bind #(
     wire export_clean = (export_rsp_status === 3'd0) && (export_rsp_verified_bytes === 7'd64)
         && (export_rsp_write_paid === 1'b1) && (export_rsp_write_status === 3'd0)
         && (export_rsp_write_error === 1'b0) && (export_rsp_write_corrected === 1'b0);
+    // Trusted egress reports WRITE_MEDIA only for its actual paid, owned
+    // stock WRITE terminal. This close is independent of any readback.
+    wire permitted_write_media_code = ALLOW_EXPORT_WRITE_MEDIA_CLOSE && (export_rsp_status === 3'd4);
+    wire export_write_media = permitted_write_media_code && (export_rsp_verified_bytes === 7'd0)
+        && (export_rsp_write_paid === 1'b1) && (export_rsp_write_status === 3'd5)
+        && (export_rsp_write_error === 1'b1) && (export_rsp_write_corrected === 1'b0);
     wire verify_offer = (verify_epoch === epoch_q) && (verify_desc === desc_q)
         && (verify_export_tag === export_tag_q) && (verify_dst === base_q) && known(^verify_tag);
     wire verify_echo = (verify_rsp_epoch === epoch_q) && (verify_rsp_desc === desc_q)
@@ -128,7 +135,8 @@ module VX_dxa_v2_verified_export_close_bind #(
         || (export_pay && (state_q != EXPORT_OWED || !export_echo || !same_grant))
         || (verify_take && (state_q != VERIFY_ARMED || !verify_offer || !same_grant))
         || (verify_pay && (state_q != VERIFY_OWED || !verify_echo || !same_grant));
-    wire mismatch = (export_pay && (export_rsp_status === 3'd0) && !export_clean)
+    wire mismatch = (export_pay && (((export_rsp_status === 3'd0) && !export_clean)
+                                 || (permitted_write_media_code && !export_write_media)))
         || (verify_pay && ((verify_rsp_status === 3'd0) || permitted_error_code) && !verify_close_exact);
     wire active = state_q == EXPORT_OWED || state_q == VERIFY_ARMED ||
                   state_q == VERIFY_OWED || state_q == AUTHORIZE_OWED;
@@ -137,6 +145,7 @@ module VX_dxa_v2_verified_export_close_bind #(
         || (active && (!same_grant || upstream_fault));
 
     wire authorize_now = (state_q == VERIFY_OWED) && verify_pay && verify_close_exact && !fault_q && !fault_now;
+    wire authorize_export_now = (state_q == EXPORT_OWED) && export_pay && export_write_media && !fault_q && !fault_now;
     assign close_valid = live && (state_q == AUTHORIZE_OWED);
     wire close_take = close_valid && (close_ready === 1'b1);
     // Capture on original report payment, then hold the exact new authority
@@ -173,7 +182,12 @@ module VX_dxa_v2_verified_export_close_bind #(
                             {write_grant_base,write_grant_end,source_base,source_end};
                         state_q <= EXPORT_OWED;
                     end
-                    EXPORT_OWED: if (export_pay) state_q <= export_clean ? VERIFY_ARMED : DENIED;
+                    EXPORT_OWED: if (export_pay) begin
+                        if (authorize_export_now)
+                            state_q <= AUTHORIZE_OWED;
+                        else
+                            state_q <= export_clean ? VERIFY_ARMED : DENIED;
+                    end
                     VERIFY_ARMED: if (verify_take) begin
                         verify_tag_q <= verify_tag;
                         state_q <= VERIFY_OWED;
@@ -192,6 +206,10 @@ module VX_dxa_v2_verified_export_close_bind #(
 `ifdef ASSERTIONS
     assert property (@(posedge clk) disable iff (reset !== 1'b0)
         authorize_now |-> verify_pay && same_grant && verify_echo && verify_close_exact);
+    if (ALLOW_EXPORT_WRITE_MEDIA_CLOSE) begin : g_assert_export_media
+        assert property (@(posedge clk) disable iff (reset !== 1'b0)
+            authorize_export_now |=> close_valid);
+    end
     assert property (@(posedge clk) disable iff (reset !== 1'b0)
         close_valid && !close_take |=> close_valid && $stable({
             close_epoch,close_source_base,close_source_end,close_dest_base,close_dest_end}));

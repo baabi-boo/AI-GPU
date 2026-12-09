@@ -46,6 +46,7 @@ SOURCE_PINS={'hw/dv/hbm_de/run_p159_guarded_gzip128_tmem_kpair.py': 'f180bf2fe3b
 REVOKE_EVIDENCE={'board': '778ca2c4e3298b3d702dc801e97fbfe7f972f0308157623a4a109e17a8cc631b', 'driver': '5f009cec60293f3e6debeadcbc04ec5910e4ee93cbe58837013be2375f22d472', 'header': 'e56f4f1f13a2f9bdead5b91bbfdd314f2bf75344495bd7161ce2611174dc590c', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': '2a9df5a8c22def25b476ac62b8977144901e5d6a1e7f2324a91522a5b1d14a80', 'bad_crc': '2bde9c474870719dde348b543407388e3f6d46858086932f62203ea081850604', 'write_media': '589b57d04bb3544164d8bada8295e4aef0aa7a0f7863ed072270f8900553cacf', 'read_clean_mismatch': '64b12ac439d8926eb35395ee8fd35e19af34443740129034d6bdfaf155df2aeb', 'read_media': '14cfa26a715d2927e5d31b93531a1bdd1be7f106f360883f62af5a75a94fa150'}}
 WRITE_CLOSE_EVIDENCE={'board': '45d0614e4cb1b294c9d89412bdca4290db533701eca56f6f4affb44ed69048b3', 'driver': '3168f2f89e25cbf0b4ce52fda14838c5666ec55703b077066e55de5bfde93c4d', 'header': '2091af1cbe5d10db4d54867f7b3846fc3cd96437b9ae550dcea9546c28efbcde', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': 'db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214', 'read_clean_mismatch': '3408359e4e6c537001fdbec40787b37a4da18394aa432d143e0dad42f04dc9d3', 'read_media': '6460f9efe8a3890f9b4f6e6be51c7221444e4e2ce30481f7a9fd7d22dddf26b5'}}
 ERROR_CLOSE_EVIDENCE={'board': 'ceb03b78dd9ef9f1e201981a1e2d4ce4ae80b7df14131e1498be8ea5dc52b3ce', 'driver': 'b61b18d73d6c3580851e723fe28c32af9c1ce871962b71d586591f89f440043c', 'header': '2091af1cbe5d10db4d54867f7b3846fc3cd96437b9ae550dcea9546c28efbcde', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': 'db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214', 'read_clean_mismatch': 'eeae70b8f88f772ab4fb917b427c40efb0ee88c85835beec5e75ec7e83614531', 'read_media': 'd46e4fe8ac108d807e417643bd858e3dbdd9ba60aea8b07572a5ffd3bf4b072d'}}
+WRITE_MEDIA_CLOSE_EVIDENCE={'board': '5b7c21824e1600ba09cf2c8eae15b3edd41b5555a73d72853a612949c5190c54', 'driver': '5de0c22702ab16364ab5c006a711fbd022222c3c48c4fa08a2ee6d4885d56f8b', 'header': '2091af1cbe5d10db4d54867f7b3846fc3cd96437b9ae550dcea9546c28efbcde', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': '4ffe241c744ebcc44aead16cdbf2bfe5cc2e557c9d140531cdb32377952d43e0', 'read_clean_mismatch': 'eeae70b8f88f772ab4fb917b427c40efb0ee88c85835beec5e75ec7e83614531', 'read_media': 'd46e4fe8ac108d807e417643bd858e3dbdd9ba60aea8b07572a5ffd3bf4b072d'}}
 MODES={"normal":(("match",()),("bad_crc",("bad-crc",)),("write_media",("write-media",)),
                  ("read_clean_mismatch",("read-clean-mismatch",)),("read_media",("read-media",))),
        "clean-mismatch":(("tmem_clean_mismatch",("clean-mismatch",)),)}
@@ -83,8 +84,8 @@ def scan_reads(path,arguments,expected,*,opened_count):
          "actual opened source set differs")
     return {str(p):v for p,v in observed.items()}
 
-def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=False,write_close=False,error_close=False):
-    pins=ERROR_CLOSE_EVIDENCE if error_close else WRITE_CLOSE_EVIDENCE if write_close else REVOKE_EVIDENCE if revoke else EVIDENCE[mode]
+def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=False,write_close=False,error_close=False,media_close=False):
+    pins=WRITE_MEDIA_CLOSE_EVIDENCE if media_close else ERROR_CLOSE_EVIDENCE if error_close else WRITE_CLOSE_EVIDENCE if write_close else REVOKE_EVIDENCE if revoke else EVIDENCE[mode]
     folder=scope.path/mode; folder.mkdir()
     obj=folder/"obj"; include=vr/"include"; rtl=source/RTL
     inv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
@@ -140,7 +141,9 @@ def run(a):
     config=(build/"config.mk").read_text()
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M) and
          re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"requires configured RV64 tile profile")
-    write_close=a.close_verified_write_window or a.close_verified_read_error_window
+    media_close=a.close_paid_write_media_window
+    error_close=a.close_verified_read_error_window or media_close
+    write_close=a.close_verified_write_window or error_close
     read_close=a.revoke_verify_window or write_close
     seeds={Path(p):v for p,v in SOURCE_PINS.items()}
     if a.mapped_kpair_route or read_close:
@@ -177,7 +180,7 @@ def run(a):
             Path('hw/rtl/dxa/v2/VX_dxa_v2_p161_write_authority_witness_core.sv'):'f8c55af8f7b7fb77e4c55c86b8819858d2c2a6a02443082ddf4ce9722ac64b0e',
             Path('hw/rtl/dxa/v2/VX_dxa_v2_verified_export_close_bind.sv'):'f6a7306a4218ce2b6ef6b29697f2c9a2eee6e04ff79a7efd9ec60936505ae485',
         })
-    if a.close_verified_read_error_window:
+    if error_close:
         seeds.update({
             Path('Makefile.in'):'e551e240ee033a3dd4319923c6d521b85e7a0eb7110c8a36b28c6e460f3d8569',
             Path('hw/dv/hbm_de/check_p213_verified_error_close.py'):'4109debd339d1ac8299e59dcf668ce73068e22cbfbc9eac576496ffe1c37e94d',
@@ -185,6 +188,15 @@ def run(a):
             Path('hw/dv/hbm_de/project_p213_verified_error_close.py'):'70311d97dd51d7d0c283cf7a15a5e8aa1f5b5cc3891f6a67db3fd877969ec534',
             Path('hw/dv/hbm_de/project_p213_verified_error_close_unit.py'):'b4004226f8d119632ab37b82afcf8b7245544cfe670fd253c543fd71daacad42',
             Path('hw/rtl/dxa/v2/VX_dxa_v2_verified_export_close_bind.sv'):'3d820f0119dffdf35a6234e179dadde8c244024c4334475771a61df4b7194712',
+        })
+    if media_close:
+        seeds.update({
+            Path('Makefile.in'):'7b7ae58aa2e5c91656b5c33fbbc208bd2133fbe3d5fd6f14c18e48ccd85bb261',
+            Path('hw/dv/hbm_de/check_p214_paid_write_media_close.py'):'e576fc7a11cb1b9818575b14b6ec0194d818903132cc417d3a00548af24170e8',
+            Path('hw/dv/hbm_de/check_p214_paid_write_media_close_mapped.py'):'69872af2c9a7f788538a8c7de14255b7804fb9edd23c4567a51b809d110c69da',
+            Path('hw/dv/hbm_de/project_p214_paid_write_media_close.py'):'b52817649f026a17f13323cb90347225046a8f96bc0481956400894c0a8928df',
+            Path('hw/dv/hbm_de/project_p214_paid_write_media_close_unit.py'):'b0b4dbd1b1f6968e9d3f5dadfbe0238e5e2970b11f3dda479fedbd2e08899d22',
+            Path('hw/rtl/dxa/v2/VX_dxa_v2_verified_export_close_bind.sv'):'88a9676ea753f232f7c9a8e69fc0768f1aefd0f5f35f0357f390564f48af7986',
         })
     checked({source/p:v for p,v in seeds.items()})
     prev=runpy.run_path(str(source/PREV)); prior=runpy.run_path(str(source/PRIOR))
@@ -247,8 +259,8 @@ def run(a):
             need(dig(target)==REVOKE_EVIDENCE[role],"changed actual readback closeout projection")
     close_extras=[]
     if write_close:
-        p212_board=intermediate/"p212-board.sv" if a.close_verified_read_error_window else board
-        p212_driver=intermediate/"p212-driver.cpp" if a.close_verified_read_error_window else driver
+        p212_board=intermediate/"p212-board.sv" if error_close else board
+        p212_driver=intermediate/"p212-driver.cpp" if error_close else driver
         projector=source/DV/"project_p212_verified_write_close.py"
         for role,current,target in (("board",p211_board,p212_board),("driver",p211_driver,p212_driver)):
             scope.exec("project-write-close-"+role,(sys.executable,"-I","-S","-B",projector,
@@ -261,12 +273,20 @@ def run(a):
             "VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core.sv",
             "VX_dxa_v2_verified_export_close_bind.sv",
         )]
-    if a.close_verified_read_error_window:
+    if error_close:
+        p213_board=intermediate/"p213-board.sv" if media_close else board
+        p213_driver=intermediate/"p213-driver.cpp" if media_close else driver
         projector=source/DV/"project_p213_verified_error_close.py"
-        for role,current,target in (("board",p212_board,board),("driver",p212_driver,driver)):
+        for role,current,target in (("board",p212_board,p213_board),("driver",p212_driver,p213_driver)):
             scope.exec("project-verified-error-close-"+role,(sys.executable,"-I","-S","-B",projector,
                 "--source",current,"--out",target,"--role",role),stage)
             need(dig(target)==ERROR_CLOSE_EVIDENCE[role],"changed actual verified error cleanup projection")
+    if media_close:
+        projector=source/DV/"project_p214_paid_write_media_close.py"
+        for role,current,target in (("board",p213_board,board),("driver",p213_driver,driver)):
+            scope.exec("project-paid-write-media-close-"+role,(sys.executable,"-I","-S","-B",projector,
+                "--source",current,"--out",target,"--role",role),stage)
+            need(dig(target)==WRITE_MEDIA_CLOSE_EVIDENCE[role],"changed actual WRITE_MEDIA cleanup projection")
     extra=[prev[k] for k in ("PKG","KPAIR","OWNER","TOP_RTL")]+[OWNER,ROUTE,BINDER,WINDOW]
     inc=vr/"include"
     base={source/p:tracked[source/p] for p in (*ordered,*implicit,*extra,GRANT,EXPORT,MOUNT,WITNESS,READ_OWNER,READ_COMPANION)}|{board:dig(board),stock_mount:dig(stock_mount)}
@@ -291,7 +311,7 @@ def run(a):
             del expected[source/BASE_BANK]
             expected[variant]=dig(variant)
         need(len(chosen)==len(set(chosen))==(96 if write_close else 91),"unexpected ordered file roles")
-        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode,revoke=read_close,write_close=write_close,error_close=a.close_verified_read_error_window)
+        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode,revoke=read_close,write_close=write_close,error_close=error_close,media_close=media_close)
         result[mode]["custody"]=scoped["archive_phase"](scope,mode)
     need(prior["checkout"](scope,source,roles,"after")==head,"exact checkout drift")
     checked(tracked|tools|support)
@@ -299,7 +319,7 @@ def run(a):
     wrote(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":result,
           "storage":{"initial_available_bytes":scope.start,"minimum_sampled_available_bytes":scope.min_free,
                      "maximum_sampled_artifact_bytes":scope.peak}})
-    profile="P213" if a.close_verified_read_error_window else "P212" if write_close else "P211" if a.revoke_verify_window else "P210" if a.mapped_kpair_route else "P162"
+    profile="P214" if media_close else "P213" if error_close else "P212" if write_close else "P211" if a.revoke_verify_window else "P210" if a.mapped_kpair_route else "P162"
     print(f"{profile} configured evidence: {out/'summary.json'}")
 
 if __name__=="__main__":
@@ -311,4 +331,5 @@ if __name__=="__main__":
     profiles.add_argument("--revoke-verify-window",action="store_true")
     profiles.add_argument("--close-verified-write-window",action="store_true")
     profiles.add_argument("--close-verified-read-error-window",action="store_true")
+    profiles.add_argument("--close-paid-write-media-window",action="store_true")
     run(p.parse_args())
