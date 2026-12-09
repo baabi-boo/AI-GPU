@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,126 / 500,000 production lines** (25.83%) and **308,448 separate verification lines**.
-The configured reusable scoped C++ POST client used [`33bf71b`](https://github.com/baabi-boo/AI-GPU/commit/33bf71bfb73a4eb9aa1a111b0da2a239461f3d5f).
+This release tree counts **129,196 / 500,000 production lines** (25.84%) and **309,306 separate verification lines**.
+The configured settled generation drain fence used [`d77e381`](https://github.com/baabi-boo/AI-GPU/commit/d77e381804d4ad084b74c5b379655dcd0a92066d).
+The [settled generation drain fence](evidence/b2-wave-16/w16-dxa-fifth-generation-fence.json) bounded a fifth modeled window against the real previous fourth retirements. Checked staging reached 576 and 640; stock qualification and retirement stayed at 512. See [the exact scope](dxa-fifth-generation-fence.md).
+
 The [reusable scoped C++ POST client](evidence/b2-wave-16/w16-dxa-scoped-post-client.json) drove the fourth modeled POST after actual checked intake and observed the original host results and stock retirement separately. See [the client contract and proof](dxa-scoped-post-client.md).
 
 The [scoped fourth POST](evidence/b2-wave-16/w16-dxa-scoped-fourth-post.json) used the same stock split writer to publish tail 512, then paid the actual original results and retired 448 and 512 in the healthy modeled run. See [the measured scope](dxa-scoped-fourth-post.md).
