@@ -4,7 +4,8 @@
 // verifier in this profile is the concrete readback owner with its own paid
 // read-window revocation enabled. None of these observations drives READY.
 module VX_dxa_v2_verified_export_close_bind #(
-    parameter int DESC_ID_W = 8
+    parameter int DESC_ID_W = 8,
+    parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -108,19 +109,34 @@ module VX_dxa_v2_verified_export_close_bind #(
         && (verify_rsp_cfg_paid === 1'b1) && (verify_rsp_cfg_status === 2'd0)
         && (verify_rsp_read_paid === 1'b1) && (verify_rsp_read_status === 3'd0)
         && (verify_rsp_read_error === 1'b0) && (verify_rsp_read_corrected === 1'b0);
+    // These codes are usable only as exact, completed read terminals from
+    // the opted-in verifier. They never turn an error into a success report.
+    wire clean_mismatch = (verify_rsp_status === 3'd1) && (verify_rsp_read_status === 3'd0)
+        && (verify_rsp_read_error === 1'b0) && (verify_rsp_read_corrected === 1'b0);
+    wire matched_media = (verify_rsp_status === 3'd2) && (verify_rsp_read_status === 3'd5)
+        && (verify_rsp_read_error === 1'b1) && (verify_rsp_read_corrected === 1'b0);
+    wire matched_corrected = (verify_rsp_status === 3'd3) && (verify_rsp_read_status === 3'd0)
+        && (verify_rsp_read_error === 1'b0) && (verify_rsp_read_corrected === 1'b1);
+    wire permitted_error_code = ALLOW_VERIFIED_READ_ERROR_CLOSE &&
+        ((verify_rsp_status === 3'd1) || (verify_rsp_status === 3'd2) || (verify_rsp_status === 3'd3));
+    wire verified_error = permitted_error_code && (verify_rsp_verified_bytes === 7'd0)
+        && (verify_rsp_cfg_paid === 1'b1) && (verify_rsp_cfg_status === 2'd0)
+        && (verify_rsp_read_paid === 1'b1) && (clean_mismatch || matched_media || matched_corrected);
+    wire verify_close_exact = verify_clean || verified_error;
+
     wire broken_order = (export_take && (state_q != UNBOOKED || !candidate_grant))
         || (export_pay && (state_q != EXPORT_OWED || !export_echo || !same_grant))
         || (verify_take && (state_q != VERIFY_ARMED || !verify_offer || !same_grant))
         || (verify_pay && (state_q != VERIFY_OWED || !verify_echo || !same_grant));
     wire mismatch = (export_pay && (export_rsp_status === 3'd0) && !export_clean)
-        || (verify_pay && (verify_rsp_status === 3'd0) && !verify_clean);
+        || (verify_pay && ((verify_rsp_status === 3'd0) || permitted_error_code) && !verify_close_exact);
     wire active = state_q == EXPORT_OWED || state_q == VERIFY_ARMED ||
                   state_q == VERIFY_OWED || state_q == AUTHORIZE_OWED;
     wire upstream_fault = (independent_fault !== 1'b0) || (verify_protocol_fault !== 1'b0);
     wire fault_now = broken_order || mismatch || (export_take && upstream_fault)
         || (active && (!same_grant || upstream_fault));
 
-    wire authorize_now = (state_q == VERIFY_OWED) && verify_pay && verify_clean && !fault_q && !fault_now;
+    wire authorize_now = (state_q == VERIFY_OWED) && verify_pay && verify_close_exact && !fault_q && !fault_now;
     assign close_valid = live && (state_q == AUTHORIZE_OWED);
     wire close_take = close_valid && (close_ready === 1'b1);
     // Capture on original report payment, then hold the exact new authority
@@ -175,7 +191,7 @@ module VX_dxa_v2_verified_export_close_bind #(
 
 `ifdef ASSERTIONS
     assert property (@(posedge clk) disable iff (reset !== 1'b0)
-        authorize_now |-> verify_pay && same_grant && verify_echo && verify_clean);
+        authorize_now |-> verify_pay && same_grant && verify_echo && verify_close_exact);
     assert property (@(posedge clk) disable iff (reset !== 1'b0)
         close_valid && !close_take |=> close_valid && $stable({
             close_epoch,close_source_base,close_source_end,close_dest_base,close_dest_end}));
