@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,750 / 500,000 production lines** (25.95%) and **316,382 separate verification lines**.
-The configured shared POST writer proof used [`bd82023`](https://github.com/baabi-boo/AI-GPU/commit/bd820236793fac37c6ffa6e59acc8664d9ce6bc6).
+This release tree counts **129,750 / 500,000 production lines** (25.95%) and **316,830 separate verification lines**.
+The configured mapped handoff and ingress proof used [`2fa293f`](https://github.com/baabi-boo/AI-GPU/commit/2fa293fb7370f1b92bfe19f6ded4568010be8a25).
+The [mapped handoff and ingress repairs](evidence/b2-wave-16/w16-dxa-mapped-ingress-chain.json) restore two independent paths: the paid cold-to-warm writer switch and the checked descriptor fetch. See [the replay guide and proof limits](dxa-mapped-ingress-chain.md).
+
 The [shared POST writer](evidence/b2-wave-16/w16-dxa-shared-post-writer.json) selects return readiness from the booked lane. Its directed mounted case held the original scoped response despite eager wrong-lane readiness. Separate mapped checks prove that both writer entry points can pay a known AXI-Lite response. See [the replay guide and limits](dxa-shared-post-writer.md).
 
 The [public dispatch observation](evidence/b2-wave-16/w16-dxa-dispatch-observation.json) distinguishes a genuine held dispatch from acceptance. With test-only backpressure, the mounted case held an original offer for eight edges and accepted it once. See [the directed tests and replay guide](dxa-dispatch-observation.md).

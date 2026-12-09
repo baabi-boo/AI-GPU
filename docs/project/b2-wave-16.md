@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P206 release tree has 129,750 verified
-production lines and 316,382 separate verification lines. The configured
-shared POST writer proof ran at [`bd82023`](https://github.com/baabi-boo/AI-GPU/commit/bd820236793fac37c6ffa6e59acc8664d9ce6bc6). The earlier
+Wave 16 is **in progress**. This P207 release tree has 129,750 verified
+production lines and 316,830 separate verification lines. The configured
+mapped handoff and ingress proof ran at [`2fa293f`](https://github.com/baabi-boo/AI-GPU/commit/2fa293fb7370f1b92bfe19f6ded4568010be8a25). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P207: Restore mapped warm handoff and checked descriptor ingress
+
+The [mapped handoff and ingress repairs](evidence/b2-wave-16/w16-dxa-mapped-ingress-chain.json) restore two independent paths: the paid cold-to-warm writer switch and the checked descriptor fetch. See [the replay guide and proof limits](dxa-mapped-ingress-chain.md).
 
 ## P206: Compose the shared POST writer and repair mapped B retirement
 

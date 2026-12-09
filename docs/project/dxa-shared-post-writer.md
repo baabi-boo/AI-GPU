@@ -27,8 +27,9 @@ the fixed wrapper and the scoped writer. It checks 148 properties across eight c
 for each combination of writer entry point and binary response and sees each archived pre-fix profile fail
 at the held response. This is a bounded generic writer check, not proof of whole-board synthesis,
 a particular physical implementation, or hardware qualification. In
-particular, the separate warm handoff and checked-ingress paths still require their own
-repairs and mapped reachability evidence before claiming a complete route.
+particular, P206 did not repair the separate warm handoff and checked-ingress paths.
+P207 later adds isolated checks for both; see [the follow-up repair guide](dxa-mapped-ingress-chain.md).
+The combined route is not qualified as a mapped board.
 
 After configuring the B2 RV64 profile out of tree and preparing `hw`:
 
