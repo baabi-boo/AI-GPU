@@ -2857,3 +2857,31 @@ wave16-host-descriptor-ingress-reader-unit:
 	test -z "$$(grep -E '^%(Warning|Error)' "$$run/build.log" || :)"; \
 	timeout 60 "$$run/obj/Vtb_p164_descriptor_axi_reader" >"$$run/run.log" 2>&1; \
 	grep -E '^PASS p164_descriptor_axi_reader checks=[1-9][0-9]* scenarios=[1-9][0-9]*$$' "$$run/run.log"
+
+# Optional P165: real guarded banked provisioning and host-metadata reads.
+.PHONY: wave16-banked-descriptor-queue wave16-banked-descriptor-queue-seed-unit
+wave16-banked-descriptor-queue:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$vr"; then vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	dst="$(CURDIR)/wave16-banked-descriptor-queue"; mkdir -p "$$dst"; \
+	run=$$(mktemp -d "$$dst/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p165_banked_descriptor_queue.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$run" \
+		--verilator "$$v" --verilator-root "$$vr"
+wave16-banked-descriptor-queue-seed-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); \
+	"$$v" --version | grep -Eq '^Verilator 5\.050([[:space:]]|$$)'; \
+	dst="$(CURDIR)/wave16-banked-descriptor-queue-seed-unit"; mkdir -p "$$dst"; \
+	run=$$(mktemp -d "$$dst/run.XXXXXX"); \
+	"$$v" --binary --timing --assert -Wall -DASSERTIONS --language 1800-2012 -j 1 \
+		-MAKEFLAGS "OBJCACHE=" --top-module tb_p165_descriptor_media_seed_owner --Mdir "$$run/obj" \
+		"$(VORTEX_HOME)/hw/rtl/dxa/v2/VX_dxa_v2_b2_descriptor_media_seed_owner.sv" \
+		"$(VORTEX_HOME)/hw/dv/hbm_de/tb_p165_descriptor_media_seed_owner.sv" >"$$run/build.log" 2>&1; \
+	test -z "$$(grep -E '^%(Warning|Error)' "$$run/build.log" || :)"; \
+	timeout 60 "$$run/obj/Vtb_p165_descriptor_media_seed_owner" >"$$run/run.log" 2>&1; \
+	grep -E '^PASS p165_descriptor_media_seed_owner checks=[1-9][0-9]* scenarios=[1-9][0-9]*$$' "$$run/run.log"
