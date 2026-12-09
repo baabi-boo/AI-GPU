@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **117,556 / 500,000 production lines** (23.51%) and **279,986 separate verification lines**.
-The configured guarded gzip128 to INT8 K16 check used [`325b0c8`](https://github.com/baabi-boo/AI-GPU/commit/325b0c8355bc12354ab76c408fd8c7e427af2713).
+This release tree counts **118,317 / 500,000 production lines** (23.66%) and **281,040 separate verification lines**.
+The configured signed K16 tile writeback and readback check used [`33895f3`](https://github.com/baabi-boo/AI-GPU/commit/33895f33bedb68d3bbb5c844880ace5c41451e62).
+The [opt-in signed K16 tile writeback and readback](evidence/b2-wave-16/w16-gzip128-tmem-retired.json) passed **5,244** modeled checks.
+The separate clean-but-wrong read scenario passed **5,244** modeled checks, ending in `READ_MISMATCH` and zero public data.
+The corrupt-gzip case passed **3,496** checks without destination work. See the [design guide](../../hw/rtl/dxa/v2/GZIP128_TMEM_RETIRED.md).
+
 The [opt-in guarded gzip128 to INT8 K16 path](evidence/b2-wave-16/w16-guarded-gzip128-tmem-kpair.json) passed **3,244** modeled checks.
 A checked 128-byte record supplied two real tensor-memory rows and the existing signed array.
 A corrupt gzip trailer passed **2,288** rejection checks, with no stores, loads or compute. See the [design guide](../../hw/rtl/dxa/v2/GUARDED_GZIP128_TMEM_KPAIR.md).

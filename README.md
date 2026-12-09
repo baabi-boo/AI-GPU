@@ -23,17 +23,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (P159 release tree)
+### Cumulative Verified Progress Snapshot (P160 release tree)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`117,556`** (`23.51%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`118,317`** (`23.66%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(SystemVerilog RTL)* | `108,403` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `109,164` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
 | — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`279,986`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`281,040`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -1214,6 +1214,10 @@ qualify the optional isolated owner only, not a connection to the actual
 coherent SoC or physical memory, a mapped equivalence proof, or hardware
 performance.
 
+The [opt-in signed K16 tile writeback and readback](docs/project/evidence/b2-wave-16/w16-gzip128-tmem-retired.json) passed **5,244** modeled checks.
+The separate clean-but-wrong read scenario passed **5,244** modeled checks, ending in `READ_MISMATCH` and zero public data.
+The corrupt-gzip case passed **3,496** checks without destination work. See the [design guide](hw/rtl/dxa/v2/GZIP128_TMEM_RETIRED.md).
+
 The [opt-in guarded gzip128 to INT8 K16 path](docs/project/evidence/b2-wave-16/w16-guarded-gzip128-tmem-kpair.json) passed **3,244** modeled checks.
 A checked 128-byte record supplied two real tensor-memory rows and the existing signed array.
 A corrupt gzip trailer passed **2,288** rejection checks, with no stores, loads or compute. See the [design guide](hw/rtl/dxa/v2/GUARDED_GZIP128_TMEM_KPAIR.md).
@@ -1614,7 +1618,7 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is from the P159 release tree. The configured guarded gzip128 to INT8 K16 check used [`325b0c8`](https://github.com/baabi-boo/AI-GPU/commit/325b0c8355bc12354ab76c408fd8c7e427af2713). These are local pre-silicon checks, not hosted governance or hardware results.
+The LOC snapshot is from the P160 release tree. The configured signed K16 tile writeback and readback check used [`33895f3`](https://github.com/baabi-boo/AI-GPU/commit/33895f33bedb68d3bbb5c844880ace5c41451e62). These are local pre-silicon checks, not hosted governance or hardware results.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does
