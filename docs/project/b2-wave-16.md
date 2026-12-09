@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P189 release tree has 127,587 verified
-production lines and 301,342 separate verification lines. The configured
-generation drain ledger ran at [`9f5de82`](https://github.com/baabi-boo/AI-GPU/commit/9f5de8271d597dcfc5ee891ffa7ca9b2edaa61d9). The earlier
+Wave 16 is **in progress**. This P190 release tree has 127,786 verified
+production lines and 302,483 separate verification lines. The configured
+repeat protected metadata proof ran at [`557937e`](https://github.com/baabi-boo/AI-GPU/commit/557937e3a57716dd1b5b9409fe7d9c146e7d84b7). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P190: Prepare a third protected page without reset
+
+The [repeat protected metadata proof](evidence/b2-wave-16/w16-dxa-repeat-metadata.json) reopened a third modeled descriptor page without a reset and staged tickets 320 and 384. Qualification and retirement stayed at 256: the new jobs did not dispatch. A failed replacement write kept the page closed, and a separate failed metadata read denied new staging and retry. See the [repeat lifecycle guide](repeat-protected-metadata.md).
 
 ## P189: Verify generation-local drain from actual acceptance
 
