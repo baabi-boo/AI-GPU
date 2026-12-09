@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P201 release tree has 129,579 verified
-production lines and 312,430 separate verification lines. The configured
-writer debt-lane controller ran at [`5196367`](https://github.com/baabi-boo/AI-GPU/commit/5196367f40d517c2d29188f9be975e4aaf956849). The earlier
+Wave 16 is **in progress**. This P202 release tree has 129,591 verified
+production lines and 313,128 separate verification lines. The configured
+checked ledger witness proof ran at [`9aa9684`](https://github.com/baabi-boo/AI-GPU/commit/9aa9684f5f2620d8f43a5cdbfb8ba2be257327f5). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P202: Use public checked ledger evidence
+
+The [checked ledger witnesses](evidence/b2-wave-16/w16-dxa-checked-ledger-witness.json) supply the real scoped POST gate and retained host lookup. The optional model withheld a POST with both stock stages paid but the second ledger receipt absent. See [the witness and replay guide](dxa-checked-ledger-witness.md).
 
 ## P201: Retain accepted writer response ownership
 
