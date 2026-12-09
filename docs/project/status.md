@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **116,455 / 500,000 production lines** (23.29%) and **274,141 separate verification lines**.
-The configured audited affine rank-five check used [`3afb609`](https://github.com/baabi-boo/AI-GPU/commit/3afb60996d62cad497286f7d9c6f5ceb70a6c33f).
+This release tree counts **116,455 / 500,000 production lines** (23.29%) and **274,849 separate verification lines**.
+The configured coherent P2 patrol check used [`920afe6`](https://github.com/baabi-boo/AI-GPU/commit/920afe6a388c3ae3ef45ba170d234ef5a9064de6).
+The [opt-in coherent P2 patrol](evidence/b2-wave-16/w16-p2-guarded-rs-autonomous.json) passed **4,492** modeled checks.
+Two periodic patrol rounds shared the original guarded memory path with three coherent replies.
+A peer read completed while the first patrol read was held. The target then refilled and hit warm
+while the first patrol report was held. See the [design and reproduction guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_AUTONOMOUS.md).
+
 The [opt-in audited rank-five affine profile](evidence/b2-wave-16/w16-dxa-audited-affine5.json) passed **381,577** modeled checks.
 Each of two uploads fed two stock consumers: 32 source bytes and 16 fill bytes per consumer.
 A modeled backing-read error preserved exactly 28 acknowledged bytes per consumer; an out-of-range
