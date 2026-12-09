@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **130,604 / 500,000 production lines** (26.12%) and **318,438 separate verification lines**.
-The configured verified write-window close proof used [`3acf8b3`](https://github.com/baabi-boo/AI-GPU/commit/3acf8b338e44cce0802cc2c27fbf798e7530106e).
+This release tree counts **130,617 / 500,000 production lines** (26.12%) and **318,695 separate verification lines**.
+The configured verified read-error close proof used [`f0a40c8`](https://github.com/baabi-boo/AI-GPU/commit/f0a40c84b9d0cbb32ddec4ff3636fcd11ff7b7d9).
+The [verified read-error close](evidence/b2-wave-16/w16-dxa-verified-read-error-close.json) can also retire the earlier write window after acceptance of an identity-matched readback error, without changing the failed report. See [the replay guide and scope](dxa-verified-read-error-close.md).
+
 The [verified write-window close](evidence/b2-wave-16/w16-dxa-verified-write-close.json) preserves the earlier write grant through the accepted matching verification report and then pays the separate stock write-window revoke. See [the replay guide and scope](dxa-verified-write-close.md).
 
 The [opt-in readback close-out](evidence/b2-wave-16/w16-dxa-readback-revoke.json) pays the actual HBM read-window revoke response before reporting verification. The earlier install and read evidence stay intact. See [the replay guide and limits](dxa-readback-revoke.md).

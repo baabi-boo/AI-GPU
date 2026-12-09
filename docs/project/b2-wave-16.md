@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P212 release tree has 130,604 verified
-production lines and 318,438 separate verification lines. The configured
-verified write-window close proof ran at [`3acf8b3`](https://github.com/baabi-boo/AI-GPU/commit/3acf8b338e44cce0802cc2c27fbf798e7530106e). The earlier
+Wave 16 is **in progress**. This P213 release tree has 130,617 verified
+production lines and 318,695 separate verification lines. The configured
+verified read-error close proof ran at [`f0a40c8`](https://github.com/baabi-boo/AI-GPU/commit/f0a40c84b9d0cbb32ddec4ff3636fcd11ff7b7d9). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P213: Retire the earlier write grant after a verified readback error
+
+The [verified read-error close](evidence/b2-wave-16/w16-dxa-verified-read-error-close.json) can also retire the earlier write window after acceptance of an identity-matched readback error, without changing the failed report. See [the replay guide and scope](dxa-verified-read-error-close.md).
 
 ## P212: Retire the earlier write grant after a matched result pays
 
