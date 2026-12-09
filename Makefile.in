@@ -2142,3 +2142,38 @@ wave16-l2-clean-paired-permission-dir:
 	mkdir -p "$$out"; evidence=$$(mktemp -d "$$out/run.XXXXXX"); \
 	PYTHONDONTWRITEBYTECODE=1 python3 -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_l2_clean_paired_permission_dir.py" \
 		--out-dir "$$evidence" --verilator "$(W16_VERILATOR)" --make "$(W16_L2_CLEAN_PAIRED_PERMISSION_DIR_MAKE)"
+
+# Measured optional empty-way cache placement. Ordinary hardware remains unchanged.
+.PHONY: wave16-p2-clean-paired-sram-empty-way
+W16_P141_VERILATOR_ROOT ?=
+wave16-p2-clean-paired-sram-empty-way:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P141 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	verilator=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	verilator=$$(realpath "$$verilator"); \
+	root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$verilator")/../share/verilator"); fi; \
+	reports="$(CURDIR)/wave16-p2-clean-paired-sram-empty-way"; mkdir -p "$$reports"; \
+	run=$$(mktemp -d "$$reports/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/noc_coherence/sim/run_p141_clean_paired_sram_empty_way.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$run" \
+		--verilator "$$verilator" --verilator-root "$$root" --make /usr/bin/make; \
+	printf 'P141 mounted verification evidence: %s\n' "$$run"
+
+.PHONY: wave16-l2-clean-fill-way-select
+W16_P141_IVERILOG ?= iverilog
+W16_P141_VVP ?= vvp
+wave16-l2-clean-fill-way-select:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P141 selector verification requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	if test "$(VORTEX_HOME)" = "$(CURDIR)"; then echo "Select an out-of-tree build directory" >&2; exit 2; fi; \
+	proofs="$(CURDIR)/wave16-l2-clean-fill-way-select"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); mkdir "$$out/tmp"; \
+	TMPDIR="$$out/tmp" "$(W16_P141_IVERILOG)" -g2012 -DP141_FOUR_STATE -s tb_l2_clean_fill_way_select \
+		-o "$$out/fixture.vvp" "$(VORTEX_HOME)/hw/rtl/coherence/l2_slc/VX_l2_clean_fill_way_select.sv" \
+		"$(VORTEX_HOME)/hw/dv/noc_coherence/sim/tb_l2_clean_fill_way_select.sv" >"$$out/compile.log" 2>&1; \
+	TMPDIR="$$out/tmp" "$(W16_P141_VVP)" "$$out/fixture.vvp" >"$$out/four-state.log" 2>&1; \
+	grep -Fxq 'PASS l2_clean_fill_way_select known=256 dirty=192 vacant=32 full=4 redirect=28 four_state=65536' "$$out/four-state.log"; \
+	printf 'P141 isolated four-state evidence: %s\n' "$$out"
