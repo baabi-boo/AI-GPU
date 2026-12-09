@@ -3183,3 +3183,17 @@ wave16-dxa-warm-post:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p187_warm_post.py" \
 	    --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
 	    --verilator "$$v" --verilator-root "$$vr"
+
+# Optional C++ host actor over the actual modeled warm device path.
+.PHONY: wave16-dxa-warm-client
+wave16-dxa-warm-client:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	proofs="$(CURDIR)/wave16-dxa-warm-client"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p188_warm_client.py" \
+	    --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+	    --verilator "$$v" --verilator-root "$$vr"
