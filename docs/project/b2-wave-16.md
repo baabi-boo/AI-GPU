@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P187 release tree has 126,830 verified
-production lines and 299,450 separate verification lines. The configured
-warm-page POST and retirement ran at [`e8c16c3`](https://github.com/baabi-boo/AI-GPU/commit/e8c16c304113a9b2014ec22eb64d913f492de83d). The earlier
+Wave 16 is **in progress**. This P188 release tree has 127,232 verified
+production lines and 300,360 separate verification lines. The configured
+typed warm host client ran at [`99bf4f8`](https://github.com/baabi-boo/AI-GPU/commit/99bf4f819ed66a3146767f7a7716387a3ca35787). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P188: Drive the warm path through a typed host client
+
+The [typed warm host client](evidence/b2-wave-16/w16-dxa-warm-client.json) drove the actual optional modeled rollover and both replacement jobs through genuine accepted receipts. The client kept page activation, POST authorization, original completion, and each stock retirement separate. A reload error issued no new jobs; a completion write error preserved the original reported service without reusing the slot. See the [client guide](../../sw/runtime/include/experimental/DXA_WARM_CLIENT.md).
 
 ## P187: Post and retire both replacement descriptors
 
