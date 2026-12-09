@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P219 release tree has 132,531 verified
-production lines and 320,742 separate verification lines. The configured
-file-fed guarded tile proof ran at [`f3562e6`](https://github.com/baabi-boo/AI-GPU/commit/f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c). The earlier
+Wave 16 is **in progress**. This P220 release tree has 132,619 verified
+production lines and 320,952 separate verification lines. The configured
+file-fed output WRITE failure proof ran at [`4701ee4`](https://github.com/baabi-boo/AI-GPU/commit/4701ee44467a530dc59eeee61fdef0695c1e08c2). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P220: Retire the grant after a paid output WRITE error
+
+The [modeled output WRITE fault](evidence/b2-wave-16/w16-dxa-cold-output-write-error.json) pays the held failure from the stock tile, then closes the write grant without starting verification. The failed destination word is not committed. See [the replay guide](dxa-cold-output-write-error.md).
 
 ## P219: Run the guarded tile from an ordinary gzip file
 
