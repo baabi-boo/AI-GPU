@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P178 release tree has 124,871 verified
-production lines and 293,199 separate verification lines. The configured
-ordered affine round trip ran at [`720c96e`](https://github.com/baabi-boo/AI-GPU/commit/720c96e06000c85b0b96211ad3e3d135ea01f7d3). The earlier
+Wave 16 is **in progress**. This P179 release tree has 124,924 verified
+production lines and 293,538 separate verification lines. The configured
+image-to-column round trip ran at [`c8d6028`](https://github.com/baabi-boo/AI-GPU/commit/c8d602832bf58e98b444ad7aa2d3aabd42aa7471). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P179: Author and read image-to-column tiles
+
+The [image-to-column round trip](evidence/b2-wave-16/w16-dxa-le128-im2col-tool.json) authors no-swizzle rank-five records and verifies the stock modeled tensor mapper.
+It passed **295** CLI checks for padding, dilation, signed origins, batch selection, and a full-physical-image span rejection. Both selected CTAs returned the expected bytes.
+See the [descriptor authoring guide](guarded-le128-tool.md).
 
 ## P178: Author and read ordered plain affine axes
 

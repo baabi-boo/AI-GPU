@@ -163,6 +163,35 @@ separate rank-one case checked byte equality to the existing plain authoring
 command. The modeled stock ingress, not the authoring tool, denied a full
 shape whose exclusive end exceeded the window by one byte.
 
+## Author an image-to-column tile
+
+```sh
+./sw/runtime/dxa-le128 pack-im2col --source 0x218 --element-bits 8 \
+  --axis 2:2:1 --axis 4:2:3:1 --axis 5:2:13 \
+  --axis 2:2:71:-1 --axis 0:2:0 \
+  --batch 1 --step 2:3 --dilation 1:2 --pad 2:1 --fill 0xe7 > A.le128
+```
+
+Supply five `--axis` entries. The extents and origins describe tile axes
+`C, OX, OY, KX, KY`; the first four shapes and byte strides describe physical
+storage `C, W, H, N`. The fifth physical shape and stride must be zero.
+Batch selects physical `N`; step, dilation, and padding are X:Y pairs.
+Out-of-image points take the low element bytes of the fill value. This
+bounded profile is uncompressed and does not use swizzle; the output
+remains limited to 36 bytes. The authoring tool does not check the source
+image or window; actual stock ingress checks the full declared shape.
+
+```sh
+make wave16-dxa-le128-im2col-roundtrip-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The [P179 evidence](evidence/b2-wave-16/w16-dxa-le128-im2col-tool.json) binds [`c8d6028`](https://github.com/baabi-boo/AI-GPU/commit/c8d602832bf58e98b444ad7aa2d3aabd42aa7471) to 295 checks in
+10 CLI processes and 53 separate C++ checks across 36
+cases. Changing only A's declared batch changed A's modeled CTA readback
+without changing either input image or B's readback. A one-byte full-shape
+overflow was rejected by stock ingress; the standalone profile rejected
+a nonzero dummy shape before starting the model.
+
 ## Test the full path
 
 ```sh

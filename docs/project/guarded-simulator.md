@@ -31,7 +31,7 @@ To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 
 | Input | Exact size | Meaning |
 |---|---:|---|
-| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a result without swizzle or im2col. Plain records allow ranks one through five; raw Snappy, LZ4, and DEFLATE remain rank one. |
+| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. No swizzle is supported. Plain affine records allow ranks one through five, plain im2col is rank five, and raw Snappy, LZ4, and DEFLATE remain rank one. |
 | `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
 
 For compressed input, set the LE128 compression flag and the matching raw codec,
@@ -63,6 +63,14 @@ It interprets each signed origin, each byte stride, and out-of-bounds fill.
 The stock source check bounds the full declared shape, not just the elements
 selected by the tile. A tile's would-be reads may all fit even when the
 descriptor's declared full shape correctly fails admission.
+
+For image-to-column input, the stock engine advances the five output axes
+`C, OX, OY, KX, KY` with `C` fastest. The mapper uses the four physical
+shape/stride lanes `C, W, H, N`.
+The fifth physical shape and stride must be zero in this simulator profile.
+The explicit image batch selects `N`; the fourth tile axis is `KX`, not
+batch. The stock source bounds include the whole physical image, whether
+the tile selects it or not. See [`pack-im2col`](guarded-le128-tool.md).
 
 Use `byte-and-max-a.le128`, `byte-and-max-b.le128`, `a.payload`, and
 `b.payload` from the variable-size results to run the 1-byte/36-byte example.
