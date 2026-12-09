@@ -1,0 +1,87 @@
+{
+  "cumulative": {
+    "production": 129921,
+    "remaining": 370079,
+    "rtl": 116656,
+    "verification": 317995
+  },
+  "focused": {
+    "causal_bypass_failures": 1,
+    "default_checks": 456,
+    "default_scenarios": 20,
+    "opt_in_cases": 4,
+    "opt_in_checks": 221,
+    "profile_elfs": {
+      "bypass": "3162bf6feac7d4cc8ebbbdc2f163324fff49cd522472d6b8996f601e90d5107f",
+      "default": "c0e2317e55a72aa51f14ba20d4b48aed4ff8818e2966a797bd7c994863be3165",
+      "revoke": "aa9b80e0d38a9fc199b1a77d7fab50293f648737747768756f1543497e8c76ab"
+    },
+    "receipt_sha256": "69257d5aa4fcd5249ae2a7ca8b6772b1b8303d997d1d53f4b2d602cced25486c"
+  },
+  "mounted": {
+    "archive": {
+      "archive_sha256": "33ff4ea9ef69f86e29b5ff6079671ca4040cbeef0a505542cd45cc9ac1babde1",
+      "member_ledger_sha256": "d7465a537ec25066669c885350d180bbbae718b034db8e1973290d3cd15dc9e8",
+      "members": 440
+    },
+    "cases": {
+      "bad_crc": {
+        "checks": 5864,
+        "cycles": 608,
+        "held": 0,
+        "pays": 0,
+        "stdout_sha256": "2bde9c474870719dde348b543407388e3f6d46858086932f62203ea081850604",
+        "takes": 0,
+        "window_active": 0
+      },
+      "match": {
+        "checks": 9610,
+        "cycles": 968,
+        "held": 11,
+        "pays": 1,
+        "stdout_sha256": "2a9df5a8c22def25b476ac62b8977144901e5d6a1e7f2324a91522a5b1d14a80",
+        "takes": 1,
+        "window_active": 0
+      },
+      "read_clean_mismatch": {
+        "checks": 9610,
+        "cycles": 968,
+        "held": 11,
+        "pays": 1,
+        "stdout_sha256": "64b12ac439d8926eb35395ee8fd35e19af34443740129034d6bdfaf155df2aeb",
+        "takes": 1,
+        "window_active": 0
+      },
+      "read_media": {
+        "checks": 9610,
+        "cycles": 968,
+        "held": 11,
+        "pays": 1,
+        "stdout_sha256": "14cfa26a715d2927e5d31b93531a1bdd1be7f106f360883f62af5a75a94fa150",
+        "takes": 1,
+        "window_active": 0
+      },
+      "write_media": {
+        "checks": 9024,
+        "cycles": 882,
+        "held": 0,
+        "pays": 0,
+        "stdout_sha256": "589b57d04bb3544164d8bada8295e4aef0aa7a0f7863ed072270f8900553cacf",
+        "takes": 0,
+        "window_active": 0
+      }
+    },
+    "checks": 43718,
+    "cycles": 4394,
+    "elf_sha256": "4f038bf50d7ff56c696af7f31d1f62d0fe512db818077c91de5031c038343b68",
+    "opened_roles": 97,
+    "ordered_hdl": 91,
+    "summary_sha256": "a399331040206297192a8388f6f2640dd3a510d85719088f9aa9b83c4b331a14"
+  },
+  "previous_release": "89f579c318985634f9d1ac3317e9eb00266940fc",
+  "scope": "opt-in protected modeled readback window only",
+  "source": "3948e0dae320edae7f7f88fa7e2763eca49abfca",
+  "stage": "P211",
+  "tree": "27256fd49ee0492361353221cf5f2dc335578969",
+  "wave": 16
+}

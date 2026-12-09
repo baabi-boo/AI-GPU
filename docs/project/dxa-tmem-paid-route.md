@@ -28,7 +28,7 @@ verified output, bad gzip CRC, write-media error, read-media error, clean
 read mismatch, and the separate clean TMEM mismatch. This does not close
 physical HBM/TMEM, timing, or full-device qualification.
 
-Measured source: [`9c8da72`](https://github.com/baabi-boo/AI-GPU/commit/9c8da721bd84e0f14791cfed4a06f9ac1b0ecc2f). From a prepared out-of-tree B2 RV64 build:
+Check out the measured source [`9c8da72`](https://github.com/baabi-boo/AI-GPU/commit/9c8da721bd84e0f14791cfed4a06f9ac1b0ecc2f) before preparing an out-of-tree B2 RV64 build. These historical commands are pinned to that checkout; later source and Makefile changes are not accepted.
 
 ```sh
 make wave16-dxa-tmem-paid-route-gates W16_BMAP_YOSYS=/path/to/yosys W16_P195_IVERILOG=/path/to/iverilog

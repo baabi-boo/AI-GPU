@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P210 release tree has 129,880 verified
-production lines and 317,713 separate verification lines. The configured
-mapped TMEM retirement and protected replay ran at [`9c8da72`](https://github.com/baabi-boo/AI-GPU/commit/9c8da721bd84e0f14791cfed4a06f9ac1b0ecc2f). The earlier
+Wave 16 is **in progress**. This P211 release tree has 129,921 verified
+production lines and 317,995 separate verification lines. The configured
+opt-in readback close-out proof ran at [`3948e0d`](https://github.com/baabi-boo/AI-GPU/commit/3948e0dae320edae7f7f88fa7e2763eca49abfca). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P211: Revoke the verified readback window before reporting
+
+The [opt-in readback close-out](evidence/b2-wave-16/w16-dxa-readback-revoke.json) pays the actual HBM read-window revoke response before reporting verification. The earlier install and read evidence stay intact. See [the replay guide and limits](dxa-readback-revoke.md).
 
 ## P210: Preserve the paid TMEM retirement route in generic synthesis
 
