@@ -68,8 +68,15 @@ def run(a):
     config=(build/"config.mk").read_text()
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M)
          and re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"not exact B2 RV64 profile")
-    manifest=DV/"p206_shared_post_writer_manifest.json"
-    need(digest(source/manifest)=="eaf98ef00e1922d850d62b85ebc63e81e8f1cdee8241127fafdd0215d6653bca","exact P206 source manifest changed")
+    if a.mapped_ingress_chain:
+        profile = "P207"
+        manifest=DV/"p207_mapped_ingress_chain_manifest.json"
+        expected_manifest="80c606b24d271e93b0212a6e08f6810f4aa24d3285e3bfb9e630cabf14ac4ef3"
+    else:
+        profile = "P206"
+        manifest=DV/"p206_shared_post_writer_manifest.json"
+        expected_manifest="eaf98ef00e1922d850d62b85ebc63e81e8f1cdee8241127fafdd0215d6653bca"
+    need(digest(source/manifest)==expected_manifest,f"exact {profile} source manifest changed")
     data=json.loads((source/manifest).read_text())
     evidence=data["evidence"]
     roles={Path(n):h for n,h in data["pinned_source"].items()}
@@ -633,11 +640,12 @@ def run(a):
          "cold_standalone":cold_result,
          "custody":custody,"storage":{"initial_available_bytes":scope.start,
          "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak}})
-    print(f"P206 configured evidence: {out/'summary.json'}")
+    print(f"{profile} configured evidence: {out/'summary.json'}")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     for n in ("source-root","build-root","out-dir","verilator","verilator-root","iverilog"): p.add_argument("--"+n,required=True)
+    p.add_argument("--mapped-ingress-chain",action="store_true")
     try: run(p.parse_args())
     except (ValueError,OSError,RuntimeError) as e:
         print(f"P206 failed: {e}",file=sys.stderr)

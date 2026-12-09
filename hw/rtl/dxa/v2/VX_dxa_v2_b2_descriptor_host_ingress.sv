@@ -73,7 +73,7 @@ module VX_dxa_v2_b2_descriptor_host_ingress
         && (queue_staged_tail[5:0] == 6'd0)
         && !queue_slot_live[next_slot];
     wire legal_offer = (ingest_ticket === next_ticket[63:0])
-        && ((^{ingest_epoch,ingest_tag}) !== 1'bx) && (ingest_epoch != 32'd0);
+        && (((^{ingest_epoch,ingest_tag}) === 1'b0) || ((^{ingest_epoch,ingest_tag}) === 1'b1)) && (ingest_epoch != 32'd0);
     wire p32_fetch_ready, p32_rsp_valid, p32_protocol_fault;
     wire [7:0] p32_rsp_tag;
     wire [2:0] p32_rsp_status;

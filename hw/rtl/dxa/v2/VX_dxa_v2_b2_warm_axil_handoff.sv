@@ -55,7 +55,7 @@ module VX_dxa_v2_b2_warm_axil_handoff (
     wire b_take = cold_route && (queue.bvalid === 1'b1) && (cold.bready === 1'b1);
     wire collision = (aw_take && aw_booked_q) || (w_take && w_booked_q);
     wire unexpected_b = b_visible && (!aw_booked_q || !w_booked_q ||
-                                      (queue.bvalid !== 1'b1) || ((^queue.bresp) === 1'bx));
+                                      (queue.bvalid !== 1'b1) || !(((^queue.bresp) === 1'b0) || ((^queue.bresp) === 1'b1)));
     wire warm_read = warm_route && ((warm.arvalid !== 1'b0) || (warm.rready !== 1'b0));
     wire owns_b = b_take && aw_booked_q && w_booked_q && !collision;
     wire good_b = owns_b && (queue.bresp === 2'b00) && (cold_strb_q === 4'hf);

@@ -3480,3 +3480,41 @@ wave16-dxa-scoped-writer-mapped-b:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_scoped_writer_mapped_b.py" \
 	    --yosys "$$y" --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" \
 	    --pre-fix "$$out/before.sv" --output "$$out/gate"
+
+# Recheck the optional mounted model after mapped handoff/ingress repairs.
+.PHONY: wave16-dxa-mapped-ingress-mount
+wave16-dxa-mapped-ingress-mount:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	iv=$$(command -v "$(W16_P195_IVERILOG)"); iv=$$(realpath "$$iv"); \
+	proofs="$(CURDIR)/wave16-dxa-mapped-ingress-mount"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p206_shared_post_writer.py" \
+	    --mapped-ingress-chain --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr" --iverilog "$$iv"
+
+# Isolated strict generic and true four-state checks, not a whole-board map.
+.PHONY: wave16-dxa-mapped-ingress-gates
+wave16-dxa-mapped-ingress-gates:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	y=$$(command -v "$(W16_BMAP_YOSYS)"); y=$$(realpath "$$y"); \
+	iv=$$(command -v "$(W16_P195_IVERILOG)"); iv=$$(realpath "$$iv"); \
+	proofs="$(CURDIR)/wave16-dxa-mapped-ingress-gates"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	base=ff1d9d31f293e23b1473d9103c8daf40687e649d; \
+	git -C "$(VORTEX_HOME)" show "$$base:hw/rtl/dxa/v2/VX_dxa_v2_b2_warm_axil_handoff.sv" >"$$out/before-handoff.sv"; \
+	git -C "$(VORTEX_HOME)" show "$$base:hw/rtl/dxa/v2/VX_dxa_v2_b2_descriptor_host_ingress.sv" >"$$out/before-ingress.sv"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_warm_handoff_mapped.py" \
+	    --yosys "$$y" --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" \
+	    --pre-fix "$$out/before-handoff.sv" --output "$$out/handoff"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_descriptor_ingress_mapped.py" \
+	    --yosys "$$y" --source "$(VORTEX_HOME)" --pre-fix "$$out/before-ingress.sv" --output "$$out/ingress"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_mapped_chain_four_state.py" \
+	    --iverilog "$$iv" --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" \
+	    --before-handoff "$$out/before-handoff.sv" --before-ingress "$$out/before-ingress.sv" \
+	    --output "$$out/four-state"
