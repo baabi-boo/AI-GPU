@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **126,547 / 500,000 production lines** (25.31%) and **298,279 separate verification lines**.
-The configured protected metadata rollover used [`05d0bb2`](https://github.com/baabi-boo/AI-GPU/commit/05d0bb2db9f242425bee2d22aee14bb787a4973e).
+This release tree counts **126,830 / 500,000 production lines** (25.37%) and **299,450 separate verification lines**.
+The configured warm-page POST and retirement used [`e8c16c3`](https://github.com/baabi-boo/AI-GPU/commit/e8c16c304113a9b2014ec22eb64d913f492de83d).
+The [warm-page POST proof](evidence/b2-wave-16/w16-dxa-warm-post.json) dispatched and retired both replacement jobs without another reset. The genuine HI write advanced the stock queue while B was held, but the original warm host retirement remained blocked until the typed POST receipt was accepted. A matched original completion B error left the first replacement slot owned and the younger job undispatched. See the [warm POST guide](guarded-warm-post.md).
+
 The [guarded metadata rollover proof](evidence/b2-wave-16/w16-dxa-metadata-warm.json) replaced the 256-byte descriptor page without reset. It kept both old jobs and their held completion receipts live until they retired, paid a real read-window revoke, wrote four replacement codewords, and paid a separate read reinstall. Only acceptance of the held activation receipt admitted the two replacement descriptors. A matched failed third replacement write preserved the two paid writes without reopening the page. The new descriptors were staged, not submitted. See the [rollover guide](guarded-metadata-rollover.md).
 
 The [guarded DXA-to-INT8 proof](evidence/b2-wave-16/w16-dxa-lmem64-tmem-i8.json) moved modeled stock CTA0 local-memory data into native tensor memory and ran the stock signed 4×4×8 array without a host operand copy. Two input cases matched all 16 independently scored I32 cells; the original slot B report was held for four cycles before acceptance. Rank-two input, an original completion-write error and an original source ECC failure performed no optional import or compute. See the [integration guide](guarded-lmem-int8.md).

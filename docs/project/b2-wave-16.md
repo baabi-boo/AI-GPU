@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P186 release tree has 126,547 verified
-production lines and 298,279 separate verification lines. The configured
-protected metadata rollover ran at [`05d0bb2`](https://github.com/baabi-boo/AI-GPU/commit/05d0bb2db9f242425bee2d22aee14bb787a4973e). The earlier
+Wave 16 is **in progress**. This P187 release tree has 126,830 verified
+production lines and 299,450 separate verification lines. The configured
+warm-page POST and retirement ran at [`e8c16c3`](https://github.com/baabi-boo/AI-GPU/commit/e8c16c304113a9b2014ec22eb64d913f492de83d). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P187: Post and retire both replacement descriptors
+
+The [warm-page POST proof](evidence/b2-wave-16/w16-dxa-warm-post.json) dispatched and retired both replacement jobs without another reset. The genuine HI write advanced the stock queue while B was held, but the original warm host retirement remained blocked until the typed POST receipt was accepted. A matched original completion B error left the first replacement slot owned and the younger job undispatched. See the [warm POST guide](guarded-warm-post.md).
 
 ## P186: Replace a protected descriptor page without reset
 
