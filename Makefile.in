@@ -3389,3 +3389,18 @@ wave16-dxa-post-writer-debt-lane:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p201_post_writer_debt_lane.py" \
 	    --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
 	    --verilator "$$v" --verilator-root "$$vr" --iverilog "$$iv"
+
+# Optional real checked pair and retained host witness proof.
+.PHONY: wave16-dxa-checked-ledger-witness
+wave16-dxa-checked-ledger-witness:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	iv=$$(command -v "$(W16_P195_IVERILOG)"); iv=$$(realpath "$$iv"); \
+	proofs="$(CURDIR)/wave16-dxa-checked-ledger-witness"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p202_checked_ledger_witness.py" \
+	    --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+	    --verilator "$$v" --verilator-root "$$vr" --iverilog "$$iv"

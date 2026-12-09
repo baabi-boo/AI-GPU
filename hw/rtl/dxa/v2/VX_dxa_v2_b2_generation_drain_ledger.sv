@@ -99,7 +99,9 @@ module VX_dxa_v2_b2_generation_drain_ledger #(
     output wire [63:0] sealed_end_ticket,
     output wire protocol_fault,
     output wire transport_fault,
-    output wire terminal_failed
+    output wire terminal_failed,
+    output wire pair_intake_checked,
+    output wire host_checked_member
 );
     localparam logic [64:0] META_END = {1'b0, META_BASE} + 65'd256;
     localparam bit CONFIG_OK = (AXI_ID_W > 0) && (META_BASE[6:0] === 7'd0)
@@ -311,6 +313,23 @@ module VX_dxa_v2_b2_generation_drain_ledger #(
     assign protocol_fault = live && protocol_q;
     assign transport_fault = live && transport_q;
     assign terminal_failed = live && terminal_failed_q;
+
+    // Pre-POST evidence for the currently booked pair, not for an older
+    // sealed generation. A raw offer is not quiet even when READY is low.
+    // The composer still owns the scope check and fresh POST admission.
+    assign pair_intake_checked = armed
+        && (ingress_q === 2'b11) && (metadata_q === {2'd2, 2'd2})
+        && (stage_q === 2'b11) && (ingest_q === 2'b11) && (ingest_good_q === 2'b11)
+        && (meta_ar_valid === 1'b0) && (meta_r_valid === 1'b0)
+        && (stage_valid === 1'b0) && (ingest_rsp_valid === 1'b0);
+
+    // Only retained checked job identity. Neither host handshake nor a
+    // later fault changes this membership; this does not grant or retire.
+    assign host_checked_member = armed
+        && (((ingest_good_q[0] === 1'b1)
+             && job_match(host_ticket, host_epoch, host_tag, first_q, job_q[0]))
+         || ((ingest_good_q[1] === 1'b1)
+             && job_match(host_ticket, host_epoch, host_tag, last_q, job_q[1])));
 
     always_ff @(posedge clk) begin
         if (reset === 1'b1) begin
