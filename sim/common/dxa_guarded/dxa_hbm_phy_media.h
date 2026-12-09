@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+namespace vortex::dxa::sim {
+
+// Deterministic pin-level backing, not a DRAM scheduler or timing model.
+inline constexpr std::size_t codeword_size = 72;
+inline constexpr std::size_t max_lanes = 4;
+inline constexpr std::size_t max_windows = 4;
+inline constexpr std::size_t max_beats = 32;
+using Codeword = std::array<std::uint8_t, codeword_size>;
+
+enum class PhyOp : std::uint8_t { activate, precharge, read, write, refresh };
+
+struct Window {
+    std::uint32_t begin = 0;
+    std::uint32_t end = 0; // Absolute exclusive byte address; both ends aligned.
+    bool allow_preload = false;
+    bool allow_write = false;
+};
+struct MediaConfig {
+    std::uint8_t lanes = 0;          // Exactly 2 or 4 for the mounted profiles.
+    std::uint16_t latency = 0;       // Positive, bounded modeled payment delay.
+    std::array<Window, max_windows> windows{};
+};
+struct PhyCommand {
+    PhyOp op;
+    std::uint8_t bank;
+    std::uint16_t row;
+    std::uint8_t column;
+    std::uint8_t token;
+    Codeword write_codeword{};
+};
+struct PhyCompletion {
+    std::uint8_t token;
+    Codeword read_codeword{};
+    bool media_error = false;
+};
+struct MediaStats {
+    std::uint64_t activated = 0;
+    std::uint64_t precharged = 0;
+    std::uint64_t refreshes = 0;
+    std::uint64_t read_commands = 0;
+    std::uint64_t write_commands = 0;
+    std::uint64_t paid_completions = 0;
+    std::uint64_t committed_writes = 0;
+    std::uint64_t paid_media_errors = 0;
+};
+
+// A clock owner samples visible commands and completions at actual bus
+// handshakes, then advances exactly one modeled tick. Never call accept/pay
+// merely because either VALID is offered.
+class PhyMedia {
+public:
+    explicit PhyMedia(const MediaConfig& config) noexcept;
+    [[nodiscard]] bool good() const noexcept { return configured_ && !fault_; }
+    [[nodiscard]] bool ready(std::size_t lane) const noexcept;
+    [[nodiscard]] std::optional<PhyCompletion> completion(std::size_t lane) const noexcept;
+    [[nodiscard]] bool idle() const noexcept;
+    [[nodiscard]] const MediaStats& stats() const noexcept { return stats_; }
+
+    // Preload only configured caller-owned payload ranges, before any
+    // simulated command or clock edge. Never use this to synthesize a
+    // publication, metadata seed, or completion.
+    [[nodiscard]] bool preload(std::uint32_t address, const Codeword& bytes) noexcept;
+
+    [[nodiscard]] bool accept(std::size_t lane, const PhyCommand& command) noexcept;
+    [[nodiscard]] bool pay(std::size_t lane, std::uint8_t exact_token) noexcept;
+    [[nodiscard]] bool advance() noexcept;
+
+private:
+    struct Location {
+        std::uint32_t address = 0;
+        Codeword codeword{};
+        bool populated = false;
+        bool preloadable = false;
+        bool writable = false;
+    };
+    struct Pending {
+        PhyCompletion visible{};
+        std::uint64_t due = 0;
+        std::optional<std::size_t> write_location;
+        Codeword write_codeword{};
+    };
+    struct Lane {
+        std::array<std::optional<std::uint16_t>, 8> open_rows{};
+        std::optional<Pending> pending;
+        std::optional<std::uint64_t> accepted_at;
+    };
+
+    [[nodiscard]] std::optional<std::size_t> location(std::uint32_t address) const noexcept;
+    [[nodiscard]] bool reject() noexcept;
+    MediaConfig config_{};
+    bool configured_ = false;
+    bool fault_ = false;
+    bool started_ = false;
+    std::uint64_t cycle_ = 0;
+    std::size_t used_ = 0;
+    std::array<Location, max_beats> store_{};
+    std::array<Lane, max_lanes> lanes_{};
+    MediaStats stats_{};
+};
+
+} // namespace vortex::dxa::sim
