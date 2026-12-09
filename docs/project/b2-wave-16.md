@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P199 release tree has 129,424 verified
-production lines and 310,953 separate verification lines. The configured
-tracked shared POST controller ran at [`42cd9e7`](https://github.com/baabi-boo/AI-GPU/commit/42cd9e7df7de6d061bc871f33ce8f7d2b7c62321). The earlier
+Wave 16 is **in progress**. This P200 release tree has 129,506 verified
+production lines and 311,685 separate verification lines. The configured
+tracked scoped AXI-Lite writer ran at [`882ba0a`](https://github.com/baabi-boo/AI-GPU/commit/882ba0a2dc7b4ec49ef99b590455f697847719bb). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P200: Integrate the scoped AXI-Lite writer
+
+The [tracked scoped AXI-Lite writer](evidence/b2-wave-16/w16-dxa-tracked-axil-writer.json) now uses the same registered split-write implementation for bounded POST and the original fixed transport. Both the mounted proof and the separate real cold simulator passed. See [the writer and compatibility guide](dxa-tracked-axil-writer.md).
 
 ## P199: Integrate one shared POST controller
 
