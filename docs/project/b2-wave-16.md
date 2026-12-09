@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P202 release tree has 129,591 verified
-production lines and 313,128 separate verification lines. The configured
-checked ledger witness proof ran at [`9aa9684`](https://github.com/baabi-boo/AI-GPU/commit/9aa9684f5f2620d8f43a5cdbfb8ba2be257327f5). The earlier
+Wave 16 is **in progress**. This P203 release tree has 129,618 verified
+production lines and 313,859 separate verification lines. The configured
+public stage observation ran at [`904c6b5`](https://github.com/baabi-boo/AI-GPU/commit/904c6b5814070414bb03579299b3694ce0915db5). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P203: Expose actual stage observation
+
+The [public stage observation](evidence/b2-wave-16/w16-dxa-stage-observation.json) distinguishes a genuine held offer from a stage acceptance. The optional mounted test held an exact stage with READY low, then resumed one genuine transfer. See [the observation and replay guide](dxa-stage-observation.md).
 
 ## P202: Use public checked ledger evidence
 
