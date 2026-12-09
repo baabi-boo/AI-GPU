@@ -12,6 +12,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
     parameter integer ADDR_WIDTH = 48,
     parameter logic [7:0] READ_TAG = 8'hd0,
     parameter bit ENABLE_WRITE_WINDOW_CLOSE = 1'b0,
+    parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer HBM_ADDR_WIDTH = 25,
     localparam integer GUARD_TAG_BITS = 8,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
@@ -155,7 +156,13 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
     output wire [63:0] close_paid_dest_base, close_paid_dest_end,
     output wire p212_source_booked,
     output wire [31:0] p212_source_epoch, p212_dest_epoch,
-    output wire [63:0] p212_source_base, p212_source_end, p212_dest_base, p212_dest_end
+    output wire [63:0] p212_source_base, p212_source_end, p212_dest_base, p212_dest_end,
+
+    input wire [31:0] import_expected_crc32,
+    output wire result_verified_raw_codec_paid,
+    output wire [2:0] result_verified_raw_codec_status,
+    output wire result_verified_raw_decoder_paid,
+    output wire [2:0] result_verified_raw_decoder_status
 );
     wire cfg_valid, cfg_ready, cfg_enable, cfg_allow_read, cfg_allow_write;
     wire [WINDOW_BITS-1:0] cfg_window_base, cfg_window_end;
@@ -241,13 +248,15 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
     );
 
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired #(
-        .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG)
+        .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
     ) u_local (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,
         .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,
         .result_valid, .result_ready, .result_tag, .result_epoch, .result_status, .result_de_status,
+        .import_expected_crc32, .result_verified_raw_codec_paid, .result_verified_raw_codec_status,
+        .result_verified_raw_decoder_paid, .result_verified_raw_decoder_status,
         .result_de_paid, .result_gzip_status, .result_raw_error, .result_source_prefix_corrected,
         .result_tmem_paid, .result_row_qualified, .result_tmem_status, .result_write_mask,
         .published, .published_epoch, .import_busy, .import_parked, .import_protocol_fault,

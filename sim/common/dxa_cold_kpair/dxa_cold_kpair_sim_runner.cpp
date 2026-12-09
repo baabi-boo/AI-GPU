@@ -9,6 +9,12 @@
 #include <tuple>
 #include <utility>
 
+#ifndef AIGPU_DXA_RAW_PROFILE
+#define AIGPU_DXA_RAW_PROFILE 0
+#endif
+static_assert(AIGPU_DXA_RAW_PROFILE>=0 && AIGPU_DXA_RAW_PROFILE<=2,
+              "unsupported product decoder selection");
+
 namespace vortex::dxa::cold_kpair::sim {
 namespace {
 using Tile=VVX_dxa_v2_guarded_cold_kpair_tile;
@@ -47,7 +53,7 @@ void drive_command(Tile& t,const std::optional<Offer>& offer) {
             to_wire(t.boot_data,cmd.bytes);t.boot_data_valid=1;
         } else if constexpr(std::is_same_v<T,Import>) {
             t.import_epoch=cmd.epoch;t.import_base=cmd.address;
-            t.import_bytes=cmd.bytes;t.import_tag=cmd.tag;t.import_valid=1;
+            t.import_bytes=cmd.bytes;t.import_tag=cmd.tag;t.import_expected_crc32=cmd.decoded_crc32;t.import_valid=1;
         } else if constexpr(std::is_same_v<T,Compute>) {
             t.compute_epoch=cmd.epoch;t.compute_desc_id=cmd.descriptor;t.compute_valid=1;
         } else if constexpr(std::is_same_v<T,Authorize>) {
@@ -86,7 +92,9 @@ Receipt read_response(const Tile& t,ReportKind kind) {
         case ReportKind::boot:return BootReport{t.boot_rsp_id,t.boot_rsp_status,t.boot_rsp_committed_beats,
             t.boot_rsp_verified_beats,bool(t.boot_rsp_fault_addr_valid),t.boot_rsp_fault_addr};
         case ReportKind::import_frame:return ImportReport{t.result_epoch,t.result_tag,t.result_status,
-            t.result_de_status,t.result_gzip_status,t.result_tmem_paid,t.result_row_qualified,bool(t.result_de_paid)};
+            t.result_de_status,t.result_gzip_status,t.result_tmem_paid,t.result_row_qualified,bool(t.result_de_paid),
+            bool(t.result_verified_raw_codec_paid),bool(t.result_verified_raw_decoder_paid),
+            t.result_verified_raw_codec_status,t.result_verified_raw_decoder_status};
         case ReportKind::compute:return ComputeReport{t.write_rsp_epoch,t.write_rsp_desc_id,
             t.write_rsp_status,t.write_rsp_st_status,t.write_rsp_write_mask,bool(t.write_rsp_tile_paid),
             bool(t.write_rsp_tile_array_paid),bool(t.write_rsp_st_paid)};
@@ -111,7 +119,8 @@ template<class T> auto receipt_fields(const T& r) {
     else if constexpr(std::is_same_v<T,BootReport>)
         return std::tie(r.id,r.status,r.committed,r.verified,r.fault_address_valid,r.fault_address);
     else if constexpr(std::is_same_v<T,ImportReport>)
-        return std::tie(r.epoch,r.tag,r.status,r.de_status,r.gzip_status,r.tmem_paid,r.row_qualified,r.de_paid);
+        return std::tie(r.epoch,r.tag,r.status,r.de_status,r.gzip_status,r.tmem_paid,r.row_qualified,r.de_paid,
+                        r.raw_codec_paid,r.raw_decoder_paid,r.raw_codec_status,r.raw_decoder_status);
     else if constexpr(std::is_same_v<T,ComputeReport>)
         return std::tie(r.epoch,r.descriptor,r.status,r.store_status,r.write_mask,r.tile_paid,r.array_paid,r.store_paid);
     else if constexpr(std::is_same_v<T,AuthorizeReport>)
@@ -192,10 +201,18 @@ bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
 }
 } // namespace
 
+FrameCodec configured_frame_codec() {
+    constexpr std::array<FrameCodec,3> profiles{FrameCodec::gzip,FrameCodec::lz4,FrameCodec::snappy};
+    return profiles[AIGPU_DXA_RAW_PROFILE];
+}
+
 RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario,
-                         DestinationSlot slot) {
+                         DestinationSlot slot,FrameCheck check) {
     RunResult out;
+    // The selected HDL codec is fixed at build time. Reject a different
+    // descriptor before constructing any simulated endpoint or clock.
+    if(check.codec!=configured_frame_codec()) return out;
     const bool error_case=scenario==MediaScenario::fail_destination_write;
 #ifndef AIGPU_DXA_SECOND_SLOT
     if(slot!=DestinationSlot::primary) return out;
@@ -211,7 +228,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #else
     constexpr auto result_policy=ResultPolicy::metadata_only;
 #endif
-    auto client=Client::create(id,bytes,length,policy,result_policy,slot);
+    auto client=Client::create(id,bytes,length,policy,result_policy,slot,check);
     if(!client || budget<8 || hold_cycles>budget/8) return out;
     backend::MediaConfig cfg;
     cfg.lanes=2;cfg.latency=8;

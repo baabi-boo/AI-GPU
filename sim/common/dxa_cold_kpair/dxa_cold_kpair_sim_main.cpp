@@ -2,6 +2,7 @@
 #include "dxa_cold_kpair_sim_runner.h"
 
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -26,6 +27,8 @@ int main(int argc,char** argv) {
     bool inject=false, want_payload=false, unknown_option=false;
     bool slot_audit=false;
     auto slot=DestinationSlot::primary;
+    FrameCheck frame_check;
+    frame_check.codec=sim::configured_frame_codec();
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
@@ -51,11 +54,22 @@ int main(int argc,char** argv) {
             continue;
         }
 #endif
+        if(frame_check.codec!=FrameCodec::gzip && !frame_check.decoded_crc32 &&
+           i+1<argc-1 && std::strcmp(token,"--expected-crc32")==0) {
+            const auto* hex=argv[++i];
+            const auto* end=hex+std::strlen(hex);
+            std::uint32_t crc=0;
+            const auto converted=std::from_chars(hex,end,crc,16);
+            if(end-hex==8 && converted.ec==std::errc{} && converted.ptr==end) {
+                frame_check.decoded_crc32=crc;
+                continue;
+            }
+        }
         (void)token;
         unknown_option=true;
         break;
     }
-    if(argc<2 || unknown_option) {
+    if(argc<2 || unknown_option || (frame_check.codec!=FrameCodec::gzip && !frame_check.decoded_crc32)) {
         std::fprintf(stderr,"usage: dxa-cold-kpair-sim INPUT.gz\n");
 #ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
         std::fprintf(stderr,"   or: dxa-cold-kpair-sim --fail-destination-write INPUT.gz\n");
@@ -63,6 +77,8 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_PAID_RESULT
         std::fprintf(stderr,"   or: dxa-cold-kpair-sim --binary-result INPUT.gz\n");
 #endif
+        if(frame_check.codec!=FrameCodec::gzip)
+            std::fprintf(stderr,"raw profile requires: --expected-crc32 EIGHT_HEX_DIGITS INPUT\n");
         return 1;
     }
     std::ifstream in(argv[i],std::ios::binary);
@@ -74,12 +90,13 @@ int main(int argc,char** argv) {
     in.read(reinterpret_cast<char*>(frame.data()),static_cast<std::streamsize>(frame.size()));
     const auto length=in.gcount();
     if(in.bad() || length<1 || std::size_t(length)>max_frame_bytes) {
-        std::fprintf(stderr,"expected a nonempty gzip frame of at most %zu bytes\n",max_frame_bytes);
+        std::fprintf(stderr,"expected a nonempty %s of at most %zu bytes\n",
+                     frame_check.codec==FrameCodec::gzip ? "gzip frame" : "raw compressed block",max_frame_bytes);
         return 1;
     }
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
     const auto scenario=inject ? sim::MediaScenario::fail_destination_write : sim::MediaScenario::clean;
-    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario,slot);
+    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario,slot,frame_check);
     const ImportReport* imported=result.paid_reports[2] ? std::get_if<ImportReport>(&*result.paid_reports[2]) : nullptr;
     const VerifyReport* verified=result.paid_reports[6] ? std::get_if<VerifyReport>(&*result.paid_reports[6]) : nullptr;
     auto* status_stream=want_payload ? stderr : stdout;
@@ -98,6 +115,13 @@ int main(int argc,char** argv) {
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),
                     unsigned(imported->tmem_paid),unsigned(imported->row_qualified));
+    if(imported && frame_check.codec!=FrameCodec::gzip) {
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_RAW codec=%s codec_paid=%u codec_status=%u "
+                     "decoder_paid=%u decoder_status=%u\n",
+                     frame_check.codec==FrameCodec::lz4 ? "lz4" : "snappy",
+                     unsigned(imported->raw_codec_paid),unsigned(imported->raw_codec_status),
+                     unsigned(imported->raw_decoder_paid),unsigned(imported->raw_decoder_status));
+    }
     if(inject && result.paid_reports[5]) {
         const auto& failed=std::get<ExportReport>(*result.paid_reports[5]);
         std::fprintf(status_stream,"DXA_COLD_KPAIR_EXPORT epoch=%u descriptor=%u dst=%llu tag=%u status=%u "

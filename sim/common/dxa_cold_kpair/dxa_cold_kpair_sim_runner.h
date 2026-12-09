@@ -13,6 +13,7 @@
 namespace vortex::dxa::cold_kpair::sim {
 
 enum class MediaScenario { clean, fail_destination_write };
+FrameCodec configured_frame_codec();
 
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
@@ -40,7 +41,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles=11,
                          std::uint32_t cycle_budget=20'000,
                          MediaScenario=MediaScenario::clean,
-                         DestinationSlot=DestinationSlot::primary);
+                         DestinationSlot=DestinationSlot::primary,FrameCheck={});
 
 } // namespace vortex::dxa::cold_kpair::sim
 #endif

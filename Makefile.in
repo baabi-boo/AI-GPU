@@ -3804,7 +3804,7 @@ wave16-dxa-guarded-cold-client:
 	    "$$src/common/dxa_cold_kpair_client.cpp" "$$src/tests/test_dxa_cold_kpair_client.cpp" \
 	    -o "$$out/client"; \
 	"$$out/client" >"$$out/run.log"; \
-	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=2567' "$$out/run.log"
+	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=3222' "$$out/run.log"
 
 .PHONY: wave16-dxa-guarded-cold-output-write-error wave16-dxa-modeled-output-write-error
 wave16-dxa-guarded-cold-output-write-error:
@@ -3902,3 +3902,49 @@ wave16-dxa-cold-slot-unit:
 	    -o "$$out/media" >"$$out/media-compile.log" 2>&1; \
 	"$$out/media" >"$$out/media.log"; \
 	grep -Fx 'P222_WINDOW_TRAFFIC_PASS checks=57 cases=2' "$$out/media.log"
+
+.PHONY: wave16-dxa-guarded-cold-lz4 wave16-dxa-guarded-cold-snappy wave16-de-verified-raw-unit
+wave16-dxa-guarded-cold-lz4 wave16-dxa-guarded-cold-snappy:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	if test "$@" = wave16-dxa-guarded-cold-lz4; then profile=1; codec=lz4; else profile=2; codec=snappy; fi; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile "$$profile" \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P223 file-fed %s simulator: %s\n' "$$codec" "$$binary"; \
+	model=VVX_dxa_v2_guarded_cold_kpair_tile; \
+	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+	    -I"$(VORTEX_HOME)/sw/runtime/include" -I"$$src" \
+	    "$$src/test_dxa_cold_kpair_profile.cpp" "$$out/dxa_cold_kpair_client.o" \
+	    "$$out/dxa_cold_kpair_sim_runner.o" "$$out/dxa_hbm_phy_media.o" \
+	    "$$out/obj/$${model}__ALL.a" "$$out/obj/libverilated.a" -pthread -latomic -o "$$out/profile-check"; \
+	"$$out/profile-check" "$$profile" >"$$out/profile-check.log"; \
+	grep -Fx 'P223_WRONG_BUILT_CODEC_PASS rejected_before_clock=2' "$$out/profile-check.log"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_raw.py" --codec "$$codec" --binary "$$binary" \
+	    --output "$$out/raw-proof"
+
+wave16-de-verified-raw-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
+	for top in tb_de_verified_raw_record tb_de_verified_raw_readahead_record; do \
+	    run="$$out/$$top"; mkdir "$$run"; \
+	    "$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS -DSIMULATION \
+	        -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" -y "$$rtl/de" -y "$$rtl/dxa/v2" \
+	        "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" --top-module "$$top" --Mdir "$$run" \
+	        "$$rtl/de/VX_de_verified_raw_record.sv" "$$rtl/de/VX_de_verified_raw_readahead_record.sv" \
+	        "$$dv/$$top.sv" >"$$run/translate.log" 2>&1; \
+	    $(MAKE) -C "$$run" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
+	        VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" \
+	        >"$$run/compile.log" 2>&1; \
+	    "$$run/V$$top" >"$$run/run.log"; \
+	done; \
+	grep -Fx 'P223_VERIFIED_RAW_RECORD_PASS checks=1127 cases=5' "$$out/tb_de_verified_raw_record/run.log"; \
+	grep -Fx 'P223_GUARDED_RAW_READAHEAD_PASS checks=2061 cases=4' "$$out/tb_de_verified_raw_readahead_record/run.log"

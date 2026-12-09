@@ -13,7 +13,7 @@ template<class T> auto fields(const T& command) {
     else if constexpr (std::is_same_v<T,BootData>)
         return std::tie(command.id,command.address,command.bytes);
     else if constexpr (std::is_same_v<T,Import>)
-        return std::tie(command.epoch,command.address,command.bytes,command.tag);
+        return std::tie(command.epoch,command.address,command.bytes,command.tag,command.decoded_crc32);
     else if constexpr (std::is_same_v<T,Compute>)
         return std::tie(command.epoch,command.descriptor);
     else if constexpr (std::is_same_v<T,Authorize>)
@@ -38,19 +38,22 @@ Client::Client(Client&& old) noexcept
     : id_(old.id_), bytes_(old.bytes_), payload_(std::move(old.payload_)),
       phase_(old.phase_), outcome_(old.outcome_), generation_(old.generation_),
       next_beat_(old.next_beat_), last_report_(std::move(old.last_report_)), stop_pending_(old.stop_pending_),
-      write_error_policy_(old.write_error_policy_),result_policy_(old.result_policy_),slot_(old.slot_) {
+      write_error_policy_(old.write_error_policy_),result_policy_(old.result_policy_),slot_(old.slot_),frame_check_(old.frame_check_) {
     // Moving a live actor never leaves a second valid command producer.
     old.phase_=Phase::terminal;
     old.outcome_=Outcome::protocol_fault;
 }
 
 std::optional<Client> Client::create(Identity id,const std::uint8_t* frame,std::size_t bytes,
-                                     WriteErrorPolicy policy,ResultPolicy result,DestinationSlot slot) {
+                                     WriteErrorPolicy policy,ResultPolicy result,DestinationSlot slot,FrameCheck check) {
     if(!frame || bytes==0 || bytes>max_frame_bytes || id.epoch==0 ||
        id.prepare_id==0 || id.prepare_id==id.epoch ||
        (slot!=DestinationSlot::primary && slot!=DestinationSlot::secondary))
         return {};
-    Client candidate(id,bytes,policy,result,slot);
+    const bool raw=check.codec==FrameCodec::lz4 || check.codec==FrameCodec::snappy;
+    if((!raw && check.codec!=FrameCodec::gzip) || raw!=check.decoded_crc32.has_value())
+        return {};
+    Client candidate(id,bytes,policy,result,slot,check);
     constexpr auto offset=frame_begin-source_begin;
     for(std::size_t i=0;i<bytes;++i)
         candidate.payload_[(i+offset)/beat_bytes][(i+offset)%beat_bytes]=frame[i];
@@ -78,7 +81,7 @@ std::optional<Offer> Client::present() const {
             return Offer{generation_,BootData{id_.epoch,
                 source_begin+static_cast<std::uint32_t>(beat_bytes*next_beat_),payload_[next_beat_]}};
         case Phase::import_offer:return Offer{generation_,
-            Import{id_.epoch,frame_begin,static_cast<std::uint32_t>(bytes_),id_.import_tag}};
+            Import{id_.epoch,frame_begin,static_cast<std::uint32_t>(bytes_),id_.import_tag,frame_check_.decoded_crc32.value_or(0)}};
         case Phase::compute_offer:return Offer{generation_,Compute{id_.epoch,id_.descriptor}};
         case Phase::authorize_offer:return Offer{generation_,Authorize{id_.epoch,slot_}};
         case Phase::export_offer:return Offer{generation_,Export{id_.epoch,id_.descriptor,id_.export_tag}};
@@ -168,8 +171,14 @@ bool Client::receive(const Receipt& receipt) {
         case ReportKind::import_frame: {
             const auto& r=std::get<ImportReport>(receipt);
             if(r.epoch!=id_.epoch || r.tag!=id_.import_tag) return malformed();
+            const bool raw=frame_check_.codec!=FrameCodec::gzip;
+            if((!r.raw_codec_paid && (r.raw_codec_status || r.raw_decoder_paid)) ||
+               (!r.raw_decoder_paid && r.raw_decoder_status) ||
+               (!raw && (r.raw_codec_paid || r.raw_decoder_paid)) || (raw && r.gzip_status))
+                return malformed();
             if(r.status) return error();
-            if(!r.de_paid || r.de_status || r.gzip_status || r.tmem_paid!=3 || r.row_qualified!=3)
+            if(!r.de_paid || r.de_status || r.gzip_status || r.tmem_paid!=3 || r.row_qualified!=3 ||
+               (raw && (!r.raw_codec_paid || !r.raw_decoder_paid || r.raw_codec_status || r.raw_decoder_status)))
                 return malformed();
             if(!commit()) return false;
             advance(Phase::import_witness);

@@ -19,6 +19,11 @@ inline constexpr std::size_t source_beats = 3;
 inline constexpr std::size_t max_frame_bytes = source_end - frame_begin;
 
 enum class DestinationSlot { primary, secondary };
+enum class FrameCodec { gzip, lz4, snappy };
+struct FrameCheck {
+    FrameCodec codec=FrameCodec::gzip;
+    std::optional<std::uint32_t> decoded_crc32;
+};
 inline constexpr std::uint32_t secondary_destination = 0x340;
 constexpr std::uint32_t result_address(DestinationSlot slot) {
     return slot==DestinationSlot::secondary ? secondary_destination : destination;
@@ -40,7 +45,13 @@ struct Identity {
 struct Prepare { std::uint32_t id; };
 struct BootStart { std::uint32_t id; };
 struct BootData { std::uint32_t id, address; Beat bytes; };
-struct Import { std::uint32_t epoch; std::uint64_t address; std::uint32_t bytes; std::uint8_t tag; };
+struct Import {
+    std::uint32_t epoch;
+    std::uint64_t address;
+    std::uint32_t bytes;
+    std::uint8_t tag;
+    std::uint32_t decoded_crc32=0;
+};
 struct Compute { std::uint32_t epoch; std::uint8_t descriptor; };
 struct Authorize { std::uint32_t epoch; DestinationSlot slot; };
 struct Export { std::uint32_t epoch; std::uint8_t descriptor, tag; };
@@ -65,6 +76,8 @@ struct ImportReport {
     std::uint32_t epoch;
     std::uint8_t tag, status, de_status, gzip_status, tmem_paid, row_qualified;
     bool de_paid;
+    bool raw_codec_paid=false, raw_decoder_paid=false;
+    std::uint8_t raw_codec_status=0, raw_decoder_status=0;
 };
 struct ComputeReport {
     std::uint32_t epoch;
@@ -121,7 +134,7 @@ public:
     static std::optional<Client> create(Identity, const std::uint8_t* frame, std::size_t bytes,
                                         WriteErrorPolicy=WriteErrorPolicy::stop_on_report,
                                         ResultPolicy=ResultPolicy::metadata_only,
-                                        DestinationSlot=DestinationSlot::primary);
+                                        DestinationSlot=DestinationSlot::primary,FrameCheck={});
 
     Outcome outcome() const { return outcome_; }
     const std::optional<Receipt>& last_report() const { return last_report_; }
@@ -146,8 +159,8 @@ private:
         compute_offer, compute_response, authorize_offer, authorize_response, grant_witness,
         export_offer, export_response, verify_offer, verify_response, close_witness, failed_write_close, result_response, terminal
     };
-    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy,ResultPolicy result,DestinationSlot slot)
-        : id_(id),bytes_(bytes),write_error_policy_(policy),result_policy_(result),slot_(slot) {}
+    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy,ResultPolicy result,DestinationSlot slot,FrameCheck check)
+        : id_(id),bytes_(bytes),write_error_policy_(policy),result_policy_(result),slot_(slot),frame_check_(check) {}
     void advance(Phase);
     bool fail(Outcome);
 
@@ -163,6 +176,7 @@ private:
     WriteErrorPolicy write_error_policy_;
     ResultPolicy result_policy_;
     DestinationSlot slot_;
+    FrameCheck frame_check_;
 };
 
 } // namespace vortex::dxa::cold_kpair

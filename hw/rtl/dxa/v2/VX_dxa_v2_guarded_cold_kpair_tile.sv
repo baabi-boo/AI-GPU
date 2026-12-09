@@ -13,6 +13,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
     parameter bit ENABLE_HOST_RESULT = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
+    parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -171,7 +172,13 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire [63:0] host_result_dst,
     output wire [511:0] host_result_payload,
     output wire host_result_protocol_fault,
-    input wire auth_secondary_slot
+    input wire auth_secondary_slot,
+
+    input wire [31:0] import_expected_crc32,
+    output wire result_verified_raw_codec_paid,
+    output wire [2:0] result_verified_raw_codec_status,
+    output wire result_verified_raw_decoder_paid,
+    output wire [2:0] result_verified_raw_decoder_status
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -294,7 +301,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     VX_dxa_v2_guarded_kpair_export_service #(
         .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
         .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE),
-        .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT)
+        .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
     ) u_export_service (
         .clk, .reset, .allocation_live, .tmem_protocol_fault(tmem_path_fault),
         .memory_protocol_fault(memory_fabric_fault), .import_valid(import_job_valid),
@@ -303,6 +310,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .import_window_base(import_job_window_base), .import_window_end(import_job_window_end),
         .source_terminal_allow(1'b1), .gzip_terminal_allow(1'b1), .record_terminal_allow(1'b1),
         .store_terminal_allow(1'b1), .result_valid, .result_ready, .result_tag, .result_epoch, .result_status,
+        .import_expected_crc32, .result_verified_raw_codec_paid, .result_verified_raw_codec_status,
+        .result_verified_raw_decoder_paid, .result_verified_raw_decoder_status,
         .result_de_status, .result_de_paid, .result_gzip_status, .result_raw_error,
         .result_source_prefix_corrected, .result_tmem_paid, .result_row_qualified, .result_tmem_status,
         .result_write_mask, .published, .published_epoch, `UNUSED_PIN(import_busy), `UNUSED_PIN(import_parked),

@@ -272,6 +272,44 @@ void secondary_result_path(const std::array<std::uint8_t,151>& bytes) {
                 "alias to default output slot bought a secondary verification");
     }
 }
+void checked_raw_paths(const std::array<std::uint8_t,151>& bytes) {
+    auto create=[&](FrameCheck check) {
+        return Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::metadata_only,DestinationSlot::primary,check);
+    };
+    require(!create({FrameCodec::lz4,{}}) && !create({FrameCodec::gzip,1}),
+            "missed codec-specific independent checksum admission");
+    {
+        auto c=create({FrameCodec::lz4,0});
+        require(c.has_value(),"zero decoded CRC must have presence, not optional absence");
+        ready_to_import(*c,bytes);
+        const auto in=accept<Import>(*c);
+        require(in.decoded_crc32==0,"zero raw expected CRC changed");
+        require(c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true,true,true,0,0}),
+                "authentic checked raw codec report refused");
+        require(!c->present(),"checked raw verdict substituted for the stock publication");
+        c->observe({true,true,true,false,false,false,id.epoch});
+        require(c->present() && std::holds_alternative<Compute>(c->present()->command),
+                "paid raw receipt plus actual publication did not reach compute");
+    }
+    {
+        auto c=create({FrameCodec::snappy,0x8723ea29});
+        require(c.has_value(),"valid Snappy descriptor refused");
+        ready_to_import(*c,bytes);
+        require(accept<Import>(*c).decoded_crc32==0x8723ea29,"typed raw CRC changed in transit");
+        require(!c->receive(ImportReport{id.epoch,id.import_tag,1,2,0,0,0,true,true,true,4,0}) &&
+                c->outcome()==Outcome::device_failure && !c->present(),
+                "paid decoded-CRC failure continued to tensor work");
+    }
+    {
+        auto c=create({FrameCodec::lz4,0x87});
+        ready_to_import(*c,bytes);
+        accept<Import>(*c);
+        require(!c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true}) &&
+                c->outcome()==Outcome::protocol_fault && !c->present(),
+                "missing independent raw terminal created new compute authority");
+    }
+}
 }
 
 int main() {
@@ -285,6 +323,7 @@ int main() {
         failed_write_close(payload);
         paid_result_paths(payload);
         secondary_result_path(payload);
+        checked_raw_paths(payload);
         std::printf("P219_TYPED_COLD_CLIENT_PASS checks=%u\n",checks);
         return 0;
     } catch(const std::exception& e) {
