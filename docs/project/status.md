@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,760 / 500,000 production lines** (24.95%) and **292,361 separate verification lines**.
-The configured raw LZ4 round trip used [`6263438`](https://github.com/baabi-boo/AI-GPU/commit/6263438fe503b95b2dca61c559963950c01b43e3).
+This release tree counts **124,767 / 500,000 production lines** (24.95%) and **292,602 separate verification lines**.
+The configured raw DEFLATE round trip used [`3069b0d`](https://github.com/baabi-boo/AI-GPU/commit/3069b0d99e4721e3292af097448e26e155588e39).
+The [raw DEFLATE round trip](evidence/b2-wave-16/w16-dxa-le128-deflate-tool.json) creates descriptors with `pack-deflate` and runs caller blocks through the stock modeled decoder.
+Its **218** CLI checks covered fixed-Huffman and stored-block readbacks and separate rejection tests for malformed, truncated, zlib-wrapped, and out-of-window inputs.
+See the [descriptor authoring guide](guarded-le128-tool.md).
+
 The [raw LZ4 round trip](evidence/b2-wave-16/w16-dxa-le128-lz4-tool.json) creates descriptors with `pack-lz4` and uses the stock modeled decompressor on caller input.
 Its **183** CLI checks covered exact readback, a real LZ4 format error with original `[32,0,32]` committed counts and no LSU readback, a wrong-codec result, and stock source-span rejection.
 See the [descriptor authoring guide](guarded-le128-tool.md).

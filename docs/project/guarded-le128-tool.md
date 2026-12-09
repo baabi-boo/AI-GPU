@@ -83,6 +83,31 @@ per selected CTA; the same valid LZ4 bytes labeled Snappy reported a size
 error with no committed bytes for that slot. Neither failed batch exposed
 LSU readback. The proof scope is modeled, not a hardware qualification.
 
+## Author a raw DEFLATE descriptor
+
+```sh
+./sw/runtime/dxa-le128 pack-deflate --source 0x23e --extent 12 \
+  --element-bits 16 --input-bytes 10 > A.le128
+```
+
+This describes a ten-byte raw DEFLATE stream and a 24-byte decoded result.
+Supply the already-compressed stream separately in the simulator image.
+Do not include a zlib or gzip wrapper. The authoring command does not read,
+compress, or check the payload, and it does not authorize a source span.
+
+```sh
+make wave16-dxa-le128-deflate-roundtrip-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The [P176 evidence](evidence/b2-wave-16/w16-dxa-le128-deflate-tool.json) binds [`3069b0d`](https://github.com/baabi-boo/AI-GPU/commit/3069b0d99e4721e3292af097448e26e155588e39) to 218 checks across 12
+CLI processes (seven host-tool and five simulator processes) and 42
+separate C++ checks across 29 cases. Modeled readback covered fixed Huffman
+and a two-block stored stream. A mismatched second-block LEN/NLEN pair
+reported eight committed bytes per selected CTA, a truncated stream
+reported 32, and the zlib-wrapped case reported zero for the rejected slot.
+These failure reports were not readbacks. The proof does not qualify
+physical hardware, all valid DEFLATE streams, or every wrapped format.
+
 ## Test the full path
 
 ```sh

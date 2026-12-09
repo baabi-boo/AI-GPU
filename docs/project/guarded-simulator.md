@@ -31,17 +31,17 @@ To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 
 | Input | Exact size | Meaning |
 |---|---:|---|
-| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a rank-one result without swizzle or im2col, plain, raw Snappy, or raw LZ4. |
+| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a rank-one result without swizzle or im2col, plain, raw Snappy, raw LZ4, or raw DEFLATE. |
 | `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
 
-For compressed input, set the LE128 compression flag and Snappy-block or LZ4-block codec,
+For compressed input, set the LE128 compression flag and the matching raw codec,
 and set `input_bytes` to the exact raw stream length. The payload image is
 still exactly 384 bytes and contains that stream starting at the descriptor's
 source byte address within the slot aperture (file offset = source address
 minus aperture base). The simulator passes the bytes
 to the stock model. The simulator does not decode the stream on the host
-or accept framed Snappy or LZ4. Raw DEFLATE remains outside this CLI profile.
-Use [`pack-snappy` or `pack-lz4`](guarded-le128-tool.md) to author the matching
+and does not provide a framed Snappy, framed LZ4, zlib, or gzip interface. Use [`pack-snappy`,
+`pack-lz4`, or `pack-deflate`](guarded-le128-tool.md) to author the matching
 descriptor and supply the raw compressed data separately.
 
 ```sh
