@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **128,656 / 500,000 production lines** (25.73%) and **305,468 separate verification lines**.
-The configured prospective generation allocator used [`673dab1`](https://github.com/baabi-boo/AI-GPU/commit/673dab1265fa4e85e2db204549f2c5125b4d33b9).
+This release tree counts **128,677 / 500,000 production lines** (25.74%) and **306,388 separate verification lines**.
+The configured reused protected warm lifecycle used [`35bccb8`](https://github.com/baabi-boo/AI-GPU/commit/35bccb8863a5b81ba5e5914f531bf48bb0027087).
+The [reused protected warm lifecycle](evidence/b2-wave-16/w16-dxa-reusable-warm-lifecycle.json) opened a fourth modeled metadata generation and staged 448 and 512 after real guarded writes and checked reads. The qualified and retired frontiers stayed at 384. See [the measured scope](dxa-reusable-warm-lifecycle.md).
+
 The [prospective generation allocator](evidence/b2-wave-16/w16-dxa-generation-windows.json) mounted in front of the original protected rotate path and verified three contiguous, actually activated windows. It refused stale, gapped, aliased and over-capacity proposals without starting the lower transaction. See the [configuration and limits](dxa-generation-windows.md).
 
 The [typed third host client](evidence/b2-wave-16/w16-dxa-typed-third-client.json) issued the modeled third POST and observed the genuine original completions and retirements at 320 and 384. It uses separate actual activation, checked stage, POST, host grant and retirement witnesses. See the [typed client guide](../../sw/runtime/include/experimental/DXA_THIRD_POST_CLIENT.md).

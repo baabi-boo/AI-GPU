@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P193 release tree has 128,656 verified
-production lines and 305,468 separate verification lines. The configured
-prospective generation allocator ran at [`673dab1`](https://github.com/baabi-boo/AI-GPU/commit/673dab1265fa4e85e2db204549f2c5125b4d33b9). The earlier
+Wave 16 is **in progress**. This P194 release tree has 128,677 verified
+production lines and 306,388 separate verification lines. The configured
+reused protected warm lifecycle ran at [`35bccb8`](https://github.com/baabi-boo/AI-GPU/commit/35bccb8863a5b81ba5e5914f531bf48bb0027087). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P194: Reuse the protected lifecycle through a fourth modeled staging window
+
+The [reused protected warm lifecycle](evidence/b2-wave-16/w16-dxa-reusable-warm-lifecycle.json) opened a fourth modeled metadata generation and staged 448 and 512 after real guarded writes and checked reads. The qualified and retired frontiers stayed at 384. See [the measured scope](dxa-reusable-warm-lifecycle.md).
 
 ## P193: Allocate checked generation windows before protected rotate
 
