@@ -1,0 +1,146 @@
+{
+  "connected_directed": {
+    "b_payments": 1,
+    "before_after_source_and_elf": {
+      "bypass": {
+        "asserted_elf_sha256": "434b79a43edf046382c6dee4b0832c6584ddf2a692dbbde426d4f9ae3c08840f",
+        "leaf_sha256": "e405aeb6f861a4b8c9cdf40e2f3cc4bfd4987e6f1fb0240e8ebb758a646e4eba",
+        "opened_file_sha256": "f5f93c23d9034b158a2cb73975d640e8e0b9d5d697376d68681b803e21c1f4bd",
+        "proof_terminal": "[4] %Fatal: tb_handoff_post_transport.sv:30: Assertion failed in tb_handoff_post_transport.expect_ok: warm live request was admitted without the paid original handoff"
+      },
+      "normal": {
+        "asserted_elf_sha256": "6cf884dc1fc4fa9a8bbe05fca57072f7a00cccfa603fb9214f7785d9a63e937b",
+        "leaf_sha256": "445765a637b49a1e838b4f8568532e0fee05d25a1c227d8eabddbfa70be3a59d",
+        "opened_file_sha256": "b548c21498b3ab59caa801ddcb436956828f7838d25424bbad909f27d825aa37",
+        "proof_terminal": "HANDOFF_POST_TRANSPORT_PASS checks=40 lockout=14 wrong_return=4 books=1 pays=1"
+      }
+    },
+    "books": 1,
+    "checks": 40,
+    "compiled_receipt_sha256": "261e9bf2733cf29b116848f511a3ff5d34a75bb7b78a68ff74c817fc96cc91b1",
+    "inverse_time": 4,
+    "pre_handoff_checks": 14,
+    "wrong_owner_checks": 4
+  },
+  "connected_map": {
+    "causal_counterexamples": 1,
+    "checks": 94,
+    "files_sha256": {
+      "VX_dxa_v2_b2_handoff_post_transport.sv": "e405aeb6f861a4b8c9cdf40e2f3cc4bfd4987e6f1fb0240e8ebb758a646e4eba",
+      "bypass-map.log": "e029b5a77c1fcd0372fcf1f94b677074613f24b6ea101a48003e16b67afa667d",
+      "bypass-t2.log": "29e6ad01c73a858afe214c5694e62a0b2aa27b050dd5ecb85457d2393f7a74a2",
+      "bypass.json": "a8fc686b756b8c4c48b7fa31d275468c301429dd80983131b24fe22c982a659d",
+      "normal-map.log": "4a9cbecaf53470e08e283dd2742af0e10297756e33d9afe3a9d20386449ebe4c",
+      "normal-t10.log": "a0dc8fd21392413faa15beccbf1cbca5c18f03812b77fd9deba7c64fdb197ba3",
+      "normal-t11.log": "6ad8d04d0ff31743c396099211312b72ce50a45f05f51890b883c0fd00e20d89",
+      "normal-t12.log": "a2bbc6692978018305d4abf61c5f3964426ca4058ea951b938c9cb05ecb07051",
+      "normal-t13.log": "eeffaf625c9bb4424582b8100dfb83d694ba0ae21657ba1eca278b299f0ba13f",
+      "normal-t14.log": "afa243c175928213696fbc73f9761772bc855acbd1bcbed859741308c7d7897b",
+      "normal-t15.log": "2ac95fd43b0048b159864a0fdd1f709d751719d85b9fb62d0003a10e56c61418",
+      "normal-t16.log": "9eaa6ce0e73e352aa481e4357450648974a47edbb2846dc3f89f0962b95e62fd",
+      "normal-t17.log": "e347cfafb679c5150e80988db34a9f1e69392bebe4c4741806ba5aa17e4999f5",
+      "normal-t18.log": "545554cb642ba4d3e19ebe47e042940c79774992dbdee1d0f437631abf3c6e0d",
+      "normal-t2.log": "b4565acb510dc4c6a0d3c3a827c33d0ae38b4108e0802115ede3bb6e5c1cc8f8",
+      "normal-t3.log": "e005e47c4fd42e23189231fda13ba0b880d113ba185e742799fe4a9937764ee4",
+      "normal-t4.log": "f542d1d73bd4340a67af53e899ec9fa844cd23a777947d21f370c05b1bf88459",
+      "normal-t5.log": "542e8c782b3cfb4aec53b652ceebcd0e1b17a8b456d30c29f77c8be06ad6de21",
+      "normal-t6.log": "3564aee10b519f49dfa4dea3330ea1bbac63517076a219f089d348d816c1a6b5",
+      "normal-t7.log": "846cdf4648ebce1f33091b5a28457eb5ed04d156ae76d789b44d0a6347d61167",
+      "normal-t8.log": "148b2afa62808efe75690a68324190c49861bbe55c84b95aaae4cfc15ee41637",
+      "normal-t9.log": "53af71c82cf0982fbb6a26e98a68b9e7d47ac035560e84b4733057dd6886abe7",
+      "normal.json": "45721fca0bc859b1ce4d7709526816feecb292edbdfeecccbc27b3ba8ae44eff",
+      "tool.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91"
+    },
+    "flat_port_bits": 755,
+    "flat_ports": 79,
+    "generic_cells": 1699,
+    "inherited_registers": 210,
+    "inverse_time_step": 2
+  },
+  "cumulative": {
+    "production": 129879,
+    "remaining": 370121,
+    "rtl": 116614,
+    "verification": 317501
+  },
+  "inherited_mounted_controls": {
+    "claimant": {
+      "archive": {
+        "archive_sha256": "796ff2c4948066ce846dbc4fe56b1f84cd418cdbf1a78ea971862bcc58c1ad66",
+        "member_ledger_sha256": "7961ea856031c9d240f5d6a1307eafa6b962ad5456971152690d2b5ce0c2ce53",
+        "members": 108
+      },
+      "binary_sha256": "481006cfba3491e7b5e3a1905296a5b86fce1caeb8197f042b71fdd6f645bb74",
+      "source_sha256": "76475f48a1c9ad89c638003b6f9c9d287d85eef245e2a1e42abaa51a8c10af65",
+      "stdout_sha256": "01617509da30f591b776acc4532dd49a319580cccc4c303c5b396a67ef64ced0"
+    },
+    "shared_b": {
+      "archive": {
+        "archive_sha256": "d7ec144984f420367e2e00e7dfa86ae0159c02d17df5af4c85fdafbadd9c5f3a",
+        "member_ledger_sha256": "e76891c8ece2df8b771008a443408e486ce87a6f2bea43f934236c2159e6acf6",
+        "members": 108
+      },
+      "binary_sha256": "e9c6dd14f7011d8151bb43c59a8cac8d4d3c6c06ca83a9c96a98da51f1d9dfb3",
+      "source_sha256": "ccbb1e718f62f26bc5cffbe974d1bc40978b9031b343ddd08b2620df80660ce9",
+      "stdout_sha256": "10f33b58fc9feb1425e1d60157b3e65c8c82e40a987ee356c3b2571df5160eb6"
+    }
+  },
+  "mounted": {
+    "archive": {
+      "archive_sha256": "6577067cce288e284802d4fbd605fad35c9a74a861b5032d98cfa54492d711a3",
+      "member_ledger_sha256": "f378aa1f2200f09cb57414783df7ca28bc5105f0085f6796496c908b88712ab7",
+      "members": 168
+    },
+    "cases": 26,
+    "checks": 2762962,
+    "compilation_roles": 30,
+    "cycles": 113240,
+    "elf_sha256": "8f50b39d5070f92a8cb83407ad76391c2bd9bd745b217ec3f009e032ef80b370",
+    "opened_roles": 99,
+    "ordered_hdl": 67,
+    "summary_sha256": "941dbb518f0b0f7c8c9880d39c1ad0eb66b463d63e8c8d36a31b2d80876e8e98"
+  },
+  "narrow_cold": {
+    "actual_opens": 87,
+    "archive": {
+      "archive_sha256": "175cd5f5c1cdf10941db625f40d8ca0c2cb4b1b1bce602b03566cce13e740ad0",
+      "member_ledger_sha256": "429ad438776dfb95b271ea763b367418a1efcd0a1920934caf2a451b0ed133df",
+      "members": 148
+    },
+    "cli_files": {
+      "a.le128": "13a7c0b0340ca6ed8e0c605f536519a931aa46b8781a465d8ba9fa157066a8db",
+      "a0.payload": "6f2e6f3f58784ea6a45a873594023ea5a6ea16851485d2561c8452ab518bc65d",
+      "a1.payload": "930b11855fac7decbec118deab5ca4298e831fb6df9149c734418459c8ac1b7b",
+      "b.le128": "1cdb2009b86ae2130c817e15de0eba198c128e8904d815b6741398e9a238b04e",
+      "b0.payload": "e64d1c1f11df4d0849988085c788d4ff56f7a18e506ea83242731e2f653513c5",
+      "b1.payload": "589ec36e80da7ce3c23e44d4396baf8608c2cae97fa4cff71adb720a0f63bea5",
+      "good-wire-bad-span.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "good-wire-bad-span.stdout": "a49a1cea073965faf3d9b12fad1653db2d49284b8fcb1d2a9c80856b7cbddb4f",
+      "help.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "help.stdout": "131e0561b7c893d7207990829af9bfe1219f1be865057d82107cece54ff5a7b4",
+      "malformed-le128.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "malformed-le128.stdout": "e36096beaaee682ef2b03544fdd3dc9d955bfc768b247893b05df6bc401b4978",
+      "malformed.le128": "fc47d756ee2cc570c43b79ede56c4c879fda36ba0f5ff946d8e1922aa9b1dae0",
+      "oversize-payload.stderr": "667c3c750d24a99d0c78e3ff85c9f3a78f7a3570dbc12f7bfb94667f8ff8ad28",
+      "oversize-payload.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sample-0.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sample-0.stdout": "9f1b28427e5dff51e4ab801a8cfc37efffcc6c43d5238eb018644cdec2a6dde9",
+      "sample-1.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sample-1.stdout": "d4a6eb001386468458a2aacf3ac547995891c13d44c68a03d6f8db20b0ee0a9c",
+      "short-payload.stderr": "7c524339841056393698c228e2f2eac675c9b2c29d4ff67e8d5803d0bea59359",
+      "short-payload.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "short.payload": "462d751439d622d54d6b695be2c0ed0a63b713c064a243c7a43b752174d3bd67",
+      "too-long.payload": "e743d6195ff2f42282e101f9471874e8df79dc05a69ca20abf22015d48d28c6c",
+      "valid-bad-span.le128": "13a7c0b0340ca6ed8e0c605f536519a931aa46b8781a465d8ba9fa157066a8db"
+    },
+    "cli_marker": "PASS p170_standalone_guarded_sim checks=275 runs=7",
+    "elf_sha256": "b30868ff73011694a5152dcaee6bc771cfa5f771d954f8064b745148d2f87997",
+    "ordered_hdl": 55
+  },
+  "previous_release": "2843e56bdbbad229ee115113c818fa3869776216",
+  "scope": "connected fixed-width AXI-Lite cut and optional modeled board only",
+  "source": "dfcdaab438e5d479d92b361902fdc1103cb59021",
+  "stage": "P209",
+  "tree": "a43f416cfbda079c1a5de3f8014b556dd1a86b73",
+  "wave": 16
+}

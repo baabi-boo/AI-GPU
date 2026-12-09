@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P208 release tree has 129,816 verified
-production lines and 317,006 separate verification lines. The configured
-initial scoped writer claim proof ran at [`912560c`](https://github.com/baabi-boo/AI-GPU/commit/912560c6d83d2770316dc32a71445313f40e9d4b). The earlier
+Wave 16 is **in progress**. This P209 release tree has 129,879 verified
+production lines and 317,501 separate verification lines. The configured
+connected handoff and POST writer proof ran at [`dfcdaab`](https://github.com/baabi-boo/AI-GPU/commit/dfcdaab438e5d479d92b361902fdc1103cb59021). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P209: Connect the physical handoff and booked POST writer
+
+The [connected handoff and POST writer](evidence/b2-wave-16/w16-dxa-handoff-post-transport.json) blocks warm admission until the original cold write handoff is paid. The connected directed and mapped cuts preserve the booked response owner. See [the replay guide and limits](dxa-handoff-post-transport.md).
 
 ## P208: Claim the initial scoped writer from the paid activation
 
