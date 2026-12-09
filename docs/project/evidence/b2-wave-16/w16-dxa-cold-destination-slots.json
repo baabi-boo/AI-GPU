@@ -1,0 +1,199 @@
+{
+  "cases": {
+    "primary": {
+      "destination": 768,
+      "exit_code": 0,
+      "inactive_changed_samples": 0,
+      "modeled_output_lane": 0,
+      "payload_bytes": 64,
+      "payload_sha256": "f8713fb1b3875e3a170d5759e163b751be54fe5108f36585bfb22753caeec698",
+      "scoped_payload": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "status_sha256": "1328d39f26b2a07621c202066b21d77f2297f5c1c67880dfa00479186a04d3ed",
+      "stock": {
+        "boot_held": "11",
+        "commands": "10",
+        "cycles": "915",
+        "host_paid": "7",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "29",
+        "phy_reads": "25",
+        "phy_writes": "4",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "window_traffic": {
+        "1": {
+          "accepted_reads": 1,
+          "accepted_writes": 1,
+          "committed_writes": 1,
+          "paid_errors": 0,
+          "paid_reads": 1,
+          "paid_writes": 1
+        },
+        "2": {
+          "accepted_reads": 0,
+          "accepted_writes": 0,
+          "committed_writes": 0,
+          "paid_errors": 0,
+          "paid_reads": 0,
+          "paid_writes": 0
+        }
+      }
+    },
+    "secondary": {
+      "destination": 832,
+      "exit_code": 0,
+      "inactive_changed_samples": 146,
+      "modeled_output_lane": 1,
+      "payload_bytes": 64,
+      "payload_sha256": "f8713fb1b3875e3a170d5759e163b751be54fe5108f36585bfb22753caeec698",
+      "scoped_payload": {
+        "descriptor": "114",
+        "dst": "832",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "status_sha256": "d838d68191448ea9d6efd4ce2b883cb91b317bfb1609dd4b912a96eee212d9f9",
+      "stock": {
+        "boot_held": "11",
+        "commands": "10",
+        "cycles": "915",
+        "host_paid": "7",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "29",
+        "phy_reads": "25",
+        "phy_writes": "4",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "window_traffic": {
+        "1": {
+          "accepted_reads": 0,
+          "accepted_writes": 0,
+          "committed_writes": 0,
+          "paid_errors": 0,
+          "paid_reads": 0,
+          "paid_writes": 0
+        },
+        "2": {
+          "accepted_reads": 1,
+          "accepted_writes": 1,
+          "committed_writes": 1,
+          "paid_errors": 0,
+          "paid_reads": 1,
+          "paid_writes": 1
+        }
+      }
+    },
+    "secondary_failed": {
+      "destination": 832,
+      "exit_code": 2,
+      "inactive_changed_samples": 61,
+      "modeled_output_lane": 1,
+      "payload_bytes": 0,
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "scoped_payload": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "status_sha256": "bda3ba3acadc5341cbd58b23947df18cb8b3239ec9522aa835e6c5168786ad9f",
+      "stock": {
+        "boot_held": "11",
+        "commands": "9",
+        "cycles": "830",
+        "host_paid": "6",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "28",
+        "phy_reads": "24",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "1"
+      },
+      "window_traffic": {
+        "1": {
+          "accepted_reads": 0,
+          "accepted_writes": 0,
+          "committed_writes": 0,
+          "paid_errors": 0,
+          "paid_reads": 0,
+          "paid_writes": 0
+        },
+        "2": {
+          "accepted_reads": 0,
+          "accepted_writes": 1,
+          "committed_writes": 0,
+          "paid_errors": 1,
+          "paid_reads": 0,
+          "paid_writes": 1
+        }
+      }
+    }
+  },
+  "direct_default_file_sha256": "05c022b09d054ca235518b10977750c2b03a1bd2ae250fa3776cc99952279b10",
+  "direct_elf_sha256": "52f186d74bf3250e59f9597b657048afaa5ab890791a076eabafd67821a8fb45",
+  "direct_slot_result_sha256": "356c0dcd45594eb1b52d56f814dd95797f17363f0e2f3aba9766e90730199fba",
+  "evidence_scope": "two fixed selectable guarded words on distinct modeled PHY lanes",
+  "focused_client_checks": 2567,
+  "focused_slot_checks": 40,
+  "focused_window_checks": 57,
+  "named_actual_opens": 110,
+  "named_build_sha256": "c964f124d20b8ac5bbea1b86ba2a828ca99971ea9e2c58bd1ddeb17285f9d924",
+  "named_clean_file_sha256": "354630fefb8645c2ddb3945f5fc46176be4450b029e459dcc088f25289d4a256",
+  "named_elf_sha256": "719aca21648cc521d7af33a2a373342949b9ac2800749840ea352fa86329f5aa",
+  "named_linked_model_and_runtime_members": 137,
+  "named_rtl_roles": 104,
+  "named_slot_result_sha256": "52e7f6f984a70c92be645afa0539d4c01759bb039d371d991e3d6d475bab14bf",
+  "named_source_sha": "e3e4bc2bd22621fa48c86cb2059b916fd4bb9db6",
+  "named_source_tree": "c16f8059d75e640c41090a662eb11d6a8a4c0477",
+  "named_subprocesses": 10,
+  "previous_release": "e09a881458341b9b81e200500e2b661bee186585",
+  "production_tracker": {
+    "production_loc": 133110,
+    "production_remaining": 366890,
+    "rtl_loc": 118714,
+    "verification_loc": 321523
+  },
+  "scope_limits": {
+    "arbitrary_destination": false,
+    "default_second_slot_enabled": false,
+    "fpga_measured": false,
+    "physical_hbm": false,
+    "silicon_measured": false
+  },
+  "targets": [
+    "wave16-dxa-guarded-cold-destination-slots",
+    "wave16-dxa-cold-slot-unit",
+    "wave16-dxa-guarded-cold-client"
+  ]
+}

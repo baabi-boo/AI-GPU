@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **132,954 / 500,000 production lines** (26.59%) and **321,228 separate verification lines**.
-The configured paid-result proof used [`7d0029c`](https://github.com/baabi-boo/AI-GPU/commit/7d0029cf455e09749e9b666219a8ac048abc1736).
+This release tree counts **133,110 / 500,000 production lines** (26.62%) and **321,523 separate verification lines**.
+The configured destination-slot proof used [`e3e4bc2`](https://github.com/baabi-boo/AI-GPU/commit/e3e4bc2bd22621fa48c86cb2059b916fd4bb9db6).
+The [optional destination selector](evidence/b2-wave-16/w16-dxa-cold-destination-slots.json) books either of two fixed guarded output slots. Both modeled PHY lanes returned the same independently checked result, with no traffic to the unselected slot. A failed lane-1 destination write returned no bytes. See [the replay guide](dxa-cold-destination-slots.md).
+
 The [optional paid-result port](evidence/b2-wave-16/w16-dxa-cold-paid-result.json) lets a file caller receive the actual guarded tile result after verification and the stock write close. Sixteen signed 32-bit values matched an independent calculation. Neither a bad CRC nor a failed output write emitted payload bytes. See [the replay guide](dxa-cold-paid-result.md).
 
 The [modeled output WRITE fault](evidence/b2-wave-16/w16-dxa-cold-output-write-error.json) pays the held failure from the stock tile, then closes the write grant without starting verification. The failed destination word is not committed. See [the replay guide](dxa-cold-output-write-error.md).

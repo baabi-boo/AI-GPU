@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P221 release tree has 132,954 verified
-production lines and 321,228 separate verification lines. The configured
-paid-result proof ran at [`7d0029c`](https://github.com/baabi-boo/AI-GPU/commit/7d0029cf455e09749e9b666219a8ac048abc1736). The earlier
+Wave 16 is **in progress**. This P222 release tree has 133,110 verified
+production lines and 321,523 separate verification lines. The configured
+destination-slot proof ran at [`e3e4bc2`](https://github.com/baabi-boo/AI-GPU/commit/e3e4bc2bd22621fa48c86cb2059b916fd4bb9db6). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P222: Select either of two guarded output slots
+
+The [optional destination selector](evidence/b2-wave-16/w16-dxa-cold-destination-slots.json) books either of two fixed guarded output slots. Both modeled PHY lanes returned the same independently checked result, with no traffic to the unselected slot. A failed lane-1 destination write returned no bytes. See [the replay guide](dxa-cold-destination-slots.md).
 
 ## P221: Deliver the verified guarded result after stock close
 
