@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P197 release tree has 129,196 verified
-production lines and 309,306 separate verification lines. The configured
-settled generation drain fence ran at [`d77e381`](https://github.com/baabi-boo/AI-GPU/commit/d77e381804d4ad084b74c5b379655dcd0a92066d). The earlier
+Wave 16 is **in progress**. This P198 release tree has 129,266 verified
+production lines and 310,227 separate verification lines. The configured
+rearmed scoped POST ran at [`e13cec7`](https://github.com/baabi-boo/AI-GPU/commit/e13cec72ded11f80809957aedc4fa0958f904ffb). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P198: Rearm the same scoped POST owner and retire the fifth pair
+
+The [rearmed scoped POST](evidence/b2-wave-16/w16-dxa-rearmed-scoped-post.json) reused the existing modeled writer and owner for the fifth pair, then actually retired 576 and 640 in the healthy run. See [the verified scope and failure case](dxa-rearmed-scoped-post.md).
 
 ## P197: Stage the fifth modeled window behind an exact settled drain fence
 
