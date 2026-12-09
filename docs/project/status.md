@@ -5,8 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **116,376 / 500,000 production lines** (23.28%) and **273,124 separate verification lines**.
-The configured autonomous logical-RS patrol check used [`b4bc39c`](https://github.com/baabi-boo/AI-GPU/commit/b4bc39cdcea9372c2915a5a6e58bf27b4975b4c6).
+This release tree counts **116,455 / 500,000 production lines** (23.29%) and **274,141 separate verification lines**.
+The configured audited affine rank-five check used [`3afb609`](https://github.com/baabi-boo/AI-GPU/commit/3afb60996d62cad497286f7d9c6f5ceb70a6c33f).
+The [opt-in audited rank-five affine profile](evidence/b2-wave-16/w16-dxa-audited-affine5.json) passed **381,577** modeled checks.
+Each of two uploads fed two stock consumers: 32 source bytes and 16 fill bytes per consumer.
+A modeled backing-read error preserved exactly 28 acknowledged bytes per consumer; an out-of-range
+offer did not start stock work. See the [design and reproduction guide](../../hw/rtl/dxa/v2/AUDITED_AFFINE5_STOCK.md).
+
 The [opt-in autonomous logical-RS patrol](evidence/b2-wave-16/w16-hbm3e-rs-autonomous-patrol.json) passed **11,002**
 modeled two-round checks and **4,815** in a matching READ-error and explicit-rearm case.
 One ARM produced two rounds; the second read the modeled data cleaned by the first round.

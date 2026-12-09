@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P150 release tree has 116,376 verified
-production lines and 273,124 separate verification lines. The configured
-autonomous logical-RS patrol check ran at [`b4bc39c`](https://github.com/baabi-boo/AI-GPU/commit/b4bc39cdcea9372c2915a5a6e58bf27b4975b4c6). The earlier
+Wave 16 is **in progress**. This P151 release tree has 116,455 verified
+production lines and 274,141 separate verification lines. The configured
+audited affine rank-five check ran at [`3afb609`](https://github.com/baabi-boo/AI-GPU/commit/3afb60996d62cad497286f7d9c6f5ceb70a6c33f). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,11 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in audited rank-five affine profile](evidence/b2-wave-16/w16-dxa-audited-affine5.json) passed **381,577** modeled checks.
+Each of two uploads fed two stock consumers: 32 source bytes and 16 fill bytes per consumer.
+A modeled backing-read error preserved exactly 28 acknowledged bytes per consumer; an out-of-range
+offer did not start stock work. See the [design and reproduction guide](../../hw/rtl/dxa/v2/AUDITED_AFFINE5_STOCK.md).
 
 The [opt-in autonomous logical-RS patrol](evidence/b2-wave-16/w16-hbm3e-rs-autonomous-patrol.json) passed **11,002**
 modeled two-round checks and **4,815** in a matching READ-error and explicit-rearm case.
