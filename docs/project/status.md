@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **115,870 / 500,000 production lines** (23.17%) and **271,899 separate verification lines**.
-The configured guarded cold source check used [`8412073`](https://github.com/baabi-boo/AI-GPU/commit/8412073e4458a699ed4c614d829da87d55928aac).
+This release tree counts **116,376 / 500,000 production lines** (23.28%) and **273,124 separate verification lines**.
+The configured autonomous logical-RS patrol check used [`b4bc39c`](https://github.com/baabi-boo/AI-GPU/commit/b4bc39cdcea9372c2915a5a6e58bf27b4975b4c6).
+The [opt-in autonomous logical-RS patrol](evidence/b2-wave-16/w16-hbm3e-rs-autonomous-patrol.json) passed **11,002**
+modeled two-round checks and **4,815** in a matching READ-error and explicit-rearm case.
+One ARM produced two rounds; the second read the modeled data cleaned by the first round.
+Disable prevented a third round; the already-owned read and its original round report still completed.
+See the [guide](../../hw/rtl/hbm3e/RS_AUTONOMOUS_PATROL.md).
+
 The [opt-in guarded cold source](evidence/b2-wave-16/w16-guarded-tensor-job-cold.json) passed **48,176**
 modeled end-to-end checks and **14,386** for a matching final boot READ error.
 The successful run wrote and verified all three source beats through the stock guard.

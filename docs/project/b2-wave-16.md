@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P149 release tree has 115,870 verified
-production lines and 271,899 separate verification lines. The configured
-guarded cold source check ran at [`8412073`](https://github.com/baabi-boo/AI-GPU/commit/8412073e4458a699ed4c614d829da87d55928aac). The earlier
+Wave 16 is **in progress**. This P150 release tree has 116,376 verified
+production lines and 273,124 separate verification lines. The configured
+autonomous logical-RS patrol check ran at [`b4bc39c`](https://github.com/baabi-boo/AI-GPU/commit/b4bc39cdcea9372c2915a5a6e58bf27b4975b4c6). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in autonomous logical-RS patrol](evidence/b2-wave-16/w16-hbm3e-rs-autonomous-patrol.json) passed **11,002**
+modeled two-round checks and **4,815** in a matching READ-error and explicit-rearm case.
+One ARM produced two rounds; the second read the modeled data cleaned by the first round.
+Disable prevented a third round; the already-owned read and its original round report still completed.
+See the [guide](../../hw/rtl/hbm3e/RS_AUTONOMOUS_PATROL.md).
 
 The [opt-in guarded cold source](evidence/b2-wave-16/w16-guarded-tensor-job-cold.json) passed **48,176**
 modeled end-to-end checks and **14,386** for a matching final boot READ error.
