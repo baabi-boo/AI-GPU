@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P162 release tree has 119,717 verified
-production lines and 283,453 separate verification lines. The configured
-modeled K16 memory readback ran at [`77ac7a0`](https://github.com/baabi-boo/AI-GPU/commit/77ac7a09dff593847421c80eda521bc96a416a56). The earlier
+Wave 16 is **in progress**. This P163 release tree has 120,469 verified
+production lines and 284,263 separate verification lines. The configured
+guarded descriptor queue ran at [`10f3e92`](https://github.com/baabi-boo/AI-GPU/commit/10f3e928312eefc2abda55e88ecfd5e30710942b). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P163: Trusted descriptor queue
+
+The [opt-in trusted descriptor queue](evidence/b2-wave-16/w16-guarded-descriptor-queue.json) passed **24,024** checks through the stock doorbell, guarded descriptor service, and completion writer.
+Slot reuse requires two matched successful B responses and acceptance of the separate typed host report. A wrong ID on the second B or an accepted partial high-half tail write did not release either slot.
+See the [design guide](../../hw/rtl/dxa/v2/B2_GUARDED_DESCRIPTOR_QUEUE.md).
 
 ## W16-A: standalone checkpoint
 

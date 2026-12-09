@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **119,717 / 500,000 production lines** (23.94%) and **283,453 separate verification lines**.
-The configured modeled K16 memory readback used [`77ac7a0`](https://github.com/baabi-boo/AI-GPU/commit/77ac7a09dff593847421c80eda521bc96a416a56).
+This release tree counts **120,469 / 500,000 production lines** (24.09%) and **284,263 separate verification lines**.
+The configured guarded descriptor queue used [`10f3e92`](https://github.com/baabi-boo/AI-GPU/commit/10f3e928312eefc2abda55e88ecfd5e30710942b).
+The [opt-in trusted descriptor queue](evidence/b2-wave-16/w16-guarded-descriptor-queue.json) passed **24,024** checks through the stock doorbell, guarded descriptor service, and completion writer.
+Slot reuse requires two matched successful B responses and acceptance of the separate typed host report. A wrong ID on the second B or an accepted partial high-half tail write did not release either slot.
+See the [design guide](../../hw/rtl/dxa/v2/B2_GUARDED_DESCRIPTOR_QUEUE.md).
+
 The [opt-in modeled K16 memory readback](evidence/b2-wave-16/w16-gzip128-tmem-verify.json) passed **51,933** checks across six runs.
 It verifies 64 bytes only after a paid guarded write and a separate matching read from the modeled memory, and distinguishes clean wrong data from a read media error.
 See the [design guide](../../hw/rtl/dxa/v2/GZIP128_TMEM_VERIFY.md).

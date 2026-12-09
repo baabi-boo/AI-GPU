@@ -1,0 +1,165 @@
+{
+  "actual_compiler_dependencies": 22,
+  "actual_frontend_opens": 70,
+  "configured_binary_sha256": "0b360fda95ab4b3e90bca43fb8d573c972511cbac3851c1092bc058dda20f03f",
+  "configured_source": "10f3e928312eefc2abda55e88ecfd5e30710942b",
+  "configured_step_stdout_sha256": {
+    "compile-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "compile-rtl": "41ac4c9702425ca871d34a9560455c0aca5a8565877be140184d8c0173ea684e",
+    "derive-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "fail-second-b": "02c8f5ee7e739c9637659bb991d447cb532ba56dabf9d81b30f99dc79b103ed1",
+    "git-head-after": "97164c186290bc1177bdd1ed8794fca505724cbc11376b85462d848737e9e6a2",
+    "git-head-before": "97164c186290bc1177bdd1ed8794fca505724cbc11376b85462d848737e9e6a2",
+    "git-index-after": "03448faa319bcba563e89adc657afb0fb66a318aa54844548e5218b1f3828fb6",
+    "git-index-before": "03448faa319bcba563e89adc657afb0fb66a318aa54844548e5218b1f3828fb6",
+    "git-root-after": "9ee3361b21d34741877e04e088dd463fd68daf4db2fe0864cf94a3ab8b7c8371",
+    "git-root-before": "9ee3361b21d34741877e04e088dd463fd68daf4db2fe0864cf94a3ab8b7c8371",
+    "git-status-after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-status-before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "link": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "normal": "d15a0a1261e76ffea680cf205d3000b66b5eaf526f1702e8704f8ab1f96c4510",
+    "partial-tail-hi": "4a6bbf61c66349fd0658beaba5fc4a958baa9efafac5e2b0e90a2575d432e002",
+    "runtime-members": "6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def",
+    "split-members": "31854d5ddb4a0019faf7026fce8426993644b545d46af6c895c105bdbbc8b24b",
+    "translate": "d8fed124222fe82eff877ba156c4c15c7a26ca95af346cc5de33877b1b68db11",
+    "version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+    "wrong-second-bid": "2dacc15eae6de8d0467b296eb29fe216077586f22ed8c3a2759edbe94fa979df"
+  },
+  "configured_storage": {
+    "initial_available_bytes": 11283030016,
+    "maximum_sampled_artifact_bytes": 11907003,
+    "minimum_sampled_available_bytes": 11270860800
+  },
+  "configured_summary_sha256": "2946b42ea15509eea8d99d29ebe954d5829df3037f807c9634da71ab382c1eaf",
+  "configured_tracker_preview_sha256": "48d52e30935179bdfc10f3107efab57d8f28cd923f9daf109e9b072b69f50c1a",
+  "configured_tree": "e5e1905c1757c2b5a53f86af23db8e77d1f60fec",
+  "custody": {
+    "archive_sha256": "4bac74acf43ee69dd14f2f6cfe7a2d269769d2e4bcbfd14f4531a579dff9e2f8",
+    "member_ledger_sha256": "378f1b28b2c38bfc9790ad48d09f48e38f3cfe906da9cf805042f1d5a16f40f2",
+    "members": 93
+  },
+  "direct_model_elf_sha256": "efda42e7628c70b377e7316d842a587d8f9a1f05cb41d36e69e6d5364903981e",
+  "evidence_level": "rtl_verified",
+  "generic_leaf_synthesis": {
+    "VX_dxa_v2_b2_descriptor_host_owner": {
+      "generic_cells": 556,
+      "log": "b67fb2d691ed18138c631302ca74c2987469e7878c2205d1f93b7401f21c8162",
+      "netlist": "d9ff0d352bc1baff93b47f52efbffe3fb358d35ecd95413e2fe955e647a5d547",
+      "ports": 41,
+      "source": "61e21d80cd5b209103c03e53b341459bf2b65c381716ab9b07a844bf5958e2b4"
+    },
+    "VX_dxa_v2_b2_descriptor_stage_owner": {
+      "generic_cells": 5120,
+      "log": "7ec73e6ba5a348c2cdd088f8d1eb80c50a7f0dae85c69addccd473612e82e981",
+      "netlist": "dd4b881240cdce1dbe573fe9eda609282b9ad7f0459acc2535f91b8566f6c78b",
+      "ports": 30,
+      "source": "156f080cc4a21397e752c200cd81741efdd96bdc695c0e462e9eb1478ffbddae"
+    }
+  },
+  "inherited_exact_stock_warning_count": 5,
+  "isolated_stage": {
+    "stage": {
+      "binary_sha256": "b8d0539856ad3ca69874fc87731999f43c085800c02ff5a8530b558fe0c9cbfd",
+      "checks": 583,
+      "obj_archive_sha256": "da448a55e7e420022b21b1e0adf3bc486f1405dbe6c798b5539544fa31846234",
+      "scenarios": 13,
+      "stdout_sha256": "b36012c364670429c133aa8fdd55bb2a7598088e8fa8afa06d2d15c184aa050a"
+    }
+  },
+  "milestone": "P163",
+  "modes": {
+    "fail-second-b": {
+      "counts": {
+        "checks": 5900,
+        "cta_writes": 10,
+        "cycles": 348,
+        "dispatches": 1,
+        "host_paid": 1,
+        "observer_reports": 1,
+        "phy_reads": 8,
+        "phy_writes": 2,
+        "real_aw": 2,
+        "real_b": 2,
+        "real_w": 2,
+        "services": 1,
+        "stages": 2,
+        "stock_read": 0,
+        "stored_lines": 1
+      },
+      "stdout_sha256": "02c8f5ee7e739c9637659bb991d447cb532ba56dabf9d81b30f99dc79b103ed1"
+    },
+    "normal": {
+      "counts": {
+        "checks": 11373,
+        "cta_writes": 10,
+        "cycles": 690,
+        "dispatches": 2,
+        "host_paid": 2,
+        "observer_reports": 2,
+        "phy_reads": 10,
+        "phy_writes": 4,
+        "real_aw": 4,
+        "real_b": 4,
+        "real_w": 4,
+        "services": 2,
+        "stages": 2,
+        "stock_read": 27,
+        "stored_lines": 4
+      },
+      "stdout_sha256": "d15a0a1261e76ffea680cf205d3000b66b5eaf526f1702e8704f8ab1f96c4510"
+    },
+    "partial-tail-hi": {
+      "counts": {
+        "checks": 1046,
+        "cta_writes": 0,
+        "cycles": 67,
+        "dispatches": 0,
+        "host_paid": 0,
+        "observer_reports": 0,
+        "phy_reads": 0,
+        "phy_writes": 0,
+        "real_aw": 0,
+        "real_b": 0,
+        "real_w": 0,
+        "services": 0,
+        "stages": 2,
+        "stock_read": 0,
+        "stored_lines": 0
+      },
+      "stdout_sha256": "4a6bbf61c66349fd0658beaba5fc4a958baa9efafac5e2b0e90a2575d432e002"
+    },
+    "wrong-second-bid": {
+      "counts": {
+        "checks": 5705,
+        "cta_writes": 10,
+        "cycles": 339,
+        "dispatches": 1,
+        "host_paid": 0,
+        "observer_reports": 0,
+        "phy_reads": 8,
+        "phy_writes": 2,
+        "real_aw": 2,
+        "real_b": 2,
+        "real_w": 2,
+        "services": 1,
+        "stages": 2,
+        "stock_read": 0,
+        "stored_lines": 1
+      },
+      "stdout_sha256": "2dacc15eae6de8d0467b296eb29fe216077586f22ed8c3a2759edbe94fa979df"
+    }
+  },
+  "mounted_checks": 24024,
+  "mounted_cycles": 1444,
+  "ordered_hdl": 38,
+  "parent": "c445809aa682fba65e4e8bd5826f164d47e83df0",
+  "production_delta": 752,
+  "production_loc": 120469,
+  "production_loc_remaining": 379531,
+  "production_rtl_loc": 111316,
+  "schema_version": 1,
+  "target": "wave16-guarded-descriptor-queue",
+  "verification_delta": 810,
+  "verification_loc_separate": 284263
+}
