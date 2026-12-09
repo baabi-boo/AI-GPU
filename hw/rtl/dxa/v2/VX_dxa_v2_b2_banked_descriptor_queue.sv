@@ -14,7 +14,8 @@ module VX_dxa_v2_b2_banked_descriptor_queue
     parameter logic [63:0] COMPLETION_BASE = 64'h1000,
     parameter int DE_HISTORY_BYTES = 65536,
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
-    parameter logic [CMP_ID_W-1:0] CMP_ID = '0
+    parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
+    parameter bit WIDE_LMEM_WINDOW = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -229,7 +230,8 @@ output wire publish_guard_req_valid,
     VX_dxa_v2_b2_host_descriptor_queue #(
         .META_BASE(META_BASE), .HOST_ID_W(HOST_ID_W), .HOST_ID(HOST_ID),
         .COMPLETION_BASE(COMPLETION_BASE), .DE_HISTORY_BYTES(DE_HISTORY_BYTES),
-        .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID)
+        .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID),
+        .WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW)
     ) host (
         .clk, .reset, .trusted_profile_enabled, .stop_new, .axil, .completion_axi, .dma_bus_if,
         // Only gates new trusted acquisition, never an already-owned AR/R,

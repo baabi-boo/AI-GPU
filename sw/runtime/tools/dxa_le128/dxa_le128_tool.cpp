@@ -59,17 +59,19 @@ constexpr std::string_view usage =
     "pack-deflate for a raw DEFLATE stream (not zlib or gzip). Each result is\n"
     "limited to 1 to 36 decoded bytes. --input-bytes is the exact raw stream\n"
     "or block length, not the image size. No payload is read or validated.\n"
+    "For the opt-in wide simulator only, any pack verb accepts --result-limit 96.\n"
+    "Without that option (or with --result-limit 36), the limit stays 36 bytes.\n"
     "inspect describes one canonical record, not its device eligibility.\n";
 
 enum Option : std::size_t {
     source, shape, extent, element_bits, origin, stride, fill, input_bytes,
     shape0, shape1, extent0, extent1, stride0, stride1, origin0, origin1, axis_option,
-    image_batch, image_step, image_dilation, image_pad, option_count
+    image_batch, image_step, image_dilation, image_pad, result_limit, option_count
 };
 constexpr std::array<std::string_view, option_count> names{
     "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill", "--input-bytes",
     "--shape0", "--shape1", "--extent0", "--extent1", "--stride0", "--stride1", "--origin0", "--origin1",
-    "--axis", "--batch", "--step", "--dilation", "--pad"
+    "--axis", "--batch", "--step", "--dilation", "--pad", "--result-limit"
 };
 
 using OptionMask = std::uint32_t;
@@ -94,7 +96,8 @@ constexpr auto affine_required = common_required | option_bits(axis_option);
 constexpr auto im2col_required = affine_required | option_bits(image_batch, image_step, image_dilation);
 constexpr auto image_pair_options = option_bits(image_step, image_dilation, image_pad);
 constexpr auto origin_options = option_bits(origin, origin0, origin1);
-constexpr std::uint64_t max_result_bytes = 36;
+constexpr std::uint64_t default_result_bytes = 36;
+constexpr std::uint64_t wide_result_bytes = 96;
 
 enum class AxisLayout { single, named_pair, repeated };
 enum class RecordKind { plain, compressed, im2col };
@@ -226,7 +229,7 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
             return fail(invalid, err, mode.unknown_option);
         const auto j = static_cast<std::size_t>(it - names.begin());
         const auto mask = option_bit(j);
-        if (((mode.required | mode.optional) & mask) == 0)
+        if (((mode.required | mode.optional | option_bit(result_limit)) & mask) == 0)
             return fail(invalid, err, mode.unknown_option);
         if (j != axis_option && (seen & mask) != 0)
             return fail(invalid, err, "repeated option", names[j]);
@@ -256,6 +259,10 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
             return fail(invalid, err, "missing required option", names[i]);
     }
 
+    const auto max_result_bytes = (seen & option_bit(result_limit)) != 0
+        ? numbers[result_limit] : default_result_bytes;
+    if (max_result_bytes != default_result_bytes && max_result_bytes != wide_result_bytes)
+        return fail(invalid, err, "--result-limit must be 36 or 96");
     const auto bits = numbers[element_bits];
     if (bits != 8 && bits != 16 && bits != 32)
         return fail(invalid, err, "--element-bits must be 8, 16, or 32");
@@ -287,7 +294,9 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
         if (axis.extent > std::numeric_limits<std::uint16_t>::max())
             return fail(invalid, err, "field-width:", names[repeated ? axis_option : fields.extent]);
         if (axis.extent == 0 || axis.extent > max_result_bytes / result_bytes)
-            return fail(invalid, err, "packed profile result must be 1 to 36 bytes");
+            return fail(invalid, err, max_result_bytes == wide_result_bytes
+                ? "packed profile result must be 1 to 96 bytes"
+                : "packed profile result must be 1 to 36 bytes");
         result_bytes *= axis.extent;
         auto& dest = desc.axes[i];
         dest.extent = static_cast<std::uint16_t>(axis.extent);

@@ -7,7 +7,9 @@ module VX_dxa_guarded_sim_top
     import VX_gpu_pkg::*;
     import VX_dxa_v2_b2_descriptor_queue_pkg::*;
     import VX_dxa_v2_b2_guarded_transport_pkg::*;
-(
+#(
+    parameter bit WIDE_LMEM_WINDOW = 1'b0
+) (
     input wire clk,
     input wire reset,
     input wire stop_new,
@@ -233,7 +235,9 @@ module VX_dxa_guarded_sim_top
     wire [2:0][1:0] unused_cta_outcome;
     wire [2:0][13:0] unused_cta_bytes;
 
-    VX_dxa_v2_b2_banked_descriptor_queue #(.DE_HISTORY_BYTES(512),.HOST_ID(6'h19)) queue (
+    VX_dxa_v2_b2_banked_descriptor_queue #(
+        .DE_HISTORY_BYTES(512),.HOST_ID(6'h19),.WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW)
+    ) queue (
         .clk,.reset,.trusted_profile_enabled(1'b1),.stop_new,.axil,.completion_axi(cmp),.ingress_enabled(1'b1),
         .ingest_valid,.ingest_ready,.ingest_ticket,.ingest_epoch,.ingest_tag,.ingest_rsp_valid,.ingest_rsp_ready,
         .ingest_rsp_ticket,.ingest_rsp_epoch,.ingest_rsp_tag,.ingest_rsp_status,.ingest_rsp_meta_beats,

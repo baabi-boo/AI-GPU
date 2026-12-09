@@ -11,7 +11,8 @@ module VX_dxa_v2_b2_guarded_descriptor_queue
     parameter logic [63:0] COMPLETION_BASE = 64'h1000,
     parameter int DE_HISTORY_BYTES = 65536,
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
-    parameter logic [CMP_ID_W-1:0] CMP_ID = '0
+    parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
+    parameter bit WIDE_LMEM_WINDOW = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -158,6 +159,9 @@ output wire publish_guard_req_valid,
     wire [63:0] retire_ticket;
     wire [31:0] retire_epoch;
     wire slot_b = !dispatch_ticket[6];
+    // Revalidate against the same fixed profile after staging.
+    wire [13:0] lmem_window_end = WIDE_LMEM_WINDOW
+        ? (slot_b ? 14'h19c : 14'h09c) : (slot_b ? 14'h160 : 14'h060);
     wire stage_internal_ready;
     assign stage_ready = source_in_scope && stage_internal_ready;
     wire stage_to_owner = stage_valid && source_in_scope;
@@ -216,7 +220,7 @@ output wire publish_guard_req_valid,
         .publish_payload_window_end(slot_b ? 32'h600 : 32'h380),
         .publish_lmem_base(slot_b ? 13'h13c : 13'h03c),
         .publish_lmem_window_base(slot_b ? 14'h120 : 14'h020),
-        .publish_lmem_window_end(slot_b ? 14'h160 : 14'h060),
+        .publish_lmem_window_end(lmem_window_end),
         .publish_cta_mask(CTA_MASK),
         .publish_tag(desc.tag),
         .publish_rank(desc.rank),

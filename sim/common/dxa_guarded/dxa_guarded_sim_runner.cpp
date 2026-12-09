@@ -15,8 +15,15 @@ constexpr std::uint64_t cycle_limit = 16'000;
 constexpr std::array<std::uint32_t, 2> payload_base{0x200,0x480};
 // These are the stock queue's two byte windows, not independent allocator state.
 constexpr std::array<std::uint16_t, 2> destination{0x03c,0x13c};
+#ifdef VX_DXA_WIDE_LMEM_WINDOW
+constexpr std::array<std::uint16_t, 2> destination_end{0x09c,0x19c};
+#else
 constexpr std::array<std::uint16_t, 2> destination_end{0x060,0x160};
+#endif
 constexpr std::size_t lsu_row_bytes = 32;
+constexpr auto max_lsu_rows = (destination[0]%lsu_row_bytes+max_result_bytes+lsu_row_bytes-1)/lsu_row_bytes;
+static_assert(destination[0]%lsu_row_bytes==destination[1]%lsu_row_bytes);
+static_assert(max_lsu_rows*4<=0x40);
 static_assert(destination_end[0]-destination[0]==max_result_bytes
     && destination_end[1]-destination[1]==max_result_bytes);
 static_assert(destination_end[0]<destination[1] && destination_end[1]<=4096);
@@ -52,7 +59,7 @@ bool profile_accepts(const le128::Descriptor& d) noexcept {
         return false;
     auto bytes=std::uint32_t{1} << d.element_log2;
     for (unsigned axis=0;axis<d.rank;++axis) {
-        // Each successful step is at most 36; the next canonical extent
+        // Each successful step is at most max_result_bytes; the next extent
         // fits in eight bits, so the product also fits before checking it.
         bytes*=d.axes[axis].extent;
         if (bytes==0 || bytes>max_result_bytes) return false;
@@ -398,7 +405,7 @@ class Engine {
             }
             for(std::size_t c=0;c<selected_ctas.size();++c) {
                 auto current=std::size_t{destination[j]};
-                auto tag=static_cast<std::uint8_t>(0xc0+4*j+2*c);
+                auto tag=static_cast<std::uint8_t>(0xc0+max_lsu_rows*(2*j+c));
                 Readback bytes{};
                 while(current<end) {
                     const auto row=read_row(selected_ctas[c],static_cast<std::uint8_t>(current/lsu_row_bytes),tag++);

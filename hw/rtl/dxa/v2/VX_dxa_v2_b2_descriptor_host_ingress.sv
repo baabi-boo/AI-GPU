@@ -7,7 +7,8 @@ module VX_dxa_v2_b2_descriptor_host_ingress
 #(
     parameter logic [31:0] META_BASE = 32'h8000,
     parameter integer AXI_ID_WIDTH = 6,
-    parameter logic [AXI_ID_WIDTH-1:0] AXI_ID = '0
+    parameter logic [AXI_ID_WIDTH-1:0] AXI_ID = '0,
+    parameter bit WIDE_LMEM_WINDOW = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -88,7 +89,9 @@ module VX_dxa_v2_b2_descriptor_host_ingress
     wire [31:0] payload_end = slot_q ? 32'h600 : 32'h380;
     wire [12:0] lmem_base = slot_q ? 13'h13c : 13'h03c;
     wire [13:0] lmem_start = slot_q ? 14'h120 : 14'h020;
-    wire [13:0] lmem_end = slot_q ? 14'h160 : 14'h060;
+    // Match the fixed publish lease; descriptor bytes cannot enlarge it.
+    wire [13:0] lmem_end = WIDE_LMEM_WINDOW
+        ? (slot_q ? 14'h19c : 14'h09c) : (slot_q ? 14'h160 : 14'h060);
 
     wire command_match = (staged_desc.tag === tag_q)
         && (command_lmem === lmem_base) && (command_cta_mask === CTA_MASK);

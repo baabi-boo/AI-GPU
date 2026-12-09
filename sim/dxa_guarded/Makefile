@@ -6,7 +6,18 @@ include $(ROOT_DIR)/config.mk
 SIM_SRC := $(VORTEX_HOME)/sim/common/dxa_guarded
 RTL_ROOT := $(VORTEX_HOME)/hw/rtl
 BUILD_HW := $(abspath $(ROOT_DIR)/hw)
+DXA_GUARDED_WIDE ?= 0
+ifeq ($(DXA_GUARDED_WIDE),1)
+STATE := $(CURDIR)/.dxa-guarded-sim-wide
+EXE := dxa-guarded-sim-wide
+DXA_WIDE_HDL := "-GWIDE_LMEM_WINDOW=1'b1"
+DXA_WIDE_CPP := -DVX_DXA_WIDE_LMEM_WINDOW
+else ifeq ($(DXA_GUARDED_WIDE),0)
 STATE := $(CURDIR)/.dxa-guarded-sim
+EXE := dxa-guarded-sim
+else
+$(error DXA_GUARDED_WIDE must be 0 or 1)
+endif
 MODEL_DIR := $(STATE)/obj
 MODEL := VVX_dxa_guarded_sim_top
 RUNTIME_IMAGE := $(STATE)/runtime-image
@@ -27,7 +38,7 @@ STRICT_CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Wconversion -Wsign-conversion -
 
 .PHONY: all p170-profile clean
 .DELETE_ON_ERROR:
-all: dxa-guarded-sim
+all: $(EXE)
 
 p170-profile:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = 64
@@ -45,7 +56,7 @@ $(STATE)/runtime-ready: $(RUNTIME_SRC)/Makefile   $(RUNTIME_SRC)/common/dxa_tran
 $(MODEL_DIR)/$(MODEL).mk: $(RTL_SPEC) $(RTL_FILES) $(FRONTEND_CONFIG) Makefile | p170-profile $(MODEL_DIR)
 	"$(VLT)" --version >"$(STATE)/version.log"
 	@grep -Eq '^Verilator 5.050([[:space:]]|$$)' "$(STATE)/version.log"
-	"$(VLT)" --cc --output-split 20000 --Mdir "$(MODEL_DIR)" --language 1800-2012 		--assert -Wall -Wno-fatal -DASSERTIONS -DSIMULATION -DNDEBUG -DVX_CFG_XLEN=64 -DVX_CFG_XLEN_64 		$(addprefix -I,$(FRONTEND_INCLUDES)) "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" 		--top-module VX_dxa_guarded_sim_top $(RTL_FILES) >"$(STATE)/translate.log" 2>&1 		|| { cat "$(STATE)/translate.log"; exit 1; }
+	"$(VLT)" --cc --output-split 20000 --Mdir "$(MODEL_DIR)" --language 1800-2012 		--assert -Wall -Wno-fatal -DASSERTIONS -DSIMULATION -DNDEBUG -DVX_CFG_XLEN=64 -DVX_CFG_XLEN_64 		$(addprefix -I,$(FRONTEND_INCLUDES)) "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" 		--top-module VX_dxa_guarded_sim_top $(DXA_WIDE_HDL) $(RTL_FILES) >"$(STATE)/translate.log" 2>&1 		|| { cat "$(STATE)/translate.log"; exit 1; }
 
 $(STATE)/model-ready: $(MODEL_DIR)/$(MODEL).mk $(SIM_SRC)/split_no_pch.mk | $(STATE)
 	$(MAKE) -C "$(MODEL_DIR)" -j1 -f "$(MODEL).mk" -f "$(SIM_SRC)/split_no_pch.mk" 		VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OBJCACHE= CXX="$(CXX)" LINK="$(CXX)" 		'AR=$(AR) --thin' OPT_FAST=-O0 OPT_SLOW=-O0 "$(MODEL)__ALL.a" libverilated.a 		>"$(STATE)/compile-rtl.log" 2>&1 || { cat "$(STATE)/compile-rtl.log"; exit 1; }
@@ -54,9 +65,9 @@ $(STATE)/model-ready: $(MODEL_DIR)/$(MODEL).mk $(SIM_SRC)/split_no_pch.mk | $(ST
 	touch "$@"
 
 $(STATE)/%.o: $(SIM_SRC)/%.cpp $(MODEL_DIR)/$(MODEL).mk $(STATE)/runtime-ready | $(STATE)
-	$(CXX) $(STRICT_CXXFLAGS) -I"$(MODEL_DIR)" -I"$(HOST_INCLUDE)" 		-isystem "$(VLT_INC)" -isystem "$(VLT_INC)/vltstd" -MMD -MF "$(@:.o=.d)" -c "$<" -o "$@"
+	$(CXX) $(STRICT_CXXFLAGS) $(DXA_WIDE_CPP) -I"$(MODEL_DIR)" -I"$(HOST_INCLUDE)" 		-isystem "$(VLT_INC)" -isystem "$(VLT_INC)/vltstd" -MMD -MF "$(@:.o=.d)" -c "$<" -o "$@"
 
-dxa-guarded-sim: $(OBJS) $(STATE)/model-ready $(STATE)/runtime-ready
+$(EXE): $(OBJS) $(STATE)/model-ready $(STATE)/runtime-ready
 	$(CXX) $(OBJS) $(HOST_ARCHIVES) "$(MODEL_DIR)/$(MODEL)__ALL.a" "$(MODEL_DIR)/libverilated.a" 		-pthread -lpthread -latomic -o "$@.tmp"
 	mv -- "$@.tmp" "$@"
 
@@ -64,4 +75,4 @@ dxa-guarded-sim: $(OBJS) $(STATE)/model-ready $(STATE)/runtime-ready
 
 clean:
 	rm -rf -- "$(STATE)"
-	rm -f -- dxa-guarded-sim dxa-guarded-sim.tmp
+	rm -f -- "$(EXE)" "$(EXE).tmp"

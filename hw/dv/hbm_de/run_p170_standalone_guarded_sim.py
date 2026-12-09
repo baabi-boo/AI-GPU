@@ -72,8 +72,10 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     image=state/"runtime-image"; elf=app/"dxa-guarded-sim"
     need(h(app/"Makefile")==roles[Path("sim/dxa_guarded/Makefile")],"unbound configured simulator makefile")
     need(h(build/RT/"Makefile")==roles[RT/"Makefile"],"unbound configured runtime makefile")
+    wide_spec=extension.get("wide_model") if extension is not None else None
+    wstate=app/".dxa-guarded-sim-wide"; welf=app/"dxa-guarded-sim-wide"
     need(not any(p.exists() or p.is_symlink() for p in
-                (state,elf,*(build/RT/("libvortex-"+n+".a") for n in PACKS))),"non-fresh optional build")
+                (state,elf,wstate,welf,*(build/RT/("libvortex-"+n+".a") for n in PACKS))),"non-fresh optional build")
     tmp=out/"tmp"; tmp.mkdir()
     env={"PATH":"/usr/bin:/bin","HOME":os.environ["HOME"]} if "HOME" in os.environ else {"PATH":"/usr/bin:/bin"}
     env.update(LC_ALL="C",CCACHE_DISABLE="1",PYTHONDONTWRITEBYTECODE="1",TMPDIR=str(tmp),VERILATOR_ROOT=str(vr))
@@ -88,8 +90,12 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     scope=NamedScope(out,env)
     head=prior["checkout"](scope,src,roles,"before")
     target="wave16-dxa-guarded-sim-test" if extension is None else extension["target"]
-    log=scope.exec("cli-entry",("/usr/bin/make","-C",build,"-j1",target,
+    jobs="-j8" if wide_spec is not None else "-j1"
+    log=scope.exec("cli-entry",("/usr/bin/make","-C",build,jobs,target,
         "W16_VERILATOR="+str(ver),"CXX=/usr/bin/g++","AR=/usr/bin/ar"),out,maximum=480)
+    if wide_spec is not None:
+        need(log.count(b"-j1 wave16-dxa-guarded-sim-wide wave16-dxa-payload-image-sim-test ")==1,
+             "wide/default host archive builds must be serialized")
     def cli_evidence(marker,artifact,expected,area=app):
         need(log.splitlines().count(marker)==1,"missing exact public CLI verification "+target)
         destinations=re.findall(rb"^"+re.escape(artifact)+rb": (.*)$",log,re.M)
@@ -133,6 +139,14 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     roots={"repository":src,"configured":build,"kit":kit}
     opened={roots[k]/n:v for k,n,v in stock["OPENED"] if k!="generated"}
     opened.update({p:roles[p.relative_to(src)] for p in frontier[49:]})
+    if wide_spec is not None:
+        # P181 owns exactly these previously-pinned endpoints. Historical
+        # replay uses the older checkout and still requires its old bytes.
+        for name in ("descriptor_host_ingress","guarded_descriptor_queue",
+                     "host_descriptor_queue","banked_descriptor_queue"):
+            role=Path("hw/rtl/dxa/v2")/("VX_dxa_v2_b2_"+name+".sv")
+            need(src/role in opened and role in roles,"unknown stock profile endpoint")
+            opened[src/role]=roles[role]
     records=(model_dir/(MODEL+"__verFiles.dat")).read_text().splitlines()
     commands=[shlex.split(row) for row in records if row.startswith("C ")]
     need(len(commands)==1 and len(commands[0])==2,"ambiguous actual command")
@@ -230,6 +244,83 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
             extra_receipts[label]={"stdout_sha256":digest,"binary_sha256":h(extra)}
         if extra_receipts:
             tool_details["additional_tool_units"]=extra_receipts
+    wide_details={}
+    wide_cases=None
+    wmodel=wstate/"obj"
+    if wide_spec is not None:
+        wide_cases,wide_files=cli_evidence(wide_spec["marker"],wide_spec["artifact"],wide_spec["files"])
+        need(wide_cases.parent.parent==app and wide_cases.parent.name.startswith("wide-test."),
+             "unexpected wide fixture directory")
+        need(re.match(rb"Verilator 5\.050(?:\s|$)",(wstate/"version.log").read_bytes()),
+             "wrong actual wide translator")
+        need(len(warn.check_stock_diagnostics((wstate/"translate.log").read_text()))==5,
+             "wide diagnostics differ")
+        wf=(wmodel/(MODEL+"__verFiles.dat")).read_text().splitlines()
+        wc=[shlex.split(line) for line in wf if line.startswith("C ")]
+        need(len(wc)==1 and len(wc[0])==2,"ambiguous wide translation")
+        wa=list(model_flags)
+        wa[wa.index(str(model_dir))]=str(wmodel)
+        wa.insert(wa.index("VX_dxa_guarded_sim_top")+1,"-GWIDE_LMEM_WINDOW=1'b1")
+        literal="-GWIDE_LMEM_WINDOW=1'b1"
+        need(wc[0][1].count(" "+literal+" ")==1,"missing or ambiguous explicit wide profile")
+        # Verilator's .dat prints argument spelling but no shell quoting.
+        normalized=wc[0][1].replace(literal,chr(34)+literal+chr(34),1)
+        need(shlex.split(normalized)==wa,"unexpected wide translation argv")
+        wopened={}
+        for line in wf:
+            if not line.startswith("S "):continue
+            fields=shlex.split(line)
+            need(len(fields)==9 and fields[1].isdigit(),"bad actual wide open row")
+            role=Path(fields[-1])
+            need(role in opened and role not in wopened and role.stat().st_size==int(fields[1]),
+                 "unbound wide model open")
+            wopened[role]=h(role)
+        need(wopened==opened and len(wopened)==85,"wide translation source closure drift")
+        need(h(wmodel/(MODEL+".h"))==wide_spec["header"],"wide ABI drift")
+        need(not any(p.name.endswith((".gch",".pch","__ALL.cpp")) for p in wmodel.iterdir()),
+             "unexpected wide unity/PCH")
+        wimage=wstate/"runtime-image"
+        wlib=[]
+        for name in PACKS:
+            lib=wimage/"lib"/("libvortex-"+name+".a")
+            hdr=wimage/"include"/(name.replace("-","_")+".h")
+            need(h(lib)==package[name]["archive_sha256"] and h(hdr)==package[name]["header_sha256"],
+                 "wide installed package differs")
+            wlib.append(str(lib))
+        wlink=[shlex.split(line.decode()) for line in log.splitlines()
+               if b'-o "dxa-guarded-sim-wide.tmp"' in line and b"-latomic" in line]
+        we=[str(wstate/(n+".o")) for n in OBJ_NAMES]
+        need(wlink==[["/usr/bin/g++",*we,*wlib,str(wmodel/(MODEL+"__ALL.a")),str(wmodel/"libverilated.a"),
+                      "-pthread","-lpthread","-latomic","-o","dxa-guarded-sim-wide.tmp"]],
+             "wide executable not linked to its own model and exact archives")
+        wdeps={}
+        for role,name in (("split",MODEL+"__ALL.a"),("runtime","libverilated.a")):
+            raw=scope.exec("wide-"+role+"-members",("/usr/bin/ar","t","obj/"+name),wstate)
+            need(sha256(raw).hexdigest()==wide_spec[role],"actual wide members differ")
+            for member in raw.decode().splitlines():
+                obj=(wstate/member).resolve(strict=True)
+                need(obj.parent==wmodel and member not in wdeps and obj.suffix==".o","unbound wide object recipe")
+                wdeps[member]=h(obj.with_suffix(".d"))
+        need(len(wdeps)==wide_spec["objects"] and
+             sha256(json.dumps(wdeps,sort_keys=True,indent=2).encode()).hexdigest()==wide_spec["deps"],
+             "wide model compile dependencies differ")
+        wcpp={}
+        for part,obj in zip(OBJ_NAMES,we,strict=True):
+            cmd=[shlex.split(line.decode()) for line in log.splitlines()
+                 if ("-o \""+obj+"\"").encode() in line and line.startswith(b"/usr/bin/g++ ")]
+            need(len(cmd)==1 and cmd[0].count("-DVX_DXA_WIDE_LMEM_WINDOW")==1 and
+                 "-I"+str(wmodel) in cmd[0] and cmd[0][-3:]==[str(src/SIM/(part+".cpp")),"-o",obj],
+                 "unbound wide C++ profile")
+            d=wstate/(part+".d")
+            fields=d.read_text().replace(chr(92)+chr(10)," ").split()
+            old=(state/(part+".d")).read_text().replace(chr(92)+chr(10)," ").split()
+            need(fields[:2]==[obj+":",str(src/SIM/(part+".cpp"))] and
+                 set(fields[2:])=={v.replace(str(state),str(wstate),1) if v.startswith(str(state)+"/") else v for v in old[2:]},
+                 "wide C++ consumer include closure drift")
+            wcpp[part]=h(d)
+        wide_details={"wide_model":{"binary_sha256":h(welf),"header_sha256":wide_spec["header"],
+            "files":wide_files,"objects":wide_spec["objects"],"opened":85,"compile_roles":wdeps,
+            "consumer_dependencies":wcpp}}
     payload_exe=None
     if extension is not None and "payload_builder" in extension:
         spec=extension["payload_builder"]
@@ -264,7 +355,7 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     deps={}
     for name,objarchive in (("split",model_dir/(MODEL+"__ALL.a")),("runtime",model_dir/"libverilated.a")):
         raw=scope.exec(name+"-members",("/usr/bin/ar","t",objarchive.relative_to(state)),state)
-        need(sha256(raw).hexdigest()==EVIDENCE[name],"different actual native members")
+        need(sha256(raw).hexdigest()==evidence[name],"different actual native members")
         for role in raw.decode().splitlines():
             p=(state/role).resolve(strict=True)
             need(p.parent==model_dir and role not in deps and p.suffix==".o","unbound model recipe role")
@@ -322,6 +413,15 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     # does not affect the already linked executable or the separate unit.
     model_dir.rename(proof/"obj")
     need(h(proof/"obj"/(MODEL+".h"))==evidence["header"],"object custody lost the actual ABI")
+    if wide_cases is not None:
+        wr=proof/"wide"; wr.mkdir()
+        for f in sorted(wide_cases.iterdir()):shutil.copy2(f,wr/f.name)
+        for name in ("translate.log","compile-rtl.log","split.members.log","runtime.members.log"):
+            shutil.copy2(wstate/name,wr/name)
+        shutil.copy2(welf,wr/welf.name)
+        need(h(wr/welf.name)==wide_details["wide_model"]["binary_sha256"],"wide linker custody broken")
+        wmodel.rename(wr/"obj")
+        need(h(wr/"obj"/(MODEL+".h"))==wide_spec["header"],"wide object custody broken")
     receipt=shared["archive_phase"](scope,"cli-proof")
     need(prior["checkout"](scope,src,roles,"after")==head,"configured snapshot diverged")
     checked(bound|kit_pins|support|native)
@@ -330,7 +430,7 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         "consumer_dependency_sha256":consumer_roles,"binary_sha256":h(elf),"cli_file_sha256":test_inputs,
         **({"size_cli_file_sha256":size_inputs} if size_inputs is not None else {}),
         **({"snappy_cli_file_sha256":snappy_inputs} if snappy_inputs is not None else {}),
-        **tool_details,
+        **tool_details,**wide_details,
         "helper_unit_stdout_sha256":sha256(unit_log).hexdigest(),"helper_unit_binary_sha256":h(unit),
         "packages":package,"custody":receipt,"storage":{"initial_available_bytes":scope.start,
         "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak,

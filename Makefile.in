@@ -2946,7 +2946,7 @@ wave16-dxa-transport-client:
 .PHONY: wave16-dxa-guarded-sim wave16-dxa-guarded-sim-test
 wave16-dxa-guarded-sim:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
-	$(MAKE) -C sim/dxa_guarded W16_VERILATOR="$(W16_VERILATOR)" all
+	$(MAKE) -C sim/dxa_guarded DXA_GUARDED_WIDE=0 W16_VERILATOR="$(W16_VERILATOR)" all
 
 wave16-dxa-guarded-sim-test: wave16-dxa-guarded-sim
 	@set -eu; \
@@ -3074,3 +3074,21 @@ wave16-dxa-payload-image-sim-test: wave16-dxa-payload-image-test wave16-dxa-le12
 	    --builder "$(CURDIR)/sw/runtime/dxa-payload-image" --author "$(CURDIR)/sw/runtime/dxa-le128" \
 	    --simulator "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim" --out "$$d/results"; \
 	printf 'P180 image-to-simulator artifacts: %s\n' "$$d/results"
+
+# Explicitly select the wider stock LMEM profile in a separate build.
+.PHONY: wave16-dxa-guarded-sim-wide wave16-dxa-guarded-sim-wide-test
+wave16-dxa-guarded-sim-wide:
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	$(MAKE) -C sim/dxa_guarded DXA_GUARDED_WIDE=1 all W16_VERILATOR="$(W16_VERILATOR)"
+
+# Both apps install the same host archive set. Serialize their configured
+# builds even when a caller runs this aggregate target with make -j.
+wave16-dxa-guarded-sim-wide-test:
+	$(MAKE) -j1 wave16-dxa-guarded-sim-wide wave16-dxa-payload-image-sim-test W16_VERILATOR="$(W16_VERILATOR)"
+	@set -eu; \
+	d=$$(mktemp -d "$(CURDIR)/sim/dxa_guarded/wide-test.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_guarded_wide_cli.py" \
+	    --builder "$(CURDIR)/sw/runtime/dxa-payload-image" --author "$(CURDIR)/sw/runtime/dxa-le128" \
+	    --legacy "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim" --wide "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim-wide" \
+	    --out "$$d/results"; \
+	printf 'P181 wide simulator artifacts: %s\n' "$$d/results"

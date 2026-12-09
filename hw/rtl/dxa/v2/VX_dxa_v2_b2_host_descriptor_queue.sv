@@ -12,7 +12,8 @@ module VX_dxa_v2_b2_host_descriptor_queue
     parameter logic [63:0] COMPLETION_BASE = 64'h1000,
     parameter int DE_HISTORY_BYTES = 65536,
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
-    parameter logic [CMP_ID_W-1:0] CMP_ID = '0
+    parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
+    parameter bit WIDE_LMEM_WINDOW = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -128,7 +129,8 @@ output wire publish_guard_req_valid,
     stage_desc_t incoming;
 
     VX_dxa_v2_b2_descriptor_host_ingress #(
-        .META_BASE(META_BASE), .AXI_ID_WIDTH(HOST_ID_W), .AXI_ID(HOST_ID)
+        .META_BASE(META_BASE), .AXI_ID_WIDTH(HOST_ID_W), .AXI_ID(HOST_ID),
+        .WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW)
     ) ingress (
         .clk, .reset, .protected_enable(ingress_enabled && trusted_profile_enabled),
         .stop_new, .queue_parked(parked), .queue_staged_tail(staged_tail), .queue_slot_live(slot_live),
@@ -146,7 +148,8 @@ output wire publish_guard_req_valid,
     // an existing held command or changing a prior host retirement.
     VX_dxa_v2_b2_guarded_descriptor_queue #(
         .COMPLETION_BASE(COMPLETION_BASE), .DE_HISTORY_BYTES(DE_HISTORY_BYTES),
-        .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID)
+        .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID),
+        .WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW)
     ) queue (
         .clk, .reset, .trusted_profile_enabled, .stop_new(stop_new || ingress_protocol_fault),
         .axil, .completion_axi,

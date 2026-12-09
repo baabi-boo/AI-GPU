@@ -91,9 +91,18 @@ void report(const sim::SimulationResult& r) {
 } // namespace
 
 int main(int argc,char** argv) {
-    constexpr const char* usage="Usage: dxa-guarded-sim A.le128 A.payload B.le128 B.payload\n"
+    constexpr const char* usage=
+#ifdef VX_DXA_WIDE_LMEM_WINDOW
+        "Usage: dxa-guarded-sim-wide A.le128 A.payload B.le128 B.payload\n"
+#else
+        "Usage: dxa-guarded-sim A.le128 A.payload B.le128 B.payload\n"
+#endif
         "Provide two 128-byte canonical LE128 records and two 384-byte payload images.\n"
+#ifdef VX_DXA_WIDE_LMEM_WINDOW
+        "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-96 result bytes each with 8-, 16- or 32-bit elements.\n";
+#else
         "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-36 result bytes each with 8-, 16- or 32-bit elements.\n";
+#endif
     if(argc==2 && std::string_view(argv[1])=="--help") {
         std::cout<<usage;
         return 0;

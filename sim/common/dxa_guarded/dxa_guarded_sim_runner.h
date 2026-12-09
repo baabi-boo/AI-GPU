@@ -11,7 +11,11 @@
 namespace vortex::dxa::sim {
 
 inline constexpr std::size_t payload_width = 384;
+#ifdef VX_DXA_WIDE_LMEM_WINDOW
+inline constexpr std::size_t max_result_bytes = 96;
+#else
 inline constexpr std::size_t max_result_bytes = 36;
+#endif
 using Payload = std::array<std::uint8_t, payload_width>;
 struct Readback {
     std::array<std::uint8_t, max_result_bytes> bytes{};
