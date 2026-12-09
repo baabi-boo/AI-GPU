@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P176 release tree has 124,767 verified
-production lines and 292,602 separate verification lines. The configured
-raw DEFLATE round trip ran at [`3069b0d`](https://github.com/baabi-boo/AI-GPU/commit/3069b0d99e4721e3292af097448e26e155588e39). The earlier
+Wave 16 is **in progress**. This P177 release tree has 124,821 verified
+production lines and 292,910 separate verification lines. The configured
+rank-two affine round trip ran at [`8e466a8`](https://github.com/baabi-boo/AI-GPU/commit/8e466a826d9eff0eeda46abb57703c2b6ba97da3). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P177: Author and read plain rank-two affine tiles
+
+The [two-dimensional affine round trip](evidence/b2-wave-16/w16-dxa-le128-affine2-tool.json) creates plain rank-two records and checks the stock modeled reads.
+The CLI suite passed **230** checks across both-selected-CTA readback, mixed ranks, a full-physical-shape span denial, and the rank-one-only compression limit.
+See the [descriptor authoring guide](guarded-le128-tool.md).
 
 ## P176: Author and model raw DEFLATE streams
 

@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,767 / 500,000 production lines** (24.95%) and **292,602 separate verification lines**.
-The configured raw DEFLATE round trip used [`3069b0d`](https://github.com/baabi-boo/AI-GPU/commit/3069b0d99e4721e3292af097448e26e155588e39).
+This release tree counts **124,821 / 500,000 production lines** (24.96%) and **292,910 separate verification lines**.
+The configured rank-two affine round trip used [`8e466a8`](https://github.com/baabi-boo/AI-GPU/commit/8e466a826d9eff0eeda46abb57703c2b6ba97da3).
+The [two-dimensional affine round trip](evidence/b2-wave-16/w16-dxa-le128-affine2-tool.json) creates plain rank-two records and checks the stock modeled reads.
+The CLI suite passed **230** checks across both-selected-CTA readback, mixed ranks, a full-physical-shape span denial, and the rank-one-only compression limit.
+See the [descriptor authoring guide](guarded-le128-tool.md).
+
 The [raw DEFLATE round trip](evidence/b2-wave-16/w16-dxa-le128-deflate-tool.json) creates descriptors with `pack-deflate` and runs caller blocks through the stock modeled decoder.
 Its **218** CLI checks covered fixed-Huffman and stored-block readbacks and separate rejection tests for malformed, truncated, zlib-wrapped, and out-of-window inputs.
 See the [descriptor authoring guide](guarded-le128-tool.md).

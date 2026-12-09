@@ -108,6 +108,33 @@ reported 32, and the zlib-wrapped case reported zero for the rejected slot.
 These failure reports were not readbacks. The proof does not qualify
 physical hardware, all valid DEFLATE streams, or every wrapped format.
 
+## Author a plain rank-two tile
+
+```sh
+./sw/runtime/dxa-le128 pack-affine2 --source 0x22a --element-bits 16 \
+  --shape0 3 --extent0 4 --stride0 3 --origin0 -1 \
+  --shape1 3 --extent1 3 --stride1 21 --origin1 1 --fill 0x9bde > A.le128
+```
+
+Both shapes, extents, and byte strides are explicit. Origins and fill default
+to zero; a zero stride repeats an address for in-bounds coordinates along
+that axis. Rank-two output
+is dense with axis 0 fastest, and `extent0 × extent1 × element_bytes` must fit
+the same 1–36-byte result limit. The stock source check uses the *full*
+physical shape. This authoring mode is plain only; the three raw compression
+commands still create rank-one records.
+
+```sh
+make wave16-dxa-le128-affine2-roundtrip-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The [P177 evidence](evidence/b2-wave-16/w16-dxa-le128-affine2-tool.json) binds [`8e466a8`](https://github.com/baabi-boo/AI-GPU/commit/8e466a826d9eff0eeda46abb57703c2b6ba97da3) to 230 checks in
+11 CLI processes and 49 separate C++ checks across 33 cases.
+Modeled readback covered both a 24/36-byte pair and a mixed 6/4-byte pair.
+The rejected B descriptor differed by one source byte: its tile accesses
+would fit, but its full physical shape did not. This is optional modeled
+execution, not a physical GPU or bandwidth result.
+
 ## Test the full path
 
 ```sh

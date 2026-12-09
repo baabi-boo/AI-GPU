@@ -31,7 +31,7 @@ To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 
 | Input | Exact size | Meaning |
 |---|---:|---|
-| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a rank-one result without swizzle or im2col, plain, raw Snappy, raw LZ4, or raw DEFLATE. |
+| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a result without swizzle or im2col. Plain records allow rank one or two; raw Snappy, LZ4, and DEFLATE remain rank one. |
 | `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
 
 For compressed input, set the LE128 compression flag and the matching raw codec,
@@ -50,7 +50,7 @@ make wave16-dxa-guarded-sim-snappy-test W16_VERILATOR=/path/to/verilator/bin/ver
 
 A result can be 1–36 bytes per selected CTA. For 8-, 16-, and 32-bit
 elements, this allows 1–36, 1–18, or 1–9 elements, respectively. The LE128
-`expected_bytes` field must equal extent × element size. Eight-byte
+`expected_bytes` field must equal the product of active extents × element size. Eight-byte
 elements cannot start at either fixed local-memory destination. The stock
 ingress checks the source span against its aperture; a canonical in-profile
 record can still fail that check. For plain records, the modeled stock tensor
@@ -58,6 +58,11 @@ mapper interprets signed origins, byte strides, and out-of-bounds fill. Raw
 compressed input is a contiguous byte stream instead.
 
 For plain records, use the [host descriptor tool](guarded-le128-tool.md).
+For rank two, the stock mapper advances axis 0 first and writes a dense result.
+It interprets both signed origins, byte strides, and out-of-bounds fill.
+The stock source check bounds the full declared shape, not just the elements
+selected by the tile. A tile's would-be reads may all fit even when the
+descriptor's declared full shape correctly fails admission.
 
 Use `byte-and-max-a.le128`, `byte-and-max-b.le128`, `a.payload`, and
 `b.payload` from the variable-size results to run the 1-byte/36-byte example.
