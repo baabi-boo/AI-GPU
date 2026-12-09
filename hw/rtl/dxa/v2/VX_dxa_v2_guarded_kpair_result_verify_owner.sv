@@ -4,6 +4,8 @@
 // stock read-only window. All P161 inputs are passive payment observations.
 // That path owns its READY, and the guard's c2 tag is not the public tag.
 // The return contains only typed evidence, never the compared contents.
+// The opt-in mode pays for revocation of its own installed window before
+// publishing any terminal associated with that window.
 // Coordinated reset only; no retry, rollback, or persistence guarantee.
 module VX_dxa_v2_guarded_kpair_result_verify_owner
     import VX_tmem_pkg::*;
@@ -12,6 +14,7 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [7:0] CFG_TAG = 8'h9e,
+    parameter bit REVOKE_VERIFY_WINDOW = 1'b0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
     input  wire clk,
@@ -113,7 +116,8 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     localparam logic [2:0] MATCH = 3'd0, DATA_MISMATCH = 3'd1, READ_MEDIA = 3'd2,
         READ_CORRECTED = 3'd3, CFG_REJECTED = 3'd4, PROTOCOL = 3'd5;
     localparam logic [2:0] P161_OK = 3'd0, P161_LAST_STATUS = 3'd5;
-    localparam logic [1:0] INSTALLED = 2'd0;
+    localparam logic [1:0] INSTALLED = 2'd0, REVOKED = 2'd1;
+    localparam logic [7:0] REVOKE_CFG_TAG = CFG_TAG ^ 8'h01;
     localparam logic [2:0] WINDOW_OK = 3'd0, WINDOW_MEDIA = 3'd5;
     localparam logic [1:0] READ = 2'd0, WRITE = 2'd1;
     localparam logic [64:0] APERTURE_END = 65'd1 << (HBM_ADDR_WIDTH + 6);
@@ -124,7 +128,8 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
 
     typedef enum logic [3:0] {
         TRACK_CMD, TRACK_WRITE, TRACK_WRITE_RESULT, TRACK_RESULT,
-        ARMED, OFFER_CFG, WAIT_CFG, OFFER_READ, WAIT_READ, HOLD, DONE, PARK
+        ARMED, OFFER_CFG, WAIT_CFG, OFFER_READ, WAIT_READ, HOLD, DONE, PARK,
+        OFFER_REVOKE, WAIT_REVOKE
     } state_t;
     state_t state_q;
     logic [31:0] epoch_q;
@@ -142,11 +147,17 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
         return (value === 1'b0) || (value === 1'b1);
     endfunction
 
+    if (REVOKE_VERIFY_WINDOW && !known(^CFG_TAG)) begin : g_bad_cfg_tag
+        initial $fatal(1, "VX_dxa_v2_guarded_kpair_result_verify_owner: unknown configuration tag");
+    end
+
     wire live = reset === 1'b0;
+    wire revoke_phase = REVOKE_VERIFY_WINDOW && (state_q == OFFER_REVOKE || state_q == WAIT_REVOKE);
     wire old_grant_live = dest_grant_live === 1'b1;
     wire same_old_grant = old_grant_live && (dest_grant_epoch === epoch_q)
         && (dest_grant_base === grant_base_q) && (dest_grant_end === grant_end_q);
-    wire lost_old_grant = state_q >= TRACK_WRITE && state_q < DONE && !same_old_grant;
+    wire lost_old_grant = ((state_q >= TRACK_WRITE && state_q < DONE) || revoke_phase)
+        && !same_old_grant;
     wire grant_geometry_ok = known(^{dest_grant_epoch, dest_grant_base, dest_grant_end})
         && (dest_grant_epoch != 32'd0) && (dest_grant_base[5:0] == 0)
         && ({1'b0, dest_grant_base} + 65'd64 == {1'b0, dest_grant_end})
@@ -188,8 +199,11 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
             (!observe_export_result || ((p161_result_status === P161_OK) && !export_result_good)));
 
     wire cfg_offer = cfg_rsp_valid === 1'b1;
-    wire cfg_owned = state_q == WAIT_CFG && !cfg_refused_q && (cfg_rsp_tag === CFG_TAG)
+    wire cfg_install_owned = state_q == WAIT_CFG && (cfg_rsp_tag === CFG_TAG)
         && known(^cfg_rsp_status);
+    wire cfg_revoke_owned = REVOKE_VERIFY_WINDOW && state_q == WAIT_REVOKE
+        && (cfg_rsp_tag === REVOKE_CFG_TAG) && (cfg_rsp_status === REVOKED);
+    wire cfg_owned = !cfg_refused_q && (cfg_install_owned || cfg_revoke_owned);
     wire bad_cfg_head = (cfg_rsp_valid !== 1'b0) && (!cfg_offer || !cfg_owned);
     assign cfg_rsp_ready = live && cfg_owned && cfg_offer && (cfg_terminal_allow === 1'b1);
     wire cfg_pay = cfg_offer && cfg_rsp_ready;
@@ -215,14 +229,19 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     assign verify_cmd_ready = live && state_q == ARMED && !fault_active && verify_match;
     wire verify_take = verify_cmd_ready && (verify_cmd_valid === 1'b1);
 
-    // Independent W-only old and R-only new windows; no update/revoke path.
-    assign cfg_valid = live && state_q == OFFER_CFG && (cfg_held_q || !fault_active);
-    assign cfg_enable = cfg_valid;
-    assign cfg_allow_read = cfg_valid;
+    // A paid install owns cleanup of this independent R-only window. Loss
+    // of fresh authority cannot block cleanup. An unowned configuration
+    // head, however, cannot be allowed to requalify as the revoke receipt.
+    wire install_cfg_offer = live && state_q == OFFER_CFG && (cfg_held_q || !fault_active);
+    wire revoke_cfg_offer = live && REVOKE_VERIFY_WINDOW && state_q == OFFER_REVOKE
+        && (cfg_held_q || (!cfg_refused_q && !bad_cfg_head));
+    assign cfg_valid = install_cfg_offer || revoke_cfg_offer;
+    assign cfg_enable = install_cfg_offer;
+    assign cfg_allow_read = install_cfg_offer;
     assign cfg_allow_write = 1'b0;
-    assign cfg_window_base = cfg_valid ? grant_base_q[WINDOW_BITS-1:0] : '0;
-    assign cfg_window_end = cfg_valid ? grant_end_q[WINDOW_BITS-1:0] : '0;
-    assign cfg_tag = cfg_valid ? CFG_TAG : '0;
+    assign cfg_window_base = install_cfg_offer ? grant_base_q[WINDOW_BITS-1:0] : '0;
+    assign cfg_window_end = install_cfg_offer ? grant_end_q[WINDOW_BITS-1:0] : '0;
+    assign cfg_tag = install_cfg_offer ? CFG_TAG : revoke_cfg_offer ? REVOKE_CFG_TAG : '0;
     wire cfg_take = cfg_valid && (cfg_ready === 1'b1);
 
     assign client_req_valid = live && state_q == OFFER_READ && (read_held_q || !fault_active);
@@ -248,7 +267,7 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     assign verify_rsp_read_error = verify_rsp_read_paid && read_error_q;
     assign verify_rsp_read_corrected = verify_rsp_read_paid && read_corrected_q;
     wire verify_pay = verify_rsp_valid && (verify_rsp_ready === 1'b1);
-    assign busy = live && state_q >= OFFER_CFG && state_q < DONE;
+    assign busy = live && ((state_q >= OFFER_CFG && state_q < DONE) || revoke_phase);
     assign parked = live && (fault_active || state_q == PARK || (verify_rsp_valid && status_q != MATCH));
     assign protocol_fault = live && fault_active;
 
@@ -313,14 +332,15 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
                         state_q <= OFFER_READ;
                     end else begin
                         status_q <= fault_active ? PROTOCOL : CFG_REJECTED;
-                        state_q <= HOLD;
+                        state_q <= (REVOKE_VERIFY_WINDOW && cfg_rsp_status == INSTALLED)
+                            ? OFFER_REVOKE : HOLD;
                     end
                 end
                 OFFER_READ: if (read_take) begin
                     state_q <= WAIT_READ;
                 end else if (fault_active && !read_held_q) begin
                     status_q <= PROTOCOL;
-                    state_q <= HOLD;
+                    state_q <= REVOKE_VERIFY_WINDOW ? OFFER_REVOKE : HOLD;
                 end
                 WAIT_READ: if (read_pay) begin
                     read_paid_q <= 1'b1;
@@ -336,6 +356,19 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
                     end else begin
                         status_q <= (client_rsp_data === expected_q) ? MATCH : DATA_MISMATCH;
                     end
+                    state_q <= REVOKE_VERIFY_WINDOW ? OFFER_REVOKE : HOLD;
+                end
+                OFFER_REVOKE: if (cfg_take) begin
+                    state_q <= WAIT_REVOKE;
+                end else if (!cfg_held_q && (cfg_refused_q || bad_cfg_head)) begin
+                    // No owned revoke can be credited on a corrupted head.
+                    state_q <= PARK;
+                end
+                WAIT_REVOKE: if (cfg_pay) begin
+                    // Keep the paid install and read evidence intact. The
+                    // stock window closes on this exact REVOKED payment.
+                    if (fault_active)
+                        status_q <= PROTOCOL;
                     state_q <= HOLD;
                 end
                 HOLD: if (verify_pay)
@@ -356,20 +389,34 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     assert property (@(posedge clk) disable iff (reset)
         $rose(state_q == ARMED) |-> $past(observe_export_result && export_result_good && !fault_active));
     assert property (@(posedge clk) disable iff (reset)
-        cfg_valid |-> old_write_clean_q && (dst_q == grant_base_q)
+        install_cfg_offer |-> cfg_valid && old_write_clean_q && (dst_q == grant_base_q)
         && ({1'b0, grant_base_q} + 65'd64 == {1'b0, grant_end_q})
         && ({1'b0, grant_end_q} <= APERTURE_END) && cfg_enable && cfg_allow_read && !cfg_allow_write);
     assert property (@(posedge clk) disable iff (reset)
-        cfg_valid && !cfg_take |=> cfg_valid && $stable({cfg_window_base, cfg_window_end, cfg_tag}));
+        cfg_valid && !cfg_take |=> cfg_valid
+        && $stable({cfg_enable, cfg_allow_read, cfg_allow_write, cfg_window_base, cfg_window_end, cfg_tag}));
     assert property (@(posedge clk) disable iff (reset)
         client_req_valid |-> cfg_paid_q && cfg_status_q == INSTALLED
         && client_req_op == READ && client_req_data == '0 && client_req_strobe == '0);
     assert property (@(posedge clk) disable iff (reset)
         client_req_valid && !read_take |=> client_req_valid
         && $stable({client_req_op, client_req_beat, client_req_tag, client_req_data, client_req_strobe}));
-    assert property (@(posedge clk) disable iff (reset)
-        $rose(verify_rsp_valid) && verify_rsp_status == MATCH |->
-        $past(read_pay && usable_read && !client_rsp_corrected && !fault_active && (client_rsp_data === expected_q)));
+    if (REVOKE_VERIFY_WINDOW) begin : g_assert_revoke
+        assert property (@(posedge clk) disable iff (reset)
+            revoke_cfg_offer |-> cfg_paid_q && cfg_status_q == INSTALLED && !client_req_valid
+            && !cfg_enable && !cfg_allow_read && !cfg_allow_write
+            && cfg_window_base == '0 && cfg_window_end == '0 && cfg_tag == REVOKE_CFG_TAG);
+        assert property (@(posedge clk) disable iff (reset)
+            $rose(state_q == OFFER_REVOKE) && status_q == MATCH |->
+            $past(read_pay && usable_read && !client_rsp_corrected && !fault_active && (client_rsp_data === expected_q)));
+        assert property (@(posedge clk) disable iff (reset)
+            $rose(verify_rsp_valid) && verify_rsp_cfg_paid && verify_rsp_cfg_status == INSTALLED |->
+            $past(cfg_pay && cfg_revoke_owned));
+    end else begin : g_assert_direct
+        assert property (@(posedge clk) disable iff (reset)
+            $rose(verify_rsp_valid) && verify_rsp_status == MATCH |->
+            $past(read_pay && usable_read && !client_rsp_corrected && !fault_active && (client_rsp_data === expected_q)));
+    end
     assert property (@(posedge clk) disable iff (reset)
         verify_rsp_valid |-> ((verify_rsp_status == MATCH)
         ? (verify_rsp_verified_bytes == 7'd64 && verify_rsp_cfg_paid && verify_rsp_read_paid)

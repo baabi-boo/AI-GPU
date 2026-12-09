@@ -3590,3 +3590,27 @@ wave16-dxa-tmem-paid-route-mounted:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
 	    --mapped-kpair-route --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
 	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"
+
+# Opt-in verified readback authority close-out. The prior target stays exact.
+.PHONY: wave16-dxa-readback-revoke wave16-dxa-readback-revoke-owner
+wave16-dxa-readback-revoke:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	proofs="$(CURDIR)/wave16-dxa-readback-revoke"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
+	    --revoke-verify-window --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"
+
+wave16-dxa-readback-revoke-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	proofs="$(CURDIR)/wave16-dxa-readback-revoke-owner"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p211_verify_window_owner.py" \
+	    --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" --output "$$out/gate" --verilator "$$v"

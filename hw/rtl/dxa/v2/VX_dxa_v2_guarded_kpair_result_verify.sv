@@ -9,6 +9,7 @@ module VX_dxa_v2_guarded_kpair_result_verify
 #(
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
+    parameter bit REVOKE_VERIFY_WINDOW = 1'b0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
     input  wire clk,
@@ -137,7 +138,8 @@ module VX_dxa_v2_guarded_kpair_result_verify
     );
 
     VX_dxa_v2_guarded_kpair_result_verify_owner #(
-        .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS)
+        .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS),
+        .REVOKE_VERIFY_WINDOW(REVOKE_VERIFY_WINDOW)
     ) u_verify (
         .clk, .reset, .independent_fault(old_transport_fault || witness_fault || window_fault),
         .dest_grant_live, .dest_grant_epoch, .dest_grant_base, .dest_grant_end,
