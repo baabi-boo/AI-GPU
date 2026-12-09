@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P205 release tree has 129,686 verified
-production lines and 315,381 separate verification lines. The configured
-public dispatch observation ran at [`9a924e0`](https://github.com/baabi-boo/AI-GPU/commit/9a924e09e0943f3a3d0c5330f99d22213bc2bf4b). The earlier
+Wave 16 is **in progress**. This P206 release tree has 129,750 verified
+production lines and 316,382 separate verification lines. The configured
+shared POST writer proof ran at [`bd82023`](https://github.com/baabi-boo/AI-GPU/commit/bd820236793fac37c6ffa6e59acc8664d9ce6bc6). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P206: Compose the shared POST writer and repair mapped B retirement
+
+The [shared POST writer](evidence/b2-wave-16/w16-dxa-shared-post-writer.json) selects return readiness from the booked lane. Its directed mounted case held the original scoped response despite eager wrong-lane readiness. Separate mapped checks prove that both writer entry points can pay a known AXI-Lite response. See [the replay guide and limits](dxa-shared-post-writer.md).
 
 ## P205: Expose the actual raw dispatch
 
