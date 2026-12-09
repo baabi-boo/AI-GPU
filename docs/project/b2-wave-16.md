@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P185 release tree has 126,104 verified
-production lines and 297,199 separate verification lines. The configured
-DXA-to-INT8 mounted proof ran at [`b7af193`](https://github.com/baabi-boo/AI-GPU/commit/b7af193f01f41550c318c5bff1f01fecde6605ec). The earlier
+Wave 16 is **in progress**. This P186 release tree has 126,547 verified
+production lines and 298,279 separate verification lines. The configured
+protected metadata rollover ran at [`05d0bb2`](https://github.com/baabi-boo/AI-GPU/commit/05d0bb2db9f242425bee2d22aee14bb787a4973e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P186: Replace a protected descriptor page without reset
+
+The [guarded metadata rollover proof](evidence/b2-wave-16/w16-dxa-metadata-warm.json) replaced the 256-byte descriptor page without reset. It kept both old jobs and their held completion receipts live until they retired, paid a real read-window revoke, wrote four replacement codewords, and paid a separate read reinstall. Only acceptance of the held activation receipt admitted the two replacement descriptors. A matched failed third replacement write preserved the two paid writes without reopening the page. The new descriptors were staged, not submitted. See the [rollover guide](guarded-metadata-rollover.md).
 
 ## P185: Run actual INT8 compute from a guarded DXA transfer
 

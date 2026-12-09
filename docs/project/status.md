@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **126,104 / 500,000 production lines** (25.22%) and **297,199 separate verification lines**.
-The configured DXA-to-INT8 mounted proof used [`b7af193`](https://github.com/baabi-boo/AI-GPU/commit/b7af193f01f41550c318c5bff1f01fecde6605ec).
+This release tree counts **126,547 / 500,000 production lines** (25.31%) and **298,279 separate verification lines**.
+The configured protected metadata rollover used [`05d0bb2`](https://github.com/baabi-boo/AI-GPU/commit/05d0bb2db9f242425bee2d22aee14bb787a4973e).
+The [guarded metadata rollover proof](evidence/b2-wave-16/w16-dxa-metadata-warm.json) replaced the 256-byte descriptor page without reset. It kept both old jobs and their held completion receipts live until they retired, paid a real read-window revoke, wrote four replacement codewords, and paid a separate read reinstall. Only acceptance of the held activation receipt admitted the two replacement descriptors. A matched failed third replacement write preserved the two paid writes without reopening the page. The new descriptors were staged, not submitted. See the [rollover guide](guarded-metadata-rollover.md).
+
 The [guarded DXA-to-INT8 proof](evidence/b2-wave-16/w16-dxa-lmem64-tmem-i8.json) moved modeled stock CTA0 local-memory data into native tensor memory and ran the stock signed 4×4×8 array without a host operand copy. Two input cases matched all 16 independently scored I32 cells; the original slot B report was held for four cycles before acceptance. Rank-two input, an original completion-write error and an original source ECC failure performed no optional import or compute. See the [integration guide](guarded-lmem-int8.md).
 
 The [modeled SECDED proof](evidence/b2-wave-16/w16-dxa-modeled-ecc.json) exercised the actual stock ECC result on paid payload reads. One altered bit was corrected and both selected CTAs returned unchanged bytes. Two altered bits in the same codeword lane were detected in two separate slot tests, with no lower PHY error flag and no final LSU readback. See the [modeled ECC guide](guarded-simulator.md#exercise-modeled-secded-correction-and-detection).

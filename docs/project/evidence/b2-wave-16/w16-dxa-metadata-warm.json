@@ -1,0 +1,109 @@
+{
+  "actual_mounted_modes": {
+    "healthy": {
+      "checks": "26334",
+      "commits": "8",
+      "cycles": "1570",
+      "host_paid": "2",
+      "mode": "warm-ok",
+      "old_host_hold": "16",
+      "reads": "8",
+      "reopen_offer": "1",
+      "reopen_pay": "1",
+      "revoke_offer": "1",
+      "revoke_pay": "1",
+      "stage_paid": "4",
+      "stdout_sha256": "55c11ecfd6c0aaf18f0173b83be1ef42fe27fa16fb3233da9a0864fbb1d7f119",
+      "warm_hold": "8",
+      "writes": "8"
+    },
+    "warm-media": {
+      "checks": "23472",
+      "commits": "6",
+      "cycles": "1386",
+      "host_paid": "2",
+      "mode": "warm-media",
+      "old_host_hold": "16",
+      "reads": "4",
+      "reopen_offer": "0",
+      "reopen_pay": "0",
+      "revoke_offer": "1",
+      "revoke_pay": "1",
+      "stage_paid": "2",
+      "stdout_sha256": "fafb8a8d33f0e18450ef01a6fc47e6e6ebbacdafc96d3b069f6118f6c2501197",
+      "warm_hold": "8",
+      "writes": "7"
+    }
+  },
+  "actual_opens": 84,
+  "compiled_objects": 29,
+  "configured_source": "05d0bb2db9f242425bee2d22aee14bb787a4973e",
+  "configured_steps": {
+    "compile-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "compile-rtl": "02a272bfa8206ff091ae688bb7c8e3d327a3b052ea019f56f205f6b644933cf7",
+    "derive-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-intake-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-intake-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-parent-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "derive-parent-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-head-after": "c43c611feede2249be8ea1c5f98a8c2c5216a3f6404479d20b5df52f83e8f711",
+    "git-head-before": "c43c611feede2249be8ea1c5f98a8c2c5216a3f6404479d20b5df52f83e8f711",
+    "git-index-after": "353733d37be6ec497df51933c8b76e8ae589ba0127e41b51f378157416c6e943",
+    "git-index-before": "353733d37be6ec497df51933c8b76e8ae589ba0127e41b51f378157416c6e943",
+    "git-root-after": "27beaa9d6ce506dbd432fe037507dcd845e03e6dab5a40888d9d7d7fe46a7e8a",
+    "git-root-before": "27beaa9d6ce506dbd432fe037507dcd845e03e6dab5a40888d9d7d7fe46a7e8a",
+    "git-status-after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "git-status-before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "healthy": "55c11ecfd6c0aaf18f0173b83be1ef42fe27fa16fb3233da9a0864fbb1d7f119",
+    "link": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "project-warm-board": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "project-warm-driver": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "runtime-members": "6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def",
+    "split-members": "115b56b887fee8c43437fd560b8e12e1c80995348d43deade7bb66723bd362c4",
+    "translate": "4f3e3794a936a74241e75a50c880ba79756dd8e8ba7c5296a9d02e371564e389",
+    "version": "46aedd5b30efdd94426c9eebbcf4a6ae7a9680526cc90ce8fec95977c2d6b12d",
+    "warm-media": "fafb8a8d33f0e18450ef01a6fc47e6e6ebbacdafc96d3b069f6118f6c2501197"
+  },
+  "configured_tree": "d4c0c18eee817a26d8e03b65810e81d4befbc113",
+  "custody": {
+    "archive_sha256": "ef8e0a4b8a499e7a2dafc79a68365a53e631caa1d9b4395c14ec6ebcd9d7b21c",
+    "member_ledger_sha256": "62cec7428500e079100c301aca42df82fc1d3584bf2eb31e7f19da8d03221cc4",
+    "members": 111
+  },
+  "evidence_level": "rtl_verified",
+  "generic_synthesis": {
+    "old_drain": {
+      "cells": 986,
+      "netlist_sha256": "f04e2cb7516c533c2198e8fb27955ce6f7aa2234dc0b2f830258339d83d2de9b",
+      "ports": 40,
+      "yosys_log_sha256": "15ba9a9ab2e8fc9a3a690b994be1b05a44d3cab2fcb127f3c6e1d7170e8229d8"
+    },
+    "rollover_ctl": {
+      "cells": 1135,
+      "netlist_sha256": "035a44b350ec031558c36aa1432e6832e502faba4878a84be7c8b8e6c55244eb",
+      "ports": 51,
+      "yosys_log_sha256": "19d9182f94d85215b78c73705930d8b171f7ca0020408638e8292ec6f71bb783"
+    }
+  },
+  "isolated_controller": {
+    "cases": 10,
+    "checks": 183,
+    "result_sha256": "c3fc6747b3fb22cbe046d77026f46b706b3bfc50cf15c41b99d9227d1f72ffe2",
+    "terminal": "P186_METADATA_ROLLOVER_CTL_PASS checks=183 cases=10 rotate=10 cfg_take=10 cfg_pay=9 seed_take=5 seed_pay=5 reports=9 activations=1"
+  },
+  "milestone": "P186",
+  "modeled_checks": 49806,
+  "native_elf_sha256": "b6202767d30325662f1f6e2f1506bca07b7cbde7b7ebb352f0bae088de55f04b",
+  "ordered_hdl": 52,
+  "parent": "e24536267ef341f4cb6caf5439adecb3c0eb9815",
+  "production_delta": 443,
+  "production_loc": 126547,
+  "production_loc_remaining": 373453,
+  "production_rtl_loc": 114495,
+  "proof_target": "wave16-dxa-metadata-warm",
+  "schema_version": 1,
+  "summary_sha256": "49ab6c194459af624f6838fdc92bb41517d56c7d29dd35617d94e2600fcfff23",
+  "verification_delta": 1080,
+  "verification_loc_separate": 298279
+}
