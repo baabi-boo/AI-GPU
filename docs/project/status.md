@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,886 / 500,000 production lines** (22.38%) and **260,709 separate verification lines**.
-The configured structural check used [`570e72b`](https://github.com/baabi-boo/AI-GPU/commit/570e72b0c52bdc6806ad5ff2222d6d0723e7a29b).
+This release tree counts **111,910 / 500,000 production lines** (22.38%) and **261,710 separate verification lines**.
+The configured clean-fill placement check used [`5d92b84`](https://github.com/baabi-boo/AI-GPU/commit/5d92b84259fce1f4392fca26c8797fa8a20f3ea5).
+The [optional clean-fill placement](evidence/b2-wave-16/w16-p2-clean-paired-sram-empty-way.json) passed **51,075** checks.
+An occupied clean way kept both sectors in SRAM rows 4 and 5 while a
+different line in the same data-SRAM set used empty row 0. The three later warm
+reads required no further backing reads. A separately compiled fixed-way
+control diverged at B's bank-write offer before that write was accepted.
+The [design guide](../../hw/rtl/coherence/l2_slc/P2_CLEAN_FILL_EMPTY_WAY.md) describes the unchanged default and dirty handling.
+
 The [buffered P2 structural target](evidence/b2-wave-16/w16-p2-clean-paired-buffer-structural.json) accepted the production SoC with **80 ordered RTL inputs**.
 The retained netlist contains **eight 8-by-72 directory memories** and
 **four 16-by-576 stock data memories**. Yosys reported zero structural
