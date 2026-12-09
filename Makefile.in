@@ -3735,3 +3735,30 @@ wave16-dxa-stock-tmem-lease-owner:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p216_tmem_kpair_lease_mapped.py" \
 	    --source "$(VORTEX_HOME)" --lease "$(VORTEX_HOME)/hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_lease.sv" \
 	    --output "$$out/mapped" --yosys "$$y"
+
+.PHONY: wave16-dxa-guarded-cold-source-upload wave16-dxa-guarded-cold-import-gate
+wave16-dxa-guarded-cold-source-upload:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
+	    --guarded-cold-source-upload --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"
+
+wave16-dxa-guarded-cold-import-gate:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	y=$$(command -v "$(W16_BMAP_YOSYS)"); y=$$(realpath "$$y"); \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p217_guarded_cold_import_gate_native.py" \
+	    --source "$(VORTEX_HOME)" --output "$$out/native" --verilator "$$v"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p217_guarded_cold_import_gate_mapped.py" \
+	    --source "$(VORTEX_HOME)" --gate "$(VORTEX_HOME)/hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_import_gate.sv" \
+	    --output "$$out/mapped" --yosys "$$y"
