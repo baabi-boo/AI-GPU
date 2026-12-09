@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P222 release tree has 133,110 verified
-production lines and 321,523 separate verification lines. The configured
-destination-slot proof ran at [`e3e4bc2`](https://github.com/baabi-boo/AI-GPU/commit/e3e4bc2bd22621fa48c86cb2059b916fd4bb9db6). The earlier
+Wave 16 is **in progress**. This P223 release tree has 133,741 verified
+production lines and 321,946 separate verification lines. The configured
+checked raw-record proof ran at [`25d28de`](https://github.com/baabi-boo/AI-GPU/commit/25d28de32d1f9caa6373fd95e0c7b024fbd26ad6). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P223: Import checked raw LZ4 and Snappy records
+
+The [checked raw input profiles](evidence/b2-wave-16/w16-dxa-checked-raw-cold-records.json) run LZ4 or Snappy through the guarded source, stock tensor memory and result delivery. Both valid inputs returned all 16 expected values. Changed and truncated blocks returned no payload. See [the replay guide](dxa-checked-raw-cold-records.md).
 
 ## P222: Select either of two guarded output slots
 

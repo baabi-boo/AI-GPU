@@ -1,0 +1,350 @@
+{
+  "direct_default_file_sha256": "fccfea426e7b8da4fc5908b6e7f9f58b7358f69aab1e431f9e5c1b899ede929f",
+  "focused_client_checks": 3222,
+  "focused_raw_readahead_checks": 2061,
+  "focused_raw_record_checks": 1127,
+  "named_source_sha": "25d28de32d1f9caa6373fd95e0c7b024fbd26ad6",
+  "named_source_tree": "8c9bb0bf6f6f3e8e181fce7f921423c3a1bdb6ea",
+  "previous_release": "bf15c78b4646238e40399160da70f29abc598037",
+  "production_tracker": {
+    "production_loc": 133741,
+    "production_remaining": 366259,
+    "rtl_loc": 119280,
+    "verification_loc": 321946
+  },
+  "profiles": {
+    "lz4": {
+      "cases": {
+        "modified": {
+          "exit_code": 2,
+          "import": {
+            "de_status": "2",
+            "gzip_status": "0",
+            "rows": "0",
+            "status": "1",
+            "tmem_paid": "0"
+          },
+          "input_sha256": "0b6aeb8a6d4db0c07609dae3e8ff53e0aca93d25a6a182928c870069b204e8a5",
+          "log_sha256": "5b0659b559e0d59c336e5672e15d9f350af835d0afd93449a48eee461be03d71",
+          "packet": {
+            "descriptor": "0",
+            "dst": "0",
+            "epoch": "0",
+            "export_tag": "0",
+            "held": "0",
+            "paid": "0",
+            "verify_tag": "0"
+          },
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw": {
+            "codec": "lz4",
+            "codec_paid": "1",
+            "codec_status": "4",
+            "decoder_paid": "1",
+            "decoder_status": "0"
+          },
+          "status": {
+            "boot_held": "11",
+            "commands": "6",
+            "cycles": "555",
+            "host_paid": "3",
+            "media_idle": "1",
+            "outcome": "device_failure",
+            "phy_paid": "14",
+            "phy_reads": "11",
+            "phy_writes": "3",
+            "prepare_held": "11",
+            "timed_out": "0",
+            "undrained": "0",
+            "verified_bytes": "0",
+            "verify_held": "0",
+            "write_closed": "0"
+          },
+          "stdout_bytes": 0
+        },
+        "truncated": {
+          "exit_code": 2,
+          "import": {
+            "de_status": "2",
+            "gzip_status": "0",
+            "rows": "0",
+            "status": "1",
+            "tmem_paid": "0"
+          },
+          "input_sha256": "81a41ed900600b974f54a4692c74a66f50b0bd0aa6d619f41228b93eae9c4327",
+          "log_sha256": "1662e2e9d3e0ac2a3e6aa06113f703935ccb1aee7de77e593b2a0ff97fc67eda",
+          "packet": {
+            "descriptor": "0",
+            "dst": "0",
+            "epoch": "0",
+            "export_tag": "0",
+            "held": "0",
+            "paid": "0",
+            "verify_tag": "0"
+          },
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw": {
+            "codec": "lz4",
+            "codec_paid": "1",
+            "codec_status": "2",
+            "decoder_paid": "1",
+            "decoder_status": "1"
+          },
+          "status": {
+            "boot_held": "11",
+            "commands": "6",
+            "cycles": "540",
+            "host_paid": "3",
+            "media_idle": "1",
+            "outcome": "device_failure",
+            "phy_paid": "13",
+            "phy_reads": "10",
+            "phy_writes": "3",
+            "prepare_held": "11",
+            "timed_out": "0",
+            "undrained": "0",
+            "verified_bytes": "0",
+            "verify_held": "0",
+            "write_closed": "0"
+          },
+          "stdout_bytes": 0
+        },
+        "valid": {
+          "exit_code": 0,
+          "import": {
+            "de_status": "0",
+            "gzip_status": "0",
+            "rows": "3",
+            "status": "0",
+            "tmem_paid": "3"
+          },
+          "input_sha256": "93f7641aa89346ee13c28d6516eff57ee029bc0508efe15c96dcca43564050f0",
+          "log_sha256": "6318b1cd08d6dc89f7f737deb5c9ad81fd390f33ea1dd8ea28826aef0f19ec2d",
+          "packet": {
+            "descriptor": "114",
+            "dst": "768",
+            "epoch": "367038513",
+            "export_tag": "155",
+            "held": "11",
+            "paid": "1",
+            "verify_tag": "135"
+          },
+          "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+          "raw": {
+            "codec": "lz4",
+            "codec_paid": "1",
+            "codec_status": "0",
+            "decoder_paid": "1",
+            "decoder_status": "0"
+          },
+          "status": {
+            "boot_held": "11",
+            "commands": "10",
+            "cycles": "745",
+            "host_paid": "7",
+            "media_idle": "1",
+            "outcome": "complete",
+            "phy_paid": "16",
+            "phy_reads": "12",
+            "phy_writes": "4",
+            "prepare_held": "11",
+            "timed_out": "0",
+            "undrained": "0",
+            "verified_bytes": "64",
+            "verify_held": "11",
+            "write_closed": "1"
+          },
+          "stdout_bytes": 64
+        }
+      },
+      "compiled_profile": 1,
+      "direct_elf_sha256": "4dc45dc7d168edc81371c45dd9615816abbc02f15b930b2c14eeb18bede10f00",
+      "direct_raw_result_sha256": "005d3bb3b667ed4228200e38777b1f22e0b589494125fdebab3867152f5363f1",
+      "encoded_valid_bytes": 50,
+      "expected_decoded_crc32": "80b938f8",
+      "named_actual_opens": 112,
+      "named_build_sha256": "d9cdf43940b593fab1ef0d8ffdc7f74ffaddbb45a4744361b0cea353ae50f62c",
+      "named_elf_sha256": "8cef8da64014c7f86e9cfb30e1c9a75adfa5ce0e35eb0eb521c8eba788addc22",
+      "named_link_members": 137,
+      "named_raw_result_sha256": "c48f797df4ff9c9ec3d8174e6cc2d632426361b3fbe1eb6e291a88ed4950396a",
+      "named_rtl_roles": 106,
+      "named_subprocesses": 10,
+      "wrong_profile_elf_sha256": "5f3d7c0d76c85492e580b923dbda2ab66b7ad70add5b1e54b407da48cc6ba362",
+      "wrong_profile_preclock_rejections": 2,
+      "wrong_profile_receipt_sha256": "1661710ed8c106098d59c37701b6fe4edc094ef6caf542f5aa5e842ff90e8991"
+    },
+    "snappy": {
+      "cases": {
+        "modified": {
+          "exit_code": 2,
+          "import": {
+            "de_status": "2",
+            "gzip_status": "0",
+            "rows": "0",
+            "status": "1",
+            "tmem_paid": "0"
+          },
+          "input_sha256": "0f8e7b9e3f2879efa828e65938075b338d88d2a4fb3440d0ccfcfb0fdc1e1585",
+          "log_sha256": "dec54c8879adb6e08418ca85af55164db071c00a13f94136cbef203d53d40c91",
+          "packet": {
+            "descriptor": "0",
+            "dst": "0",
+            "epoch": "0",
+            "export_tag": "0",
+            "held": "0",
+            "paid": "0",
+            "verify_tag": "0"
+          },
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw": {
+            "codec": "snappy",
+            "codec_paid": "1",
+            "codec_status": "4",
+            "decoder_paid": "1",
+            "decoder_status": "0"
+          },
+          "status": {
+            "boot_held": "11",
+            "commands": "6",
+            "cycles": "566",
+            "host_paid": "3",
+            "media_idle": "1",
+            "outcome": "device_failure",
+            "phy_paid": "15",
+            "phy_reads": "12",
+            "phy_writes": "3",
+            "prepare_held": "11",
+            "timed_out": "0",
+            "undrained": "0",
+            "verified_bytes": "0",
+            "verify_held": "0",
+            "write_closed": "0"
+          },
+          "stdout_bytes": 0
+        },
+        "truncated": {
+          "exit_code": 2,
+          "import": {
+            "de_status": "2",
+            "gzip_status": "0",
+            "rows": "0",
+            "status": "1",
+            "tmem_paid": "0"
+          },
+          "input_sha256": "79f45fba109e6c9dc2536216bfc26b50066856968fb1a6c31599e3e53fb9ce12",
+          "log_sha256": "bb7aa3945048f59174a5d50fe5109a676b108e92aa0cd5fa3578c6d04618c2ad",
+          "packet": {
+            "descriptor": "0",
+            "dst": "0",
+            "epoch": "0",
+            "export_tag": "0",
+            "held": "0",
+            "paid": "0",
+            "verify_tag": "0"
+          },
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "raw": {
+            "codec": "snappy",
+            "codec_paid": "1",
+            "codec_status": "2",
+            "decoder_paid": "1",
+            "decoder_status": "1"
+          },
+          "status": {
+            "boot_held": "11",
+            "commands": "6",
+            "cycles": "550",
+            "host_paid": "3",
+            "media_idle": "1",
+            "outcome": "device_failure",
+            "phy_paid": "14",
+            "phy_reads": "11",
+            "phy_writes": "3",
+            "prepare_held": "11",
+            "timed_out": "0",
+            "undrained": "0",
+            "verified_bytes": "0",
+            "verify_held": "0",
+            "write_closed": "0"
+          },
+          "stdout_bytes": 0
+        },
+        "valid": {
+          "exit_code": 0,
+          "import": {
+            "de_status": "0",
+            "gzip_status": "0",
+            "rows": "3",
+            "status": "0",
+            "tmem_paid": "3"
+          },
+          "input_sha256": "e076c31605c16b99bf471ffa5918709ddef3ec5ff2bd093394013570dd809afc",
+          "log_sha256": "5b70311dd48f513fdc784b9bc23f582b62e54deef708d9b50773f0fa7b2113db",
+          "packet": {
+            "descriptor": "114",
+            "dst": "768",
+            "epoch": "367038513",
+            "export_tag": "155",
+            "held": "11",
+            "paid": "1",
+            "verify_tag": "135"
+          },
+          "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+          "raw": {
+            "codec": "snappy",
+            "codec_paid": "1",
+            "codec_status": "0",
+            "decoder_paid": "1",
+            "decoder_status": "0"
+          },
+          "status": {
+            "boot_held": "11",
+            "commands": "10",
+            "cycles": "756",
+            "host_paid": "7",
+            "media_idle": "1",
+            "outcome": "complete",
+            "phy_paid": "17",
+            "phy_reads": "13",
+            "phy_writes": "4",
+            "prepare_held": "11",
+            "timed_out": "0",
+            "undrained": "0",
+            "verified_bytes": "64",
+            "verify_held": "11",
+            "write_closed": "1"
+          },
+          "stdout_bytes": 64
+        }
+      },
+      "compiled_profile": 2,
+      "direct_elf_sha256": "e63d1a51173c206fe3ac4661079280370ff7e8120f11b14f367233c72cd109c6",
+      "direct_raw_result_sha256": "67b30b6016286c5e4391cb72f9bd7b130023c05d7a963d6fe8de73b705bede9d",
+      "encoded_valid_bytes": 54,
+      "expected_decoded_crc32": "80b938f8",
+      "named_actual_opens": 112,
+      "named_build_sha256": "fc90914cebd56cd3962f95de1f345b5753446d03c4faf6ad7b440635241e0089",
+      "named_elf_sha256": "fd8eab791a1209d688a7ba2e6546296e08ba689cd8bd487b6952a5b46f4fe229",
+      "named_link_members": 137,
+      "named_raw_result_sha256": "694f2e198c4276b50cc398080b4e0715cd500efffcf4bc44c907a57fb82eb802",
+      "named_rtl_roles": 106,
+      "named_subprocesses": 10,
+      "wrong_profile_elf_sha256": "cb009954e8a6d5eb543a0b4631b476eeb0cfb61aa40a57d75c14448774c0fb7b",
+      "wrong_profile_preclock_rejections": 2,
+      "wrong_profile_receipt_sha256": "1661710ed8c106098d59c37701b6fe4edc094ef6caf542f5aa5e842ff90e8991"
+    }
+  },
+  "scope": "separate fixed-profile, checked guarded raw LZ4 and Snappy into stock TMEM and modeled result egress",
+  "scope_limits": {
+    "changed_default_gzip": false,
+    "dynamic_format_selection": false,
+    "physical_hbm": false,
+    "silicon_measured": false
+  },
+  "targets": [
+    "wave16-dxa-guarded-cold-lz4",
+    "wave16-dxa-guarded-cold-snappy",
+    "wave16-de-verified-raw-unit",
+    "wave16-dxa-guarded-cold-client"
+  ]
+}
