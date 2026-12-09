@@ -43,7 +43,7 @@ MediaConfig device_layout() noexcept {
 bool profile_accepts(const le128::Descriptor& d) noexcept {
     // Eight-byte elements cannot start at either stock destination (both
     // are four-byte aligned). Leave source containment to the guarded RTL.
-    if (d.rank == 0 || d.rank > 2 || d.element_log2 > 2 || d.swizzle || d.im2col
+    if (d.rank == 0 || d.rank > d.axes.size() || d.element_log2 > 2 || d.swizzle || d.im2col
         || (d.compressed && d.rank!=1))
         return false;
     auto bytes=std::uint32_t{1} << d.element_log2;

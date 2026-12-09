@@ -29,6 +29,8 @@ constexpr std::string_view usage =
     "  dxa-le128 pack-affine2 --source N --element-bits 8|16|32\n"
     "      --shape0 N --shape1 N --extent0 N --extent1 N --stride0 N --stride1 N\n"
     "      [--origin0 N] [--origin1 N] [--fill N]\n"
+    "  dxa-le128 pack-affine --source N --element-bits 8|16|32\n"
+    "      --axis SHAPE:EXTENT:STRIDE[:ORIGIN] [--axis ...] [--fill N]\n"
     "  dxa-le128 pack-snappy --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 pack-lz4 --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 pack-deflate --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
@@ -42,6 +44,9 @@ constexpr std::string_view usage =
     "pack-affine2 writes one binary plain rank-two record; axis 0 varies fastest.\n"
     "Both byte strides are required (zero broadcasts); origins and fill default to zero.\n"
     "Its result also must be 1 to 36 bytes.\n"
+    "pack-affine accepts one to five axes in order; axis 0 varies fastest.\n"
+    "Specify each byte stride; omit :ORIGIN to use zero. Its result also must\n"
+    "be 1 to 36 bytes, and fill defaults to zero.\n"
     "pack-snappy writes one binary rank-one descriptor for a raw Snappy block;\n"
     "pack-lz4 does the same for a raw LZ4 block (not an LZ4 frame), and\n"
     "pack-deflate for a raw DEFLATE stream (not zlib or gzip). Each result is\n"
@@ -51,11 +56,12 @@ constexpr std::string_view usage =
 
 enum Option : std::size_t {
     source, shape, extent, element_bits, origin, stride, fill, input_bytes,
-    shape0, shape1, extent0, extent1, stride0, stride1, origin0, origin1, option_count
+    shape0, shape1, extent0, extent1, stride0, stride1, origin0, origin1, axis_option, option_count
 };
 constexpr std::array<std::string_view, option_count> names{
     "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill", "--input-bytes",
-    "--shape0", "--shape1", "--extent0", "--extent1", "--stride0", "--stride1", "--origin0", "--origin1"
+    "--shape0", "--shape1", "--extent0", "--extent1", "--stride0", "--stride1", "--origin0", "--origin1",
+    "--axis"
 };
 
 using OptionMask = std::uint32_t;
@@ -76,29 +82,33 @@ constexpr auto plain_optional = option_bits(origin, stride, fill);
 constexpr auto compressed_required = common_required | option_bits(extent, input_bytes);
 constexpr auto affine2_required = common_required | option_bits(shape0, shape1, extent0, extent1, stride0, stride1);
 constexpr auto affine2_optional = option_bits(origin0, origin1, fill);
+constexpr auto affine_required = common_required | option_bits(axis_option);
 constexpr auto origin_options = option_bits(origin, origin0, origin1);
 constexpr std::uint64_t max_result_bytes = 36;
 
+enum class AxisLayout { single, named_pair, repeated };
 struct PackMode {
     std::string_view verb;
     std::string_view unknown_option;
     OptionMask required, optional;
-    std::uint8_t rank;
+    AxisLayout axes;
     bool compressed;
     Codec codec;
 };
 
-constexpr std::array<PackMode, 5> pack_modes{{
+constexpr std::array<PackMode, 6> pack_modes{{
     {"pack", "unknown pack option (see --help)",
-        plain_required, plain_optional, 1, false, Codec::lz4_block},
+        plain_required, plain_optional, AxisLayout::single, false, Codec::lz4_block},
     {"pack-affine2", "unknown pack-affine2 option (see --help)",
-        affine2_required, affine2_optional, 2, false, Codec::lz4_block},
+        affine2_required, affine2_optional, AxisLayout::named_pair, false, Codec::lz4_block},
+    {"pack-affine", "unknown pack-affine option (see --help)",
+        affine_required, option_bit(fill), AxisLayout::repeated, false, Codec::lz4_block},
     {"pack-snappy", "unknown pack-snappy option (see --help)",
-        compressed_required, 0, 1, true, Codec::snappy_block},
+        compressed_required, 0, AxisLayout::single, true, Codec::snappy_block},
     {"pack-lz4", "unknown pack-lz4 option (see --help)",
-        compressed_required, 0, 1, true, Codec::lz4_block},
+        compressed_required, 0, AxisLayout::single, true, Codec::lz4_block},
     {"pack-deflate", "unknown pack-deflate option (see --help)",
-        compressed_required, 0, 1, true, Codec::deflate_raw},
+        compressed_required, 0, AxisLayout::single, true, Codec::deflate_raw},
 }};
 
 struct AxisOptions { Option shape, extent, stride, origin; };
@@ -146,6 +156,31 @@ bool parse_origin(std::string_view text, std::int32_t& out) {
     return true;
 }
 
+struct ParsedAxis {
+    std::uint64_t shape = 0, extent = 0, stride = 0;
+    std::int32_t origin = 0;
+};
+
+bool parse_axis(std::string_view text, ParsedAxis& out) {
+    std::array<std::string_view, 4> parts{};
+    std::size_t count = 0;
+    for (;;) {
+        if (count == parts.size())
+            return false;
+        const auto colon = text.find(':');
+        parts[count++] = text.substr(0, colon);
+        if (colon == std::string_view::npos)
+            break;
+        text.remove_prefix(colon + 1);
+    }
+    ParsedAxis axis{};
+    if (count < 3 || !parse_unsigned(parts[0], axis.shape) || !parse_unsigned(parts[1], axis.extent)
+        || !parse_unsigned(parts[2], axis.stride) || (count == 4 && !parse_origin(parts[3], axis.origin)))
+        return false;
+    out = axis;
+    return true;
+}
+
 int write(std::ostream& out, std::ostream& err, std::string_view bytes) {
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     out.flush();
@@ -156,6 +191,8 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
     OptionMask seen = 0;
     std::array<std::uint64_t, option_count> numbers{};
     std::array<std::int32_t, option_count> signed_numbers{};
+    std::array<ParsedAxis, Descriptor{}.axes.size()> axes{};
+    std::size_t axis_count = 0;
     for (int i = 0; i < argc; i += 2) {
         const auto option = std::string_view(argv[i]);
         const auto it = std::find(names.begin(), names.end(), option);
@@ -165,15 +202,23 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
         const auto mask = option_bit(j);
         if (((mode.required | mode.optional) & mask) == 0)
             return fail(invalid, err, mode.unknown_option);
-        if ((seen & mask) != 0)
+        if (j != axis_option && (seen & mask) != 0)
             return fail(invalid, err, "repeated option", names[j]);
         if (i + 1 == argc)
             return fail(invalid, err, "missing value for", names[j]);
         const auto value = std::string_view(argv[i + 1]);
-        const bool okay = (origin_options & mask) != 0 ? parse_origin(value, signed_numbers[j])
-                                                       : parse_unsigned(value, numbers[j]);
-        if (!okay)
-            return fail(invalid, err, "invalid number for", names[j]);
+        if (j == axis_option) {
+            if (axis_count == axes.size())
+                return fail(invalid, err, "--axis may be used at most five times");
+            if (!parse_axis(value, axes[axis_count]))
+                return fail(invalid, err, "invalid --axis (use SHAPE:EXTENT:STRIDE[:ORIGIN])");
+            ++axis_count;
+        } else {
+            const bool okay = (origin_options & mask) != 0 ? parse_origin(value, signed_numbers[j])
+                                                           : parse_unsigned(value, numbers[j]);
+            if (!okay)
+                return fail(invalid, err, "invalid number for", names[j]);
+        }
         seen |= mask;
     }
     const auto missing = mode.required & ~seen;
@@ -187,26 +232,33 @@ int pack(const PackMode& mode, int argc, const char* const argv[], std::ostream&
         return fail(invalid, err, "--element-bits must be 8, 16, or 32");
     const auto element_bytes = bits / 8;
     auto result_bytes = element_bytes;
+    const bool repeated = mode.axes == AxisLayout::repeated;
+    const bool pair = mode.axes == AxisLayout::named_pair;
+    const auto rank = repeated ? axis_count : (pair ? 2u : 1u);
     Descriptor desc{};
-    desc.rank = mode.rank;
+    desc.rank = static_cast<std::uint8_t>(rank);
     desc.element_log2 = (bits == 8) ? std::uint8_t{0} : (bits == 16) ? std::uint8_t{1} : std::uint8_t{2};
     desc.source = numbers[source];
-    for (std::size_t i = 0; i < mode.rank; ++i) {
-        const auto fields = mode.rank == 1 ? linear_axis : affine2_axes[i];
-        if (numbers[fields.shape] > std::numeric_limits<std::uint16_t>::max())
-            return fail(invalid, err, "field-width:", names[fields.shape]);
-        const auto count = numbers[fields.extent];
-        if (count > std::numeric_limits<std::uint16_t>::max())
-            return fail(invalid, err, "field-width:", names[fields.extent]);
-        if (count == 0 || count > max_result_bytes / result_bytes)
+    for (std::size_t i = 0; i < rank; ++i) {
+        const auto fields = pair ? affine2_axes[i] : linear_axis;
+        const auto axis = repeated ? axes[i] : ParsedAxis{
+            numbers[fields.shape], numbers[fields.extent],
+            (seen & option_bit(fields.stride)) != 0 ? numbers[fields.stride] : element_bytes,
+            signed_numbers[fields.origin]
+        };
+        if (axis.shape > std::numeric_limits<std::uint16_t>::max())
+            return fail(invalid, err, "field-width:", names[repeated ? axis_option : fields.shape]);
+        if (axis.extent > std::numeric_limits<std::uint16_t>::max())
+            return fail(invalid, err, "field-width:", names[repeated ? axis_option : fields.extent]);
+        if (axis.extent == 0 || axis.extent > max_result_bytes / result_bytes)
             return fail(invalid, err, "packed profile result must be 1 to 36 bytes");
-        result_bytes *= count;
-        auto& axis = desc.axes[i];
-        axis.extent = static_cast<std::uint16_t>(count);
+        result_bytes *= axis.extent;
+        auto& dest = desc.axes[i];
+        dest.extent = static_cast<std::uint16_t>(axis.extent);
         if (!mode.compressed) {
-            axis.shape = static_cast<std::uint16_t>(numbers[fields.shape]);
-            axis.origin = signed_numbers[fields.origin];
-            axis.stride = (seen & option_bit(fields.stride)) != 0 ? numbers[fields.stride] : element_bytes;
+            dest.shape = static_cast<std::uint16_t>(axis.shape);
+            dest.origin = axis.origin;
+            dest.stride = axis.stride;
         }
     }
     if (mode.compressed) {
