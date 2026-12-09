@@ -60,3 +60,30 @@ dxa-le128-install: $(DXA_LE128_ARCHIVE)
 	mkdir -p "$(DXA_LE128_INSTALLDIR)/include" "$(DXA_LE128_INSTALLDIR)/lib"
 	install -m 0644 "$(DXA_LE128_INCLUDE)/dxa_le128.h" "$(DXA_LE128_INSTALLDIR)/include/dxa_le128.h"
 	install -m 0644 "$(DXA_LE128_ARCHIVE)" "$(DXA_LE128_INSTALLDIR)/lib/libvortex-dxa-le128.a"
+
+# Optional fixed-profile host submission state machine. Not a runtime backend.
+DXA_BATCH_SOURCE := $(VORTEX_HOME)/sw/runtime/common/dxa_guarded_batch.cpp
+DXA_BATCH_ARCHIVE := $(CURDIR)/libvortex-dxa-guarded-batch.a
+DXA_BATCH_OBJ := $(CURDIR)/.dxa-guarded-batch/dxa_guarded_batch.o
+DXA_BATCH_CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wconversion -Wsign-conversion -Werror -pedantic-errors
+
+.PHONY: dxa-guarded-batch dxa-guarded-batch-clean dxa-guarded-batch-install
+dxa-guarded-batch: $(DXA_BATCH_ARCHIVE) dxa-le128
+
+$(DXA_BATCH_OBJ): $(DXA_BATCH_SOURCE) $(DXA_LE128_INCLUDE)/dxa_guarded_batch.h $(DXA_LE128_INCLUDE)/dxa_le128.h $(ROOT_DIR)/config.mk
+	@mkdir -p "$(@D)"
+	$(CXX) $(DXA_BATCH_CXXFLAGS) -I"$(DXA_LE128_INCLUDE)" -c "$<" -o "$@"
+
+$(DXA_BATCH_ARCHIVE): $(DXA_BATCH_OBJ)
+	$(AR) rcs "$@" "$<"
+
+dxa-guarded-batch-clean:
+	rm -f "$(DXA_BATCH_ARCHIVE)" "$(DXA_BATCH_OBJ)"
+
+# Install both explicitly opted-in libraries in dependency order. No normal
+# runtime install target depends on this target or either experimental header.
+dxa-guarded-batch-install: dxa-guarded-batch
+	@test -n "$(DXA_BATCH_INSTALLDIR)" || { echo "Set DXA_BATCH_INSTALLDIR to an explicit prefix." >&2; exit 2; }
+	$(MAKE) dxa-le128-install DXA_LE128_INSTALLDIR="$(DXA_BATCH_INSTALLDIR)"
+	install -m 0644 "$(DXA_LE128_INCLUDE)/dxa_guarded_batch.h" "$(DXA_BATCH_INSTALLDIR)/include/dxa_guarded_batch.h"
+	install -m 0644 "$(DXA_BATCH_ARCHIVE)" "$(DXA_BATCH_INSTALLDIR)/lib/libvortex-dxa-guarded-batch.a"
