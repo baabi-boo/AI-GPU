@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P220 release tree has 132,619 verified
-production lines and 320,952 separate verification lines. The configured
-file-fed output WRITE failure proof ran at [`4701ee4`](https://github.com/baabi-boo/AI-GPU/commit/4701ee44467a530dc59eeee61fdef0695c1e08c2). The earlier
+Wave 16 is **in progress**. This P221 release tree has 132,954 verified
+production lines and 321,228 separate verification lines. The configured
+paid-result proof ran at [`7d0029c`](https://github.com/baabi-boo/AI-GPU/commit/7d0029cf455e09749e9b666219a8ac048abc1736). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P221: Deliver the verified guarded result after stock close
+
+The [optional paid-result port](evidence/b2-wave-16/w16-dxa-cold-paid-result.json) lets a file caller receive the actual guarded tile result after verification and the stock write close. Sixteen signed 32-bit values matched an independent calculation. Neither a bad CRC nor a failed output write emitted payload bytes. See [the replay guide](dxa-cold-paid-result.md).
 
 ## P220: Retire the grant after a paid output WRITE error
 
