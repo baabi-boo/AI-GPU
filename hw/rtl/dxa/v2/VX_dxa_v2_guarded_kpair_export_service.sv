@@ -176,6 +176,8 @@ module VX_dxa_v2_guarded_kpair_export_service
 );
     wire close_valid, close_ready, p212_source_booked;
     wire write_close_cfg_pay, write_close_seen;
+    // Private passive observation; a product caller need not consume it.
+    `UNUSED_VAR (write_close_seen)
     wire [31:0] close_epoch, close_paid_epoch, p212_source_epoch, p212_dest_epoch;
     wire [63:0] close_source_base, close_source_end, close_dest_base, close_dest_end;
     wire [63:0] p212_source_base, p212_source_end, p212_dest_base, p212_dest_end;

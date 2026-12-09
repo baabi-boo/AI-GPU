@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+`include "VX_platform.vh"
+
+// Fixed, optional RV64 K-pair cold tile. The production composition owns
+// the real stock guard, stock TMEM, and all authority links. Externally
+// visible phase indicators are not substitutes for paying the typed reports.
+module VX_dxa_v2_guarded_cold_kpair_tile
+    import VX_tmem_pkg::*;
+    import VX_tcu_v2_pkg::*;
+    import VX_dxa_v2_tmem_shared_ports_pkg::*;
+#(
+    parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
+    parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
+    localparam integer ADDR_WIDTH = 48
+) (
+    input  wire clk,
+    input  wire reset,
+    output wire allocation_live,
+
+    // Cold source provision. The stock report has the original READY input.
+    input  wire phy_platform_ready,
+    input  wire boot_start_valid,
+    output wire boot_start_ready,
+    input  wire [31:0] boot_start_id,
+    input  wire boot_data_valid,
+    output wire boot_data_ready,
+    input  wire [31:0] boot_data_id, boot_data_addr,
+    input  wire [511:0] boot_data,
+    output wire [31:0] boot_next_addr,
+    output wire boot_rsp_valid,
+    input  wire boot_rsp_ready,
+    output wire [31:0] boot_rsp_id,
+    output wire [3:0] boot_rsp_status,
+    output wire [7:0] boot_rsp_committed_beats, boot_rsp_verified_beats,
+    output wire boot_rsp_fault_addr_valid,
+    output wire [31:0] boot_rsp_fault_addr,
+    output wire source_open,
+
+    // Fixed stock TMEM setup: the cookie is distinct from the job epoch.
+    input  wire prepare_valid,
+    output wire prepare_ready,
+    input  wire [31:0] prepare_id,
+    output wire prepare_rsp_valid,
+    input  wire prepare_rsp_ready,
+    output wire [31:0] prepare_rsp_id,
+    output wire [1:0] prepare_rsp_status, prepare_rsp_stock_seen,
+    output wire tmem_status_e prepare_rsp_alloc_status, prepare_rsp_query_status,
+
+
+    input  wire import_valid,
+    output wire import_ready,
+    input  wire [TMEM_TAG_W-1:0] import_tag,
+    input  wire [31:0] import_epoch,
+    input  wire [ADDR_WIDTH-1:0] import_base,
+    input  wire [31:0] import_bytes,
+
+    output wire result_valid,
+    input  wire result_ready,
+    output wire [TMEM_TAG_W-1:0] result_tag,
+    output wire [31:0] result_epoch,
+    output wire [1:0] result_status, result_de_status,
+    output wire result_de_paid,
+    output wire [2:0] result_gzip_status, result_raw_error,
+    output wire result_source_prefix_corrected,
+    output wire [1:0] result_tmem_paid, result_row_qualified,
+    output wire tmem_status_e [1:0] result_tmem_status,
+    output wire [1:0][7:0] result_write_mask,
+    output wire published,
+    output wire [31:0] published_epoch,
+
+    input  wire compute_valid,
+    output wire compute_ready,
+    input  wire [31:0] compute_epoch,
+    input  wire [TCU_V2_DESC_ID_W-1:0] compute_desc_id,
+
+    output wire write_rsp_valid,
+    input  wire write_rsp_ready,
+    output wire [31:0] write_rsp_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] write_rsp_desc_id,
+    output wire [1:0] write_rsp_status,
+    output wire write_rsp_tile_paid,
+    output wire [1:0] write_rsp_tile_status,
+    output wire tcu_v2_fp_flags_t write_rsp_tile_flags,
+    output wire [1:0] write_rsp_tile_ld_paid,
+    output wire tmem_status_e [1:0] write_rsp_tile_ld_status,
+    output wire [1:0] write_rsp_tile_ld_ecc_ce, write_rsp_tile_ld_ecc_ue,
+    output wire [1:0] write_rsp_tile_uop_paid,
+    output wire write_rsp_tile_array_paid,
+    output wire write_rsp_st_paid,
+    output wire tmem_status_e write_rsp_st_status,
+    output wire [7:0] write_rsp_write_mask,
+
+    input  wire auth_valid,
+    output wire auth_ready,
+    input  wire [31:0] auth_epoch,
+    output wire auth_rsp_valid,
+    input  wire auth_rsp_ready,
+    output wire [31:0] auth_rsp_epoch,
+    output wire [7:0] auth_rsp_tag,
+    output wire [1:0] auth_rsp_status,
+    output wire auth_rsp_cfg_paid,
+    output wire [1:0] auth_rsp_cfg_status,
+    output wire dest_grant_live,
+
+    input  wire export_cmd_valid,
+    output wire export_cmd_ready,
+    input  wire [31:0] export_cmd_epoch,
+    input  wire [TCU_V2_DESC_ID_W-1:0] export_cmd_desc_id,
+    input  wire [7:0] export_cmd_tag,
+    output wire export_rsp_valid,
+    input  wire export_rsp_ready,
+    output wire [31:0] export_rsp_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] export_rsp_desc_id,
+    output wire [7:0] export_rsp_tag,
+    output wire [63:0] export_rsp_dst,
+    output wire [2:0] export_rsp_status,
+    output wire [6:0] export_rsp_verified_bytes,
+    output wire export_rsp_read_paid,
+    output wire [1:0] export_rsp_read_status,
+    output wire export_rsp_ld_paid,
+    output wire tmem_status_e export_rsp_ld_status,
+    output wire [7:0] export_rsp_ld_lane_mask,
+    output wire export_rsp_ld_ecc_ce, export_rsp_ld_ecc_ue,
+    output wire export_rsp_write_paid,
+    output wire [2:0] export_rsp_write_status,
+    output wire export_rsp_write_error, export_rsp_write_corrected,
+
+    output wire write_close_complete,
+    input  wire verify_cmd_valid,
+    output wire verify_cmd_ready,
+    input  wire [31:0] verify_cmd_epoch,
+    input  wire [TCU_V2_DESC_ID_W-1:0] verify_cmd_desc_id,
+    input  wire [7:0] verify_cmd_export_tag, verify_cmd_tag,
+    output wire verify_rsp_valid,
+    input  wire verify_rsp_ready,
+    output wire [31:0] verify_rsp_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] verify_rsp_desc_id,
+    output wire [7:0] verify_rsp_export_tag, verify_rsp_tag,
+    output wire [63:0] verify_rsp_dst,
+    output wire [2:0] verify_rsp_status,
+    output wire [6:0] verify_rsp_verified_bytes,
+    output wire verify_rsp_cfg_paid,
+    output wire [1:0] verify_rsp_cfg_status,
+    output wire verify_rsp_read_paid,
+    output wire [2:0] verify_rsp_read_status,
+    output wire verify_rsp_read_error, verify_rsp_read_corrected,
+
+    // Native modeled memory boundary. No application-facing raw guard port.
+    output wire [1:0] phy_cmd_valid,
+    input wire [1:0] phy_cmd_ready,
+    output wire [2:0] phy_cmd_op [2],
+    output wire [2:0] phy_cmd_bank [2],
+    output wire [14:0] phy_cmd_row [2],
+    output wire [5:0] phy_cmd_col [2],
+    output wire [5:0] phy_cmd_token [2],
+    output wire [575:0] phy_cmd_wcode [2],
+    input wire [1:0] phy_cpl_valid,
+    output wire [1:0] phy_cpl_ready,
+    input wire [5:0] phy_cpl_token [2],
+    input wire [575:0] phy_cpl_rcode [2],
+    input wire [1:0] phy_cpl_error,
+    output wire protocol_fault
+);
+    localparam logic [63:0] FIXED_DST=64'h300, FIXED_END=64'h340;
+    wire st_req_valid, st_req_ready, st_ack_valid, st_ack_ready;
+    wire ld_valid, ld_ready, ld_rsp_valid, ld_rsp_ready;
+    tile_store_t st_req;
+    tile_store_ack_t st_ack;
+    tile_load_t ld_req;
+    tile_load_rsp_t ld_rsp;
+    tile_full_commit_t full_write_commit;
+    wire bounds_fault, deadlock_fault, lease_protocol_fault, cold_protocol_fault, cold_import_identity_fault;
+    wire route_fault, import_protocol_fault, compute_protocol_fault, retirement_protocol_fault;
+    wire grant_protocol_fault, export_protocol_fault, close_identity_fault, verify_protocol_fault;
+
+    wire [4:0] guard_req_valid, guard_req_ready, guard_rsp_valid, guard_rsp_ready;
+    wire [4:0][1:0] guard_req_op, guard_rsp_op;
+    wire [4:0][24:0] guard_req_beat;
+    wire [4:0][7:0] guard_req_tag, guard_rsp_tag;
+    wire [4:0][511:0] guard_req_data, guard_rsp_data;
+    wire [4:0][63:0] guard_req_strobe;
+    wire [4:0] guard_rsp_corrected, guard_rsp_error;
+    wire [2:0] guard_protocol_fault;
+    wire [1:0] phy_protocol_fault, refresh_overdue;
+    wire backend_fault, source_protocol_fault;
+    wire [1:0] req_op [5], rsp_op [5];
+    wire [24:0] req_beat [5];
+    wire [7:0] req_tag [5], rsp_tag [5];
+    wire [511:0] req_data [5], rsp_data [5];
+    wire [63:0] req_strobe [5];
+    for (genvar c=0;c<5;++c) begin : g_guard
+        assign req_op[c]=guard_req_op[c];
+        assign req_beat[c]=guard_req_beat[c];
+        assign req_tag[c]=guard_req_tag[c];
+        assign req_data[c]=guard_req_data[c];
+        assign req_strobe[c]=guard_req_strobe[c];
+        assign guard_rsp_op[c]=rsp_op[c];
+        assign guard_rsp_tag[c]=rsp_tag[c];
+        assign guard_rsp_data[c]=rsp_data[c];
+    end
+    // Only independent memory/PHY evidence feeds the cold provider.
+    // The outward advisory OR is never fed back into an owner.
+    wire memory_fabric_fault = backend_fault || (|phy_protocol_fault) || (|refresh_overdue);
+    wire tmem_path_fault = bounds_fault || deadlock_fault || lease_protocol_fault
+        || cold_protocol_fault || cold_import_identity_fault;
+    assign protocol_fault = memory_fabric_fault || tmem_path_fault || source_protocol_fault
+        || (|guard_protocol_fault) || route_fault || import_protocol_fault || compute_protocol_fault
+        || retirement_protocol_fault || grant_protocol_fault || export_protocol_fault
+        || close_identity_fault || verify_protocol_fault;
+
+    VX_hbm3e_guarded_top #(.CLIENTS(5), .CLIENT_TAG_BITS(8)) u_memory (
+        .clk, .reset, .req_valid(guard_req_valid), .req_ready(guard_req_ready),
+        .req_op, .req_beat, .req_tag, .req_data, .req_strobe,
+        .rsp_valid(guard_rsp_valid), .rsp_ready(guard_rsp_ready),
+        .rsp_op, .rsp_tag, .rsp_data, .rsp_corrected(guard_rsp_corrected), .rsp_error(guard_rsp_error),
+        .phy_cmd_valid, .phy_cmd_ready, .phy_cmd_op, .phy_cmd_bank, .phy_cmd_row,
+        .phy_cmd_col, .phy_cmd_token, .phy_cmd_wcode, .phy_cpl_valid, .phy_cpl_ready,
+        .phy_cpl_token, .phy_cpl_rcode, .phy_cpl_error, .refresh_overdue,
+        .phy_protocol_fault, .guard_protocol_fault(backend_fault)
+    );
+
+    VX_dxa_v2_stock_tmem_kpair_endpoint u_stock (
+        .clk, .reset, .prepare_valid, .prepare_ready, .prepare_id,
+        .prepare_rsp_valid, .prepare_rsp_ready, .prepare_rsp_id,
+        .prepare_rsp_status, .prepare_rsp_stock_seen, .prepare_rsp_alloc_status, .prepare_rsp_query_status,
+        .allocation_live, .lease_protocol_fault, .deadlock_fault, .bounds_fault,
+        .st_req_valid, .st_req_ready, .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
+        .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .full_write_commit
+    );
+
+    wire import_job_valid, import_job_ready;
+    wire [7:0] import_job_tag;
+    wire [31:0] import_job_epoch, import_job_bytes, import_job_window_base, import_job_window_end;
+    wire [47:0] import_job_base;
+
+    VX_dxa_v2_guarded_tensor_cold_source_service u_cold (
+        .clk, .reset, .phy_platform_ready,
+        .fabric_protocol_fault(memory_fabric_fault),
+        .phy_cmd_valid, .phy_cmd_ready, .phy_cmd_op, .phy_cmd_token,
+        .phy_cpl_valid, .phy_cpl_ready, .phy_cpl_token,
+        .boot_start_valid, .boot_start_ready, .boot_start_id,
+        .boot_data_valid, .boot_data_ready, .boot_data_id, .boot_data_addr, .boot_data,
+        .boot_next_addr, .boot_rsp_valid, .boot_rsp_ready, .boot_rsp_id, .boot_rsp_status,
+        .boot_rsp_committed_beats, .boot_rsp_verified_beats, .boot_rsp_fault_addr_valid,
+        .boot_rsp_fault_addr, `UNUSED_PIN(boot_mount_fire), `UNUSED_PIN(boot_mounted), `UNUSED_PIN(boot_quarantined),
+        `UNUSED_PIN(boot_protocol_fault), `UNUSED_PIN(boot_guard_active), `UNUSED_PIN(phy_witness_fault), `UNUSED_PIN(native_debt_clear),
+        `UNUSED_PIN(source_prepared), .source_open, .protocol_fault(cold_protocol_fault),
+        .guard_req_valid(guard_req_valid[4]),
+        .guard_req_ready(guard_req_ready[4]),
+        .guard_req_op(guard_req_op[4]),
+        .guard_req_beat(guard_req_beat[4]),
+        .guard_req_tag(guard_req_tag[4]),
+        .guard_req_data(guard_req_data[4]),
+        .guard_req_strobe(guard_req_strobe[4]),
+        .guard_rsp_valid(guard_rsp_valid[4]),
+        .guard_rsp_ready(guard_rsp_ready[4]),
+        .guard_rsp_op(guard_rsp_op[4]),
+        .guard_rsp_tag(guard_rsp_tag[4]),
+        .guard_rsp_data(guard_rsp_data[4]),
+        .guard_rsp_corrected(guard_rsp_corrected[4]),
+        .guard_rsp_error(guard_rsp_error[4])
+    );
+    VX_dxa_v2_guarded_cold_import_gate u_admission (
+        .clk, .reset, .source_open, .source_protocol_fault(cold_protocol_fault),
+        .boot_rsp_valid, .boot_rsp_ready, .boot_rsp_id, .boot_rsp_status,
+        .boot_rsp_committed_beats, .boot_rsp_verified_beats, .boot_rsp_fault_addr_valid,
+        .import_valid, .import_ready, .import_tag, .import_epoch, .import_bytes, .import_base,
+        .job_valid(import_job_valid), .job_ready(import_job_ready),
+        .job_tag(import_job_tag), .job_epoch(import_job_epoch), .job_bytes(import_job_bytes),
+        .job_base(import_job_base), .job_window_base(import_job_window_base),
+        .job_window_end(import_job_window_end), .identity_fault(cold_import_identity_fault)
+    );
+    VX_dxa_v2_guarded_kpair_export_service #(
+        .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
+        .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE)
+    ) u_export_service (
+        .clk, .reset, .allocation_live, .tmem_protocol_fault(tmem_path_fault),
+        .memory_protocol_fault(memory_fabric_fault), .import_valid(import_job_valid),
+        .import_ready(import_job_ready), .import_tag(import_job_tag), .import_epoch(import_job_epoch),
+        .import_base(import_job_base), .import_bytes(import_job_bytes),
+        .import_window_base(import_job_window_base), .import_window_end(import_job_window_end),
+        .source_terminal_allow(1'b1), .gzip_terminal_allow(1'b1), .record_terminal_allow(1'b1),
+        .store_terminal_allow(1'b1), .result_valid, .result_ready, .result_tag, .result_epoch, .result_status,
+        .result_de_status, .result_de_paid, .result_gzip_status, .result_raw_error,
+        .result_source_prefix_corrected, .result_tmem_paid, .result_row_qualified, .result_tmem_status,
+        .result_write_mask, .published, .published_epoch, `UNUSED_PIN(import_busy), `UNUSED_PIN(import_parked),
+        .import_protocol_fault, .guard_req_valid(guard_req_valid[3:0]), .guard_req_ready(guard_req_ready[3:0]),
+        .guard_req_op(guard_req_op[3:0]), .guard_req_beat(guard_req_beat[3:0]),
+        .guard_req_tag(guard_req_tag[3:0]), .guard_req_data(guard_req_data[3:0]),
+        .guard_req_strobe(guard_req_strobe[3:0]), .guard_rsp_valid(guard_rsp_valid[3:0]),
+        .guard_rsp_ready(guard_rsp_ready[3:0]), .guard_rsp_op(guard_rsp_op[3:0]),
+        .guard_rsp_tag(guard_rsp_tag[3:0]), .guard_rsp_data(guard_rsp_data[3:0]),
+        .guard_rsp_corrected(guard_rsp_corrected[3:0]), .guard_rsp_error(guard_rsp_error[3:0]),
+        .guard_protocol_fault, .source_protocol_fault, `UNUSED_PIN(write_destination_route),
+        `UNUSED_PIN(readback_destination_route), .route_fault, .st_req_valid, .st_req_ready, .st_req,
+        .st_ack_valid, .st_ack_ready, .st_ack, .full_write_commit, .ld_valid, .ld_ready, .ld_req,
+        .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .compute_valid, .compute_ready, .tile_terminal_allow(1'b1),
+        .write_store_terminal_allow(1'b1), .readback_terminal_allow(1'b1), .compute_epoch, .compute_desc_id,
+        .ld_terminal_allow(1'b1), .array_terminal_allow(1'b1), .write_rsp_valid, .write_rsp_ready,
+        .write_rsp_epoch, .write_rsp_desc_id, .write_rsp_status, .write_rsp_tile_paid, .write_rsp_tile_status,
+        .write_rsp_tile_flags, .write_rsp_tile_ld_paid, .write_rsp_tile_ld_status, .write_rsp_tile_ld_ecc_ce,
+        .write_rsp_tile_ld_ecc_ue, .write_rsp_tile_uop_paid, .write_rsp_tile_array_paid, .write_rsp_st_paid,
+        .write_rsp_st_status, .write_rsp_write_mask, `UNUSED_PIN(write_retired), `UNUSED_PIN(result_access),
+        `UNUSED_PIN(compute_busy), `UNUSED_PIN(compute_parked), .compute_protocol_fault,
+        `UNUSED_PIN(retirement_busy), `UNUSED_PIN(retirement_parked), .retirement_protocol_fault, .auth_valid,
+        .auth_ready, .auth_epoch, .auth_base(FIXED_DST), .auth_end(FIXED_END), .cfg_terminal_allow(1'b1),
+        .auth_rsp_valid, .auth_rsp_ready, .auth_rsp_epoch, .auth_rsp_tag, .auth_rsp_status, .auth_rsp_cfg_paid,
+        .auth_rsp_cfg_status, .dest_grant_live, .grant_protocol_fault, .export_cmd_valid, .export_cmd_ready,
+        .export_cmd_epoch, .export_cmd_desc_id, .export_cmd_tag, .export_cmd_dst(FIXED_DST),
+        .read_terminal_allow(1'b1), .write_terminal_allow(1'b1), .export_rsp_valid, .export_rsp_ready,
+        .export_rsp_epoch, .export_rsp_desc_id, .export_rsp_tag, .export_rsp_dst, .export_rsp_status,
+        .export_rsp_verified_bytes, .export_rsp_read_paid, .export_rsp_read_status, .export_rsp_ld_paid,
+        .export_rsp_ld_status, .export_rsp_ld_lane_mask, .export_rsp_ld_ecc_ce, .export_rsp_ld_ecc_ue,
+        .export_rsp_write_paid, .export_rsp_write_status, .export_rsp_write_error, .export_rsp_write_corrected,
+        `UNUSED_PIN(export_busy), `UNUSED_PIN(export_parked), .export_protocol_fault,
+        .write_close_terminal_allow(1'b1), `UNUSED_PIN(write_close_busy), .write_close_complete,
+        .close_identity_fault, .verify_cmd_valid, .verify_cmd_ready, .verify_cmd_epoch, .verify_cmd_desc_id,
+        .verify_cmd_export_tag, .verify_cmd_tag, .verify_cmd_dst(FIXED_DST), .verify_cfg_terminal_allow(1'b1),
+        .verify_read_terminal_allow(1'b1), .verify_rsp_valid, .verify_rsp_ready, .verify_rsp_epoch,
+        .verify_rsp_desc_id, .verify_rsp_export_tag, .verify_rsp_tag, .verify_rsp_dst, .verify_rsp_status,
+        .verify_rsp_verified_bytes, .verify_rsp_cfg_paid, .verify_rsp_cfg_status, .verify_rsp_read_paid,
+        .verify_rsp_read_status, .verify_rsp_read_error, .verify_rsp_read_corrected, `UNUSED_PIN(verify_busy),
+        `UNUSED_PIN(verify_parked), .verify_protocol_fault
+    );
+endmodule

@@ -50,6 +50,7 @@ WRITE_MEDIA_CLOSE_EVIDENCE={'board': '5b7c21824e1600ba09cf2c8eae15b3edd41b5555a7
 SERVICE_EVIDENCE={'positive': {'board': 'd1cd94a6ea5b9ca5a400b85baa8fe76320f4efcc7947e47a649bd8f4efba8cc7', 'driver': '5de0c22702ab16364ab5c006a711fbd022222c3c48c4fa08a2ee6d4885d56f8b', 'header': '64cd5d53bad83a5a45db938bf5179f140da166f04380348334d1c3cd4f0fc53a', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': '4ffe241c744ebcc44aead16cdbf2bfe5cc2e557c9d140531cdb32377952d43e0', 'read_clean_mismatch': 'eeae70b8f88f772ab4fb917b427c40efb0ee88c85835beec5e75ec7e83614531', 'read_media': 'd46e4fe8ac108d807e417643bd858e3dbdd9ba60aea8b07572a5ffd3bf4b072d'}}, 'default-media': {'board': '238da7ef77e992a57fc894261cc59cf5fbcdf20f2289906be9642e8e5044cf49', 'driver': 'b61b18d73d6c3580851e723fe28c32af9c1ce871962b71d586591f89f440043c', 'header': '64cd5d53bad83a5a45db938bf5179f140da166f04380348334d1c3cd4f0fc53a', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'write_media': 'db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214'}}}
 STOCK_TMEM_EVIDENCE={'board': 'c8709f69d3b81715f515d69e9e94e0a65fa42fce93143b038d104beb046f4b5d', 'driver': '9f869b0a4e9c2798e195bce5ac806060bdfd294bcc3cd75045de0a03a83df727', 'header': 'eeb2a7a6dfabee31a24950fb05e519f931cc05af3ff4e683570a5249ecdac543', 'split': 'e86651f6e1e48d77dbbe0729ed72fe7aa8c5743c318ebdc28b07eb711b46eb83', 'split_count': 137, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'f948646402bf947fbf9695196e6d9996914b3eda5d31c8bb70b5cdaeebf553e3', 'raw': {'match': '3c6c816cd2cb173bff861c972dda60746a83a20d75bfb70b134d8cc981021e41', 'bad_crc': '037a9521e428c6277a633378b04b00204097ddcc246894ea4482929453426474', 'write_media': '21635f90b48d7684560c0921d580670282d5b57bcda801d2a19be3017ffb5618', 'read_clean_mismatch': '7572a7a79f317f3d05c147514eb776cdc1d300977742105a45cab30887c70885', 'read_media': '0a5e2b7e75746a308a8de49566169de7c0ef79aae825186a00c2a889b2d879a7'}}
 COLD_UPLOAD_EVIDENCE={'board': '58a72c9bc5edff60d2a042ad1dc7d333f53701fd00a7136c44944ccf3c56e7cb', 'driver': 'd471cc30a5e5dbdedac4b739a480c7608058ec1b26b7d67b2d51f94a5fd956c8', 'header': 'b585243c9c27624afcf92e1e5bcdb4764e847caa7826c398cbfe8eca2aaa426d', 'split': 'e86651f6e1e48d77dbbe0729ed72fe7aa8c5743c318ebdc28b07eb711b46eb83', 'split_count': 137, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'f948646402bf947fbf9695196e6d9996914b3eda5d31c8bb70b5cdaeebf553e3', 'raw': {'match': 'f3681aa6d71c3c36d494e36cbf853645c6759e46375d1e13d771f5297db9db1b', 'bad_crc': '9f5a438f6dc14a522757e292eaf58e3d296cad6b050884d18b4e09731a409047', 'write_media': '6b6c2454ccfecf7055c4f60871af36f0c4f407d24901ee15555421ae61de90cb', 'read_clean_mismatch': '0d7d09fead0e5fddc9c7a1eb98ab2a5e4337c3b3a9a69e077121b2113bdc6e4f', 'read_media': '8e945c35492b9c96dc3f79eef3efa032cf385952cbc30cc66ae3e40e07c44330', 'boot_read_media': 'e93736365e95c32242700710ebf6397eed63ea7fd39053fe9874e6f3a082b823'}}
+COLD_PRODUCT_EVIDENCE={'board': '24360c9511ae3ff6155def6c56c605a0638b4cae59aa251c0e8579726d88823a', 'driver': '90d1baebba5d871fd4770a8e5132e09a98f4d39bd8481dbbbcd59c7eff607da2', 'header': '88f1adfebac46caa2c95372c1b81ede3ca2d77a518ee2279369338f8bc0b9320', 'split': 'cd20fe6eed0085158dd874a7599a4a21679489d80b4607c6123b11e58aac3278', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'b1de3b497ca940fc82d1e536ec89573c0cc249d88c4440375f8db5c3e75f21ce', 'raw': {'match': 'a2daf755623a71f3a2d6e853fe5085917364d21311596ee05076fedfb1fb29f3', 'bad_crc': 'a1f2460feaa61962f56de8fabb38f7ee3cad0106a85893d0751c37b6d0681ffa', 'write_media': '1b6ddd5190bcdd57acc664758aaaf02103fe9aedf144bf3563fb0d3db9d75687', 'read_clean_mismatch': '7456a6fb65863ed3ba7750f68f81efff98e5bfc2fa0f9b8e410cfc50b5cf6d14', 'read_media': '2aed715aa4f92ceb9ab8e8d9411b2690f6f677c65ed2c6735676873afad1327e', 'boot_read_media': '5c78d3f804c2613ed5c0ea8b9a51bdef274f3d6c4d835a132f0ce2271bcb2c36'}}
 MODES={"normal":(("match",()),("bad_crc",("bad-crc",)),("write_media",("write-media",)),
                  ("read_clean_mismatch",("read-clean-mismatch",)),("read_media",("read-media",))),
        "clean-mismatch":(("tmem_clean_mismatch",("clean-mismatch",)),)}
@@ -87,8 +88,8 @@ def scan_reads(path,arguments,expected,*,opened_count):
          "actual opened source set differs")
     return {str(p):v for p,v in observed.items()}
 
-def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=False,write_close=False,error_close=False,media_close=False,service_profile=None,stock_tmem=False,cold_upload=False):
-    pins=COLD_UPLOAD_EVIDENCE if cold_upload else STOCK_TMEM_EVIDENCE if stock_tmem else SERVICE_EVIDENCE[service_profile] if service_profile else WRITE_MEDIA_CLOSE_EVIDENCE if media_close else ERROR_CLOSE_EVIDENCE if error_close else WRITE_CLOSE_EVIDENCE if write_close else REVOKE_EVIDENCE if revoke else EVIDENCE[mode]
+def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=False,write_close=False,error_close=False,media_close=False,service_profile=None,stock_tmem=False,cold_upload=False,cold_tile=False):
+    pins=COLD_PRODUCT_EVIDENCE if cold_tile else COLD_UPLOAD_EVIDENCE if cold_upload else STOCK_TMEM_EVIDENCE if stock_tmem else SERVICE_EVIDENCE[service_profile] if service_profile else WRITE_MEDIA_CLOSE_EVIDENCE if media_close else ERROR_CLOSE_EVIDENCE if error_close else WRITE_CLOSE_EVIDENCE if write_close else REVOKE_EVIDENCE if revoke else EVIDENCE[mode]
     folder=scope.path/mode; folder.mkdir()
     obj=folder/"obj"; include=vr/"include"; rtl=source/RTL
     inv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
@@ -98,7 +99,7 @@ def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=Fa
     raw=scope.exec(mode+"-translate",inv,folder,maximum=180)
     need(not re.search(rb"(?im)^\s*%(?:warning|error)",raw),"native frontend diagnostic")
     wrote(folder/"actual-opens.json",scan_reads(obj/(MODEL+"__verFiles.dat"),inv,expect,
-                                              opened_count=108 if cold_upload else 104 if stock_tmem else 103 if service_profile else 102 if write_close else 97))
+                                              opened_count=109 if cold_tile else 108 if cold_upload else 104 if stock_tmem else 103 if service_profile else 102 if write_close else 97))
     need(dig(obj/(MODEL+".h"))==pins["header"],"unbound actual generated ABI")
     scope.exec(mode+"-compile-driver",("/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
         "-I"+str(obj),"-I"+str(source/DV),"-isystem",include,"-isystem",include/"vltstd","-c",driver,"-o","driver.o"),folder,maximum=90)
@@ -146,7 +147,8 @@ def run(a):
     config=(build/"config.mk").read_text()
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M) and
          re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"requires configured RV64 tile profile")
-    cold_upload=a.guarded_cold_source_upload
+    cold_tile=a.guarded_cold_product_tile
+    cold_upload=a.guarded_cold_source_upload or cold_tile
     stock_tmem=a.stock_tmem_lease_service or cold_upload
     service_profile="positive" if a.guarded_export_service or stock_tmem else "default-media" if a.guarded_export_service_media_off else None
     media_close=a.close_paid_write_media_window or bool(service_profile)
@@ -234,6 +236,14 @@ def run(a):
             Path('hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_source_fence.sv'):'9a48d22e4db5f572502b7df877cd7bf9553517ed01a076ebab56dcb6062f69f6',
             Path('hw/rtl/dxa/v2/VX_dxa_v2_guarded_tensor_cold_source_service.sv'):'d33048c161b60dfb2828fd6627b6397f254f5541f67fa2443659d6f553bdce14',
             Path('hw/rtl/hbm3e/VX_hbm3e_guarded_boot_provisioner.sv'):'f005fd772f19b17aeb33ccb9c01a874214d3aa255c21cb0e67ab03d4146f6ba8',
+        })
+    if cold_tile:
+        seeds.update({
+            Path('Makefile.in'):'2983660789697d89b831701d10bd2554b0db3a27757dd79fa8b44b9f9f2bdca9',
+            Path('hw/dv/hbm_de/project_p218_cold_kpair_tile_board.py'):'049fa5e29d7f9c80aae773d01d632543e400d1e3493c090bd4f9fc00cad8a3e3',
+            Path('hw/dv/hbm_de/project_p218_cold_kpair_tile_driver.py'):'957a46b7931f8575d90dac91847ed8b0656f8cd990e5bf705f3d9ed8196aa788',
+            Path('hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv'):'c1b3d9c483f4498c39da64f5f7cc9382a6ed821024964c582912b873fd45e037',
+            Path('hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_export_service.sv'):'9037a054933fd29948ec03023b1cf501ec2fb4209ab58c7b7f1e3a890561ff78',
         })
     checked({source/p:v for p,v in seeds.items()})
     prev=runpy.run_path(str(source/PREV)); prior=runpy.run_path(str(source/PRIOR))
@@ -347,11 +357,19 @@ def run(a):
                 "--source",current,"--out",target,"--role",role),stage)
             need(dig(target)==STOCK_TMEM_EVIDENCE[role],"changed actual stock setup projection")
     if cold_upload:
-        for role,current,target in (("board",p216_board,board),("driver",p216_driver,driver)):
+        p217_board=intermediate/"p217-board.sv" if cold_tile else board
+        p217_driver=intermediate/"p217-driver.cpp" if cold_tile else driver
+        for role,current,target in (("board",p216_board,p217_board),("driver",p216_driver,p217_driver)):
             projector=source/DV/f"project_p217_guarded_cold_source_{role}.py"
             scope.exec("project-guarded-cold-source-"+role,(sys.executable,"-I","-S","-B",projector,
                 "--source",current,"--out",target),stage)
             need(dig(target)==COLD_UPLOAD_EVIDENCE[role],"changed actual cold stock source projection")
+    if cold_tile:
+        for role,current,target in (("board",p217_board,board),("driver",p217_driver,driver)):
+            projector=source/DV/f"project_p218_cold_kpair_tile_{role}.py"
+            scope.exec("project-cold-kpair-tile-"+role,(sys.executable,"-I","-S","-B",projector,
+                "--source",current,"--out",target),stage)
+            need(dig(target)==COLD_PRODUCT_EVIDENCE[role],"changed actual product tile projection")
     extra=[prev[k] for k in ("PKG","KPAIR","OWNER","TOP_RTL")]+[OWNER,ROUTE,BINDER,WINDOW]
     inc=vr/"include"
     base={source/p:tracked[source/p] for p in (*ordered,*implicit,*extra,GRANT,EXPORT,MOUNT,WITNESS,READ_OWNER,READ_COMPANION)}|{board:dig(board),stock_mount:dig(stock_mount)}
@@ -367,6 +385,9 @@ def run(a):
     if cold_upload:
         cold_roles=[source/Path(p) for p in ['hw/rtl/hbm3e/VX_hbm3e_guarded_boot_provisioner.sv', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_source_fence.sv', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_tensor_cold_source_service.sv', 'hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_import_gate.sv']]
         base.update({p:tracked[p] for p in cold_roles})
+    if cold_tile:
+        product=source/RTL/"dxa/v2"/"VX_dxa_v2_guarded_cold_kpair_tile.sv"
+        base[product]=tracked[product]
     result={}
     for mode in (('normal',) if read_close else MODES):
         chosen=[source/p for p in (*ordered,*extra)]+[stock_mount,source/GRANT,source/EXPORT,source/MOUNT,source/WITNESS,source/READ_OWNER,source/READ_COMPANION,board]
@@ -385,21 +406,29 @@ def run(a):
             position=chosen.index(stock_mount)
             chosen[position:position+1]=lease_parts
         if cold_upload:
-            chosen[-1:]=[*cold_roles,board]
+            chosen[-1:]=[*cold_roles,*([product] if cold_tile else []),board]
         if mode=="clean-mismatch":
             chosen[chosen.index(source/BASE_BANK)]=variant
             del expected[source/BASE_BANK]
             expected[variant]=dig(variant)
-        need(len(chosen)==len(set(chosen))==(102 if cold_upload else 98 if stock_tmem else 97 if service_profile else 96 if write_close else 91),"unexpected ordered file roles")
-        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode,revoke=read_close,write_close=write_close,error_close=error_close,media_close=media_close,service_profile=service_profile,stock_tmem=stock_tmem,cold_upload=cold_upload)
+        need(len(chosen)==len(set(chosen))==(103 if cold_tile else 102 if cold_upload else 98 if stock_tmem else 97 if service_profile else 96 if write_close else 91),"unexpected ordered file roles")
+        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode,revoke=read_close,write_close=write_close,error_close=error_close,media_close=media_close,service_profile=service_profile,stock_tmem=stock_tmem,cold_upload=cold_upload,cold_tile=cold_tile)
         result[mode]["custody"]=scoped["archive_phase"](scope,mode)
+        if cold_tile:
+            rtl=source/RTL
+            output=scope.exec("public-product-strict-lint",(ver,"--lint-only","--assert",
+                "--language","1800-2012","-Wall","-DASSERTIONS","-DSIMULATION","-DVX_CFG_XLEN=64",
+                "-DVX_CFG_XLEN_64",*("-I"+str(p) for p in (build/"hw",rtl,rtl/"libs",rtl/"tmem",rtl/"tcu/v2")),
+                source/"hw/unittest/verilator.vlt.in","--top-module","VX_dxa_v2_guarded_cold_kpair_tile",
+                *[p for p in chosen if p!=board]),scope.path,maximum=180)
+            need(not re.search(rb"(?im)^\s*%(?:warning|error)",output),"product-boundary strict lint diagnostic")
     need(prior["checkout"](scope,source,roles,"after")==head,"exact checkout drift")
     checked(tracked|tools|support)
     need(all(dig(p)==v for p,v in native.items()),"native tools changed after proof")
     wrote(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":result,
           "storage":{"initial_available_bytes":scope.start,"minimum_sampled_available_bytes":scope.min_free,
                      "maximum_sampled_artifact_bytes":scope.peak}})
-    profile="P217" if cold_upload else "P216" if stock_tmem else "P215" if service_profile else "P214" if media_close else "P213" if error_close else "P212" if write_close else "P211" if a.revoke_verify_window else "P210" if a.mapped_kpair_route else "P162"
+    profile="P218" if cold_tile else "P217" if cold_upload else "P216" if stock_tmem else "P215" if service_profile else "P214" if media_close else "P213" if error_close else "P212" if write_close else "P211" if a.revoke_verify_window else "P210" if a.mapped_kpair_route else "P162"
     print(f"{profile} configured evidence: {out/'summary.json'}")
 
 if __name__=="__main__":
@@ -416,4 +445,5 @@ if __name__=="__main__":
     profiles.add_argument("--guarded-export-service-media-off",action="store_true")
     profiles.add_argument("--stock-tmem-lease-service",action="store_true")
     profiles.add_argument("--guarded-cold-source-upload",action="store_true")
+    profiles.add_argument("--guarded-cold-product-tile",action="store_true")
     run(p.parse_args())
