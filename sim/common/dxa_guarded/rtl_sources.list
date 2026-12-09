@@ -48,6 +48,8 @@ hw/rtl/hbm3e/VX_hbm3e_host_descriptor_metadata_bank.sv
 hw/rtl/dxa/v2/VX_dxa_v2_b2_descriptor_media_seed_owner.sv
 hw/rtl/dxa/v2/VX_dxa_v2_b2_banked_descriptor_queue.sv
 hw/rtl/dxa/v2/VX_dxa_v2_b2_guarded_transport_pkg.sv
+hw/rtl/dxa/v2/VX_dxa_v2_b2_qualified_tail_word_plan.sv
+hw/rtl/dxa/v2/VX_dxa_v2_b2_scoped_transport_axil_writer.sv
 hw/rtl/dxa/v2/VX_dxa_v2_b2_transport_axil_writer.sv
 hw/rtl/dxa/v2/VX_dxa_v2_b2_guarded_host_transport.sv
 sim/common/dxa_guarded/VX_dxa_guarded_sim_top.sv
