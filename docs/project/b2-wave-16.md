@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P164 release tree has 121,043 verified
-production lines and 285,025 separate verification lines. The configured
-checked host descriptor intake ran at [`1ca611d`](https://github.com/baabi-boo/AI-GPU/commit/1ca611ddb55b3ce243329bf8ee1ac4ffdb332a30). The earlier
+Wave 16 is **in progress**. This P165 release tree has 121,750 verified
+production lines and 285,870 separate verification lines. The configured
+protected banked descriptor intake ran at [`473811a`](https://github.com/baabi-boo/AI-GPU/commit/473811ad3c207d7b2b34c4285e9ee60691985ac1). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P165: Protected banked metadata intake
+
+The [opt-in banked descriptor queue](evidence/b2-wave-16/w16-banked-descriptor-queue.json) passed **27,494** checks through independently paid protected writes and real four-lane modeled metadata reads.
+New intake requires all four successful seed-write receipts, the paid read-only configuration, and acceptance of the typed activation report. Neither tested media failure staged a descriptor.
+See the [design guide](../../hw/rtl/dxa/v2/B2_BANKED_DESCRIPTOR_QUEUE.md).
 
 ## P164: Checked host descriptor intake
 

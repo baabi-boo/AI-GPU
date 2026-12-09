@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **121,043 / 500,000 production lines** (24.21%) and **285,025 separate verification lines**.
-The configured checked host descriptor intake used [`1ca611d`](https://github.com/baabi-boo/AI-GPU/commit/1ca611ddb55b3ce243329bf8ee1ac4ffdb332a30).
+This release tree counts **121,750 / 500,000 production lines** (24.35%) and **285,870 separate verification lines**.
+The configured protected banked descriptor intake used [`473811a`](https://github.com/baabi-boo/AI-GPU/commit/473811ad3c207d7b2b34c4285e9ee60691985ac1).
+The [opt-in banked descriptor queue](evidence/b2-wave-16/w16-banked-descriptor-queue.json) passed **27,494** checks through independently paid protected writes and real four-lane modeled metadata reads.
+New intake requires all four successful seed-write receipts, the paid read-only configuration, and acceptance of the typed activation report. Neither tested media failure staged a descriptor.
+See the [design guide](../../hw/rtl/dxa/v2/B2_BANKED_DESCRIPTOR_QUEUE.md).
+
 The [opt-in checked host descriptor intake](evidence/b2-wave-16/w16-host-descriptor-ingress.json) passed **23,100** checks across seven modeled runs.
 It stages only a record validated after its two matching host reads, not on a raw return or doorbell write. Malformed responses and clean invalid records did not stage work.
 See the [design guide](../../hw/rtl/dxa/v2/B2_HOST_DESCRIPTOR_INGRESS.md).
