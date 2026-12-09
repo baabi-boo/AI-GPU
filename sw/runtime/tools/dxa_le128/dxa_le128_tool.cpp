@@ -26,6 +26,7 @@ constexpr std::string_view usage =
     "Usage:\n"
     "  dxa-le128 pack --source N --shape N --extent N --element-bits 8|16|32\n"
     "      [--origin N] [--stride N] [--fill N]\n"
+    "  dxa-le128 pack-snappy --source N --extent N --element-bits 8|16|32 --input-bytes N\n"
     "  dxa-le128 inspect [--] FILE\n"
     "\n"
     "pack writes one binary 128-byte plain rank-one record to standard output.\n"
@@ -33,11 +34,14 @@ constexpr std::string_view usage =
     "stride defaults to the element byte width and can be zero. Origin and\n"
     "fill default to zero. Use decimal or 0x hexadecimal; only origin can have\n"
     "a leading minus sign. The device separately checks the source span.\n"
+    "pack-snappy writes one binary rank-one descriptor for a raw Snappy block,\n"
+    "also limited to 1 to 36 decoded bytes. --input-bytes is the block length,\n"
+    "not the image size. It does not read, compress, or validate payload bytes.\n"
     "inspect describes one canonical record, not its device eligibility.\n";
 
-enum Option : std::size_t { source, shape, extent, element_bits, origin, stride, fill, option_count };
+enum Option : std::size_t { source, shape, extent, element_bits, origin, stride, fill, input_bytes, option_count };
 constexpr std::array<std::string_view, option_count> names{
-    "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill"
+    "--source", "--shape", "--extent", "--element-bits", "--origin", "--stride", "--fill", "--input-bytes"
 };
 
 int fail(int code, std::ostream& err, std::string_view message, std::string_view field = {}) {
@@ -85,7 +89,9 @@ int write(std::ostream& out, std::ostream& err, std::string_view bytes) {
     return out ? 0 : fail(io_failure, err, "cannot write standard output");
 }
 
-int pack(int argc, const char* const argv[], std::ostream& out, std::ostream& err) {
+int pack(bool snappy, int argc, const char* const argv[], std::ostream& out, std::ostream& err) {
+    const auto unknown_option = snappy ? "unknown pack-snappy option (see --help)"
+                                       : "unknown pack option (see --help)";
     std::array<bool, option_count> seen{};
     std::array<std::uint64_t, option_count> numbers{};
     std::int32_t signed_origin = 0;
@@ -93,8 +99,10 @@ int pack(int argc, const char* const argv[], std::ostream& out, std::ostream& er
         const auto option = std::string_view(argv[i]);
         const auto it = std::find(names.begin(), names.end(), option);
         if (it == names.end())
-            return fail(invalid, err, "unknown pack option (see --help)");
+            return fail(invalid, err, unknown_option);
         const auto j = static_cast<std::size_t>(it - names.begin());
+        if (snappy ? (j == shape || j == origin || j == stride || j == fill) : (j == input_bytes))
+            return fail(invalid, err, unknown_option);
         if (seen[j])
             return fail(invalid, err, "repeated option", names[j]);
         if (i + 1 == argc)
@@ -105,9 +113,11 @@ int pack(int argc, const char* const argv[], std::ostream& out, std::ostream& er
         seen[j] = true;
     }
     for (std::size_t i = source; i <= element_bits; ++i) {
-        if (!seen[i])
+        if ((!snappy || i != shape) && !seen[i])
             return fail(invalid, err, "missing required option", names[i]);
     }
+    if (snappy && !seen[input_bytes])
+        return fail(invalid, err, "missing required option", names[input_bytes]);
 
     const auto bits = numbers[element_bits];
     if (bits != 8 && bits != 16 && bits != 32)
@@ -120,14 +130,26 @@ int pack(int argc, const char* const argv[], std::ostream& out, std::ostream& er
     const auto result_bytes = numbers[extent] * element_bytes;
     if (result_bytes == 0 || result_bytes > 36)
         return fail(invalid, err, "packed profile result must be 1 to 36 bytes");
+    if (snappy && (numbers[input_bytes] == 0 || numbers[input_bytes] > std::numeric_limits<std::uint32_t>::max()))
+        return fail(invalid, err, "--input-bytes must be 1 to 4294967295");
 
     Descriptor desc{};
     desc.rank = 1;
     desc.element_log2 = (bits == 8) ? std::uint8_t{0} : (bits == 16) ? std::uint8_t{1} : std::uint8_t{2};
     desc.source = numbers[source];
-    desc.axes[0] = {static_cast<std::uint16_t>(numbers[shape]), static_cast<std::uint16_t>(numbers[extent]),
-                    signed_origin, seen[stride] ? numbers[stride] : element_bytes};
-    desc.out_of_bounds_fill = numbers[fill];
+    desc.axes[0].extent = static_cast<std::uint16_t>(numbers[extent]);
+    if (snappy) {
+        // Only the descriptor is authored here. Stock validates the source
+        // span and decoder input; the affine controls remain canonical zero.
+        desc.compressed = true;
+        desc.codec = Codec::snappy_block;
+        desc.input_bytes = static_cast<std::uint32_t>(numbers[input_bytes]);
+    } else {
+        desc.axes[0].shape = static_cast<std::uint16_t>(numbers[shape]);
+        desc.axes[0].origin = signed_origin;
+        desc.axes[0].stride = seen[stride] ? numbers[stride] : element_bytes;
+        desc.out_of_bounds_fill = numbers[fill];
+    }
     desc.expected_bytes = static_cast<std::uint32_t>(result_bytes);
     WireRecord record{};
     if (const auto status = encode(desc, record); status != WireStatus::ok)
@@ -192,11 +214,13 @@ int run(int argc, const char* const argv[], std::ostream& out, std::ostream& err
     if (argc < 2)
         return fail(invalid, err, "missing command (see --help)");
     const auto verb = std::string_view(argv[1]);
+    const bool snappy = verb == "pack-snappy";
+    const bool pack_command = verb == "pack" || snappy;
     if ((argc == 2 && verb == "--help")
-        || (argc == 3 && (verb == "pack" || verb == "inspect") && std::string_view(argv[2]) == "--help"))
+        || (argc == 3 && (pack_command || verb == "inspect") && std::string_view(argv[2]) == "--help"))
         return write(out, err, usage);
-    if (verb == "pack")
-        return pack(argc - 2, argv + 2, out, err);
+    if (pack_command)
+        return pack(snappy, argc - 2, argv + 2, out, err);
     if (verb != "inspect")
         return fail(invalid, err, "unknown command (see --help)");
     const bool separator = argc == 4 && std::string_view(argv[2]) == "--";

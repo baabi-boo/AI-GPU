@@ -13,8 +13,8 @@
 
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
-    if (argc >= 2 && std::string_view(argv[1]) == "pack"
-        && ::_setmode(::_fileno(stdout), _O_BINARY) == -1) {
+    const auto verb = argc >= 2 ? std::string_view(argv[1]) : std::string_view{};
+    if ((verb == "pack" || verb == "pack-snappy") && ::_setmode(::_fileno(stdout), _O_BINARY) == -1) {
         std::cerr << "dxa-le128: cannot set binary standard output\n";
         return 3;
     }

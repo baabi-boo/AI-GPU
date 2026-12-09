@@ -214,6 +214,22 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         tool_details={"tool_binary_sha256":h(tool),"tool_consumer_dependency_sha256":tool_deps,
                       "tool_cli_file_sha256":{n:fields[1] for n,fields in tool_cases.items()},
                       "tool_unit_stdout_sha256":sha256(cli_unit_stdout).hexdigest(),"tool_unit_binary_sha256":h(cli_unit)}
+        extra_receipts={}
+        for label,spec in extension.get("additional_tool_units",{}).items():
+            extra_source=src/spec["source"]
+            need(re.fullmatch(r"[a-z0-9-]+",label) and extra_source.relative_to(src) in roles,
+                 "unbound extra descriptor-tool unit")
+            extra=out/("descriptor-tool-"+label+"-unit")
+            scope.exec(label+"-tool-unit-link",("/usr/bin/g++","-std=c++17","-O2","-Wall","-Wextra",
+                "-Wconversion","-Wsign-conversion","-Werror","-pedantic-errors",
+                "-I"+str(tool_src),"-I"+str(header_base),extra_source,tool_state/"dxa_le128_tool.o",
+                codec,"-o",extra),out,maximum=90)
+            receipt=scope.exec(label+"-tool-unit",(extra,),out,maximum=90)
+            digest=sha256(receipt).hexdigest()
+            need(digest==spec["stdout_sha256"],"extra descriptor-tool unit differs from independent receipt")
+            extra_receipts[label]={"stdout_sha256":digest,"binary_sha256":h(extra)}
+        if extra_receipts:
+            tool_details["additional_tool_units"]=extra_receipts
     deps={}
     for name,objarchive in (("split",model_dir/(MODEL+"__ALL.a")),("runtime",model_dir/"libverilated.a")):
         raw=scope.exec(name+"-members",("/usr/bin/ar","t",objarchive.relative_to(state)),state)
