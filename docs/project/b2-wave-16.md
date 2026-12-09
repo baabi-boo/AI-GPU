@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P147 release tree has 114,971 verified
-production lines and 269,247 separate verification lines. The configured
-protected result export check ran at [`8504bc6`](https://github.com/baabi-boo/AI-GPU/commit/8504bc6c41858786516f58013df0f821f97ba55e). The earlier
+Wave 16 is **in progress**. This P148 release tree has 115,599 verified
+production lines and 270,475 separate verification lines. The configured
+guarded tensor job check ran at [`73ea296`](https://github.com/baabi-boo/AI-GPU/commit/73ea2963f62d7f921cbc4c6a1a00410d52f3c693). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in guarded tensor job](evidence/b2-wave-16/w16-guarded-tensor-job.json) passed **38,908**
+modeled end-to-end checks, **28,000** for a readable bad CRC,
+and **38,324** for a matching modeled write failure.
+A single job descriptor drove the real import, compute, and export stages.
+The stock read remained closed until the outer success was paid. See the [guide](../../hw/rtl/dxa/v2/GUARDED_TENSOR_JOB.md).
 
 The [opt-in protected result export](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-result-export.json) passed **37,513**
 modeled write-and-refetch checks and **37,459** for a matched modeled write failure.

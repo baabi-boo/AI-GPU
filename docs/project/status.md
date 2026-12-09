@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **114,971 / 500,000 production lines** (22.99%) and **269,247 separate verification lines**.
-The configured protected result export check used [`8504bc6`](https://github.com/baabi-boo/AI-GPU/commit/8504bc6c41858786516f58013df0f821f97ba55e).
+This release tree counts **115,599 / 500,000 production lines** (23.12%) and **270,475 separate verification lines**.
+The configured guarded tensor job check used [`73ea296`](https://github.com/baabi-boo/AI-GPU/commit/73ea2963f62d7f921cbc4c6a1a00410d52f3c693).
+The [opt-in guarded tensor job](evidence/b2-wave-16/w16-guarded-tensor-job.json) passed **38,908**
+modeled end-to-end checks, **28,000** for a readable bad CRC,
+and **38,324** for a matching modeled write failure.
+A single job descriptor drove the real import, compute, and export stages.
+The stock read remained closed until the outer success was paid. See the [guide](../../hw/rtl/dxa/v2/GUARDED_TENSOR_JOB.md).
+
 The [opt-in protected result export](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-result-export.json) passed **37,513**
 modeled write-and-refetch checks and **37,459** for a matched modeled write failure.
 The independent stock AXI read refetched all 64 bytes from memory in the success case.
