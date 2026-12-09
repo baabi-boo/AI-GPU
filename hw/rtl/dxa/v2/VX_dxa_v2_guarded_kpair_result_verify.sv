@@ -9,8 +9,7 @@ module VX_dxa_v2_guarded_kpair_result_verify
 #(
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
-    parameter bit REVOKE_VERIFY_WINDOW = 1'b0,
-    localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
+    parameter bit REVOKE_VERIFY_WINDOW = 1'b0
 ) (
     input  wire clk,
     input  wire reset,
@@ -97,6 +96,12 @@ module VX_dxa_v2_guarded_kpair_result_verify
     input  wire guard_rsp_corrected, guard_rsp_error
 );
     wire unused_write_close_seen;
+    wire unused_host_valid, unused_host_fault;
+    wire [31:0] unused_host_epoch;
+    wire [TCU_V2_DESC_ID_W-1:0] unused_host_desc;
+    wire [7:0] unused_host_export_tag, unused_host_verify_tag;
+    wire [63:0] unused_host_dst;
+    wire [511:0] unused_host_payload;
     VX_dxa_v2_guarded_kpair_result_verify_core #(.HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS), .REVOKE_VERIFY_WINDOW(REVOKE_VERIFY_WINDOW)) core (
         .clk, .reset, .old_transport_fault, .p161_auth_valid,
         .p161_auth_ready, .p161_auth_epoch, .p161_auth_base, .p161_auth_end,
@@ -123,6 +128,11 @@ module VX_dxa_v2_guarded_kpair_result_verify
         .guard_req_strobe, .guard_rsp_valid, .guard_rsp_ready, .guard_rsp_op,
         .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
         .actual_write_close_cfg_pay(1'b0), .actual_write_close_epoch(32'b0), .actual_write_close_base(64'b0), .actual_write_close_end(64'b0),
-        .write_close_seen(unused_write_close_seen)
+        .write_close_seen(unused_write_close_seen),
+        .host_result_valid(unused_host_valid), .host_result_ready(1'b0),
+        .host_result_epoch(unused_host_epoch), .host_result_desc_id(unused_host_desc),
+        .host_result_export_tag(unused_host_export_tag), .host_result_verify_tag(unused_host_verify_tag),
+        .host_result_dst(unused_host_dst), .host_result_payload(unused_host_payload),
+        .host_result_protocol_fault(unused_host_fault)
     );
 endmodule

@@ -3,7 +3,8 @@
 // One cold readback of one actually written P161 result, through a separate
 // stock read-only window. All P161 inputs are passive payment observations.
 // That path owns its READY, and the guard's c2 tag is not the public tag.
-// The return contains only typed evidence, never the compared contents.
+// The stock verification response only exposes typed evidence. The optional
+// separate host egress remains private until its exact paid closure.
 // The opt-in mode pays for revocation of its own installed window before
 // publishing any terminal associated with that window.
 // Coordinated reset only; no retry, rollback, or persistence guarantee.
@@ -15,6 +16,7 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [7:0] CFG_TAG = 8'h9e,
     parameter bit REVOKE_VERIFY_WINDOW = 1'b0,
+    parameter bit ENABLE_HOST_RESULT = 1'b0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
     input  wire clk,
@@ -111,7 +113,19 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     output wire verify_rsp_read_error, verify_rsp_read_corrected,
     output wire busy,
     output wire parked,
-    output wire protocol_fault
+    output wire protocol_fault,
+
+    output wire host_result_valid,
+    input  wire host_result_ready,
+    output wire [31:0] host_result_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] host_result_desc_id,
+    output wire [7:0] host_result_export_tag, host_result_verify_tag,
+    output wire [63:0] host_result_dst,
+    output wire [511:0] host_result_payload,
+    output wire host_result_protocol_fault,
+    input  wire host_close_pay,
+    input  wire [31:0] host_close_epoch,
+    input  wire [63:0] host_close_base
 );
     localparam logic [2:0] MATCH = 3'd0, DATA_MISMATCH = 3'd1, READ_MEDIA = 3'd2,
         READ_CORRECTED = 3'd3, CFG_REJECTED = 3'd4, PROTOCOL = 3'd5;
@@ -270,6 +284,44 @@ module VX_dxa_v2_guarded_kpair_result_verify_owner
     assign busy = live && ((state_q >= OFFER_CFG && state_q < DONE) || revoke_phase);
     assign parked = live && (fault_active || state_q == PARK || (verify_rsp_valid && status_q != MATCH));
     assign protocol_fault = live && fault_active;
+
+    if (ENABLE_HOST_RESULT) begin : g_host_result
+        if (!REVOKE_VERIFY_WINDOW) begin : g_invalid_scope
+            initial $fatal(1, "host result requires the guarded read window close");
+        end
+        logic verify_armed_q;
+        always_ff @(posedge clk) begin
+            if (reset) verify_armed_q <= 1'b0;
+            else if (verify_take) verify_armed_q <= 1'b1;
+        end
+        // host_close_pay already denotes a matching stock REVOKED config
+        // response. Only the verify path can arm this optional host result.
+        // Neither this sink nor its diagnostic drives a stock permit.
+        VX_dxa_v2_paid_result_latch #(.DESC_BITS(TCU_V2_DESC_ID_W)) u_paid_result (
+            .clk, .reset, .independent_fault(fault_active),
+            .read_pay, .read_clean_match(usable_read && !client_rsp_corrected &&
+                !fault_active && (client_rsp_data === expected_q)),
+            .read_epoch(epoch_q), .read_desc(desc_id_q), .read_export_tag(export_tag_q),
+            .read_verify_tag(verify_tag_q), .read_dst(dst_q), .read_payload(client_rsp_data),
+            .report_pay(verify_pay), .report_clean_match(status_q == MATCH && cfg_paid_q &&
+                read_paid_q && !read_error_q && !read_corrected_q && !fault_active),
+            .report_epoch(verify_rsp_epoch), .report_desc(verify_rsp_desc_id),
+            .report_export_tag(verify_rsp_export_tag), .report_verify_tag(verify_rsp_verify_tag),
+            .report_dst(verify_rsp_dst),
+            .close_pay(host_close_pay && verify_armed_q), .close_revoked(1'b1),
+            .close_epoch(host_close_epoch), .close_dst(host_close_base),
+            .result_valid(host_result_valid), .result_ready(host_result_ready),
+            .result_epoch(host_result_epoch), .result_desc(host_result_desc_id),
+            .result_export_tag(host_result_export_tag), .result_verify_tag(host_result_verify_tag),
+            .result_dst(host_result_dst), .result_payload(host_result_payload),
+            .protocol_fault(host_result_protocol_fault)
+        );
+    end else begin : g_no_host_result
+        wire unused_host_inputs = &{1'b0,host_result_ready,host_close_pay,host_close_epoch,host_close_base};
+        assign {host_result_valid,host_result_epoch,host_result_desc_id,host_result_export_tag,
+            host_result_verify_tag,host_result_dst,host_result_payload,host_result_protocol_fault} = '0;
+    end
+
 
     always_ff @(posedge clk) begin
         if (reset) begin

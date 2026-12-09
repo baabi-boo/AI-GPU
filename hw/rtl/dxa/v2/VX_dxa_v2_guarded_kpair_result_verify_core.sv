@@ -11,6 +11,7 @@ module VX_dxa_v2_guarded_kpair_result_verify_core
     parameter integer GUARD_TAG_BITS = 8,
     parameter bit REVOKE_VERIFY_WINDOW = 1'b0,
     parameter bit TRACK_VERIFIED_WRITE_CLOSE = 1'b0,
+    parameter bit ENABLE_HOST_RESULT = 1'b0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
     input  wire clk,
@@ -99,8 +100,20 @@ module VX_dxa_v2_guarded_kpair_result_verify_core
     input  wire actual_write_close_cfg_pay,
     input  wire [31:0] actual_write_close_epoch,
     input  wire [63:0] actual_write_close_base, actual_write_close_end,
-    output wire write_close_seen
+    output wire write_close_seen,
+
+    output wire host_result_valid,
+    input  wire host_result_ready,
+    output wire [31:0] host_result_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] host_result_desc_id,
+    output wire [7:0] host_result_export_tag, host_result_verify_tag,
+    output wire [63:0] host_result_dst,
+    output wire [511:0] host_result_payload,
+    output wire host_result_protocol_fault
 );
+    if (ENABLE_HOST_RESULT && !TRACK_VERIFIED_WRITE_CLOSE) begin : g_bad_host_result_scope
+        initial $fatal(1, "host result requires the exact stock write authorization close");
+    end
     wire dest_grant_live, witness_fault;
     wire [31:0] dest_grant_epoch;
     wire [63:0] dest_grant_base, dest_grant_end;
@@ -147,9 +160,14 @@ module VX_dxa_v2_guarded_kpair_result_verify_core
 
     VX_dxa_v2_guarded_kpair_result_verify_owner #(
         .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS),
-        .REVOKE_VERIFY_WINDOW(REVOKE_VERIFY_WINDOW)
+        .REVOKE_VERIFY_WINDOW(REVOKE_VERIFY_WINDOW), .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT)
     ) u_verify (
         .clk, .reset, .independent_fault(old_transport_fault || witness_fault || window_fault),
+        .host_close_pay(actual_write_close_cfg_pay), .host_close_epoch(actual_write_close_epoch),
+        .host_close_base(actual_write_close_base),
+        .host_result_valid, .host_result_ready, .host_result_epoch, .host_result_desc_id,
+        .host_result_export_tag, .host_result_verify_tag, .host_result_dst, .host_result_payload,
+        .host_result_protocol_fault,
         .dest_grant_live, .dest_grant_epoch, .dest_grant_base, .dest_grant_end,
         .p161_cmd_fire(p161_export_cmd_valid && p161_export_cmd_ready),
         .p161_cmd_epoch(p161_export_cmd_epoch), .p161_cmd_desc_id(p161_export_cmd_desc_id),

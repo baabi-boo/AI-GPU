@@ -14,6 +14,7 @@ module VX_dxa_v2_guarded_kpair_export_service
     parameter logic [7:0] READ_TAG = 8'hd0,
     parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
+    parameter bit ENABLE_HOST_RESULT = 1'b0,
     localparam integer HBM_ADDR_WIDTH = 25,
     localparam integer GUARD_TAG_BITS = 8,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
@@ -172,7 +173,16 @@ module VX_dxa_v2_guarded_kpair_export_service
     output wire verify_rsp_read_paid,
     output wire [2:0] verify_rsp_read_status,
     output wire verify_rsp_read_error, verify_rsp_read_corrected,
-    output wire verify_busy, verify_parked, verify_protocol_fault
+    output wire verify_busy, verify_parked, verify_protocol_fault,
+
+    output wire host_result_valid,
+    input  wire host_result_ready,
+    output wire [31:0] host_result_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] host_result_desc_id,
+    output wire [7:0] host_result_export_tag, host_result_verify_tag,
+    output wire [63:0] host_result_dst,
+    output wire [511:0] host_result_payload,
+    output wire host_result_protocol_fault
 );
     wire close_valid, close_ready, p212_source_booked;
     wire write_close_cfg_pay, write_close_seen;
@@ -269,7 +279,8 @@ module VX_dxa_v2_guarded_kpair_export_service
 
     VX_dxa_v2_guarded_kpair_result_verify_core #(
         .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS),
-        .REVOKE_VERIFY_WINDOW(1'b1), .TRACK_VERIFIED_WRITE_CLOSE(1'b1)
+        .REVOKE_VERIFY_WINDOW(1'b1), .TRACK_VERIFIED_WRITE_CLOSE(1'b1),
+        .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT)
     ) u_verify (
         .clk, .reset, .old_transport_fault(transport_fault),
         .p161_auth_valid(auth_valid), .p161_auth_ready(auth_ready),
@@ -281,6 +292,9 @@ module VX_dxa_v2_guarded_kpair_export_service
         .actual_write_close_cfg_pay(write_close_cfg_pay), .actual_write_close_epoch(close_paid_epoch),
         .actual_write_close_base(close_paid_dest_base), .actual_write_close_end(close_paid_dest_end),
         .write_close_seen(write_close_seen),
+        .host_result_valid, .host_result_ready, .host_result_epoch, .host_result_desc_id,
+        .host_result_export_tag, .host_result_verify_tag, .host_result_dst, .host_result_payload,
+        .host_result_protocol_fault,
         .p161_export_cmd_valid(export_cmd_valid), .p161_export_cmd_ready(export_cmd_ready),
         .p161_export_cmd_epoch(export_cmd_epoch), .p161_export_cmd_desc_id(export_cmd_desc_id),
         .p161_export_cmd_tag(export_cmd_tag), .p161_export_cmd_dst(export_cmd_dst),

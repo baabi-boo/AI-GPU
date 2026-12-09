@@ -21,6 +21,9 @@ struct RunResult {
     std::array<std::uint32_t,7> held_report_samples{};
     unsigned accepted_commands=0;
     unsigned accepted_verifier_commands=0;
+    unsigned paid_result_packets=0;
+    unsigned held_result_samples=0;
+    std::optional<ResultPacket> delivered_result;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

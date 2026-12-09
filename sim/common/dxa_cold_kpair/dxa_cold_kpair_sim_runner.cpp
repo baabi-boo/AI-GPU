@@ -23,9 +23,9 @@ void to_wire(Wide& wire,const std::array<std::uint8_t,N>& bytes) {
                   (std::uint32_t(bytes[i+2])<<16)|(std::uint32_t(bytes[i+3])<<24);
 }
 
-template<class Wide>
-backend::Codeword from_wire(const Wide& wire) {
-    backend::Codeword bytes{};
+template<class Bytes=backend::Codeword,class Wide>
+Bytes from_wire(const Wide& wire) {
+    Bytes bytes{};
     for(std::size_t i=0;i<bytes.size();++i)
         bytes[i]=std::uint8_t(wire[i/4]>>(8*(i%4)));
     return bytes;
@@ -202,7 +202,12 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(error_case) return out;
     const auto policy=WriteErrorPolicy::stop_on_report;
 #endif
-    auto client=Client::create(id,bytes,length,policy);
+#ifdef AIGPU_DXA_PAID_RESULT
+    constexpr auto result_policy=ResultPolicy::require_paid_payload;
+#else
+    constexpr auto result_policy=ResultPolicy::metadata_only;
+#endif
+    auto client=Client::create(id,bytes,length,policy,result_policy);
     if(!client || budget<8 || hold_cycles>budget/8) return out;
     backend::MediaConfig cfg;
     cfg.lanes=2;cfg.latency=8;
@@ -213,6 +218,8 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(!media.good()) return out;
     Tile t;
     std::array<std::optional<Receipt>,7> held_receipts{};
+    std::optional<ResultPacket> held_payload;
+    t.host_result_ready=0;
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
     t.reset=1;t.phy_platform_ready=0;
@@ -234,6 +241,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             ready[k]=out.held_report_samples[k]>=hold_cycles;
         }
         drive_responses(t,ready);
+        t.host_result_ready=client->result_ready() && out.held_result_samples>=hold_cycles;
         drive_phy(t,media);
         if(offer && std::holds_alternative<BootData>(offer->command) && !drive_held_boot_data) {
             // Fixed P218 stock readiness is independent of boot_data_valid.
@@ -252,6 +260,17 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             ? std::optional<std::uint32_t>(t.boot_next_addr) : std::nullopt;
         const auto phy=sample_phy(t);
         const auto visible=visible_responses(t);
+        const bool payload_take=t.host_result_valid && t.host_result_ready;
+        std::optional<ResultPacket> payload;
+        if(t.host_result_valid) {
+            payload=ResultPacket{t.host_result_epoch,t.host_result_dst,t.host_result_desc_id,
+                t.host_result_export_tag,t.host_result_verify_tag,from_wire<Beat>(t.host_result_payload)};
+        }
+        const auto payload_fields=[](const ResultPacket& packet) {
+            return std::tie(packet.epoch,packet.dst,packet.descriptor,packet.export_tag,packet.verify_tag,packet.bytes);
+        };
+        const bool broken_payload=held_payload &&
+            (!payload || payload_fields(*payload)!=payload_fields(*held_payload));
         std::array<std::optional<Receipt>,7> sampled{};
         bool wrong_head=false;
         for(std::size_t k=0;k<visible.size();++k) {
@@ -271,7 +290,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             ((owed==ReportKind::verify || owed==ReportKind::export_result) &&
              (!t.dest_grant_live || t.write_close_complete));
         Observations observed{bool(t.allocation_live),bool(t.source_open),bool(t.published),
-            bool(t.dest_grant_live),bool(t.write_close_complete),bool(t.protocol_fault),t.published_epoch};
+            bool(t.dest_grant_live),bool(t.write_close_complete),
+            bool(t.protocol_fault || t.host_result_protocol_fault),t.published_epoch};
+        const bool premature_payload=payload && (!observed.write_close_complete ||
+            observed.dest_grant_live || result_policy!=ResultPolicy::require_paid_payload);
 
         // None of the host or media accounting above may outlive an edge
         // which did not clock. Commit every independent sampled transfer.
@@ -279,7 +301,8 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         ++out.cycles;
         const bool phy_good=commit_phy(phy,media);
         const bool advanced=media.advance();
-        observed.protocol_fault|=wrong_head || premature || !phy_good || !advanced;
+        observed.protocol_fault|=wrong_head || premature || premature_payload ||
+            broken_payload || !phy_good || !advanced;
         retained_command=offer.has_value() && !taken;
         drive_held_boot_data=retained_command && std::holds_alternative<BootData>(offer->command);
         if(taken) {
@@ -305,6 +328,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             if(client->last_report() && same_receipt(*client->last_report(),*sampled[k]))
                 out.paid_reports[k]=client->last_report();
         }
+        if(payload_take) {
+            ++out.paid_result_packets;
+            held_payload.reset();
+            if(client->receive_result(*payload)) out.delivered_result=payload;
+        } else if(payload) {
+            if(!held_payload) held_payload=payload;
+            ++out.held_result_samples;
+        }
         if(out.adapter_fault) break;
     }
     out.media=media.stats();
@@ -316,11 +347,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     const auto& auth_receipt=out.paid_reports[4];
     const auto* auth=auth_receipt ? std::get_if<AuthorizeReport>(&*auth_receipt) : nullptr;
     const bool installed_write=auth && auth->config_paid && auth->config_status==0;
-    out.undrained=client->response_ready().has_value() || retained_command || out.adapter_fault ||
-        !out.media_idle || ((failed_write_close_owed || installed_write) && !out.write_closed);
+    out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
+        retained_command || out.adapter_fault || !out.media_idle ||
+        ((failed_write_close_owed || installed_write) && !out.write_closed);
     out.timed_out=client->outcome()==Outcome::running && out.cycles>=budget;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
-    if(out.adapter_fault || (out.outcome==Outcome::complete && (!out.write_closed || out.undrained)))
+    if(out.adapter_fault || (out.outcome==Outcome::complete &&
+       (!out.write_closed || out.undrained ||
+        (result_policy==ResultPolicy::require_paid_payload && !out.delivered_result))))
         out.outcome=Outcome::protocol_fault;
     t.final();
     return out;

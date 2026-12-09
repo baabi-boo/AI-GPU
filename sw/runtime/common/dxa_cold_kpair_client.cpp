@@ -38,17 +38,18 @@ Client::Client(Client&& old) noexcept
     : id_(old.id_), bytes_(old.bytes_), payload_(std::move(old.payload_)),
       phase_(old.phase_), outcome_(old.outcome_), generation_(old.generation_),
       next_beat_(old.next_beat_), last_report_(std::move(old.last_report_)), stop_pending_(old.stop_pending_),
-      write_error_policy_(old.write_error_policy_) {
+      write_error_policy_(old.write_error_policy_),result_policy_(old.result_policy_) {
     // Moving a live actor never leaves a second valid command producer.
     old.phase_=Phase::terminal;
     old.outcome_=Outcome::protocol_fault;
 }
 
-std::optional<Client> Client::create(Identity id,const std::uint8_t* frame,std::size_t bytes,WriteErrorPolicy policy) {
+std::optional<Client> Client::create(Identity id,const std::uint8_t* frame,std::size_t bytes,
+                                     WriteErrorPolicy policy,ResultPolicy result) {
     if(!frame || bytes==0 || bytes>max_frame_bytes || id.epoch==0 ||
        id.prepare_id==0 || id.prepare_id==id.epoch)
         return {};
-    Client candidate(id,bytes,policy);
+    Client candidate(id,bytes,policy,result);
     constexpr auto offset=frame_begin-source_begin;
     for(std::size_t i=0;i<bytes;++i)
         candidate.payload_[(i+offset)/beat_bytes][(i+offset)%beat_bytes]=frame[i];
@@ -230,13 +231,23 @@ bool Client::receive(const Receipt& receipt) {
     return true;
 }
 
+bool Client::receive_result(const ResultPacket& packet) {
+    if(!result_ready() || packet.epoch!=id_.epoch || packet.descriptor!=id_.descriptor ||
+       packet.dst!=destination || packet.export_tag!=id_.export_tag || packet.verify_tag!=id_.verify_tag ||
+       stop_pending_)
+        return fail(Outcome::protocol_fault);
+    outcome_=Outcome::complete;
+    advance(Phase::terminal);
+    return true;
+}
+
 void Client::observe(const Observations& o,bool retained_offer) {
     if(outcome_!=Outcome::running) return;
     if(o.protocol_fault || stop_pending_) {
         // The adapter calls this after presenting and sampling the old
         // offer. Preserve that held offer or its owned receipt, but do
         // not use a later report to authorize another command.
-        if(response_ready() || (retained_offer && present())) {
+        if(response_ready() || result_ready() || (retained_offer && present())) {
             stop_pending_=true;
             if(phase_==Phase::boot_data && !retained_offer)
                 advance(Phase::boot_response);
@@ -262,8 +273,12 @@ void Client::observe(const Observations& o,bool retained_offer) {
         case Phase::close_witness:
         case Phase::failed_write_close:
             if(o.write_close_complete && !o.dest_grant_live) {
-                outcome_=phase_==Phase::close_witness ? Outcome::complete : Outcome::device_failure;
-                advance(Phase::terminal);
+                if(phase_==Phase::close_witness && result_policy_==ResultPolicy::require_paid_payload) {
+                    advance(Phase::result_response);
+                } else {
+                    outcome_=phase_==Phase::close_witness ? Outcome::complete : Outcome::device_failure;
+                    advance(Phase::terminal);
+                }
             }
             break;
         default:break;

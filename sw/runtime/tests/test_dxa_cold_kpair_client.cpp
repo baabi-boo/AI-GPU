@@ -71,16 +71,20 @@ void prepare_export(Client& c,const std::array<std::uint8_t,151>& bytes) {
     accept<Export>(c);
 }
 
+void ready_to_close(Client& c) {
+    require(c.receive(ExportReport{id.epoch,destination,id.descriptor,id.export_tag,0,64,0,true,false,false}),
+            "valid export receipt lost");
+    accept<Verify>(c);
+    require(c.response_ready()==ReportKind::verify,"write close was incorrectly required before paying VERIFY");
+    require(c.receive(VerifyReport{id.epoch,destination,id.descriptor,id.export_tag,id.verify_tag,
+                                   0,64,0,0,true,true,false,false}),"valid verify receipt lost");
+}
+
 void good_path(const std::array<std::uint8_t,151>& bytes) {
     auto c=Client::create(id,bytes.data(),bytes.size());
     require(c.has_value(),"valid frame rejected");
     prepare_export(*c,bytes);
-    require(c->receive(ExportReport{id.epoch,destination,id.descriptor,id.export_tag,0,64,0,true,false,false}),
-            "valid export receipt lost");
-    accept<Verify>(*c);
-    require(c->response_ready()==ReportKind::verify,"write close was incorrectly required before paying VERIFY");
-    require(c->receive(VerifyReport{id.epoch,destination,id.descriptor,id.export_tag,id.verify_tag,
-                                   0,64,0,0,true,true,false,false}),"valid verify receipt lost");
+    ready_to_close(*c);
     require(!c->present() && c->outcome()==Outcome::running,"result reported before the paid close");
     c->observe({true,true,true,true,false,false,id.epoch});
     require(c->outcome()==Outcome::running,"unpaid close became success");
@@ -192,6 +196,54 @@ void failed_write_close(const std::array<std::uint8_t,151>& bytes) {
                 !c->failed_write_close_owed() && !c->present(),"default host changed error policy");
     }
 }
+void paid_result_paths(const std::array<std::uint8_t,151>& bytes) {
+    ResultPacket exact{id.epoch,destination,id.descriptor,id.export_tag,id.verify_tag,{}};
+    exact.bytes.fill(0xa5);
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::require_paid_payload);
+        prepare_export(*c,bytes);
+        ready_to_close(*c);
+        require(!c->result_ready(),"verify report paid before physical write close");
+        c->observe({true,true,true,false,true,false,id.epoch});
+        require(c->result_ready() && c->outcome()==Outcome::running && !c->present(),
+                "seeing close skipped the separately paid result packet");
+        require(c->receive_result(exact) && c->outcome()==Outcome::complete &&
+                !c->result_ready(),"original result packet did not complete once");
+        require(!c->receive_result(exact),"duplicate result payment accepted");
+    }
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::require_paid_payload);
+        prepare_export(*c,bytes);
+        ready_to_close(*c);
+        require(!c->receive_result(exact) && c->outcome()==Outcome::protocol_fault,
+                "readback storage event was mistaken for close authority");
+    }
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::require_paid_payload);
+        prepare_export(*c,bytes);
+        ready_to_close(*c);
+        c->observe({true,true,true,false,true,false,id.epoch});
+        auto foreign=exact;
+        ++foreign.verify_tag;
+        require(!c->receive_result(foreign) && c->outcome()==Outcome::protocol_fault,
+                "wrong verify tag purchased a result");
+    }
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::require_paid_payload);
+        prepare_export(*c,bytes);
+        ready_to_close(*c);
+        c->observe({true,true,true,false,true,false,id.epoch});
+        c->observe({true,true,true,false,true,true,id.epoch});
+        require(c->result_ready() && c->outcome()==Outcome::running,
+                "diagnostic withdrew readiness for the original held result");
+        require(!c->receive_result(exact) && c->outcome()==Outcome::protocol_fault,
+                "late fault got collapsed into success");
+    }
+}
 }
 
 int main() {
@@ -203,6 +255,7 @@ int main() {
         good_path(payload);
         negative_paths(payload);
         failed_write_close(payload);
+        paid_result_paths(payload);
         std::printf("P219_TYPED_COLD_CLIENT_PASS checks=%u\n",checks);
         return 0;
     } catch(const std::exception& e) {

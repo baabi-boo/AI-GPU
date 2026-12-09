@@ -23,18 +23,37 @@ const char* label(Outcome outcome) {
 
 int main(int argc,char** argv) {
     using namespace vortex::dxa::cold_kpair;
-    bool inject=false;
+    bool inject=false, want_payload=false, unknown_option=false;
+    int i=1;
+    for(;i<argc-1;++i) {
+        const char* token=argv[i];
 #ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
-    inject=argc==3 && std::strcmp(argv[1],"--fail-destination-write")==0;
+        if(!inject && std::strcmp(token,"--fail-destination-write")==0) {
+            inject=true;
+            continue;
+        }
 #endif
-    if(argc!=2 && !inject) {
+#ifdef AIGPU_DXA_PAID_RESULT
+        if(!want_payload && std::strcmp(token,"--binary-result")==0) {
+            want_payload=true;
+            continue;
+        }
+#endif
+        (void)token;
+        unknown_option=true;
+        break;
+    }
+    if(argc<2 || unknown_option) {
         std::fprintf(stderr,"usage: dxa-cold-kpair-sim INPUT.gz\n");
 #ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
         std::fprintf(stderr,"   or: dxa-cold-kpair-sim --fail-destination-write INPUT.gz\n");
 #endif
+#ifdef AIGPU_DXA_PAID_RESULT
+        std::fprintf(stderr,"   or: dxa-cold-kpair-sim --binary-result INPUT.gz\n");
+#endif
         return 1;
     }
-    std::ifstream in(argv[inject ? 2 : 1],std::ios::binary);
+    std::ifstream in(argv[i],std::ios::binary);
     std::array<std::uint8_t,max_frame_bytes+1> frame{};
     if(!in.is_open()) {
         std::fprintf(stderr,"could not open input file\n");
@@ -51,7 +70,8 @@ int main(int argc,char** argv) {
     const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario);
     const ImportReport* imported=result.paid_reports[2] ? std::get_if<ImportReport>(&*result.paid_reports[2]) : nullptr;
     const VerifyReport* verified=result.paid_reports[6] ? std::get_if<VerifyReport>(&*result.paid_reports[6]) : nullptr;
-    std::printf("DXA_COLD_KPAIR_SIM outcome=%s cycles=%u commands=%u phy_writes=%llu phy_reads=%llu "
+    auto* status_stream=want_payload ? stderr : stdout;
+    std::fprintf(status_stream,"DXA_COLD_KPAIR_SIM outcome=%s cycles=%u commands=%u phy_writes=%llu phy_reads=%llu "
                 "phy_paid=%llu media_idle=%u host_paid=%u undrained=%u "
                 "verified_bytes=%u write_closed=%u prepare_held=%u boot_held=%u verify_held=%u timed_out=%u\n",
                 label(result.outcome),unsigned(result.cycles),result.accepted_commands,
@@ -63,12 +83,12 @@ int main(int argc,char** argv) {
                 unsigned(result.held_report_samples[0]),unsigned(result.held_report_samples[1]),
                 unsigned(result.held_report_samples[6]),unsigned(result.timed_out));
     if(imported)
-        std::printf("DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),
                     unsigned(imported->tmem_paid),unsigned(imported->row_qualified));
     if(inject && result.paid_reports[5]) {
         const auto& failed=std::get<ExportReport>(*result.paid_reports[5]);
-        std::printf("DXA_COLD_KPAIR_EXPORT epoch=%u descriptor=%u dst=%llu tag=%u status=%u "
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_EXPORT epoch=%u descriptor=%u dst=%llu tag=%u status=%u "
                     "bytes=%u write_status=%u write_paid=%u write_error=%u corrected=%u "
                     "export_held=%u verifier_commands=%u issued_phy_writes=%llu injected_write_errors=%llu\n",
                     unsigned(failed.epoch),unsigned(failed.descriptor),static_cast<unsigned long long>(failed.dst),
@@ -77,6 +97,20 @@ int main(int argc,char** argv) {
                     unsigned(result.held_report_samples[5]),result.accepted_verifier_commands,
                     static_cast<unsigned long long>(result.media.write_commands),
                     static_cast<unsigned long long>(result.media.paid_injected_write_errors));
+    }
+    if(want_payload) {
+        const auto* accepted=result.delivered_result ? &*result.delivered_result : nullptr;
+        std::fprintf(stderr,"DXA_COLD_KPAIR_PAYLOAD paid=%u held=%u epoch=%u descriptor=%u dst=%llu "
+                            "export_tag=%u verify_tag=%u\n",
+                     result.paid_result_packets,result.held_result_samples,
+                     accepted ? unsigned(accepted->epoch):0u,accepted ? unsigned(accepted->descriptor):0u,
+                     accepted ? static_cast<unsigned long long>(accepted->dst):0ull,
+                     accepted ? unsigned(accepted->export_tag):0u,accepted ? unsigned(accepted->verify_tag):0u);
+        if(result.outcome==Outcome::complete) {
+            if(!accepted || std::fwrite(accepted->bytes.data(),1,accepted->bytes.size(),stdout)!=accepted->bytes.size() ||
+               std::fflush(stdout)!=0)
+                return 1;
+        }
     }
     if(result.outcome==Outcome::complete) return 0;
     return result.outcome==Outcome::device_failure ? 2 : 1;

@@ -11,6 +11,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
 #(
     parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
+    parameter bit ENABLE_HOST_RESULT = 1'b0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -159,7 +160,16 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     input wire [5:0] phy_cpl_token [2],
     input wire [575:0] phy_cpl_rcode [2],
     input wire [1:0] phy_cpl_error,
-    output wire protocol_fault
+    output wire protocol_fault,
+
+    output wire host_result_valid,
+    input  wire host_result_ready,
+    output wire [31:0] host_result_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] host_result_desc_id,
+    output wire [7:0] host_result_export_tag, host_result_verify_tag,
+    output wire [63:0] host_result_dst,
+    output wire [511:0] host_result_payload,
+    output wire host_result_protocol_fault
 );
     localparam logic [63:0] FIXED_DST=64'h300, FIXED_END=64'h340;
     wire st_req_valid, st_req_ready, st_ack_valid, st_ack_ready;
@@ -272,7 +282,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     );
     VX_dxa_v2_guarded_kpair_export_service #(
         .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
-        .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE)
+        .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE),
+        .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT)
     ) u_export_service (
         .clk, .reset, .allocation_live, .tmem_protocol_fault(tmem_path_fault),
         .memory_protocol_fault(memory_fabric_fault), .import_valid(import_job_valid),
@@ -320,6 +331,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .verify_rsp_desc_id, .verify_rsp_export_tag, .verify_rsp_tag, .verify_rsp_dst, .verify_rsp_status,
         .verify_rsp_verified_bytes, .verify_rsp_cfg_paid, .verify_rsp_cfg_status, .verify_rsp_read_paid,
         .verify_rsp_read_status, .verify_rsp_read_error, .verify_rsp_read_corrected, `UNUSED_PIN(verify_busy),
-        `UNUSED_PIN(verify_parked), .verify_protocol_fault
+        `UNUSED_PIN(verify_parked), .verify_protocol_fault,
+        .host_result_valid, .host_result_ready, .host_result_epoch, .host_result_desc_id,
+        .host_result_export_tag, .host_result_verify_tag, .host_result_dst, .host_result_payload,
+        .host_result_protocol_fault
     );
 endmodule

@@ -82,11 +82,18 @@ struct VerifyReport {
     std::uint8_t descriptor, export_tag, tag, status, bytes, config_status, read_status;
     bool config_paid, read_paid, read_error, read_corrected;
 };
+struct ResultPacket {
+    std::uint32_t epoch;
+    std::uint64_t dst;
+    std::uint8_t descriptor, export_tag, verify_tag;
+    Beat bytes;
+};
 using Receipt = std::variant<PrepareReport,BootReport,ImportReport,ComputeReport,AuthorizeReport,ExportReport,VerifyReport>;
 
 enum class ReportKind { prepare, boot, import_frame, compute, authorize, export_result, verify };
 enum class Outcome { running, complete, device_failure, protocol_fault };
 enum class WriteErrorPolicy { stop_on_report, wait_for_stock_close };
+enum class ResultPolicy { metadata_only, require_paid_payload };
 
 struct Observations {
     bool allocation_live, source_open, published, dest_grant_live, write_close_complete, protocol_fault;
@@ -106,12 +113,15 @@ public:
     Client& operator=(Client&&)=delete;
 
     static std::optional<Client> create(Identity, const std::uint8_t* frame, std::size_t bytes,
-                                        WriteErrorPolicy=WriteErrorPolicy::stop_on_report);
+                                        WriteErrorPolicy=WriteErrorPolicy::stop_on_report,
+                                        ResultPolicy=ResultPolicy::metadata_only);
 
     Outcome outcome() const { return outcome_; }
     const std::optional<Receipt>& last_report() const { return last_report_; }
     std::optional<Offer> present() const;
     std::optional<ReportKind> response_ready() const;
+    bool result_ready() const { return phase_==Phase::result_response; }
+    bool receive_result(const ResultPacket&);
     bool failed_write_close_owed() const { return phase_==Phase::failed_write_close; }
 
     // Only call these for real edge payments. Commit any taken command
@@ -127,9 +137,10 @@ private:
         prepare_offer, prepare_response, allocation_witness, boot_offer, boot_data, boot_response,
         source_witness, import_offer, import_response, import_witness,
         compute_offer, compute_response, authorize_offer, authorize_response, grant_witness,
-        export_offer, export_response, verify_offer, verify_response, close_witness, failed_write_close, terminal
+        export_offer, export_response, verify_offer, verify_response, close_witness, failed_write_close, result_response, terminal
     };
-    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy) : id_(id),bytes_(bytes),write_error_policy_(policy) {}
+    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy,ResultPolicy result)
+        : id_(id),bytes_(bytes),write_error_policy_(policy),result_policy_(result) {}
     void advance(Phase);
     bool fail(Outcome);
 
@@ -143,6 +154,7 @@ private:
     std::optional<Receipt> last_report_;
     bool stop_pending_=false;
     WriteErrorPolicy write_error_policy_;
+    ResultPolicy result_policy_;
 };
 
 } // namespace vortex::dxa::cold_kpair

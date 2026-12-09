@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close):
+def build(source,config,out,ver,write_error_close,result_egress):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close):
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=102 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=103 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -68,6 +68,9 @@ def build(source,config,out,ver,write_error_close):
     vlt=source/"hw/unittest/verilator.vlt.in"
     parameters=["-GALLOW_EXPORT_WRITE_MEDIA_CLOSE=1'b1"] if write_error_close else []
     host_definitions=["-DAIGPU_DXA_STOCK_WRITE_ERROR_CLOSE=1"] if write_error_close else []
+    if result_egress:
+        parameters.append("-GENABLE_HOST_RESULT=1'b1")
+        host_definitions.append("-DAIGPU_DXA_PAID_RESULT=1")
     argv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
           "-Wall","-DASSERTIONS","-DSIMULATION","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
           *("-I"+str(x) for x in (config/"hw",rtl,rtl/"libs",rtl/"tmem",rtl/"tcu/v2")),
@@ -143,7 +146,7 @@ def build(source,config,out,ver,write_error_close):
         raise ValueError("source changed while building")
     if any(h(role)!=digest for role,digest in observed.items()):
         raise ValueError("verified RTL source or tool changed while building")
-    receipt=dict(source_head=head,write_error_close=write_error_close,manifest_sha256=h(source/SIM/"product-rtl.json"),
+    receipt=dict(source_head=head,write_error_close=write_error_close,result_egress=result_egress,manifest_sha256=h(source/SIM/"product-rtl.json"),
                  ordered_rtl=[str(p.relative_to(source)) for p in ordered],
                  actual_opens={str(p):v for p,v in observed.items()},
                  cpp_roles={str(p.relative_to(source)):h(p) for p in cpp_roles},
@@ -158,9 +161,10 @@ def main():
         p.add_argument("--"+role,type=Path,required=True)
     p.add_argument("--write-error-close",action="store_true",
                    help="compile the optional stock close on a failed output write")
+    p.add_argument("--result-egress",action="store_true",help="enable the separately paid raw result packet")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress)
 
 
 if __name__=="__main__":
