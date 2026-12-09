@@ -13,7 +13,8 @@ module VX_dxa_v2_b2_guarded_descriptor_queue
     parameter int CMP_ID_W = VX_CP_AXI_TID_WIDTH_C,
     parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
     parameter bit WIDE_LMEM_WINDOW = 1'b0,
-    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0
+    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0,
+    parameter bit EXPORT_DISPATCH_OBSERVATION = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -101,7 +102,13 @@ output wire publish_guard_req_valid,
     output wire retire_obs_fire,
     output wire retire_obs_nonreusable,
     output wire [63:0] retire_obs_ticket,
-    output wire [31:0] retire_obs_epoch
+    output wire [31:0] retire_obs_epoch,
+    // Raw observations of the queue-to-service dispatch interface.
+    output wire dispatch_obs_valid,
+    output wire dispatch_obs_ready,
+    output wire [63:0] dispatch_obs_ticket,
+    output wire [31:0] dispatch_obs_epoch,
+    output wire [7:0] dispatch_obs_tag
 );
     localparam logic [2:0] CTA_MASK = 3'b101;
     localparam int STAGE_BITS = $bits(stage_desc_t);
@@ -201,6 +208,15 @@ output wire publish_guard_req_valid,
 
     stage_desc_t desc;
     assign desc = stage_desc_t'(dispatch_bits);
+
+    // A held offer is visible before acceptance. The observation does not
+    // participate in the dispatch handshake or the service lease.
+    assign dispatch_obs_valid  = EXPORT_DISPATCH_OBSERVATION ? dispatch_valid : 1'b0;
+    assign dispatch_obs_ready  = EXPORT_DISPATCH_OBSERVATION ? dispatch_ready : 1'b0;
+    assign dispatch_obs_ticket = EXPORT_DISPATCH_OBSERVATION ? dispatch_ticket : 64'd0;
+    assign dispatch_obs_epoch  = EXPORT_DISPATCH_OBSERVATION ? dispatch_epoch : 32'd0;
+    assign dispatch_obs_tag    = EXPORT_DISPATCH_OBSERVATION ? desc.tag : 8'd0;
+
     logic [13:0] expected_bytes_q;
     always_ff @(posedge clk) begin
         if (reset)

@@ -17,7 +17,8 @@ module VX_dxa_v2_b2_banked_descriptor_queue
     parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
     parameter bit WIDE_LMEM_WINDOW = 1'b0,
     parameter bit EXPORT_STAGE_OBSERVATION = 1'b0,
-    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0
+    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0,
+    parameter bit EXPORT_DISPATCH_OBSERVATION = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -157,7 +158,13 @@ output wire publish_guard_req_valid,
     output wire retire_obs_fire,
     output wire retire_obs_nonreusable,
     output wire [63:0] retire_obs_ticket,
-    output wire [31:0] retire_obs_epoch
+    output wire [31:0] retire_obs_epoch,
+    // Raw observations of the queue-to-service dispatch interface.
+    output wire dispatch_obs_valid,
+    output wire dispatch_obs_ready,
+    output wire [63:0] dispatch_obs_ticket,
+    output wire [31:0] dispatch_obs_epoch,
+    output wire [7:0] dispatch_obs_tag
 );
     wire axi_arvalid;
     wire axi_arready;
@@ -246,7 +253,8 @@ output wire publish_guard_req_valid,
         .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID),
         .WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW),
         .EXPORT_STAGE_OBSERVATION(EXPORT_STAGE_OBSERVATION),
-        .EXPORT_RETIRE_OBSERVATION(EXPORT_RETIRE_OBSERVATION)
+        .EXPORT_RETIRE_OBSERVATION(EXPORT_RETIRE_OBSERVATION),
+        .EXPORT_DISPATCH_OBSERVATION(EXPORT_DISPATCH_OBSERVATION)
     ) host (
         .clk, .reset, .trusted_profile_enabled, .stop_new, .axil, .completion_axi, .dma_bus_if,
         // Only gates new trusted acquisition, never an already-owned AR/R,
@@ -276,6 +284,7 @@ output wire publish_guard_req_valid,
         .slot_live, .dispatch_owed, .busy, .parked,
         .protocol_fault,
         .stage_obs_valid, .stage_obs_ready, .stage_obs_ticket, .stage_obs_epoch, .stage_obs_tag,
-        .retire_obs_fire, .retire_obs_nonreusable, .retire_obs_ticket, .retire_obs_epoch
+        .retire_obs_fire, .retire_obs_nonreusable, .retire_obs_ticket, .retire_obs_epoch,
+        .dispatch_obs_valid, .dispatch_obs_ready, .dispatch_obs_ticket, .dispatch_obs_epoch, .dispatch_obs_tag
     );
 endmodule

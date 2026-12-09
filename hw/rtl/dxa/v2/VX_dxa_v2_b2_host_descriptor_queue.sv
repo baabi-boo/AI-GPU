@@ -15,7 +15,8 @@ module VX_dxa_v2_b2_host_descriptor_queue
     parameter logic [CMP_ID_W-1:0] CMP_ID = '0,
     parameter bit WIDE_LMEM_WINDOW = 1'b0,
     parameter bit EXPORT_STAGE_OBSERVATION = 1'b0,
-    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0
+    parameter bit EXPORT_RETIRE_OBSERVATION = 1'b0,
+    parameter bit EXPORT_DISPATCH_OBSERVATION = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -134,7 +135,13 @@ output wire publish_guard_req_valid,
     output wire retire_obs_fire,
     output wire retire_obs_nonreusable,
     output wire [63:0] retire_obs_ticket,
-    output wire [31:0] retire_obs_epoch
+    output wire [31:0] retire_obs_epoch,
+    // Raw observations of the queue-to-service dispatch interface.
+    output wire dispatch_obs_valid,
+    output wire dispatch_obs_ready,
+    output wire [63:0] dispatch_obs_ticket,
+    output wire [31:0] dispatch_obs_epoch,
+    output wire [7:0] dispatch_obs_tag
 );
     wire stage_in_valid, stage_in_ready;
     wire [63:0] stage_in_ticket;
@@ -171,7 +178,8 @@ output wire publish_guard_req_valid,
         .COMPLETION_BASE(COMPLETION_BASE), .DE_HISTORY_BYTES(DE_HISTORY_BYTES),
         .CMP_ID_W(CMP_ID_W), .CMP_ID(CMP_ID),
         .WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW),
-        .EXPORT_RETIRE_OBSERVATION(EXPORT_RETIRE_OBSERVATION)
+        .EXPORT_RETIRE_OBSERVATION(EXPORT_RETIRE_OBSERVATION),
+        .EXPORT_DISPATCH_OBSERVATION(EXPORT_DISPATCH_OBSERVATION)
     ) queue (
         .clk, .reset, .trusted_profile_enabled, .stop_new(stop_new || ingress_protocol_fault),
         .axil, .completion_axi,
@@ -195,6 +203,7 @@ output wire publish_guard_req_valid,
         .retired_tail, .slot_live, .dispatch_owed, .busy,
         .parked, .protocol_fault,
         .dma_bus_if,
-        .retire_obs_fire, .retire_obs_nonreusable, .retire_obs_ticket, .retire_obs_epoch
+        .retire_obs_fire, .retire_obs_nonreusable, .retire_obs_ticket, .retire_obs_epoch,
+        .dispatch_obs_valid, .dispatch_obs_ready, .dispatch_obs_ticket, .dispatch_obs_epoch, .dispatch_obs_tag
     );
 endmodule

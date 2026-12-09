@@ -262,6 +262,10 @@ module VX_dxa_guarded_sim_top
     wire unused_retire_obs_fire, unused_retire_obs_nonreusable;
     wire [63:0] unused_retire_obs_ticket;
     wire [31:0] unused_retire_obs_epoch;
+    wire unused_dispatch_obs_valid, unused_dispatch_obs_ready;
+    wire [63:0] unused_dispatch_obs_ticket;
+    wire [31:0] unused_dispatch_obs_epoch;
+    wire [7:0] unused_dispatch_obs_tag;
 
     VX_dxa_v2_b2_banked_descriptor_queue #(
         .DE_HISTORY_BYTES(512),.HOST_ID(6'h19),.WIDE_LMEM_WINDOW(WIDE_LMEM_WINDOW)
@@ -304,12 +308,17 @@ module VX_dxa_guarded_sim_top
         .stage_obs_ticket(unused_stage_obs_ticket),.stage_obs_epoch(unused_stage_obs_epoch),
         .stage_obs_tag(unused_stage_obs_tag),
         .retire_obs_fire(unused_retire_obs_fire),.retire_obs_nonreusable(unused_retire_obs_nonreusable),
-        .retire_obs_ticket(unused_retire_obs_ticket),.retire_obs_epoch(unused_retire_obs_epoch)
+        .retire_obs_ticket(unused_retire_obs_ticket),.retire_obs_epoch(unused_retire_obs_epoch),
+        .dispatch_obs_valid(unused_dispatch_obs_valid),.dispatch_obs_ready(unused_dispatch_obs_ready),
+        .dispatch_obs_ticket(unused_dispatch_obs_ticket),.dispatch_obs_epoch(unused_dispatch_obs_epoch),
+        .dispatch_obs_tag(unused_dispatch_obs_tag)
     );
     `UNUSED_VAR({unused_cta_valid,unused_cta_tag,unused_cta_outcome,unused_cta_bytes,
                  metadata_busy,metadata_parked,dispatch_owed,unused_stage_obs_valid,unused_stage_obs_ready,
                  unused_stage_obs_ticket,unused_stage_obs_epoch,unused_stage_obs_tag,
-                 unused_retire_obs_fire,unused_retire_obs_nonreusable,unused_retire_obs_ticket,unused_retire_obs_epoch});
+                 unused_retire_obs_fire,unused_retire_obs_nonreusable,unused_retire_obs_ticket,unused_retire_obs_epoch,
+                 unused_dispatch_obs_valid,unused_dispatch_obs_ready,unused_dispatch_obs_ticket,
+                 unused_dispatch_obs_epoch,unused_dispatch_obs_tag});
 
     VX_hbm3e_guarded_top #(.CLIENTS(3),.CLIENT_TAG_BITS(8),.NATIVE_TAG_BITS(8)) device_guard (
         .clk,.reset,.req_valid,.req_ready,.req_op,.req_beat,.req_tag,.req_data,.req_strobe,
