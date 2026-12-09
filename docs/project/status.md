@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,821 / 500,000 production lines** (24.96%) and **292,910 separate verification lines**.
-The configured rank-two affine round trip used [`8e466a8`](https://github.com/baabi-boo/AI-GPU/commit/8e466a826d9eff0eeda46abb57703c2b6ba97da3).
+This release tree counts **124,871 / 500,000 production lines** (24.97%) and **293,199 separate verification lines**.
+The configured ordered affine round trip used [`720c96e`](https://github.com/baabi-boo/AI-GPU/commit/720c96e06000c85b0b96211ad3e3d135ea01f7d3).
+The [ordered affine round trip](evidence/b2-wave-16/w16-dxa-le128-affine-tool.json) authors and runs plain records with up to five dimensions.
+The suite passed **258** CLI checks, including real stock rank-three, rank-four, and rank-five readbacks and a full-shape source denial.
+See the [descriptor authoring guide](guarded-le128-tool.md).
+
 The [two-dimensional affine round trip](evidence/b2-wave-16/w16-dxa-le128-affine2-tool.json) creates plain rank-two records and checks the stock modeled reads.
 The CLI suite passed **230** checks across both-selected-CTA readback, mixed ranks, a full-physical-shape span denial, and the rank-one-only compression limit.
 See the [descriptor authoring guide](guarded-le128-tool.md).

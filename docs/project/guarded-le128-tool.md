@@ -135,6 +135,34 @@ The rejected B descriptor differed by one source byte: its tile accesses
 would fit, but its full physical shape did not. This is optional modeled
 execution, not a physical GPU or bandwidth result.
 
+## Author one to five plain affine axes
+
+```sh
+./sw/runtime/dxa-le128 pack-affine --source 0x23d --element-bits 8 --fill 0xe3 \
+  --axis 3:2:1:-1 --axis 2:2:4 --axis 2:2:8 --axis 2:2:16 --axis 2:2:32 > A.le128
+```
+
+Each `--axis` is `shape:extent:stride[:origin]`. Repeat it in axis order;
+axis 0 advances first in the decoded tile. Every stride is a byte count and
+must be explicit. Origin defaults to zero, and an explicit zero stride
+repeats a source address only for in-bounds coordinates. The result limit
+is 1–36 bytes across the active extents. The stock path still bounds the
+complete declared physical shape, even when only part of it is selected.
+The existing plain rank-one, plain rank-two, and raw compression commands
+remain available; compression stays rank one.
+
+```sh
+make wave16-dxa-le128-affine-roundtrip-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The [P178 evidence](evidence/b2-wave-16/w16-dxa-le128-affine-tool.json) binds [`720c96e`](https://github.com/baabi-boo/AI-GPU/commit/720c96e06000c85b0b96211ad3e3d135ea01f7d3) to 258 checks
+across 11 CLI processes (eight host-tool and three simulator
+processes) and 67 separate C++ checks across 46 cases. Modeled CTA readback
+matched the expected bytes for ranks three through five; a
+separate rank-one case checked byte equality to the existing plain authoring
+command. The modeled stock ingress, not the authoring tool, denied a full
+shape whose exclusive end exceeded the window by one byte.
+
 ## Test the full path
 
 ```sh
