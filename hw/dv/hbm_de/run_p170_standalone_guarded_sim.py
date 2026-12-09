@@ -106,6 +106,11 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     if extension is not None:
         size_cases,size_inputs=cli_evidence(extension["marker"],extension["artifact"],extension["cli_files"])
         need(size_cases!=cases,"distinct CLI test directories required")
+    snappy_cases=snappy_inputs=None
+    if extension is not None and "snappy" in extension:
+        probe=extension["snappy"]
+        snappy_cases,snappy_inputs=cli_evidence(probe["marker"],probe["artifact"],probe["files"])
+        need(snappy_cases not in {cases,size_cases},"aliased simulator CLI suites")
     tool_cases={}
     if extension is not None and "tool_tests" in extension:
         runtime=build/RT
@@ -249,6 +254,9 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     if size_cases is not None:
         scoped=proof/"size-cases"; scoped.mkdir()
         for f in sorted(size_cases.iterdir()): shutil.copy2(f,scoped/f.name)
+    if snappy_cases is not None:
+        scoped=proof/"snappy-cases"; scoped.mkdir()
+        for f in sorted(snappy_cases.iterdir()): shutil.copy2(f,scoped/f.name)
     if tool_cases:
         shutil.copy2(build/RT/"dxa-le128",proof/"dxa-le128")
         for label,(directory,_) in tool_cases.items():
@@ -272,6 +280,7 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         "ordered_hdl":53,"actual_opens":85,"actual_compiler_dependencies":len(deps),
         "consumer_dependency_sha256":consumer_roles,"binary_sha256":h(elf),"cli_file_sha256":test_inputs,
         **({"size_cli_file_sha256":size_inputs} if size_inputs is not None else {}),
+        **({"snappy_cli_file_sha256":snappy_inputs} if snappy_inputs is not None else {}),
         **tool_details,
         "helper_unit_stdout_sha256":sha256(unit_log).hexdigest(),"helper_unit_binary_sha256":h(unit),
         "packages":package,"custody":receipt,"storage":{"initial_available_bytes":scope.start,
