@@ -2663,3 +2663,49 @@ wave16-gzip128-import-owner-unit:
 	"$$out/obj/V$$top" >"$$out/native.log" 2>&1; \
 	grep -Fxq 'PASS p159_gzip128_import_fault_owner checks=315 scenarios=14' "$$out/native.log"; \
 	printf 'P159 isolated import-owner evidence: %s\n' "$$out"
+
+# Optional checked gzip128 K16 local result retirement and real stock readback.
+.PHONY: wave16-gzip128-tmem-retired
+wave16-gzip128-tmem-retired:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P160 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	test "$(VORTEX_HOME)" != "$(CURDIR)"; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	proofs="$(CURDIR)/wave16-gzip128-tmem-retired"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p160_tmem_retired.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+		--verilator "$$v" --verilator-root "$$root"
+
+.PHONY: wave16-gzip128-tmem-retire-route-unit wave16-gzip128-tmem-retire-owner-unit
+wave16-gzip128-tmem-retire-route-unit wave16-gzip128-tmem-retire-owner-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P160 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	test "$(VORTEX_HOME)" != "$(CURDIR)"; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	h="$(VORTEX_HOME)/hw"; \
+	set -- "$$h/rtl/tmem/VX_tmem_pkg.sv" "$$h/rtl/dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv"; \
+	case "$@" in \
+		wave16-gzip128-tmem-retire-route-unit) top=tb_p160_retire_route; leaf=VX_dxa_v2_tmem_kpair_retire_route; \
+			mark='^PASS p160_retire_route checks=[1-9][0-9]*$$';; \
+		wave16-gzip128-tmem-retire-owner-unit) top=tb_p160_kpair_retire_owner; leaf=VX_dxa_v2_tmem_i32_kpair_retire_owner; \
+			mark='^PASS p160_kpair_retire_owner checks=[1-9][0-9]* scenarios=18$$'; \
+			set -- "$$@" "$$h/rtl/tcu/v2/VX_tcu_v2_pkg.sv";; \
+	esac; \
+	export VERILATOR_ROOT="$$root" LC_ALL=C CCACHE_DISABLE=1; \
+	"$$v" --cc --exe --main --timing -Wall --assert -DASSERTIONS --language 1800-2012 \
+		--top-module "$$top" --Mdir "$$out/obj" "$$@" "$$h/rtl/dxa/v2/$$leaf.sv" \
+		"$$h/dv/hbm_de/$$top.sv" >"$$out/translate.log" 2>&1; \
+	if grep -Eq '^%(Warning|Error)' "$$out/translate.log"; then exit 5; fi; \
+	$(MAKE) -C "$$out/obj" -j1 -f "V$$top.mk" OBJCACHE= CXX=/usr/bin/g++ LINK=/usr/bin/g++ \
+		"V$$top" >"$$out/build.log" 2>&1; \
+	"$$out/obj/V$$top" >"$$out/native.log" 2>&1; \
+	grep -Eq "$$mark" "$$out/native.log"; \
+	printf 'P160 isolated evidence: %s\n' "$$out"
