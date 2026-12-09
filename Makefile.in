@@ -2208,6 +2208,43 @@ wave16-l2-clean-demand-repair-admit:
 	grep -Fxq 'PASS l2_clean_demand_repair_admit binary=8192 binary_admit=255 four_mask=65536 four_mask_admit=255 four_flags=7168 four_flags_admit=4' "$$out/four-state.log"; \
 	printf 'P142 isolated four-state evidence: %s\n' "$$out"
 
+# Opt-in bounded automatic logical RS patrol on the mounted span path.
+.PHONY: wave16-hbm3e-rs-autonomous-patrol wave16-hbm3e-rs-autonomous-unit
+wave16-hbm3e-rs-autonomous-patrol:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P150 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	if test "$(VORTEX_HOME)" = "$(CURDIR)"; then echo "Select an out-of-tree build directory" >&2; exit 2; fi; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	proofs="$(CURDIR)/wave16-hbm3e-rs-autonomous-patrol"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p150_rs_autonomous.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+		--verilator "$$v" --verilator-root "$$root"; \
+	printf 'P150 mounted verification evidence: %s\n' "$$out"
+
+wave16-hbm3e-rs-autonomous-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P150 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	if test "$(VORTEX_HOME)" = "$(CURDIR)"; then echo "Select an out-of-tree build directory" >&2; exit 2; fi; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	export VERILATOR_ROOT="$$root"; \
+	proofs="$(CURDIR)/wave16-hbm3e-rs-autonomous-unit"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); top=tb_hbm3e_rs_background_span_owner; rtl="$(VORTEX_HOME)/hw/rtl"; \
+	timeout 45 "$$v" --cc --main --exe --timing --assert -Wall -DASSERTIONS --top-module "$$top" --Mdir "$$out/obj" \
+		"$$rtl/hbm3e/VX_hbm3e_rs_background_span_owner.sv" \
+		"$(VORTEX_HOME)/hw/dv/hbm_de/$$top.sv" >"$$out/translate.log" 2>&1; \
+	timeout 60 /usr/bin/make -C "$$out/obj" -j1 -f "V$$top.mk" VM_PARALLEL_BUILDS=0 OBJCACHE= \
+		CXX=/usr/bin/g++ LINK=/usr/bin/g++ OPT_FAST=-O0 OPT_SLOW=-O0 >"$$out/build.log" 2>&1; \
+	timeout 15 "$$out/obj/V$$top" >"$$out/run.log" 2>&1; \
+	grep -Fxq 'PASS p150_rs_background_span_owner_boundary scenarios=9 checks=167 cycles=167' "$$out/run.log"; \
+	printf 'P150 isolated binary evidence: %s\n' "$$out"
+
 # Opt-in descriptor-owned guarded import, compute, export and host refetch.
 .PHONY: wave16-guarded-tensor-job-cold wave16-guarded-cold-source-fence-unit
 wave16-guarded-tensor-job-cold:
