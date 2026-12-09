@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P158 release tree has 117,030 verified
-production lines and 278,596 separate verification lines. The configured
-stock two-row INT8 K16 check ran at [`96b7239`](https://github.com/baabi-boo/AI-GPU/commit/96b723905d30dda040aa1d9d7bb63d3dc770b215). The earlier
+Wave 16 is **in progress**. This P159 release tree has 117,556 verified
+production lines and 279,986 separate verification lines. The configured
+guarded gzip128 to INT8 K16 check ran at [`325b0c8`](https://github.com/baabi-boo/AI-GPU/commit/325b0c8355bc12354ab76c408fd8c7e427af2713). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,10 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in guarded gzip128 to INT8 K16 path](evidence/b2-wave-16/w16-guarded-gzip128-tmem-kpair.json) passed **3,244** modeled checks.
+A checked 128-byte record supplied two real tensor-memory rows and the existing signed array.
+A corrupt gzip trailer passed **2,288** rejection checks, with no stores, loads or compute. See the [design guide](../../hw/rtl/dxa/v2/GUARDED_GZIP128_TMEM_KPAIR.md).
 
 The [opt-in two-row signed INT8 K16 tile](evidence/b2-wave-16/w16-tmem-i8-kpair.json) passed **1,045** modeled checks.
 Two native tensor-memory reads fed the unchanged array. A separate upper-row ECC case passed **857** checks

@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **117,030 / 500,000 production lines** (23.41%) and **278,596 separate verification lines**.
-The configured stock two-row INT8 K16 check used [`96b7239`](https://github.com/baabi-boo/AI-GPU/commit/96b723905d30dda040aa1d9d7bb63d3dc770b215).
+This release tree counts **117,556 / 500,000 production lines** (23.51%) and **279,986 separate verification lines**.
+The configured guarded gzip128 to INT8 K16 check used [`325b0c8`](https://github.com/baabi-boo/AI-GPU/commit/325b0c8355bc12354ab76c408fd8c7e427af2713).
+The [opt-in guarded gzip128 to INT8 K16 path](evidence/b2-wave-16/w16-guarded-gzip128-tmem-kpair.json) passed **3,244** modeled checks.
+A checked 128-byte record supplied two real tensor-memory rows and the existing signed array.
+A corrupt gzip trailer passed **2,288** rejection checks, with no stores, loads or compute. See the [design guide](../../hw/rtl/dxa/v2/GUARDED_GZIP128_TMEM_KPAIR.md).
+
 The [opt-in two-row signed INT8 K16 tile](evidence/b2-wave-16/w16-tmem-i8-kpair.json) passed **1,045** modeled checks.
 Two native tensor-memory reads fed the unchanged array. A separate upper-row ECC case passed **857** checks
 with no array work issued and an exact no-tile receipt. See the [design guide](../../hw/rtl/dxa/v2/TMEM_I8_KPAIR.md).
