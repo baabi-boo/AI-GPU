@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P172 release tree has 124,720 verified
-production lines and 291,657 separate verification lines. The configured
-LE128 tool round trip ran at [`3ed36e2`](https://github.com/baabi-boo/AI-GPU/commit/3ed36e245d381665a488cedd1632d1525688503f). The earlier
+Wave 16 is **in progress**. This P173 release tree has 124,722 verified
+production lines and 291,827 separate verification lines. The configured
+raw Snappy simulator ran at [`81d4875`](https://github.com/baabi-boo/AI-GPU/commit/81d4875651fca6eaade678d2074cc682477ace18). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P173: Raw Snappy through stock modeled DXA
+
+The [opt-in raw Snappy simulator proof](evidence/b2-wave-16/w16-dxa-guarded-snappy.json) passed **408** checks in seven CLI processes.
+Modeled CTA readback matched the caller blocks, including after a literal changed. The bad copy offset produced the original failed report with `[4,0,4]` committed counts and no LSU readback.
+See the [simulator guide](guarded-simulator.md).
 
 ## P172: Author and inspect LE128 DXA records
 

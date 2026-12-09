@@ -31,18 +31,34 @@ To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 
 | Input | Exact size | Meaning |
 |---|---:|---|
-| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes an uncompressed rank-one result without swizzle or im2col. |
+| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes a rank-one result without swizzle or im2col, plain or raw Snappy. |
 | `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
+
+For compressed input, set the LE128 compression flag and Snappy-block codec,
+and set `input_bytes` to the exact raw stream length. The payload image is
+still exactly 384 bytes and contains that stream starting at the descriptor's
+source byte address within the slot aperture (file offset = source address
+minus aperture base). The simulator passes the bytes
+to the stock model; it does not decode Snappy on the host or accept Snappy
+framing. Other codecs are outside this CLI profile. The CLI authoring tool
+currently packs only plain records. For Snappy descriptors, use the canonical
+[LE128 C++ encoder](../../sw/runtime/include/experimental/dxa_le128.h) or the
+files produced by the Snappy proof target.
+
+```sh
+make wave16-dxa-guarded-sim-snappy-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
 
 A result can be 1–36 bytes per selected CTA. For 8-, 16-, and 32-bit
 elements, this allows 1–36, 1–18, or 1–9 elements, respectively. The LE128
 `expected_bytes` field must equal extent × element size. Eight-byte
 elements cannot start at either fixed local-memory destination. The stock
 ingress checks the source span against its aperture; a canonical in-profile
-record can still fail that check. Signed origins, byte strides, and
-out-of-bounds fill are interpreted by the modeled stock datapath.
+record can still fail that check. For plain records, the modeled stock tensor
+mapper interprets signed origins, byte strides, and out-of-bounds fill. Raw
+Snappy input is a contiguous byte stream instead.
 
-To create your own records, use the [host descriptor tool](guarded-le128-tool.md).
+For plain records, use the [host descriptor tool](guarded-le128-tool.md).
 
 Use `byte-and-max-a.le128`, `byte-and-max-b.le128`, `a.payload`, and
 `b.payload` from the variable-size results to run the 1-byte/36-byte example.
@@ -64,8 +80,8 @@ or a retry guarantee. No persistent media or reset/reuse contract is implied.
 
 ## Verification and limits
 
-The configured source is [`d9df588`](https://github.com/baabi-boo/AI-GPU/commit/d9df5887436d2e01b23c1afcd411914f26148e42); see the [P171 evidence](evidence/b2-wave-16/w16-dxa-guarded-sim-sizes.json).
-The new suite passed 493 checks across eight CLI runs, including exact aperture
+The [P173 Snappy proof](evidence/b2-wave-16/w16-dxa-guarded-snappy.json) ran at [`81d4875`](https://github.com/baabi-boo/AI-GPU/commit/81d4875651fca6eaade678d2074cc682477ace18). It checks two raw blocks, a changed input literal, mixed plain and Snappy records, stock span denials, and an actual malformed-copy report with committed counts still visible. The variable-size baseline ran at [`d9df588`](https://github.com/baabi-boo/AI-GPU/commit/d9df5887436d2e01b23c1afcd411914f26148e42); see the [P171 evidence](evidence/b2-wave-16/w16-dxa-guarded-sim-sizes.json).
+The P171 variable-size suite passed 493 checks across eight CLI runs, including exact aperture
 ends, the four-to-five-byte row boundary, a strided result with out-of-bounds
 fill, and a stock span rejection with no device PHY reads or writes. The original CLI
 suite still passed 275 checks across seven runs. The storage and completion

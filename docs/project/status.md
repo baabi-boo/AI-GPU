@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,720 / 500,000 production lines** (24.94%) and **291,657 separate verification lines**.
-The configured LE128 tool round trip used [`3ed36e2`](https://github.com/baabi-boo/AI-GPU/commit/3ed36e245d381665a488cedd1632d1525688503f).
+This release tree counts **124,722 / 500,000 production lines** (24.94%) and **291,827 separate verification lines**.
+The configured raw Snappy simulator used [`81d4875`](https://github.com/baabi-boo/AI-GPU/commit/81d4875651fca6eaade678d2074cc682477ace18).
+The [opt-in raw Snappy simulator proof](evidence/b2-wave-16/w16-dxa-guarded-snappy.json) passed **408** checks in seven CLI processes.
+Modeled CTA readback matched the caller blocks, including after a literal changed. The bad copy offset produced the original failed report with `[4,0,4]` committed counts and no LSU readback.
+See the [simulator guide](guarded-simulator.md).
+
 The [host LE128 descriptor tool](evidence/b2-wave-16/w16-dxa-le128-tool.json) creates and inspects canonical input files without building the simulator.
 The real modeled path accepted records authored by the tool and returned the expected 12- and 36-byte results on both selected CTAs. It separately rejected a canonical record whose source span was one byte too long.
 See the [descriptor authoring and inspection guide](guarded-le128-tool.md).
