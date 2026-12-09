@@ -2885,3 +2885,17 @@ wave16-banked-descriptor-queue-seed-unit:
 	test -z "$$(grep -E '^%(Warning|Error)' "$$run/build.log" || :)"; \
 	timeout 60 "$$run/obj/Vtb_p165_descriptor_media_seed_owner" >"$$run/run.log" 2>&1; \
 	grep -E '^PASS p165_descriptor_media_seed_owner checks=[1-9][0-9]* scenarios=[1-9][0-9]*$$' "$$run/run.log"
+
+# Optional P166 host codec and stock P33/P32 differential.
+.PHONY: wave16-dxa-le128
+wave16-dxa-le128:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$vr"; then vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	dst="$(CURDIR)/wave16-dxa-le128"; mkdir -p "$$dst"; \
+	run=$$(mktemp -d "$$dst/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p166_dxa_le128.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$run" \
+		--verilator "$$v" --verilator-root "$$vr"
