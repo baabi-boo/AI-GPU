@@ -44,7 +44,7 @@ def checked(paths):
 def doc(p,data):
     with p.open("x") as f: json.dump(data,f,sort_keys=True,indent=2)
 
-def roles_for(command, obj, found):
+def roles_for(command, obj, found, count):
     rows=(obj/(MODEL+"__verFiles.dat")).read_text().splitlines()
     argv=[shlex.split(x) for x in rows if x.startswith("C ")]
     need(len(argv)==1 and len(argv[0])==2 and shlex.split(argv[0][1])==list(map(str,command[1:])),
@@ -57,7 +57,7 @@ def roles_for(command, obj, found):
         p=Path(fields[-1])
         need(p in found and p not in opened and p.stat().st_size==int(fields[1]),"unlisted role or wrong extent")
         opened[p]=digest(p)
-    need(opened==found and len(opened)==97,"source closure changed")
+    need(opened==found and len(opened)==count,"source closure changed")
     return {str(p):h for p,h in opened.items()}
 
 def run(a):
@@ -68,7 +68,11 @@ def run(a):
     config=(build/"config.mk").read_text()
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M)
          and re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"not exact B2 RV64 profile")
-    if a.mapped_ingress_chain:
+    if a.initial_scoped_claim:
+        profile = "P208"
+        manifest=DV/"p208_scoped_writer_route_claim_manifest.json"
+        expected_manifest="bacb1fe87046cc38a695871b89bdbfcee227418308675430663bbe0d9f78001f"
+    elif a.mapped_ingress_chain:
         profile = "P207"
         manifest=DV/"p207_mapped_ingress_chain_manifest.json"
         expected_manifest="80c606b24d271e93b0212a6e08f6810f4aa24d3285e3bfb9e630cabf14ac4ef3"
@@ -76,6 +80,7 @@ def run(a):
         profile = "P206"
         manifest=DV/"p206_shared_post_writer_manifest.json"
         expected_manifest="eaf98ef00e1922d850d62b85ebc63e81e8f1cdee8241127fafdd0215d6653bca"
+    open_count, order_count = (98,66) if a.initial_scoped_claim else (97,65)
     need(digest(source/manifest)==expected_manifest,f"exact {profile} source manifest changed")
     data=json.loads((source/manifest).read_text())
     evidence=data["evidence"]
@@ -289,19 +294,30 @@ def run(a):
             "--source",before,"--out",after),generated)
     need(digest(p205_driver)==evidence["p205_driver"],"changed exact P205 mounted driver")
     shared_board=out/"shared-board"; shared_board.mkdir()
+    shared_driver=generated/"p206-driver.cpp" if a.initial_scoped_claim else driver
     writer_project=source/DV/"project_p206_shared_post_writer.py"
     for role,before,after in (("board",dispatch_board/(TOP+".sv"),shared_board/(TOP+".sv")),
-            ("driver",p205_driver,driver)):
+            ("driver",p205_driver,shared_driver)):
         scope.exec("project-shared-"+role,(sys.executable,"-I","-S","-B",writer_project,"--role",role,
             "--source",before,"--out",after),generated)
-    need(digest(driver)==evidence["driver"],"changed actual mounted shared writer driver")
-    stem={"shared-board":shared_board,"dispatch-board":dispatch_board,"retire-board":retire_board,"stage-board":stage_board,"witness-board":witness_board,"debt-board":debt_board,"selected":selected,"repository":source,"configured":build,"kit":kit,"projected":projected,"posted":posted,"ledger":ledger,"repeat":repeated,"third":third,"allocator":allocator,"lifecycle":lifecycle,"window":window,"scopedpost":scopedpost,"client":client,"fifth":fifth,"rearmed":rearmed}
+    need(digest(shared_driver)==evidence.get("p206_driver",evidence["driver"]),
+         "changed actual mounted shared writer precursor")
+    claim_board=out/"claim-board"
+    if a.initial_scoped_claim:
+        claim_board.mkdir()
+        route_project=source/DV/"project_p208_scoped_writer_route_claim.py"
+        for role,before,after in (("board",shared_board/(TOP+".sv"),claim_board/(TOP+".sv")),
+                                  ("driver",shared_driver,driver)):
+            scope.exec("project-claim-"+role,(sys.executable,"-I","-S","-B",route_project,
+                "--role",role,"--source",before,"--out",after),generated)
+        need(digest(driver)==evidence["driver"],"changed actual route-claim host probe")
+    stem={"claim-board":claim_board,"shared-board":shared_board,"dispatch-board":dispatch_board,"retire-board":retire_board,"stage-board":stage_board,"witness-board":witness_board,"debt-board":debt_board,"selected":selected,"repository":source,"configured":build,"kit":kit,"projected":projected,"posted":posted,"ledger":ledger,"repeat":repeated,"third":third,"allocator":allocator,"lifecycle":lifecycle,"window":window,"scopedpost":scopedpost,"client":client,"fifth":fifth,"rearmed":rearmed}
     loads={stem[k]/n:h for k,n,h in data["opened"]}
     checked(loads)
     rtl=source/R
     folder=out/"mounted"; folder.mkdir(); obj=folder/"obj"
     frontier=[stem[k]/n for k,n in data["ordered"]]
-    need(len(frontier)==len(set(frontier))==65,"unbound ordered HDL")
+    need(len(frontier)==len(set(frontier))==order_count,"unbound ordered HDL")
     owner_names=("VX_dxa_v2_b2_scoped_post_owner","VX_dxa_v2_b2_warm_post_owner")
     product_owners=tuple(source/R/"dxa/v2"/(n+".sv") for n in owner_names)
     for path in product_owners:
@@ -325,6 +341,11 @@ def run(a):
     shared_writer=source/R/"dxa/v2/VX_dxa_v2_b2_shared_post_writer.sv"
     need([p for p in frontier if p.name==shared_writer.name]==[shared_writer]
          and [p for p in loads if p.name==shared_writer.name]==[shared_writer],"missing actual tracked shared writer composition")
+    route_claim=source/R/"dxa/v2/VX_dxa_v2_b2_scoped_writer_route_claim.sv"
+    if a.initial_scoped_claim:
+        need([p for p in frontier if p.name==route_claim.name]==[route_claim]
+             and [p for p in loads if p.name==route_claim.name]==[route_claim],
+             "missing actual tracked initial route claimant")
     cmd=[ver,"--cc","--output-split","20000","--Mdir",obj,"--assert","-Wall","-Wno-fatal",
         "--language","1800-2012","-DASSERTIONS","-DSIMULATION","-DNDEBUG","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
         *(f"-I{n}" for n in (build/"hw",rtl,rtl/"mem",rtl/"libs",rtl/"cp")),
@@ -334,7 +355,7 @@ def run(a):
     # Stock P34 authorized exactly these five full diagnostic blocks; a new
     # warning in any new role or any alteration in a legacy block still fails.
     warning.check_stock_diagnostics(transcript.decode())
-    doc(folder/"actual-opens.json",roles_for(cmd,obj,loads))
+    doc(folder/"actual-opens.json",roles_for(cmd,obj,loads,open_count))
     need(digest(obj/(MODEL+".h"))==evidence["header"],"actual generated ABI changed")
     host_include=source/"sw/runtime/include/experimental"
     host_dir=source/"sw/runtime/common"
@@ -410,7 +431,9 @@ def run(a):
     scope.exec("link",("/usr/bin/g++","driver.o",*host_objects,archive,runtime,"-pthread","-lpthread","-latomic","-o",elf),folder)
     with elf.open("rb") as f: need(f.read(4)==b"\x7fELF" and os.access(elf,os.X_OK),"no genuine configured ELF")
     modes={}
-    for name in ('fifth-post-ok', 'fifth-post-host-error', 'fifth-ok', 'fifth-media', 'fifth-read-denied', 'fifth-prior-b-error', 'fourth-post-ok', 'fourth-post-host-error', 'fourth-ok', 'fourth-media', 'fourth-read-denied', 'third-ok', 'third-host-error', 'repeat-media', 'repeat-read-denied', 'warm-media', 'warm-cmp-error', 'lost-retire-control','post-debt-route-probe','checked-witness-veto','stage-observation-hold','stock-retire-observed','stock-nonreusable-observed','dispatch-observation-hold','wrong-lane-return-ready'):
+    selected_modes=('fifth-post-ok', 'fifth-post-host-error', 'fifth-ok', 'fifth-media', 'fifth-read-denied', 'fifth-prior-b-error', 'fourth-post-ok', 'fourth-post-host-error', 'fourth-ok', 'fourth-media', 'fourth-read-denied', 'third-ok', 'third-host-error', 'repeat-media', 'repeat-read-denied', 'warm-media', 'warm-cmp-error', 'lost-retire-control','post-debt-route-probe','checked-witness-veto','stage-observation-hold','stock-retire-observed','stock-nonreusable-observed','dispatch-observation-hold','wrong-lane-return-ready')
+    if a.initial_scoped_claim: selected_modes+=("retained-activation-claim",)
+    for name in selected_modes:
         args=(name,"+p205-real-dispatch-hold") if name=="dispatch-observation-hold" else (name,)
         cmd=(elf,*args)
         raw=scope.exec(name,cmd,folder,maximum=90)
@@ -563,7 +586,7 @@ def run(a):
     diagnostics=scope.exec("translate-shared-inverse",icmd,inverse,maximum=180)
     warning.check_stock_diagnostics(diagnostics.decode())
     inv_loads={changed if p==orig else p: digest(changed) if p==orig else h for p,h in loads.items()}
-    doc(inverse/"actual-opens.json",roles_for(icmd,inv_obj,inv_loads))
+    doc(inverse/"actual-opens.json",roles_for(icmd,inv_obj,inv_loads,open_count))
     need(digest(inv_obj/(MODEL+".h"))==evidence["header"],"inverse consumer ABI shifted")
     inv_a=inv_obj/(MODEL+"__ALL.a"); inv_rt=inv_obj/"libverilated.a"
     scope.exec("compile-shared-inverse",("/usr/bin/make","-C",inv_obj,"-j1","-f",MODEL+".mk","-f",fragment,
@@ -579,6 +602,43 @@ def run(a):
     inv_result={"binary_sha256":digest(inv_elf),"stdout_sha256":sha256(inv_raw).hexdigest(),
         "source_sha256":digest(changed),"archive":shared["archive_phase"](scope,"inverse-mounted")}
     checked(inv_loads)
+    claim_inverse=None
+    if a.initial_scoped_claim:
+        negate=out/"claim-inverse"; negate.mkdir()
+        neg_obj=negate/"obj"
+        altered=negate/route_claim.name
+        source_bytes=route_claim.read_bytes()
+        required=b"        && (activate_report_activated === 1'b1)\n"
+        need(source_bytes.count(required)==1,"retained activation inverse must alter one exact predicate")
+        altered.write_bytes(source_bytes.replace(required,b"",1))
+        need(digest(altered)==evidence["claim_inverse_source"],"unexpected route inverse bytes")
+        alter_cmd=tuple(neg_obj if x==obj else altered if x==route_claim else x for x in main_command)
+        need(sum(x!=y for x,y in zip(alter_cmd,main_command,strict=True))==2,"unexpected claim inverse argv")
+        output=scope.exec("translate-claim-inverse",alter_cmd,negate,maximum=180).decode()
+        unused=f"%Warning-UNUSEDSIGNAL: {altered}:13:17: Signal is not used: 'activate_report_activated'"
+        need(output.count(unused)==1 and output.count("%Warning-UNUSEDSIGNAL:")==1,
+             "changed known test-only lost-witness warning")
+        before,tail=output.split(unused)
+        note,footer=tail.split("- V e r i l a t i o n   R e p o r t:",1)
+        need("initial_scoped_writer_route" in note and "%Warning-" not in note and "%Error" not in note,
+             "unexpected warning embedded in witness inversion")
+        warning.check_stock_diagnostics(before+"- V e r i l a t i o n   R e p o r t:"+footer)
+        changed_loads={altered if p==route_claim else p:digest(altered) if p==route_claim else h for p,h in loads.items()}
+        doc(negate/"actual-opens.json",roles_for(alter_cmd,neg_obj,changed_loads,open_count))
+        need(digest(neg_obj/(MODEL+".h"))==evidence["header"],"route inverse ABI changed")
+        a_obj=neg_obj/(MODEL+"__ALL.a"); rt=neg_obj/"libverilated.a"
+        scope.exec("compile-claim-inverse",("/usr/bin/make","-C",neg_obj,"-j1","-f",MODEL+".mk","-f",fragment,
+            "VM_DEFAULT_RULES=0","VM_PARALLEL_BUILDS=1","OBJCACHE=","CXX=/usr/bin/g++","LINK=/usr/bin/g++",
+            "AR=/usr/bin/ar --thin","OPT_FAST=-O0","OPT_SLOW=-O0",a_obj.name,rt.name),negate,maximum=900)
+        elf_inv=negate/MODEL
+        scope.exec("link-claim-inverse",("/usr/bin/g++",folder/"driver.o",*host_objects,a_obj,rt,
+            "-pthread","-lpthread","-latomic","-o",elf_inv),negate)
+        raw=scope.exec("claim-inverse",(elf_inv,"retained-activation-claim"),negate,expected=1,maximum=90)
+        need(sha256(raw).hexdigest()==evidence["claim_inverse_raw"] and b"P208_ROUTE_CLAIM_PASS" not in raw,
+             "inverse did not expose premature actual claim")
+        claim_inverse={"binary_sha256":digest(elf_inv),"stdout_sha256":sha256(raw).hexdigest(),
+             "source_sha256":digest(altered),"archive":shared["archive_phase"](scope,"claim-inverse")}
+        checked(changed_loads)
     word_plan=source/R/"dxa/v2/VX_dxa_v2_b2_qualified_tail_word_plan.sv"
     cold=out/"cold-standalone"; cold.mkdir()
     cold_build=build/"sim/dxa_guarded"
@@ -637,7 +697,7 @@ def run(a):
     doc(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":modes,
          "ordered_hdl":len(frontier),"actual_opens":len(loads),"actual_compiler_dependencies":len(dependencies),
          "binary_sha256":digest(elf),"host_objects":{p.name:digest(p) for p in host_objects},"host_units":host_units,"third_host_units":third_host_units,"scoped_host_units":scoped_host_units,"rearm_units":test_outputs,"legacy_miter":miter_result,"debt_units":debt_units,"shared_inverse":inv_result,"witness_unit":isolated,
-         "cold_standalone":cold_result,
+         "cold_standalone":cold_result, "claim_inverse":claim_inverse,
          "custody":custody,"storage":{"initial_available_bytes":scope.start,
          "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak}})
     print(f"{profile} configured evidence: {out/'summary.json'}")
@@ -645,7 +705,9 @@ def run(a):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     for n in ("source-root","build-root","out-dir","verilator","verilator-root","iverilog"): p.add_argument("--"+n,required=True)
-    p.add_argument("--mapped-ingress-chain",action="store_true")
+    profiles=p.add_mutually_exclusive_group()
+    profiles.add_argument("--mapped-ingress-chain",action="store_true")
+    profiles.add_argument("--initial-scoped-claim",action="store_true")
     try: run(p.parse_args())
     except (ValueError,OSError,RuntimeError) as e:
         print(f"P206 failed: {e}",file=sys.stderr)

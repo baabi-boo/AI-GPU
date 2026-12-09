@@ -3518,3 +3518,18 @@ wave16-dxa-mapped-ingress-gates:
 	    --iverilog "$$iv" --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" \
 	    --before-handoff "$$out/before-handoff.sv" --before-ingress "$$out/before-ingress.sv" \
 	    --output "$$out/four-state"
+
+# First optional scoped-writer route claim; fifth-generation reuse stays separate.
+.PHONY: wave16-dxa-scoped-writer-route-claim
+wave16-dxa-scoped-writer-route-claim:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	iv=$$(command -v "$(W16_P195_IVERILOG)"); iv=$$(realpath "$$iv"); \
+	proofs="$(CURDIR)/wave16-dxa-scoped-writer-route-claim"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p206_shared_post_writer.py" \
+	    --initial-scoped-claim --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr" --iverilog "$$iv"
