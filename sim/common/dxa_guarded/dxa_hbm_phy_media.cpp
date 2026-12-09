@@ -63,11 +63,13 @@ PhyMedia::PhyMedia(const MediaConfig& config) noexcept
 
     // Materialize the bounded allowlist once. Adjacent windows are allowed
     // and retain their own permissions; gaps never become storage locations.
-    for (const auto& w : config_.windows) {
+    for (std::size_t window = 0; window < config_.windows.size(); ++window) {
+        const auto& w = config_.windows[window];
         for (std::uint64_t address = w.begin; address < w.end; address += beat_bytes) {
             auto& cell = store_[used_++];
             // Exclusive end is a uint32_t field and above this address.
             cell.address = static_cast<std::uint32_t>(address);
+            cell.window = window;
             cell.preloadable = w.allow_preload;
             cell.writable = w.allow_write;
         }
@@ -195,7 +197,13 @@ bool PhyMedia::accept(std::size_t lane, const PhyCommand& command) noexcept {
             Pending pending{};
             pending.visible.token = command.token;
             pending.due = cycle_ + config_.latency;
-            if (command.op == PhyOp::write) {
+            pending.is_write = command.op == PhyOp::write;
+            if (index) {
+                pending.window = store_[*index].window;
+                auto& traffic = stats_.window_traffic[*pending.window];
+                increment(pending.is_write ? traffic.accepted_writes : traffic.accepted_reads);
+            }
+            if (pending.is_write) {
                 increment(stats_.write_commands);
                 if (index && store_[*index].writable) {
                     const bool armed = index == armed_write_target_;
@@ -255,8 +263,13 @@ bool PhyMedia::pay(std::size_t lane, std::uint8_t exact_token) noexcept {
     if (!old || cycle_ < old->due || old->visible.token != exact_token)
         return reject();
 
+    auto* traffic = old->window ? &stats_.window_traffic[*old->window] : nullptr;
+    if (traffic)
+        increment(old->is_write ? traffic->paid_writes : traffic->paid_reads);
     if (old->visible.media_error) {
         increment(stats_.paid_media_errors);
+        if (traffic)
+            increment(traffic->paid_errors);
         if (old->read_error_injected)
             increment(stats_.paid_injected_read_errors);
         if (old->write_error_injected)
@@ -266,6 +279,8 @@ bool PhyMedia::pay(std::size_t lane, std::uint8_t exact_token) noexcept {
         cell.codeword = old->write_codeword;
         cell.populated = true;
         increment(stats_.committed_writes);
+        if (traffic)
+            increment(traffic->committed_writes);
     } else if (old->codeword_upset_injected) {
         increment(stats_.paid_injected_codewords);
     }

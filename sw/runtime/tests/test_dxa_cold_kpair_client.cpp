@@ -56,7 +56,8 @@ void ready_to_import(Client& c,const std::array<std::uint8_t,151>& bytes) {
     c.observe({true,true,false,false,false,false,0});
 }
 
-void prepare_export(Client& c,const std::array<std::uint8_t,151>& bytes) {
+void prepare_export(Client& c,const std::array<std::uint8_t,151>& bytes,
+                    DestinationSlot slot=DestinationSlot::primary) {
     ready_to_import(c,bytes);
     const auto in=accept<Import>(c);
     require(in.address==frame_begin && in.bytes==bytes.size() && in.tag==id.import_tag,"import range/cookie changed");
@@ -65,7 +66,7 @@ void prepare_export(Client& c,const std::array<std::uint8_t,151>& bytes) {
     c.observe({true,true,true,false,false,false,id.epoch});
     require(accept<Compute>(c).descriptor==id.descriptor &&
             c.receive(ComputeReport{id.epoch,id.descriptor,0,0,0xff,true,true,true}),"compute take/pay");
-    accept<Authorize>(c);
+    require(accept<Authorize>(c).slot==slot,"destination selector changed before accepted authority");
     require(c.receive(AuthorizeReport{id.epoch,0x9d,0,0,true}) && !c.present(),"configuration report bypassed live grant");
     c.observe({true,true,true,true,false,false,id.epoch});
     accept<Export>(c);
@@ -244,6 +245,33 @@ void paid_result_paths(const std::array<std::uint8_t,151>& bytes) {
                 "late fault got collapsed into success");
     }
 }
+void secondary_result_path(const std::array<std::uint8_t,151>& bytes) {
+    constexpr auto slot=DestinationSlot::secondary;
+    constexpr auto addr=result_address(slot);
+    static_assert(addr==secondary_destination && addr!=destination);
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::require_paid_payload,slot);
+        prepare_export(*c,bytes,slot);
+        require(c->receive(ExportReport{id.epoch,addr,id.descriptor,id.export_tag,0,64,0,true,false,false}),
+                "paid second-slot export was rejected");
+        accept<Verify>(*c);
+        require(c->receive(VerifyReport{id.epoch,addr,id.descriptor,id.export_tag,id.verify_tag,
+                                       0,64,0,0,true,true,false,false}),
+                "paid second-slot verification was rejected");
+        c->observe({true,true,true,false,true,false,id.epoch});
+        require(c->receive_result(ResultPacket{id.epoch,addr,id.descriptor,id.export_tag,id.verify_tag,{}}) &&
+                c->outcome()==Outcome::complete,"wrong destination in accepted secondary packet");
+    }
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                              ResultPolicy::require_paid_payload,slot);
+        prepare_export(*c,bytes,slot);
+        require(!c->receive(ExportReport{id.epoch,destination,id.descriptor,id.export_tag,0,64,0,true,false,false}) &&
+                c->outcome()==Outcome::protocol_fault && !c->present(),
+                "alias to default output slot bought a secondary verification");
+    }
+}
 }
 
 int main() {
@@ -256,6 +284,7 @@ int main() {
         negative_paths(payload);
         failed_write_close(payload);
         paid_result_paths(payload);
+        secondary_result_path(payload);
         std::printf("P219_TYPED_COLD_CLIENT_PASS checks=%u\n",checks);
         return 0;
     } catch(const std::exception& e) {

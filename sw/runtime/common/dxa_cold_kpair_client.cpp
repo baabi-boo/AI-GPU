@@ -17,7 +17,7 @@ template<class T> auto fields(const T& command) {
     else if constexpr (std::is_same_v<T,Compute>)
         return std::tie(command.epoch,command.descriptor);
     else if constexpr (std::is_same_v<T,Authorize>)
-        return std::tie(command.epoch);
+        return std::tie(command.epoch,command.slot);
     else if constexpr (std::is_same_v<T,Export>)
         return std::tie(command.epoch,command.descriptor,command.tag);
     else
@@ -38,18 +38,19 @@ Client::Client(Client&& old) noexcept
     : id_(old.id_), bytes_(old.bytes_), payload_(std::move(old.payload_)),
       phase_(old.phase_), outcome_(old.outcome_), generation_(old.generation_),
       next_beat_(old.next_beat_), last_report_(std::move(old.last_report_)), stop_pending_(old.stop_pending_),
-      write_error_policy_(old.write_error_policy_),result_policy_(old.result_policy_) {
+      write_error_policy_(old.write_error_policy_),result_policy_(old.result_policy_),slot_(old.slot_) {
     // Moving a live actor never leaves a second valid command producer.
     old.phase_=Phase::terminal;
     old.outcome_=Outcome::protocol_fault;
 }
 
 std::optional<Client> Client::create(Identity id,const std::uint8_t* frame,std::size_t bytes,
-                                     WriteErrorPolicy policy,ResultPolicy result) {
+                                     WriteErrorPolicy policy,ResultPolicy result,DestinationSlot slot) {
     if(!frame || bytes==0 || bytes>max_frame_bytes || id.epoch==0 ||
-       id.prepare_id==0 || id.prepare_id==id.epoch)
+       id.prepare_id==0 || id.prepare_id==id.epoch ||
+       (slot!=DestinationSlot::primary && slot!=DestinationSlot::secondary))
         return {};
-    Client candidate(id,bytes,policy,result);
+    Client candidate(id,bytes,policy,result,slot);
     constexpr auto offset=frame_begin-source_begin;
     for(std::size_t i=0;i<bytes;++i)
         candidate.payload_[(i+offset)/beat_bytes][(i+offset)%beat_bytes]=frame[i];
@@ -79,7 +80,7 @@ std::optional<Offer> Client::present() const {
         case Phase::import_offer:return Offer{generation_,
             Import{id_.epoch,frame_begin,static_cast<std::uint32_t>(bytes_),id_.import_tag}};
         case Phase::compute_offer:return Offer{generation_,Compute{id_.epoch,id_.descriptor}};
-        case Phase::authorize_offer:return Offer{generation_,Authorize{id_.epoch}};
+        case Phase::authorize_offer:return Offer{generation_,Authorize{id_.epoch,slot_}};
         case Phase::export_offer:return Offer{generation_,Export{id_.epoch,id_.descriptor,id_.export_tag}};
         case Phase::verify_offer:return Offer{generation_,
             Verify{id_.epoch,id_.descriptor,id_.export_tag,id_.verify_tag}};
@@ -196,7 +197,7 @@ bool Client::receive(const Receipt& receipt) {
         case ReportKind::export_result: {
             const auto& r=std::get<ExportReport>(receipt);
             if(r.epoch!=id_.epoch || r.descriptor!=id_.descriptor ||
-               r.tag!=id_.export_tag || r.dst!=destination) return malformed();
+               r.tag!=id_.export_tag || r.dst!=result_address(slot_)) return malformed();
             if(r.status==4 && write_error_policy_==WriteErrorPolicy::wait_for_stock_close) {
                 // Same priced terminal as the stock optional close binder:
                 // actual failing paid WRITE, not no-write or verifier work.
@@ -217,7 +218,7 @@ bool Client::receive(const Receipt& receipt) {
         case ReportKind::verify: {
             const auto& r=std::get<VerifyReport>(receipt);
             if(r.epoch!=id_.epoch || r.descriptor!=id_.descriptor ||
-               r.export_tag!=id_.export_tag || r.tag!=id_.verify_tag || r.dst!=destination)
+               r.export_tag!=id_.export_tag || r.tag!=id_.verify_tag || r.dst!=result_address(slot_))
                 return malformed();
             if(r.status) return error();
             if(r.bytes!=64 || !r.config_paid || r.config_status || !r.read_paid ||
@@ -233,7 +234,7 @@ bool Client::receive(const Receipt& receipt) {
 
 bool Client::receive_result(const ResultPacket& packet) {
     if(!result_ready() || packet.epoch!=id_.epoch || packet.descriptor!=id_.descriptor ||
-       packet.dst!=destination || packet.export_tag!=id_.export_tag || packet.verify_tag!=id_.verify_tag ||
+       packet.dst!=result_address(slot_) || packet.export_tag!=id_.export_tag || packet.verify_tag!=id_.verify_tag ||
        stop_pending_)
         return fail(Outcome::protocol_fault);
     outcome_=Outcome::complete;

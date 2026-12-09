@@ -18,6 +18,12 @@ inline constexpr std::size_t beat_bytes = 64;
 inline constexpr std::size_t source_beats = 3;
 inline constexpr std::size_t max_frame_bytes = source_end - frame_begin;
 
+enum class DestinationSlot { primary, secondary };
+inline constexpr std::uint32_t secondary_destination = 0x340;
+constexpr std::uint32_t result_address(DestinationSlot slot) {
+    return slot==DestinationSlot::secondary ? secondary_destination : destination;
+}
+
 using Beat = std::array<std::uint8_t, beat_bytes>;
 
 struct Identity {
@@ -36,7 +42,7 @@ struct BootStart { std::uint32_t id; };
 struct BootData { std::uint32_t id, address; Beat bytes; };
 struct Import { std::uint32_t epoch; std::uint64_t address; std::uint32_t bytes; std::uint8_t tag; };
 struct Compute { std::uint32_t epoch; std::uint8_t descriptor; };
-struct Authorize { std::uint32_t epoch; };
+struct Authorize { std::uint32_t epoch; DestinationSlot slot; };
 struct Export { std::uint32_t epoch; std::uint8_t descriptor, tag; };
 struct Verify { std::uint32_t epoch; std::uint8_t descriptor, export_tag, tag; };
 
@@ -114,7 +120,8 @@ public:
 
     static std::optional<Client> create(Identity, const std::uint8_t* frame, std::size_t bytes,
                                         WriteErrorPolicy=WriteErrorPolicy::stop_on_report,
-                                        ResultPolicy=ResultPolicy::metadata_only);
+                                        ResultPolicy=ResultPolicy::metadata_only,
+                                        DestinationSlot=DestinationSlot::primary);
 
     Outcome outcome() const { return outcome_; }
     const std::optional<Receipt>& last_report() const { return last_report_; }
@@ -139,8 +146,8 @@ private:
         compute_offer, compute_response, authorize_offer, authorize_response, grant_witness,
         export_offer, export_response, verify_offer, verify_response, close_witness, failed_write_close, result_response, terminal
     };
-    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy,ResultPolicy result)
-        : id_(id),bytes_(bytes),write_error_policy_(policy),result_policy_(result) {}
+    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy,ResultPolicy result,DestinationSlot slot)
+        : id_(id),bytes_(bytes),write_error_policy_(policy),result_policy_(result),slot_(slot) {}
     void advance(Phase);
     bool fail(Outcome);
 
@@ -155,6 +162,7 @@ private:
     bool stop_pending_=false;
     WriteErrorPolicy write_error_policy_;
     ResultPolicy result_policy_;
+    DestinationSlot slot_;
 };
 
 } // namespace vortex::dxa::cold_kpair

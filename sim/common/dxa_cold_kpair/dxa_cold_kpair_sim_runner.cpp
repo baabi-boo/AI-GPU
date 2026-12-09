@@ -33,7 +33,7 @@ Bytes from_wire(const Wide& wire) {
 
 void drive_command(Tile& t,const std::optional<Offer>& offer) {
     t.prepare_valid=0; t.boot_start_valid=0; t.boot_data_valid=0; t.import_valid=0;
-    t.compute_valid=0; t.auth_valid=0; t.export_cmd_valid=0; t.verify_cmd_valid=0;
+    t.compute_valid=0; t.auth_valid=0; t.auth_secondary_slot=0; t.export_cmd_valid=0; t.verify_cmd_valid=0;
     if(!offer)
         return;
     std::visit([&](const auto& cmd) {
@@ -51,7 +51,7 @@ void drive_command(Tile& t,const std::optional<Offer>& offer) {
         } else if constexpr(std::is_same_v<T,Compute>) {
             t.compute_epoch=cmd.epoch;t.compute_desc_id=cmd.descriptor;t.compute_valid=1;
         } else if constexpr(std::is_same_v<T,Authorize>) {
-            t.auth_epoch=cmd.epoch;t.auth_valid=1;
+            t.auth_epoch=cmd.epoch;t.auth_secondary_slot=cmd.slot==DestinationSlot::secondary;t.auth_valid=1;
         } else if constexpr(std::is_same_v<T,Export>) {
             t.export_cmd_epoch=cmd.epoch;t.export_cmd_desc_id=cmd.descriptor;
             t.export_cmd_tag=cmd.tag;t.export_cmd_valid=1;
@@ -193,9 +193,13 @@ bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
 } // namespace
 
 RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
-                         Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario) {
+                         Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario,
+                         DestinationSlot slot) {
     RunResult out;
     const bool error_case=scenario==MediaScenario::fail_destination_write;
+#ifndef AIGPU_DXA_SECOND_SLOT
+    if(slot!=DestinationSlot::primary) return out;
+#endif
 #ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
     const auto policy=WriteErrorPolicy::wait_for_stock_close;
 #else
@@ -207,13 +211,16 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #else
     constexpr auto result_policy=ResultPolicy::metadata_only;
 #endif
-    auto client=Client::create(id,bytes,length,policy,result_policy);
+    auto client=Client::create(id,bytes,length,policy,result_policy,slot);
     if(!client || budget<8 || hold_cycles>budget/8) return out;
     backend::MediaConfig cfg;
     cfg.lanes=2;cfg.latency=8;
     cfg.windows[0]={source_begin,source_end,false,true};
     cfg.windows[1]={destination,destination+std::uint32_t(beat_bytes),false,true};
-    if(error_case) cfg.one_shot_write_error=backend::WriteError{destination};
+#ifdef AIGPU_DXA_SECOND_SLOT
+    cfg.windows[2]={secondary_destination,secondary_destination+std::uint32_t(beat_bytes),false,true};
+#endif
+    if(error_case) cfg.one_shot_write_error=backend::WriteError{result_address(slot)};
     backend::PhyMedia media(cfg);
     if(!media.good()) return out;
     Tile t;
@@ -231,6 +238,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     bool drive_held_boot_data=false;
     bool retained_command=false;
     bool failed_write_close_owed=false;
+    bool auth_taken=false;
     while(client->outcome()==Outcome::running && out.cycles<budget) {
         t.clk=0;
         auto offer=client->present();
@@ -256,6 +264,8 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         t.eval();
 
         const bool taken=offer && command_taken(t);
+        const bool inactive_selector_changed=auth_taken && !t.auth_valid &&
+            bool(t.auth_secondary_slot)!=(slot==DestinationSlot::secondary);
         const auto next=taken && std::holds_alternative<BootData>(offer->command)
             ? std::optional<std::uint32_t>(t.boot_next_addr) : std::nullopt;
         const auto phy=sample_phy(t);
@@ -299,6 +309,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         // which did not clock. Commit every independent sampled transfer.
         t.clk=1;t.eval();
         ++out.cycles;
+        if(inactive_selector_changed) ++out.inactive_selector_changed_samples;
         const bool phy_good=commit_phy(phy,media);
         const bool advanced=media.advance();
         observed.protocol_fault|=wrong_head || premature || premature_payload ||
@@ -307,6 +318,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         drive_held_boot_data=retained_command && std::holds_alternative<BootData>(offer->command);
         if(taken) {
             ++out.accepted_commands;
+            auth_taken|=std::holds_alternative<Authorize>(offer->command);
             if(std::holds_alternative<Verify>(offer->command)) ++out.accepted_verifier_commands;
             if(!client->accept(*offer,next)) out.adapter_fault=true;
         }

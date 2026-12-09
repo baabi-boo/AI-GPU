@@ -101,5 +101,6 @@
   ["hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_source_fence.sv","9a48d22e4db5f572502b7df877cd7bf9553517ed01a076ebab56dcb6062f69f6"],
   ["hw/rtl/dxa/v2/VX_dxa_v2_guarded_tensor_cold_source_service.sv","d33048c161b60dfb2828fd6627b6397f254f5541f67fa2443659d6f553bdce14"],
   ["hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_import_gate.sv","2454a97a90d9816a3d341d215ff1c919c801727b68e87a2f71e1bb279471fbc1"],
-  ["hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv","e177a2eae8da564a9390986f9242a9754b056e9c16e58b986648a3dd315ca03c"]
+  ["hw/rtl/dxa/v2/VX_dxa_v2_cold_result_slot.sv","0e59e377b1b8bfb5b4022765942e6e4d8d98d61f6808509a628cd357d3db58d8"],
+  ["hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv","0eae9563d98703ca4763e62f40c71bef94dd9f2a02809a0bb638eedd0e06cb6a"]
 ]

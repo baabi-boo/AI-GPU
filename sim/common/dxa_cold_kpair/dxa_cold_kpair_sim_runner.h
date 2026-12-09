@@ -20,6 +20,7 @@ struct RunResult {
     std::array<std::optional<Receipt>,7> paid_reports{};
     std::array<std::uint32_t,7> held_report_samples{};
     unsigned accepted_commands=0;
+    unsigned inactive_selector_changed_samples=0;
     unsigned accepted_verifier_commands=0;
     unsigned paid_result_packets=0;
     unsigned held_result_samples=0;
@@ -38,7 +39,8 @@ struct RunResult {
 RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles=11,
                          std::uint32_t cycle_budget=20'000,
-                         MediaScenario=MediaScenario::clean);
+                         MediaScenario=MediaScenario::clean,
+                         DestinationSlot=DestinationSlot::primary);
 
 } // namespace vortex::dxa::cold_kpair::sim
 #endif

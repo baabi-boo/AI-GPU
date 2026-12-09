@@ -56,6 +56,14 @@ struct PhyCompletion {
     Codeword read_codeword{};
     bool media_error = false;
 };
+struct WindowTraffic {
+    std::uint64_t accepted_reads = 0;
+    std::uint64_t accepted_writes = 0;
+    std::uint64_t paid_reads = 0;
+    std::uint64_t paid_writes = 0;
+    std::uint64_t committed_writes = 0;
+    std::uint64_t paid_errors = 0;
+};
 struct MediaStats {
     std::uint64_t activated = 0;
     std::uint64_t precharged = 0;
@@ -68,6 +76,8 @@ struct MediaStats {
     std::uint64_t paid_injected_read_errors = 0; // Subset of paid_media_errors.
     std::uint64_t paid_injected_codewords = 0; // Raw upset, not a PHY error.
     std::uint64_t paid_injected_write_errors = 0; // Subset of paid_media_errors.
+    // The slot index is the caller's configured window, not a linear address.
+    std::array<WindowTraffic,max_windows> window_traffic{};
 };
 
 // A clock owner samples visible commands and completions at actual bus
@@ -94,6 +104,7 @@ public:
 private:
     struct Location {
         std::uint32_t address = 0;
+        std::size_t window = 0;
         Codeword codeword{};
         bool populated = false;
         bool preloadable = false;
@@ -102,6 +113,8 @@ private:
     struct Pending {
         PhyCompletion visible{};
         std::uint64_t due = 0;
+        std::optional<std::size_t> window;
+        bool is_write = false;
         std::optional<std::size_t> write_location;
         Codeword write_codeword{};
         bool read_error_injected = false;

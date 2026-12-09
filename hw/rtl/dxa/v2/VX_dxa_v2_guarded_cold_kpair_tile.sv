@@ -12,6 +12,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
     parameter bit ENABLE_HOST_RESULT = 1'b0,
+    parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -169,9 +170,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire [7:0] host_result_export_tag, host_result_verify_tag,
     output wire [63:0] host_result_dst,
     output wire [511:0] host_result_payload,
-    output wire host_result_protocol_fault
+    output wire host_result_protocol_fault,
+    input wire auth_secondary_slot
 );
-    localparam logic [63:0] FIXED_DST=64'h300, FIXED_END=64'h340;
+    wire [63:0] auth_span_base, auth_span_end, booked_destination;
+    wire result_slot_protocol_fault;
     wire st_req_valid, st_req_ready, st_ack_valid, st_ack_ready;
     wire ld_valid, ld_ready, ld_rsp_valid, ld_rsp_ready;
     tile_store_t st_req;
@@ -213,7 +216,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire memory_fabric_fault = backend_fault || (|phy_protocol_fault) || (|refresh_overdue);
     wire tmem_path_fault = bounds_fault || deadlock_fault || lease_protocol_fault
         || cold_protocol_fault || cold_import_identity_fault;
-    assign protocol_fault = memory_fabric_fault || tmem_path_fault || source_protocol_fault
+    assign protocol_fault = result_slot_protocol_fault || memory_fabric_fault || tmem_path_fault || source_protocol_fault
         || (|guard_protocol_fault) || route_fault || import_protocol_fault || compute_protocol_fault
         || retirement_protocol_fault || grant_protocol_fault || export_protocol_fault
         || close_identity_fault || verify_protocol_fault;
@@ -280,6 +283,14 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .job_base(import_job_base), .job_window_base(import_job_window_base),
         .job_window_end(import_job_window_end), .identity_fault(cold_import_identity_fault)
     );
+    VX_dxa_v2_cold_result_slot #(.ENABLE_SECOND_SLOT(ENABLE_SECOND_RESULT_SLOT)) u_result_slot (
+        .clk, .reset, .auth_valid, .auth_ready, .auth_epoch, .secondary_slot(auth_secondary_slot),
+        .auth_base(auth_span_base), .auth_end(auth_span_end),
+        `UNUSED_PIN(slot_booked), `UNUSED_PIN(booked_epoch),
+        .booked_base(booked_destination), `UNUSED_PIN(booked_end),
+        .protocol_fault(result_slot_protocol_fault)
+    );
+
     VX_dxa_v2_guarded_kpair_export_service #(
         .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
         .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE),
@@ -314,10 +325,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .write_rsp_st_status, .write_rsp_write_mask, `UNUSED_PIN(write_retired), `UNUSED_PIN(result_access),
         `UNUSED_PIN(compute_busy), `UNUSED_PIN(compute_parked), .compute_protocol_fault,
         `UNUSED_PIN(retirement_busy), `UNUSED_PIN(retirement_parked), .retirement_protocol_fault, .auth_valid,
-        .auth_ready, .auth_epoch, .auth_base(FIXED_DST), .auth_end(FIXED_END), .cfg_terminal_allow(1'b1),
+        .auth_ready, .auth_epoch, .auth_base(auth_span_base), .auth_end(auth_span_end), .cfg_terminal_allow(1'b1),
         .auth_rsp_valid, .auth_rsp_ready, .auth_rsp_epoch, .auth_rsp_tag, .auth_rsp_status, .auth_rsp_cfg_paid,
         .auth_rsp_cfg_status, .dest_grant_live, .grant_protocol_fault, .export_cmd_valid, .export_cmd_ready,
-        .export_cmd_epoch, .export_cmd_desc_id, .export_cmd_tag, .export_cmd_dst(FIXED_DST),
+        .export_cmd_epoch, .export_cmd_desc_id, .export_cmd_tag, .export_cmd_dst(booked_destination),
         .read_terminal_allow(1'b1), .write_terminal_allow(1'b1), .export_rsp_valid, .export_rsp_ready,
         .export_rsp_epoch, .export_rsp_desc_id, .export_rsp_tag, .export_rsp_dst, .export_rsp_status,
         .export_rsp_verified_bytes, .export_rsp_read_paid, .export_rsp_read_status, .export_rsp_ld_paid,
@@ -326,7 +337,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         `UNUSED_PIN(export_busy), `UNUSED_PIN(export_parked), .export_protocol_fault,
         .write_close_terminal_allow(1'b1), `UNUSED_PIN(write_close_busy), .write_close_complete,
         .close_identity_fault, .verify_cmd_valid, .verify_cmd_ready, .verify_cmd_epoch, .verify_cmd_desc_id,
-        .verify_cmd_export_tag, .verify_cmd_tag, .verify_cmd_dst(FIXED_DST), .verify_cfg_terminal_allow(1'b1),
+        .verify_cmd_export_tag, .verify_cmd_tag, .verify_cmd_dst(booked_destination), .verify_cfg_terminal_allow(1'b1),
         .verify_read_terminal_allow(1'b1), .verify_rsp_valid, .verify_rsp_ready, .verify_rsp_epoch,
         .verify_rsp_desc_id, .verify_rsp_export_tag, .verify_rsp_tag, .verify_rsp_dst, .verify_rsp_status,
         .verify_rsp_verified_bytes, .verify_rsp_cfg_paid, .verify_rsp_cfg_status, .verify_rsp_read_paid,

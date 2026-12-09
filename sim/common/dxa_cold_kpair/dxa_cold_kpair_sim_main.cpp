@@ -24,6 +24,8 @@ const char* label(Outcome outcome) {
 int main(int argc,char** argv) {
     using namespace vortex::dxa::cold_kpair;
     bool inject=false, want_payload=false, unknown_option=false;
+    bool slot_audit=false;
+    auto slot=DestinationSlot::primary;
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
@@ -36,6 +38,16 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_PAID_RESULT
         if(!want_payload && std::strcmp(token,"--binary-result")==0) {
             want_payload=true;
+            continue;
+        }
+#endif
+#ifdef AIGPU_DXA_SECOND_SLOT
+        if(slot==DestinationSlot::primary && std::strcmp(token,"--destination-secondary")==0) {
+            slot=DestinationSlot::secondary;
+            continue;
+        }
+        if(!slot_audit && std::strcmp(token,"--slot-audit")==0) {
+            slot_audit=true;
             continue;
         }
 #endif
@@ -67,7 +79,7 @@ int main(int argc,char** argv) {
     }
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
     const auto scenario=inject ? sim::MediaScenario::fail_destination_write : sim::MediaScenario::clean;
-    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario);
+    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario,slot);
     const ImportReport* imported=result.paid_reports[2] ? std::get_if<ImportReport>(&*result.paid_reports[2]) : nullptr;
     const VerifyReport* verified=result.paid_reports[6] ? std::get_if<VerifyReport>(&*result.paid_reports[6]) : nullptr;
     auto* status_stream=want_payload ? stderr : stdout;
@@ -97,6 +109,21 @@ int main(int argc,char** argv) {
                     unsigned(result.held_report_samples[5]),result.accepted_verifier_commands,
                     static_cast<unsigned long long>(result.media.write_commands),
                     static_cast<unsigned long long>(result.media.paid_injected_write_errors));
+    }
+    if(slot_audit) {
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SELECTOR inactive_changed=%u\n",
+                     result.inactive_selector_changed_samples);
+        for(unsigned index=1;index<=2;++index) {
+            const auto& entry=result.media.window_traffic[index];
+            std::fprintf(status_stream,"DXA_COLD_KPAIR_SLOT index=%u accepted_reads=%llu accepted_writes=%llu "
+                         "paid_reads=%llu paid_writes=%llu committed_writes=%llu paid_errors=%llu\n",
+                         index,static_cast<unsigned long long>(entry.accepted_reads),
+                         static_cast<unsigned long long>(entry.accepted_writes),
+                         static_cast<unsigned long long>(entry.paid_reads),
+                         static_cast<unsigned long long>(entry.paid_writes),
+                         static_cast<unsigned long long>(entry.committed_writes),
+                         static_cast<unsigned long long>(entry.paid_errors));
+        }
     }
     if(want_payload) {
         const auto* accepted=result.delivered_result ? &*result.delivered_result : nullptr;
