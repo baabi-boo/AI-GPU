@@ -2208,6 +2208,44 @@ wave16-l2-clean-demand-repair-admit:
 	grep -Fxq 'PASS l2_clean_demand_repair_admit binary=8192 binary_admit=255 four_mask=65536 four_mask_admit=255 four_flags=7168 four_flags_admit=4' "$$out/four-state.log"; \
 	printf 'P142 isolated four-state evidence: %s\n' "$$out"
 
+# Opt-in guarded result export to modeled HBM and independent AXI readback.
+.PHONY: wave16-guarded-gzip-tmem-i32-result-export wave16-tmem-result-egress-unit
+wave16-guarded-gzip-tmem-i32-result-export:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P147 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	if test "$(VORTEX_HOME)" = "$(CURDIR)"; then echo "Select an out-of-tree build directory" >&2; exit 2; fi; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	proofs="$(CURDIR)/wave16-guarded-gzip-tmem-i32-result-export"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_guarded_gzip_tmem_i32_result_export.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+		--verilator "$$v" --verilator-root "$$root"; \
+	printf 'P147 mounted verification evidence: %s\n' "$$out"
+
+wave16-tmem-result-egress-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P147 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	if test "$(VORTEX_HOME)" = "$(CURDIR)"; then echo "Select an out-of-tree build directory" >&2; exit 2; fi; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	export VERILATOR_ROOT="$$root"; \
+	proofs="$(CURDIR)/wave16-tmem-result-egress-unit"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); top=tb_dxa_v2_tmem_result_egress_owner; rtl="$(VORTEX_HOME)/hw/rtl"; \
+	timeout 45 "$$v" --cc --main --exe --timing --assert -Wall -DASSERTIONS --top-module "$$top" --Mdir "$$out/obj" \
+		"$$rtl/tcu/v2/VX_tcu_v2_pkg.sv" "$$rtl/tmem/VX_tmem_pkg.sv" \
+		"$$rtl/dxa/v2/VX_dxa_v2_tmem_result_egress_owner.sv" \
+		"$(VORTEX_HOME)/hw/dv/hbm_de/$$top.sv" >"$$out/translate.log" 2>&1; \
+	timeout 60 /usr/bin/make -C "$$out/obj" -j1 -f "V$$top.mk" VM_PARALLEL_BUILDS=0 OBJCACHE= \
+		CXX=/usr/bin/g++ LINK=/usr/bin/g++ OPT_FAST=-O0 OPT_SLOW=-O0 >"$$out/build.log" 2>&1; \
+	timeout 15 "$$out/obj/V$$top" >"$$out/run.log" 2>&1; \
+	grep -Fxq 'PASS p147_tmem_result_egress_boundary scenarios=6 checks=255 cycles=135' "$$out/run.log"; \
+	printf 'P147 isolated binary evidence: %s\n' "$$out"
+
 # Opt-in verified I32 result writeback into the same modeled TMEM.
 .PHONY: wave16-guarded-gzip-tmem-i32-writeback wave16-tmem-i32-writeback-unit
 wave16-guarded-gzip-tmem-i32-writeback:
