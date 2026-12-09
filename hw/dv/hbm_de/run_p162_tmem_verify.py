@@ -137,6 +137,14 @@ def run(a):
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M) and
          re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"requires configured RV64 tile profile")
     seeds={Path(p):v for p,v in SOURCE_PINS.items()}
+    if a.mapped_kpair_route:
+        seeds.update({
+            Path('Makefile.in'):'c87086ea527eb7ac8d016027fd3ac9c2b9eb40a5f135019cb2e0a1f7d125b113',
+            Path('hw/dv/hbm_de/check_tmem_retire_route_four_state.py'):'7fdc96eb2aeba35a9ed6db88ea4a0bdd5c30c934ec927e1e38cace5ec1d85458',
+            Path('hw/dv/hbm_de/check_tmem_retire_route_mapped.py'):'a06a1823af0c7f95e13b881ae43ac2a69faa36a07ab2936cf7bf090fdf0b1105',
+            Path('hw/dv/hbm_de/tb_tmem_retire_route_paid_four_state.sv'):'f6b9b55c69f17092e440be2c3883be177332ee2161efebab0a9071a65c3a80c7',
+            Path('hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv'):'56a0f092eb32bed7005c661655bc59253c4857254c81479b9c1ecffc945eff4a',
+        })
     checked({source/p:v for p,v in seeds.items()})
     prev=runpy.run_path(str(source/PREV)); prior=runpy.run_path(str(source/PRIOR))
     scoped=runpy.run_path(str(source/SCOPE))
@@ -207,10 +215,12 @@ def run(a):
     wrote(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":result,
           "storage":{"initial_available_bytes":scope.start,"minimum_sampled_available_bytes":scope.min_free,
                      "maximum_sampled_artifact_bytes":scope.peak}})
-    print(f"P162 configured evidence: {out/'summary.json'}")
+    profile="P210" if a.mapped_kpair_route else "P162"
+    print(f"{profile} configured evidence: {out/'summary.json'}")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     for n in ("source-root","build-root","out-dir","verilator","verilator-root"):
         p.add_argument("--"+n,required=True)
+    p.add_argument("--mapped-kpair-route",action="store_true")
     run(p.parse_args())

@@ -3561,3 +3561,32 @@ wave16-dxa-handoff-post-gates:
 	    --verilator "$$v" --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" --output "$$out/direct"; \
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_handoff_post_transport_mapped.py" \
 	    --yosys "$$y" --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" --output "$$out/mapped"
+
+# Verify the paid TMEM route in mapped and mounted, protected egress cuts.
+.PHONY: wave16-dxa-tmem-paid-route-gates wave16-dxa-tmem-paid-route-mounted
+wave16-dxa-tmem-paid-route-gates:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	y=$$(command -v "$(W16_BMAP_YOSYS)"); y=$$(realpath "$$y"); \
+	iv=$$(command -v "$(W16_P195_IVERILOG)"); iv=$$(realpath "$$iv"); \
+	proofs="$(CURDIR)/wave16-dxa-tmem-paid-route-gates"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	git -C "$(VORTEX_HOME)" show \
+	    2843e56bdbbad229ee115113c818fa3869776216:hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv >"$$out/before.sv"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_tmem_retire_route_mapped.py" \
+	    --yosys "$$y" --source "$(VORTEX_HOME)" --pre-fix "$$out/before.sv" --output "$$out/mapped"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_tmem_retire_route_four_state.py" \
+	    --iverilog "$$iv" --source "$(VORTEX_HOME)" --pre-fix "$$out/before.sv" --output "$$out/four-state"
+
+wave16-dxa-tmem-paid-route-mounted:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	proofs="$(CURDIR)/wave16-dxa-tmem-paid-route-mounted"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
+	    --mapped-kpair-route --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"

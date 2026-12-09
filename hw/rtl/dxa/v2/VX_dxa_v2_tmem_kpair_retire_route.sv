@@ -62,7 +62,8 @@ module VX_dxa_v2_tmem_kpair_retire_route
     wire live = reset === 1'b0;
     wire bad_paid = import_paid_ok !== 1'b0 &&
         ((import_paid_ok !== 1'b1) || import_paid_q ||
-         ((^{import_paid_epoch, import_paid_tag}) === 1'bx) || import_paid_epoch == '0);
+         !(((^{import_paid_epoch, import_paid_tag}) === 1'b0) ||
+           ((^{import_paid_epoch, import_paid_tag}) === 1'b1)) || import_paid_epoch == '0);
     wire bad_publication = import_published !== 1'b0 &&
         ((import_published !== 1'b1) || !import_paid_q || import_published_epoch !== import_epoch_q);
     // Unexpected old offers after a granted handover quarantine fresh work;
