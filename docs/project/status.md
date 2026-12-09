@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **128,677 / 500,000 production lines** (25.74%) and **306,388 separate verification lines**.
-The configured reused protected warm lifecycle used [`35bccb8`](https://github.com/baabi-boo/AI-GPU/commit/35bccb8863a5b81ba5e5914f531bf48bb0027087).
+This release tree counts **128,701 / 500,000 production lines** (25.74%) and **307,447 separate verification lines**.
+The configured scoped fourth POST used [`d42bd54`](https://github.com/baabi-boo/AI-GPU/commit/d42bd54a72a5a5f7ed4f345dadf838e31ae462d0).
+The [scoped fourth POST](evidence/b2-wave-16/w16-dxa-scoped-fourth-post.json) used the same stock split writer to publish tail 512, then paid the actual original results and retired 448 and 512 in the healthy modeled run. See [the measured scope](dxa-scoped-fourth-post.md).
+
 The [reused protected warm lifecycle](evidence/b2-wave-16/w16-dxa-reusable-warm-lifecycle.json) opened a fourth modeled metadata generation and staged 448 and 512 after real guarded writes and checked reads. The qualified and retired frontiers stayed at 384. See [the measured scope](dxa-reusable-warm-lifecycle.md).
 
 The [prospective generation allocator](evidence/b2-wave-16/w16-dxa-generation-windows.json) mounted in front of the original protected rotate path and verified three contiguous, actually activated windows. It refused stale, gapped, aliased and over-capacity proposals without starting the lower transaction. See the [configuration and limits](dxa-generation-windows.md).
