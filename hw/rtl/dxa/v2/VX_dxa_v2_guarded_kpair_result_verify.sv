@@ -96,81 +96,33 @@ module VX_dxa_v2_guarded_kpair_result_verify
     input  wire [511:0] guard_rsp_data,
     input  wire guard_rsp_corrected, guard_rsp_error
 );
-    wire dest_grant_live, witness_fault;
-    wire [31:0] dest_grant_epoch;
-    wire [63:0] dest_grant_base, dest_grant_end;
-    wire cfg_valid, cfg_ready, cfg_enable, cfg_allow_read, cfg_allow_write;
-    wire [WINDOW_BITS-1:0] cfg_window_base, cfg_window_end;
-    wire [7:0] cfg_tag, cfg_rsp_tag;
-    wire cfg_rsp_valid, cfg_rsp_ready;
-    wire [1:0] cfg_rsp_status;
-    wire client_req_valid, client_req_ready, client_rsp_valid, client_rsp_ready;
-    wire [1:0] client_req_op, client_rsp_op;
-    wire [HBM_ADDR_WIDTH-1:0] client_req_beat;
-    wire [GUARD_TAG_BITS-1:0] client_req_tag, client_rsp_tag;
-    wire [511:0] client_req_data, client_rsp_data;
-    wire [63:0] client_req_strobe;
-    wire [2:0] client_rsp_status;
-    wire client_rsp_error, client_rsp_corrected, window_fault;
-
-    VX_dxa_v2_p161_write_authority_witness #(.HBM_ADDR_WIDTH(HBM_ADDR_WIDTH)) u_witness (
-        .clk, .reset, .independent_fault(old_transport_fault),
-        .p161_auth_fire(p161_auth_valid && p161_auth_ready), .p161_auth_epoch, .p161_auth_base, .p161_auth_end,
-        .p161_auth_report_fire(p161_auth_rsp_valid && p161_auth_rsp_ready),
-        .p161_auth_report_epoch(p161_auth_rsp_epoch), .p161_auth_report_tag(p161_auth_rsp_tag),
-        .p161_auth_report_status(p161_auth_rsp_status), .p161_auth_report_cfg_paid(p161_auth_rsp_cfg_paid),
-        .p161_auth_report_cfg_status(p161_auth_rsp_cfg_status), .p161_grant_live(p161_dest_grant_live),
-        .witnessed_grant_live(dest_grant_live), .witnessed_grant_epoch(dest_grant_epoch),
-        .witnessed_grant_base(dest_grant_base), .witnessed_grant_end(dest_grant_end),
-        .protocol_fault(witness_fault)
-    );
-
-    VX_hbm3e_guarded_window_port #(.ADDR_BITS(HBM_ADDR_WIDTH), .CLIENT_TAG_BITS(GUARD_TAG_BITS)) u_window (
-        .clk, .reset, .cfg_valid, .cfg_ready, .cfg_enable, .cfg_allow_read, .cfg_allow_write,
-        .cfg_window_base, .cfg_window_end, .cfg_tag, .cfg_rsp_valid, .cfg_rsp_ready, .cfg_rsp_tag, .cfg_rsp_status,
-        .client_req_valid, .client_req_ready, .client_req_op, .client_req_beat, .client_req_tag,
-        .client_req_data, .client_req_strobe, .client_rsp_valid, .client_rsp_ready, .client_rsp_op,
-        .client_rsp_tag, .client_rsp_data, .client_rsp_corrected, .client_rsp_error, .client_rsp_status,
-        .guard_req_valid, .guard_req_ready, .guard_req_op, .guard_req_beat, .guard_req_tag,
-        .guard_req_data, .guard_req_strobe, .guard_rsp_valid, .guard_rsp_ready, .guard_rsp_op,
-        .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
-        .protocol_fault(window_fault)
-    );
-
-    VX_dxa_v2_guarded_kpair_result_verify_owner #(
-        .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS),
-        .REVOKE_VERIFY_WINDOW(REVOKE_VERIFY_WINDOW)
-    ) u_verify (
-        .clk, .reset, .independent_fault(old_transport_fault || witness_fault || window_fault),
-        .dest_grant_live, .dest_grant_epoch, .dest_grant_base, .dest_grant_end,
-        .p161_cmd_fire(p161_export_cmd_valid && p161_export_cmd_ready),
-        .p161_cmd_epoch(p161_export_cmd_epoch), .p161_cmd_desc_id(p161_export_cmd_desc_id),
-        .p161_cmd_tag(p161_export_cmd_tag), .p161_cmd_dst(p161_export_cmd_dst),
-        .p161_guard_req_fire(p161_guard_req_valid && p161_guard_req_ready),
-        .p161_guard_req_op, .p161_guard_req_beat, .p161_guard_req_tag, .p161_guard_req_data, .p161_guard_req_strobe,
-        .p161_guard_rsp_fire(p161_guard_rsp_valid && p161_guard_rsp_ready),
-        .p161_guard_rsp_op, .p161_guard_rsp_tag, .p161_guard_rsp_data, .p161_guard_rsp_corrected, .p161_guard_rsp_error,
-        .p161_result_fire(p161_export_rsp_valid && p161_export_rsp_ready),
-        .p161_result_epoch(p161_export_rsp_epoch), .p161_result_desc_id(p161_export_rsp_desc_id),
-        .p161_result_tag(p161_export_rsp_tag), .p161_result_dst(p161_export_rsp_dst),
-        .p161_result_status(p161_export_rsp_status), .p161_result_verified_bytes(p161_export_rsp_verified_bytes),
-        .p161_result_read_paid(p161_export_rsp_read_paid), .p161_result_read_status(p161_export_rsp_read_status),
-        .p161_result_ld_paid(p161_export_rsp_ld_paid), .p161_result_ld_status(p161_export_rsp_ld_status),
-        .p161_result_ld_lane_mask(p161_export_rsp_ld_lane_mask), .p161_result_ld_ecc_ce(p161_export_rsp_ld_ecc_ce),
-        .p161_result_ld_ecc_ue(p161_export_rsp_ld_ecc_ue), .p161_result_write_paid(p161_export_rsp_write_paid),
-        .p161_result_write_status(p161_export_rsp_write_status), .p161_result_write_error(p161_export_rsp_write_error),
-        .p161_result_write_corrected(p161_export_rsp_write_corrected),
-        .verify_cmd_valid, .verify_cmd_ready, .verify_cmd_epoch, .verify_cmd_desc_id,
-        .verify_cmd_export_tag, .verify_cmd_tag, .verify_cmd_dst,
-        .cfg_valid, .cfg_ready, .cfg_enable, .cfg_allow_read, .cfg_allow_write,
-        .cfg_window_base, .cfg_window_end, .cfg_tag, .cfg_rsp_valid, .cfg_rsp_ready, .cfg_rsp_tag, .cfg_rsp_status,
-        .cfg_terminal_allow,
-        .client_req_valid, .client_req_ready, .client_req_op, .client_req_beat, .client_req_tag, .client_req_data,
-        .client_req_strobe, .client_rsp_valid, .client_rsp_ready, .client_rsp_op, .client_rsp_tag,
-        .client_rsp_data, .client_rsp_error, .client_rsp_corrected, .client_rsp_status, .read_terminal_allow,
+    wire unused_write_close_seen;
+    VX_dxa_v2_guarded_kpair_result_verify_core #(.HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS), .REVOKE_VERIFY_WINDOW(REVOKE_VERIFY_WINDOW)) core (
+        .clk, .reset, .old_transport_fault, .p161_auth_valid,
+        .p161_auth_ready, .p161_auth_epoch, .p161_auth_base, .p161_auth_end,
+        .p161_auth_rsp_valid, .p161_auth_rsp_ready, .p161_auth_rsp_epoch, .p161_auth_rsp_tag,
+        .p161_auth_rsp_status, .p161_auth_rsp_cfg_paid, .p161_auth_rsp_cfg_status, .p161_dest_grant_live,
+        .p161_export_cmd_valid, .p161_export_cmd_ready, .p161_export_cmd_epoch, .p161_export_cmd_desc_id,
+        .p161_export_cmd_tag, .p161_export_cmd_dst, .p161_export_rsp_valid, .p161_export_rsp_ready,
+        .p161_export_rsp_epoch, .p161_export_rsp_desc_id, .p161_export_rsp_tag, .p161_export_rsp_dst,
+        .p161_export_rsp_status, .p161_export_rsp_verified_bytes, .p161_export_rsp_read_paid, .p161_export_rsp_read_status,
+        .p161_export_rsp_ld_paid, .p161_export_rsp_ld_status, .p161_export_rsp_ld_lane_mask, .p161_export_rsp_ld_ecc_ce,
+        .p161_export_rsp_ld_ecc_ue, .p161_export_rsp_write_paid, .p161_export_rsp_write_status, .p161_export_rsp_write_error,
+        .p161_export_rsp_write_corrected, .p161_guard_req_valid, .p161_guard_req_ready, .p161_guard_req_op,
+        .p161_guard_req_beat, .p161_guard_req_tag, .p161_guard_req_data, .p161_guard_req_strobe,
+        .p161_guard_rsp_valid, .p161_guard_rsp_ready, .p161_guard_rsp_op, .p161_guard_rsp_tag,
+        .p161_guard_rsp_data, .p161_guard_rsp_corrected, .p161_guard_rsp_error, .verify_cmd_valid,
+        .verify_cmd_ready, .verify_cmd_epoch, .verify_cmd_desc_id, .verify_cmd_export_tag,
+        .verify_cmd_tag, .verify_cmd_dst, .cfg_terminal_allow, .read_terminal_allow,
         .verify_rsp_valid, .verify_rsp_ready, .verify_rsp_epoch, .verify_rsp_desc_id,
-        .verify_rsp_export_tag, .verify_rsp_verify_tag(verify_rsp_tag), .verify_rsp_dst, .verify_rsp_status, .verify_rsp_verified_bytes,
-        .verify_rsp_cfg_paid, .verify_rsp_cfg_status, .verify_rsp_read_paid, .verify_rsp_read_status,
-        .verify_rsp_read_error, .verify_rsp_read_corrected, .busy, .parked, .protocol_fault
+        .verify_rsp_export_tag, .verify_rsp_tag, .verify_rsp_dst, .verify_rsp_status,
+        .verify_rsp_verified_bytes, .verify_rsp_cfg_paid, .verify_rsp_cfg_status, .verify_rsp_read_paid,
+        .verify_rsp_read_status, .verify_rsp_read_error, .verify_rsp_read_corrected, .busy,
+        .parked, .protocol_fault, .guard_req_valid, .guard_req_ready,
+        .guard_req_op, .guard_req_beat, .guard_req_tag, .guard_req_data,
+        .guard_req_strobe, .guard_rsp_valid, .guard_rsp_ready, .guard_rsp_op,
+        .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
+        .actual_write_close_cfg_pay(1'b0), .actual_write_close_epoch(32'b0), .actual_write_close_base(64'b0), .actual_write_close_end(64'b0),
+        .write_close_seen(unused_write_close_seen)
     );
 endmodule

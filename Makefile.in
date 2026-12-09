@@ -3614,3 +3614,27 @@ wave16-dxa-readback-revoke-owner:
 	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p211_verify_window_owner.py" \
 	    --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" --output "$$out/gate" --verilator "$$v"
+
+# Optional checked close of the older write grant after the real readback report.
+.PHONY: wave16-dxa-verified-write-close wave16-dxa-verified-write-close-leaves
+wave16-dxa-verified-write-close:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	proofs="$(CURDIR)/wave16-dxa-verified-write-close"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
+	    --close-verified-write-window --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"
+
+wave16-dxa-verified-write-close-leaves:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	proofs="$(CURDIR)/wave16-dxa-verified-write-close-leaves"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p212_write_window_close.py" \
+	    --source "$(VORTEX_HOME)" --configured-hw "$(CURDIR)/hw" --output "$$out/gate" --verilator "$$v"
