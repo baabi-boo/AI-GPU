@@ -3267,3 +3267,19 @@ wave16-dxa-generation-windows:
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p193_generation_windows.py" \
 	    --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
 	    --verilator "$$v" --verilator-root "$$vr"
+
+# Optional real fourth warm-page reseed, reopen and protected staging proof.
+W16_P194_IVERILOG ?= iverilog
+.PHONY: wave16-dxa-reusable-warm-lifecycle
+wave16-dxa-reusable-warm-lifecycle:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	iv=$$(command -v "$(W16_P194_IVERILOG)"); iv=$$(realpath "$$iv"); \
+	proofs="$(CURDIR)/wave16-dxa-reusable-warm-lifecycle"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p194_reusable_warm_lifecycle.py" \
+	    --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+	    --verilator "$$v" --verilator-root "$$vr" --iverilog "$$iv"
