@@ -120,7 +120,8 @@ int main(int argc,char** argv) {
         "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-36 result bytes each with 8-, 16- or 32-bit elements.\n"
 #endif
         "Append --model-read-error ADDRESS to fail the first accepted read of one aligned payload beat.\n"
-        "Or append --model-completion-error ORDINAL to fail one paid host-completion response (1-4).\n";
+        "Or append --model-completion-error ORDINAL to fail one paid host-completion response (1-4).\n"
+        "Or append --model-ecc-single ADDRESS or --model-ecc-double ADDRESS to corrupt one returned codeword.\n";
     if(argc==2 && std::string_view(argv[1])=="--help") {
         std::cout<<usage;
         return 0;
@@ -137,6 +138,13 @@ int main(int argc,char** argv) {
             input.model_read_error=value;
         } else if(option=="--model-completion-error" && value && *value>=1 && *value<=4) {
             input.model_completion_error=static_cast<unsigned>(*value);
+        } else if(option=="--model-ecc-single" || option=="--model-ecc-double") {
+            if(!value) {
+                std::cerr<<"dxa-guarded-sim: invalid modeled ECC byte address\n";
+                return 2;
+            }
+            input.model_codeword_upset=sim::CodewordUpset{*value,
+                static_cast<std::uint8_t>(option=="--model-ecc-single"?1:2)};
         } else {
             std::cerr<<"dxa-guarded-sim: expected one modeled read-error address or completion-error ordinal 1-4\n";
             return 2;
@@ -157,6 +165,14 @@ int main(int argc,char** argv) {
         if(input.model_completion_error && result.status!=sim::SimulationStatus::malformed_input)
             std::cout<<"FAULT completion_ordinal="<<*input.model_completion_error
                      <<" paid="<<result.paid_injected_completion_errors<<'\n';
+        if(input.model_codeword_upset && result.status!=sim::SimulationStatus::malformed_input) {
+            const auto& upset=*input.model_codeword_upset;
+            std::cout<<"FAULT ecc_address=0x"<<std::hex<<upset.address<<std::dec
+                     <<" bits="<<unsigned(upset.bit_count)
+                     <<" paid="<<result.device.paid_injected_codewords
+                     <<" corrected="<<result.paid_payload_corrections
+                     <<" guard_error="<<result.paid_payload_guard_errors<<'\n';
+        }
         return exit_status(result.status);
     } catch(const std::exception& e) {
         std::cerr<<"dxa-guarded-sim: "<<e.what()<<'\n';

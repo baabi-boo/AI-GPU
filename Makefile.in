@@ -3118,3 +3118,16 @@ wave16-dxa-guarded-sim-completion-error-test: wave16-dxa-guarded-sim-read-error-
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_modeled_completion_error_cli.py" \
 	    --wide "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim-wide" --fixtures "$$d/fixtures" --out "$$d/results"; \
 	printf 'P183 modeled completion-error artifacts: %s\n' "$$d/results"
+
+# Observe paid stock payload ECC outcomes without changing source bytes.
+.PHONY: wave16-dxa-guarded-sim-ecc-test
+wave16-dxa-guarded-sim-ecc-test: wave16-dxa-guarded-sim-completion-error-test
+	@set -eu; \
+	d=$$(mktemp -d "$(CURDIR)/sim/dxa_guarded/ecc-test.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_guarded_wide_cli.py" \
+	    --builder "$(CURDIR)/sw/runtime/dxa-payload-image" --author "$(CURDIR)/sw/runtime/dxa-le128" \
+	    --legacy "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim" --wide "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim-wide" \
+	    --out "$$d/fixtures" >"$$d/fixture-check.log"; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_modeled_ecc_cli.py" \
+	    --wide "$(CURDIR)/sim/dxa_guarded/dxa-guarded-sim-wide" --fixtures "$$d/fixtures" --out "$$d/results"; \
+	printf 'P184 modeled ECC artifacts: %s\n' "$$d/results"

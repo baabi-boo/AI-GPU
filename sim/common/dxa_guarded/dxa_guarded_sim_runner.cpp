@@ -38,11 +38,12 @@ MediaConfig metadata_layout() noexcept {
     return layout;
 }
 
-MediaConfig device_layout(std::optional<std::uint32_t> read_error) noexcept {
+MediaConfig device_layout(std::optional<std::uint32_t> read_error,std::optional<CodewordUpset> upset) noexcept {
     MediaConfig layout{};
     layout.lanes = 2;
     layout.latency = 3;
     layout.one_shot_read_error = read_error;
+    layout.one_shot_codeword_upset = upset;
     layout.windows = {{{0x180,0x200,false,true},{0x200,0x380,true,false},
                        {0x400,0x480,false,true},{0x480,0x600,true,false}}};
     return layout;
@@ -180,6 +181,10 @@ class Engine {
     std::uint64_t cycles_=0;
     unsigned paid_lsu_rows_=0;
     LsuEdge lsu_{};
+    struct PayloadDebt { std::uint32_t beat; std::uint8_t tag; };
+    const std::optional<CodewordUpset> codeword_upset_;
+    std::optional<PayloadDebt> payload_debt_;
+    unsigned paid_payload_corrections_=0,paid_payload_guard_errors_=0;
 
     void raw_clock() {
         dut_.clk=1;
@@ -302,6 +307,27 @@ class Engine {
             mark(client_.observe_activation());
     }
 
+    void observe_payload_read() {
+        if(!codeword_upset_)return;
+        // A stock guard can sink a foreign echo. Count only a matching
+        // complete payment for an earlier accepted READ, not VALID alone.
+        if(dut_.payload_guard_pay) {
+            if(!payload_debt_ || dut_.payload_guard_rsp_op!=0 ||
+               dut_.payload_guard_rsp_tag!=payload_debt_->tag ||
+               (dut_.payload_guard_rsp_corrected && dut_.payload_guard_rsp_error)) {
+                model_fault_=true;
+            } else if(payload_debt_->beat==codeword_upset_->address/64) {
+                if(dut_.payload_guard_rsp_corrected)++paid_payload_corrections_;
+                if(dut_.payload_guard_rsp_error)++paid_payload_guard_errors_;
+            }
+            payload_debt_.reset();
+        }
+        if(dut_.payload_guard_take) {
+            if(payload_debt_ || dut_.payload_guard_req_op!=0)model_fault_=true;
+            else payload_debt_=PayloadDebt{dut_.payload_guard_req_beat,dut_.payload_guard_req_tag};
+        }
+    }
+
     void edge() {
         drive_phy<4>(metadata_,dut_.metadata_phy_cmd_ready,dut_.metadata_phy_cpl_valid,
                      dut_.metadata_phy_cpl_error,dut_.metadata_phy_cpl_token,dut_.metadata_phy_cpl_rcode);
@@ -315,6 +341,7 @@ class Engine {
         const auto payload=capture_phy<2>(dut_.device_phy_cmd_valid,dut_.device_phy_cmd_ready,dut_.device_phy_cmd_op,
             dut_.device_phy_cmd_bank,dut_.device_phy_cmd_row,dut_.device_phy_cmd_col,dut_.device_phy_cmd_token,
             dut_.device_phy_cmd_wcode,dut_.device_phy_cpl_valid,dut_.device_phy_cpl_ready,dut_.device_phy_cpl_token);
+        observe_payload_read();
         const auto events=capture_host();
         const bool aw=dut_.completion_awvalid && dut_.completion_awready;
         const bool w=dut_.completion_wvalid && dut_.completion_wready;
@@ -357,7 +384,7 @@ class Engine {
 
     bool quiescent() const noexcept {
         return !command_ && !command_owed_ && !boot_owed_ && !ingest_owed_ && !post_owed_
-            && metadata_.idle() && device_.idle() && host_memory_.idle();
+            && metadata_.idle() && device_.idle() && host_memory_.idle() && !payload_debt_;
     }
 
     std::optional<std::array<std::uint8_t,32>> read_row(unsigned c, std::uint8_t row, std::uint8_t tag) {
@@ -427,8 +454,9 @@ class Engine {
     }
 
 public:
-    Engine(std::optional<std::uint32_t> read_error,std::optional<unsigned> completion_error)
-        : device_(device_layout(read_error)),host_memory_(completion_error) {}
+    Engine(std::optional<std::uint32_t> read_error,std::optional<unsigned> completion_error,
+           std::optional<CodewordUpset> upset)
+        : device_(device_layout(read_error,upset)),host_memory_(completion_error),codeword_upset_(upset) {}
 
     SimulationResult run(const SimulationInput& input,const std::array<batch::Job,2>& jobs) {
         SimulationResult result{};
@@ -467,6 +495,8 @@ public:
         result.paid_completion_writes=host_memory_.paid();
         result.paid_injected_completion_errors=host_memory_.paid_injected_errors();
         result.paid_lsu_rows=paid_lsu_rows_;
+        result.paid_payload_corrections=paid_payload_corrections_;
+        result.paid_payload_guard_errors=paid_payload_guard_errors_;
         result.staged_tail=dut_.staged_tail; result.qualified_tail=dut_.qualified_tail;
         result.retired_tail=dut_.retired_tail; result.live_slots=dut_.slot_live;
         dut_.final();
@@ -477,21 +507,18 @@ public:
 } // namespace
 
 SimulationResult simulate_guarded(const SimulationInput& input) {
-    if(input.model_completion_error &&
-       (input.model_read_error || *input.model_completion_error==0 || *input.model_completion_error>4)) {
+    const auto allowed_beat=[](std::uint32_t address) {
+        return address%64==0 && std::any_of(payload_base.begin(),payload_base.end(),
+            [address](auto base){return address>=base && address-base<payload_width;});
+    };
+    const auto& upset=input.model_codeword_upset;
+    if((input.model_completion_error && (input.model_read_error || upset ||
+                                         *input.model_completion_error==0 || *input.model_completion_error>4))
+       || (input.model_read_error && (upset || !allowed_beat(*input.model_read_error)))
+       || (upset && (!allowed_beat(upset->address) || (upset->bit_count!=1 && upset->bit_count!=2)))) {
         SimulationResult invalid{};
         invalid.status=SimulationStatus::malformed_input;
         return invalid;
-    }
-    if (input.model_read_error) {
-        const auto address=*input.model_read_error;
-        const bool allowed=address%64==0 && std::any_of(payload_base.begin(),payload_base.end(),
-            [address](auto base){return address>=base && address-base<payload_width;});
-        if(!allowed) {
-            SimulationResult invalid{};
-            invalid.status=SimulationStatus::malformed_input;
-            return invalid;
-        }
     }
     std::array<batch::Job,2> jobs{};
     for(std::size_t i=0;i<jobs.size();++i) {
@@ -505,7 +532,7 @@ SimulationResult simulate_guarded(const SimulationInput& input) {
         job.epoch=0x124u+static_cast<std::uint32_t>(i);
         job.tag=0xa7;
     }
-    return Engine{input.model_read_error,input.model_completion_error}.run(input,jobs);
+    return Engine{input.model_read_error,input.model_completion_error,upset}.run(input,jobs);
 }
 
 } // namespace vortex::dxa::sim

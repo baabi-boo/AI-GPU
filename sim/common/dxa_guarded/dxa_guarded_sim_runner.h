@@ -32,6 +32,7 @@ struct SimulationInput {
     std::optional<std::uint32_t> model_read_error{};
     // Optional, one-based modeled host-completion B, not a command or slot number.
     std::optional<unsigned> model_completion_error{};
+    std::optional<CodewordUpset> model_codeword_upset{};
 };
 struct SimulationResult {
     SimulationStatus status = SimulationStatus::poisoned;
@@ -44,6 +45,8 @@ struct SimulationResult {
     unsigned paid_completion_writes = 0;
     unsigned paid_injected_completion_errors = 0;
     unsigned paid_lsu_rows = 0;
+    unsigned paid_payload_corrections = 0;
+    unsigned paid_payload_guard_errors = 0;
     std::uint64_t staged_tail = 0, qualified_tail = 0, retired_tail = 0;
     std::uint8_t live_slots = 0;
 };

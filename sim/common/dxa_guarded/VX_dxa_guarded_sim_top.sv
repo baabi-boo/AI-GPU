@@ -96,6 +96,17 @@ module VX_dxa_guarded_sim_top
     input wire [575:0] metadata_phy_cpl_rcode [4],
     input wire [3:0] metadata_phy_cpl_error,
 
+    // Passive observation of the original stock payload READ boundaries.
+    output wire payload_guard_take,
+    output wire [1:0] payload_guard_req_op,
+    output wire [24:0] payload_guard_req_beat,
+    output wire [7:0] payload_guard_req_tag,
+    output wire payload_guard_pay,
+    output wire [1:0] payload_guard_rsp_op,
+    output wire [7:0] payload_guard_rsp_tag,
+    output wire payload_guard_rsp_corrected,
+    output wire payload_guard_rsp_error,
+
     output wire [1:0] device_phy_cmd_valid,
     input wire [1:0] device_phy_cmd_ready,
     output wire [2:0] device_phy_cmd_op [2],
@@ -230,6 +241,16 @@ module VX_dxa_guarded_sim_top
     wire [7:0] req_tag [3], rsp_tag [3];
     wire [511:0] req_data [3], rsp_data [3];
     wire [63:0] req_strobe [3];
+    assign payload_guard_take = req_valid[2] && req_ready[2];
+    assign payload_guard_req_op = req_op[2];
+    assign payload_guard_req_beat = req_beat[2];
+    assign payload_guard_req_tag = req_tag[2];
+    assign payload_guard_pay = rsp_valid[2] && rsp_ready[2];
+    assign payload_guard_rsp_op = rsp_op[2];
+    assign payload_guard_rsp_tag = rsp_tag[2];
+    assign payload_guard_rsp_corrected = rsp_corrected[2];
+    assign payload_guard_rsp_error = rsp_error[2];
+
     wire [2:0] unused_cta_valid;
     wire [2:0][7:0] unused_cta_tag;
     wire [2:0][1:0] unused_cta_outcome;

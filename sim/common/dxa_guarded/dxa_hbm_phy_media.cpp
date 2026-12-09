@@ -72,13 +72,21 @@ PhyMedia::PhyMedia(const MediaConfig& config) noexcept
             cell.writable = w.allow_write;
         }
     }
-    if (config_.one_shot_read_error) {
-        const auto address = *config_.one_shot_read_error;
-        const auto target = location(address);
-        if (address % beat_bytes != 0 || !target
+    std::optional<std::uint32_t> fault_address = config_.one_shot_read_error;
+    if (const auto& upset = config_.one_shot_codeword_upset) {
+        if (fault_address || (upset->bit_count != 1u && upset->bit_count != 2u))
+            return;
+        fault_address = upset->address;
+        // Little-endian byte zero of SECDED word zero. Encoded bits 2
+        // and 4 carry payload data (Hamming positions 3 and 5).
+        armed_codeword_mask_ = upset->bit_count == 1u ? std::uint8_t{0x04} : std::uint8_t{0x14};
+    }
+    if (fault_address) {
+        const auto target = location(*fault_address);
+        if (*fault_address % beat_bytes != 0 || !target
             || !store_[*target].preloadable || store_[*target].writable)
             return;
-        armed_read_error_ = target;
+        armed_read_target_ = target;
     }
     configured_ = true;
 }
@@ -191,14 +199,22 @@ bool PhyMedia::accept(std::size_t lane, const PhyCommand& command) noexcept {
                 increment(stats_.read_commands);
                 if (!index || !store_[*index].populated) {
                     pending.visible.media_error = true;
-                } else if (index == armed_read_error_) {
-                    // Change only this accepted read's terminal. Keep its
-                    // original token and due tick; never alter the cell.
-                    pending.visible.media_error = true;
-                    pending.read_error_injected = true;
-                    armed_read_error_.reset();
                 } else {
-                    pending.visible.read_codeword = store_[*index].codeword;
+                    const bool inject = index == armed_read_target_;
+                    // Keep the real read's original token and due tick.
+                    // A codeword upset affects only the returned copy.
+                    if (inject && armed_codeword_mask_ == 0) {
+                        pending.visible.media_error = true;
+                        pending.read_error_injected = true;
+                    } else {
+                        pending.visible.read_codeword = store_[*index].codeword;
+                        if (inject) {
+                            pending.visible.read_codeword[0] ^= armed_codeword_mask_;
+                            pending.codeword_upset_injected = true;
+                        }
+                    }
+                    if (inject)
+                        armed_read_target_.reset();
                 }
             }
             state.pending = pending;
@@ -230,6 +246,8 @@ bool PhyMedia::pay(std::size_t lane, std::uint8_t exact_token) noexcept {
         cell.codeword = old->write_codeword;
         cell.populated = true;
         increment(stats_.committed_writes);
+    } else if (old->codeword_upset_injected) {
+        increment(stats_.paid_injected_codewords);
     }
 
     increment(stats_.paid_completions);
