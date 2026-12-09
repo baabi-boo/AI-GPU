@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P218 release tree has 131,669 verified
-production lines and 320,512 separate verification lines. The configured
-guarded cold product tile proof ran at [`99ef999`](https://github.com/baabi-boo/AI-GPU/commit/99ef999ab64ea56b899adc76a2eee5f45659ab5e). The earlier
+Wave 16 is **in progress**. This P219 release tree has 132,531 verified
+production lines and 320,742 separate verification lines. The configured
+file-fed guarded tile proof ran at [`f3562e6`](https://github.com/baabi-boo/AI-GPU/commit/f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P219: Run the guarded tile from an ordinary gzip file
+
+The [file-fed K-pair simulator](evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json) runs the optional guarded tile from an ordinary gzip file and empty modeled media. The valid file paid all seven host receipts, verified 64 result bytes and closed the write grant. A CRC trailer fault stopped before compute or output. See [the replay guide](dxa-cold-kpair-host-sim.md).
 
 ## P218: Compose an optional guarded cold K-pair product tile
 

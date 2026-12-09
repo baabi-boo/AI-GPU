@@ -23,17 +23,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (P218 release tree)
+### Cumulative Verified Progress Snapshot (P219 release tree)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`131,669`** (`26.33%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`132,531`** (`26.51%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
 | — `rtl_silicon` *(SystemVerilog RTL)* | `118,404` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
-| — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; `2,592` in `driver_runtime`; `1,520` in `simx`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`320,512`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; `2,946` in `driver_runtime`; `2,028` in `simx`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`320,742`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -1214,6 +1214,8 @@ qualify the optional isolated owner only, not a connection to the actual
 coherent SoC or physical memory, a mapped equivalence proof, or hardware
 performance.
 
+The [file-fed K-pair simulator](docs/project/evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json) runs the optional guarded tile from an ordinary gzip file and empty modeled media. The valid file paid all seven host receipts, verified 64 result bytes and closed the write grant. A CRC trailer fault stopped before compute or output. See [the replay guide](docs/project/dxa-cold-kpair-host-sim.md).
+
 The [optional guarded cold tile](docs/project/evidence/b2-wave-16/w16-dxa-guarded-cold-product-tile.json) composes source upload, stock TMEM, export and verified close behind the product interface, without exposing the raw guard or allocation authority. See [the replay guide](docs/project/dxa-guarded-cold-product-tile.md).
 
 The [guarded cold source upload](docs/project/evidence/b2-wave-16/w16-dxa-guarded-cold-source-upload.json) uses real accepted source writes and verification reads through a fifth client of the modeled memory controller. The original import waits for the paid boot report and settled mount. See [the replay guide](docs/project/dxa-guarded-cold-source-upload.md).
@@ -1772,7 +1774,7 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is from the P218 release tree. The configured guarded cold product tile proof used [`99ef999`](https://github.com/baabi-boo/AI-GPU/commit/99ef999ab64ea56b899adc76a2eee5f45659ab5e). These are local pre-silicon checks, not hosted governance or hardware results.
+The LOC snapshot is from the P219 release tree. The configured file-fed guarded tile proof used [`f3562e6`](https://github.com/baabi-boo/AI-GPU/commit/f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c). These are local pre-silicon checks, not hosted governance or hardware results.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does

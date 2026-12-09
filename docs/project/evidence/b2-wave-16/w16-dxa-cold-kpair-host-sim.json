@@ -1,0 +1,100 @@
+{
+  "cases": {
+    "bad_crc": {
+      "exit_code": 2,
+      "import": {
+        "de_status": "2",
+        "gzip_status": "5",
+        "rows": "0",
+        "status": "1",
+        "tmem_paid": "0"
+      },
+      "input_sha256": "bcb8bde17c67238de72cf803654773c6ce9255c8efa671b4189514d009f4683c",
+      "run": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "687",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "27",
+        "phy_reads": "24",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "stdout_sha256": "847d8c7f266b1cbf0fa7dc5e1e903b7497fee406477068fb1e387896a608ef63"
+    },
+    "valid": {
+      "exit_code": 0,
+      "import": {
+        "de_status": "0",
+        "gzip_status": "0",
+        "rows": "3",
+        "status": "0",
+        "tmem_paid": "3"
+      },
+      "input_sha256": "3f14886f81a351052362115d87b2038e4ddb4c19c5be752911eb30617e9ba3da",
+      "run": {
+        "boot_held": "11",
+        "commands": "10",
+        "cycles": "904",
+        "host_paid": "7",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "29",
+        "phy_reads": "25",
+        "phy_writes": "4",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "stdout_sha256": "b51d27739ff3f7dbe75a4f787f7a2ff5009533d6594a1677bc0d8d51ef569af1"
+    }
+  },
+  "direct_elf_sha256": "4a3306c7d8f26504814ac635f1f6ffe864bc4e6d0566161fe38f74965f7aa71c",
+  "direct_file_receipt_sha256": "04849175666f59f779ee4da2c5986b5243b0deda23022d361d774afce52ced69",
+  "evidence_scope": "opt-in pre-silicon model; clean and input CRC reject; no hardware qualification",
+  "named_actual_opens": 108,
+  "named_build_receipt_sha256": "2808f5e2a62ce28b8f51dc0113e34ca3fcf83f6549eac2d58bd5f11333366feb",
+  "named_cxx_sha256": {
+    "sim/common/dxa_cold_kpair/dxa_cold_kpair_sim_main.cpp": "52413258f9b4eb204eae2cbcd745d05dfbc4b93ffe066d83a1f7899b44fd9a5b",
+    "sim/common/dxa_cold_kpair/dxa_cold_kpair_sim_runner.cpp": "7e8651f802843485026fd993b6555482bef78e4b5d5e8682bd24c270cd3f944a",
+    "sim/common/dxa_guarded/dxa_hbm_phy_media.cpp": "6d5cd098d5d054f9e7bb00cdb6f1885c8ceb94ee7f2dee61b78e606f0caddf52",
+    "sw/runtime/common/dxa_cold_kpair_client.cpp": "8fa08787da46bbdd93cda9a19c385e4673e6135fdebb404ba2937064aa00ae7d"
+  },
+  "named_elf_sha256": "5006f1e3804f29bce83d3f9c7a861de92b5d19d67e6e18b91163a8eebdf739de",
+  "named_file_receipt_sha256": "88c65ef6f7320859b9ada45e4ea8d91a20560f59a808d3b0af514a9fdbe8d1fb",
+  "named_linked_model_and_runtime_members": 137,
+  "named_rtl_roles": 102,
+  "named_source_sha": "f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c",
+  "named_source_tree": "2c227099f46cfcb47a3aab83e94b790cbb2fe630",
+  "named_targets": [
+    "wave16-dxa-guarded-cold-client",
+    "wave16-dxa-guarded-cold-host-sim-check"
+  ],
+  "previous_release": "faa13ed686bb59e1ffc266d472346a3cce2d5f38",
+  "production_tracker": {
+    "production_loc": 132531,
+    "production_remaining": 367469,
+    "rtl_loc": 118404,
+    "verification_loc": 320742
+  },
+  "scope_limits": {
+    "default_profile_changed": false,
+    "foundry_signoff": false,
+    "fpga_measured": false,
+    "physical_hbm": false,
+    "preload": false,
+    "silicon_measured": false
+  },
+  "source_fixture_sha256": "4ff634b2d193a9b76af01d4b3d477c89625aedf24de6853195607d430a4830cf",
+  "typed_client_checks": 492
+}

@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **131,669 / 500,000 production lines** (26.33%) and **320,512 separate verification lines**.
-The configured guarded cold product tile proof used [`99ef999`](https://github.com/baabi-boo/AI-GPU/commit/99ef999ab64ea56b899adc76a2eee5f45659ab5e).
+This release tree counts **132,531 / 500,000 production lines** (26.51%) and **320,742 separate verification lines**.
+The configured file-fed guarded tile proof used [`f3562e6`](https://github.com/baabi-boo/AI-GPU/commit/f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c).
+The [file-fed K-pair simulator](evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json) runs the optional guarded tile from an ordinary gzip file and empty modeled media. The valid file paid all seven host receipts, verified 64 result bytes and closed the write grant. A CRC trailer fault stopped before compute or output. See [the replay guide](dxa-cold-kpair-host-sim.md).
+
 The [optional guarded cold tile](evidence/b2-wave-16/w16-dxa-guarded-cold-product-tile.json) composes source upload, stock TMEM, export and verified close behind the product interface, without exposing the raw guard or allocation authority. See [the replay guide](dxa-guarded-cold-product-tile.md).
 
 The [guarded cold source upload](evidence/b2-wave-16/w16-dxa-guarded-cold-source-upload.json) uses real accepted source writes and verification reads through a fifth client of the modeled memory controller. The original import waits for the paid boot report and settled mount. See [the replay guide](dxa-guarded-cold-source-upload.md).
