@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **127,232 / 500,000 production lines** (25.45%) and **300,360 separate verification lines**.
-The configured typed warm host client used [`99bf4f8`](https://github.com/baabi-boo/AI-GPU/commit/99bf4f819ed66a3146767f7a7716387a3ca35787).
+This release tree counts **127,587 / 500,000 production lines** (25.52%) and **301,342 separate verification lines**.
+The configured generation drain ledger used [`9f5de82`](https://github.com/baabi-boo/AI-GPU/commit/9f5de8271d597dcfc5ee891ffa7ca9b2edaa61d9).
+The [generation drain ledger](evidence/b2-wave-16/w16-dxa-generation-ledger.json) independently observed accepted stock work on the cold and warm pages. A genuine matched warm completion error did not earn a new clean seal. A control hid one real retirement only from the ledger: stock still reached ticket 256, but the ledger retained the prior seal at 128. See the [ledger guide](generation-drain-ledger.md).
+
 The [typed warm host client](evidence/b2-wave-16/w16-dxa-warm-client.json) drove the actual optional modeled rollover and both replacement jobs through genuine accepted receipts. The client kept page activation, POST authorization, original completion, and each stock retirement separate. A reload error issued no new jobs; a completion write error preserved the original reported service without reusing the slot. See the [client guide](../../sw/runtime/include/experimental/DXA_WARM_CLIENT.md).
 
 The [warm-page POST proof](evidence/b2-wave-16/w16-dxa-warm-post.json) dispatched and retired both replacement jobs without another reset. The genuine HI write advanced the stock queue while B was held, but the original warm host retirement remained blocked until the typed POST receipt was accepted. A matched original completion B error left the first replacement slot owned and the younger job undispatched. See the [warm POST guide](guarded-warm-post.md).

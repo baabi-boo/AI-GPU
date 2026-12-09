@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P188 release tree has 127,232 verified
-production lines and 300,360 separate verification lines. The configured
-typed warm host client ran at [`99bf4f8`](https://github.com/baabi-boo/AI-GPU/commit/99bf4f819ed66a3146767f7a7716387a3ca35787). The earlier
+Wave 16 is **in progress**. This P189 release tree has 127,587 verified
+production lines and 301,342 separate verification lines. The configured
+generation drain ledger ran at [`9f5de82`](https://github.com/baabi-boo/AI-GPU/commit/9f5de8271d597dcfc5ee891ffa7ca9b2edaa61d9). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P189: Verify generation-local drain from actual acceptance
+
+The [generation drain ledger](evidence/b2-wave-16/w16-dxa-generation-ledger.json) independently observed accepted stock work on the cold and warm pages. A genuine matched warm completion error did not earn a new clean seal. A control hid one real retirement only from the ledger: stock still reached ticket 256, but the ledger retained the prior seal at 128. See the [ledger guide](generation-drain-ledger.md).
 
 ## P188: Drive the warm path through a typed host client
 

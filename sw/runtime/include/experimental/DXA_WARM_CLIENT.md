@@ -4,8 +4,8 @@ This C++17 session covers one optional modeled replacement of the protected
 descriptor page and two jobs. It does not change the existing fixed P169
 client, the default backend, runtime configuration, or wire formats. Use
 `dxa_warm_client.h` with the optional runtime source and existing LE128,
-guarded batch and transport client sources. A clean separate RV64 B2 build
-can run `make wave16-dxa-warm-client W16_VERILATOR=/path/to/pinned/bin/verilator`.
+guarded batch and transport client sources. From the exact measured P188
+checkout [`99bf4f8`](https://github.com/baabi-boo/AI-GPU/commit/99bf4f819ed66a3146767f7a7716387a3ca35787), a clean separate RV64 B2 build can run `make wave16-dxa-warm-client W16_VERILATOR=/path/to/pinned/bin/verilator`.
 The [measured receipt](../../../../docs/project/evidence/b2-wave-16/w16-dxa-warm-client.json) binds the three
 actual mounted processes to [`99bf4f8`](https://github.com/baabi-boo/AI-GPU/commit/99bf4f819ed66a3146767f7a7716387a3ca35787).
 
