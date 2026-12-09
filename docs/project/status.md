@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **128,701 / 500,000 production lines** (25.74%) and **307,447 separate verification lines**.
-The configured scoped fourth POST used [`d42bd54`](https://github.com/baabi-boo/AI-GPU/commit/d42bd54a72a5a5f7ed4f345dadf838e31ae462d0).
+This release tree counts **129,126 / 500,000 production lines** (25.83%) and **308,448 separate verification lines**.
+The configured reusable scoped C++ POST client used [`33bf71b`](https://github.com/baabi-boo/AI-GPU/commit/33bf71bfb73a4eb9aa1a111b0da2a239461f3d5f).
+The [reusable scoped C++ POST client](evidence/b2-wave-16/w16-dxa-scoped-post-client.json) drove the fourth modeled POST after actual checked intake and observed the original host results and stock retirement separately. See [the client contract and proof](dxa-scoped-post-client.md).
+
 The [scoped fourth POST](evidence/b2-wave-16/w16-dxa-scoped-fourth-post.json) used the same stock split writer to publish tail 512, then paid the actual original results and retired 448 and 512 in the healthy modeled run. See [the measured scope](dxa-scoped-fourth-post.md).
 
 The [reused protected warm lifecycle](evidence/b2-wave-16/w16-dxa-reusable-warm-lifecycle.json) opened a fourth modeled metadata generation and staged 448 and 512 after real guarded writes and checked reads. The qualified and retired frontiers stayed at 384. See [the measured scope](dxa-reusable-warm-lifecycle.md).

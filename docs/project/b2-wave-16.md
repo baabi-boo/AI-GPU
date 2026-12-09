@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P195 release tree has 128,701 verified
-production lines and 307,447 separate verification lines. The configured
-scoped fourth POST ran at [`d42bd54`](https://github.com/baabi-boo/AI-GPU/commit/d42bd54a72a5a5f7ed4f345dadf838e31ae462d0). The earlier
+Wave 16 is **in progress**. This P196 release tree has 129,126 verified
+production lines and 308,448 separate verification lines. The configured
+reusable scoped C++ POST client ran at [`33bf71b`](https://github.com/baabi-boo/AI-GPU/commit/33bf71bfb73a4eb9aa1a111b0da2a239461f3d5f). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P196: Drive scoped POST and original reconciliation from C++
+
+The [reusable scoped C++ POST client](evidence/b2-wave-16/w16-dxa-scoped-post-client.json) drove the fourth modeled POST after actual checked intake and observed the original host results and stock retirement separately. See [the client contract and proof](dxa-scoped-post-client.md).
 
 ## P195: Publish a scoped fourth POST and retire its original jobs
 
