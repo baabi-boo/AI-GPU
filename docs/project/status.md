@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **121,969 / 500,000 production lines** (24.39%) and **286,972 separate verification lines**.
-The configured DXA LE128 host codec and RTL comparison used [`d443603`](https://github.com/baabi-boo/AI-GPU/commit/d443603dae53cae6c91c7453b1279d4cacfac434).
+This release tree counts **122,251 / 500,000 production lines** (24.45%) and **287,977 separate verification lines**.
+The configured guarded host submission used [`d1ce266`](https://github.com/baabi-boo/AI-GPU/commit/d1ce26698bf5245c4f5bdd08064ff3511ca9c578).
+The [opt-in guarded host batch](evidence/b2-wave-16/w16-dxa-guarded-batch.json) passed **45,830** checks across five actual modeled runs, plus **2,055** separate host-only checks.
+The C++17 session drives protected provisioning, checked staging, the stock split doorbell, and exact typed completion summaries. No default backend or device transport changed.
+See the [host submission guide](../../sw/runtime/include/experimental/DXA_GUARDED_BATCH.md).
+
 The [opt-in DXA LE128 C++17 codec](evidence/b2-wave-16/w16-dxa-le128.json) passed **7,294** host-only checks and **8,311** separate differential checks against the unchanged stock RTL publisher and fetcher.
 The optional package builds and installs independently of the default runtime. It validates record structure, not address authorization or dynamic span admission.
 See the [codec guide](../../sw/runtime/include/experimental/DXA_LE128.md).

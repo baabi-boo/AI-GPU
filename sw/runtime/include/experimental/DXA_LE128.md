@@ -29,7 +29,8 @@ Use `#include <dxa_le128.h>`, the installed `include` path, and link
 runtime installation. `dxa-le128-clean` removes just the optional archive
 and its compiled object from the build tree.
 
-In a fresh out-of-tree RV64 `aigpu-b2-tile` build, run
+Check out the exact configured source linked below. In a fresh out-of-tree
+RV64 `aigpu-b2-tile` build of that revision, run
 `make wave16-dxa-le128 W16_VERILATOR=/absolute/path/to/verilator` with the
 pinned Verilator 5.050. The test builds a private installation and links
 both executables to its actual one-member static archive. The evidence

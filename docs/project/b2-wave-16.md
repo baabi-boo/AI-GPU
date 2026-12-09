@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P166 release tree has 121,969 verified
-production lines and 286,972 separate verification lines. The configured
-DXA LE128 host codec and RTL comparison ran at [`d443603`](https://github.com/baabi-boo/AI-GPU/commit/d443603dae53cae6c91c7453b1279d4cacfac434). The earlier
+Wave 16 is **in progress**. This P167 release tree has 122,251 verified
+production lines and 287,977 separate verification lines. The configured
+guarded host submission ran at [`d1ce266`](https://github.com/baabi-boo/AI-GPU/commit/d1ce26698bf5245c4f5bdd08064ff3511ca9c578). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P167: Host-owned guarded batch submission
+
+The [opt-in guarded host batch](evidence/b2-wave-16/w16-dxa-guarded-batch.json) passed **45,830** checks across five actual modeled runs, plus **2,055** separate host-only checks.
+The C++17 session drives protected provisioning, checked staging, the stock split doorbell, and exact typed completion summaries. No default backend or device transport changed.
+See the [host submission guide](../../sw/runtime/include/experimental/DXA_GUARDED_BATCH.md).
 
 ## P166: DXA LE128 host codec
 
