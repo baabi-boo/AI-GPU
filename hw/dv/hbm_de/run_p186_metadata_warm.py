@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Replay exact stock-banked guarded metadata replacement and new page acquisitions."""
+import argparse
+from hashlib import file_digest,sha256
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import runpy
+import shlex
+import sys
+
+DV=Path("hw/dv/hbm_de")
+R=Path("hw/rtl")
+PRIOR=DV/"run_p158_tmem_i8_kpair.py"
+STOCK=DV/"run_dxa_v2_guarded_descriptor_service.py"
+SCOPE=Path("hw/dv/noc_coherence/sim/run_p141_clean_paired_sram_empty_way.py")
+TOOLS=DV/"test_dxa_v2_cta_lmem_bridge.py"
+BOARD=DV/"tb_dxa_v2_guarded_descriptor_service_top.sv"
+DRIVER=DV/"tb_dxa_v2_guarded_descriptor_service.cpp"
+PREV_BOARD=DV/"derive_p163_descriptor_queue_board.py"
+PREV_DRIVER=DV/"derive_p163_descriptor_queue_driver.py"
+MID_BOARD=DV/"derive_p164_descriptor_host_ingress_board.py"
+MID_DRIVER=DV/"derive_p164_descriptor_host_ingress_driver.py"
+PROJ_BOARD=DV/"derive_p165_banked_descriptor_queue_board.py"
+PROJ_DRIVER=DV/"derive_p165_banked_descriptor_queue_driver.py"
+PKG=R/"dxa/v2/VX_dxa_v2_b2_descriptor_queue_pkg.sv"
+TOP="tb_p165_banked_descriptor_queue_top"
+MODEL="V"+TOP
+
+def need(ok,detail):
+    if not ok: raise ValueError(detail)
+
+def digest(p):
+    need(p.resolve(strict=True)==p and p.is_file(),f"unbound regular role {p}")
+    with p.open("rb") as f: return file_digest(f,"sha256").hexdigest()
+
+def checked(paths):
+    for p,h in paths.items(): need(digest(p)==h,f"changed role {p}")
+
+def doc(p,data):
+    with p.open("x") as f: json.dump(data,f,sort_keys=True,indent=2)
+
+def roles_for(command, obj, found):
+    rows=(obj/(MODEL+"__verFiles.dat")).read_text().splitlines()
+    argv=[shlex.split(x) for x in rows if x.startswith("C ")]
+    need(len(argv)==1 and len(argv[0])==2 and shlex.split(argv[0][1])==list(map(str,command[1:])),
+         "unexpected actual Verilator command")
+    opened={}
+    for line in rows:
+        if not line.startswith("S "): continue
+        fields=shlex.split(line)
+        need(len(fields)==9 and fields[1].isdigit(),"invalid actual frontend role")
+        p=Path(fields[-1])
+        need(p in found and p not in opened and p.stat().st_size==int(fields[1]),"unlisted role or wrong extent")
+        opened[p]=digest(p)
+    need(opened==found and len(opened)==84,"source closure changed")
+    return {str(p):h for p,h in opened.items()}
+
+def run(a):
+    source,build,out,vr,ver=(Path(getattr(a,k)).resolve(strict=True) for k in
+        ("source_root","build_root","out_dir","verilator_root","verilator"))
+    need(not build.is_relative_to(source) and out.is_relative_to(build) and out!=build and not any(out.iterdir()),
+         "requires new configured out-of-tree evidence directory")
+    config=(build/"config.mk").read_text()
+    need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M)
+         and re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"not exact B2 RV64 profile")
+    manifest=DV/"p186_metadata_warm_manifest.json"
+    need(digest(source/manifest)=="6f3fd6c30a6fa699e77c2d607dc9d627651dd7dcd45483eff0c255a392c219fc","exact P186 source manifest changed")
+    data=json.loads((source/manifest).read_text())
+    evidence=data["evidence"]
+    roles={Path(n):h for n,h in data["pinned_source"].items()}
+    roles[manifest]=digest(source/manifest)
+    script=Path(__file__).resolve().relative_to(source); roles[script]=digest(source/script)
+    repo_files={source/n:h for n,h in roles.items()}
+    checked(repo_files)
+    legacy=runpy.run_path(str(source/STOCK))
+    prior=runpy.run_path(str(source/PRIOR))
+    shared=runpy.run_path(str(source/SCOPE))
+    warning=legacy["stock_checker"](source/TOOLS,roles[TOOLS])
+    kit=vr.parents[1]
+    need(vr==kit/"share/verilator" and ver==kit/"bin/verilator","not the exact pinned tool root")
+    tool_files={kit/n:h for n,h in shared["TOOL_FILES"].items()}
+    support={vr/"include"/n:digest(vr/"include"/n) for n in prior["SUPPORT"]}
+    support[vr/"include/verilated.mk"]=prior["MAKE_RULES_SHA"]
+    need(sha256("".join(f"{h}  {p.name}\n" for p,h in support.items() if p.name!="verilated.mk").encode()).hexdigest()==prior["SUPPORT_SHA"],
+         "compact runtime headers changed")
+    native_files={Path(n):h for n,h in (shared["NATIVE_EXECUTABLES"]|prior["AUX_TOOLS"]).items()}
+    checked(tool_files|support)
+    checked({p.resolve(strict=True):h for p,h in native_files.items()})
+    temp=out/"tmp"; temp.mkdir()
+    env={k:os.environ[k] for k in ("PATH","HOME") if k in os.environ}
+    env.update(LC_ALL="C",CCACHE_DISABLE="1",PYTHONDONTWRITEBYTECODE="1",VERILATOR_ROOT=str(vr),TMPDIR=str(temp))
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    scope=shared["ScopedRun"](out,env)
+    head=prior["checkout"](scope,source,roles,"before")
+    need(re.match(rb"Verilator 5\.050(?:\s|$)",scope.exec("version",(ver,"--version"),out)),"wrong translator version")
+    generated=out/"generated"; generated.mkdir()
+    board=generated/(TOP+".sv")
+    legacy_driver=generated/"p165-driver.cpp"
+    driver=generated/(TOP+".cpp")
+    prev_board=generated/"p163-board.sv"; prev_driver=generated/"p163-driver.cpp"
+    scope.exec("derive-parent-board",(sys.executable,"-B",source/PREV_BOARD,"--source",source/BOARD,
+                            "--package",source/PKG,"--out",prev_board),generated)
+    scope.exec("derive-parent-driver",(sys.executable,"-B",source/PREV_DRIVER,"--source",source/DRIVER,
+                            "--out",prev_driver),generated)
+    mid_board=generated/"p164-board.sv"; mid_driver=generated/"p164-driver.cpp"
+    scope.exec("derive-intake-board",(sys.executable,"-B",source/MID_BOARD,"--source",prev_board,"--out",mid_board),generated)
+    scope.exec("derive-intake-driver",(sys.executable,"-B",source/MID_DRIVER,"--source",prev_driver,"--out",mid_driver),generated)
+    scope.exec("derive-board",(sys.executable,"-B",source/PROJ_BOARD,"--source",mid_board,"--out",board),generated)
+    scope.exec("derive-driver",(sys.executable,"-B",source/PROJ_DRIVER,"--source",mid_driver,"--out",legacy_driver),generated)
+    need((digest(board),digest(legacy_driver))==(evidence["legacy_board"],evidence["legacy_driver"]),
+         "exact unmodified P165 inputs changed")
+    projected=out/"projected"
+    scope.exec("project-warm-board",(sys.executable,"-I","-S","-B",source/DV/"project_p186_metadata_warm.py",
+              "--source-root",source,"--p165-board",board,"--out",projected),generated)
+    scope.exec("project-warm-driver",(sys.executable,"-I","-S","-B",source/DV/"project_p186_metadata_driver.py",
+              "--source",legacy_driver,"--out",driver),generated)
+    need(digest(driver)==evidence["driver"],"changed mounted warm driver")
+    stem={"repository":source,"configured":build,"kit":kit,"projected":projected}
+    loads={stem[k]/n:h for k,n,h in data["opened"]}
+    checked(loads)
+    rtl=source/R
+    folder=out/"mounted"; folder.mkdir(); obj=folder/"obj"
+    frontier=[stem[k]/n for k,n in data["ordered"]]
+    need(len(frontier)==len(set(frontier))==52,"unbound ordered HDL")
+    cmd=[ver,"--cc","--output-split","20000","--Mdir",obj,"--assert","-Wall","-Wno-fatal",
+        "--language","1800-2012","-DASSERTIONS","-DSIMULATION","-DNDEBUG","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
+        *(f"-I{n}" for n in (build/"hw",rtl,rtl/"mem",rtl/"libs",rtl/"cp")),
+        source/"hw/unittest/verilator.vlt.in","--top-module",TOP,*frontier]
+    transcript=scope.exec("translate",cmd,folder,maximum=180)
+    # Stock P34 authorized exactly these five full diagnostic blocks; a new
+    # warning in any new role or any alteration in a legacy block still fails.
+    warning.check_stock_diagnostics(transcript.decode())
+    doc(folder/"actual-opens.json",roles_for(cmd,obj,loads))
+    need(digest(obj/(MODEL+".h"))==evidence["header"],"actual generated ABI changed")
+    inc=vr/"include"
+    scope.exec("compile-driver",("/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
+               "-I"+str(obj),"-isystem",inc,"-isystem",inc/"vltstd","-c",driver,"-o","driver.o"),folder,maximum=90)
+    fragment=folder/"split-no-pch.mk"; fragment.write_text(prior["FRAGMENT"])
+    need(digest(fragment)==prior["FRAGMENT_SHA"],"bad split recipe")
+    archive=obj/(MODEL+"__ALL.a"); runtime=obj/"libverilated.a"
+    scope.exec("compile-rtl",("/usr/bin/make","-C",obj,"-j1","-f",MODEL+".mk","-f",fragment,
+        "VM_DEFAULT_RULES=0","VM_PARALLEL_BUILDS=1","OBJCACHE=","CXX=/usr/bin/g++","LINK=/usr/bin/g++",
+        "AR=/usr/bin/ar --thin","OPT_FAST=-O0","OPT_SLOW=-O0",archive.name,runtime.name),folder,maximum=900)
+    need(not any(p.name.endswith((".gch",".pch","__ALL.cpp")) for p in obj.iterdir()),"unexpected unity/PCH")
+    dependencies={}
+    for name,art in (("split",archive),("runtime",runtime)):
+        with art.open("rb") as f: need(f.read(8)==b"!<thin>\n","unexpected archive form")
+        rows=scope.exec(name+"-members",("/usr/bin/ar","t",art.relative_to(folder)),folder)
+        need(sha256(rows).hexdigest()==evidence[name],"changed actual ordered object membership")
+        for x in rows.decode().splitlines():
+            p=(folder/x).resolve(strict=True)
+            need(p.parent==obj and p.suffix==".o" and x not in dependencies,"unbound object role")
+            dependencies[x]=sha256(p.with_suffix(".d").read_bytes().replace(os.fsencode(kit),b"@kit@")).hexdigest()
+    doc(folder/"compiler-dependencies.json",dependencies)
+    need(digest(folder/"compiler-dependencies.json")==evidence["dependencies"],"changed actual compiler closure")
+    elf=folder/MODEL
+    scope.exec("link",("/usr/bin/g++","driver.o",archive,runtime,"-pthread","-lpthread","-latomic","-o",elf),folder)
+    with elf.open("rb") as f: need(f.read(4)==b"\x7fELF" and os.access(elf,os.X_OK),"no genuine configured ELF")
+    modes={}
+    for name in ("healthy","warm-media"):
+        cmd=(elf,name)
+        raw=scope.exec(name,cmd,folder,maximum=90)
+        h=sha256(raw).hexdigest()
+        need(h==evidence["raw"][name],"fresh outcome differs from direct result")
+        modes[name]={"stdout_sha256":h,"terminal":raw.decode().strip()}
+    custody=shared["archive_phase"](scope,"mounted")
+    need(prior["checkout"](scope,source,roles,"after")==head,"exact source changed after build")
+    checked(repo_files|loads|tool_files|support)
+    checked({p.resolve(strict=True):h for p,h in native_files.items()})
+    doc(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":modes,
+         "ordered_hdl":len(frontier),"actual_opens":len(loads),"actual_compiler_dependencies":len(dependencies),
+         "binary_sha256":digest(elf),"custody":custody,"storage":{"initial_available_bytes":scope.start,
+         "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak}})
+    print(f"P186 configured evidence: {out/'summary.json'}")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    for n in ("source-root","build-root","out-dir","verilator","verilator-root"): p.add_argument("--"+n,required=True)
+    try: run(p.parse_args())
+    except (ValueError,OSError,RuntimeError) as e:
+        print(f"P186 failed: {e}",file=sys.stderr)
+        raise SystemExit(1)
