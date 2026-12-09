@@ -2709,3 +2709,49 @@ wave16-gzip128-tmem-retire-route-unit wave16-gzip128-tmem-retire-owner-unit:
 	"$$out/obj/V$$top" >"$$out/native.log" 2>&1; \
 	grep -Eq "$$mark" "$$out/native.log"; \
 	printf 'P160 isolated evidence: %s\n' "$$out"
+
+# Optional write of the checked signed K16 result via a third stock guard client.
+.PHONY: wave16-gzip128-tmem-export
+wave16-gzip128-tmem-export:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P161 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	test "$(VORTEX_HOME)" != "$(CURDIR)"; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	proofs="$(CURDIR)/wave16-gzip128-tmem-export"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p161_tmem_export.py" \
+		--source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" --out-dir "$$out" \
+		--verilator "$$v" --verilator-root "$$root"
+
+.PHONY: wave16-gzip128-tmem-export-grant-unit wave16-gzip128-tmem-export-owner-unit
+wave16-gzip128-tmem-export-grant-unit wave16-gzip128-tmem-export-owner-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" || { \
+		echo "P161 requires an out-of-tree aigpu-b2-tile XLEN=64 configure" >&2; exit 2; }
+	@set -eu; \
+	test "$(VORTEX_HOME)" != "$(CURDIR)"; \
+	v=$$(command -v "$(W16_VERILATOR)") || { echo "Set W16_VERILATOR to pinned Verilator 5.050" >&2; exit 2; }; \
+	v=$$(realpath "$$v"); root="$(W16_P141_VERILATOR_ROOT)"; \
+	if test -z "$$root"; then root=$$(realpath "$$(dirname "$$v")/../share/verilator"); fi; \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	h="$(VORTEX_HOME)/hw"; \
+	set --; \
+	case "$@" in \
+		wave16-gzip128-tmem-export-grant-unit) top=tb_p161_hbm_result_write_grant; leaf=VX_dxa_v2_hbm_result_write_grant; \
+			mark='^PASS p161_hbm_result_write_grant checks=[1-9][0-9]*$$';; \
+		wave16-gzip128-tmem-export-owner-unit) top=tb_p161_kpair_result_egress_owner; leaf=VX_dxa_v2_guarded_kpair_result_egress_owner; \
+			mark='^PASS p161_kpair_result_egress_owner checks=[1-9][0-9]* scenarios=17$$'; \
+			set -- "$$h/rtl/tmem/VX_tmem_pkg.sv" "$$h/rtl/tcu/v2/VX_tcu_v2_pkg.sv";; \
+	esac; \
+	export VERILATOR_ROOT="$$root" LC_ALL=C CCACHE_DISABLE=1; \
+	"$$v" --cc --exe --main --timing -Wall --assert -DASSERTIONS --language 1800-2012 \
+		-I"$(CURDIR)/hw" -I"$$h/rtl" --top-module "$$top" --Mdir "$$out/obj" "$$@" "$$h/rtl/dxa/v2/$$leaf.sv" \
+		"$$h/dv/hbm_de/$$top.sv" >"$$out/translate.log" 2>&1; \
+	if grep -Eq '^%(Warning|Error)' "$$out/translate.log"; then exit 5; fi; \
+	$(MAKE) -C "$$out/obj" -j1 -f "V$$top.mk" OBJCACHE= CXX=/usr/bin/g++ LINK=/usr/bin/g++ \
+		"V$$top" >"$$out/build.log" 2>&1; \
+	"$$out/obj/V$$top" >"$$out/native.log" 2>&1; \
+	grep -Eq "$$mark" "$$out/native.log"; \
+	printf 'P161 isolated evidence: %s\n' "$$out"
