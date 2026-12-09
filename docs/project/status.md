@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,971 / 500,000 production lines** (22.39%) and **263,541 separate verification lines**.
-The configured full clean-set check used [`7eaaf63`](https://github.com/baabi-boo/AI-GPU/commit/7eaaf63853da2dc993bc7b2d7557890403870576).
+This release tree counts **112,659 / 500,000 production lines** (22.53%) and **264,914 separate verification lines**.
+The configured guarded gzip TMEM check used [`527509d`](https://github.com/baabi-boo/AI-GPU/commit/527509d54ace0351a65073b747ef96604fd962d8).
+The [opt-in guarded gzip TMEM import](evidence/b2-wave-16/w16-guarded-gzip-tmem-import.json) passed **14,878**
+modeled import/readback checks, plus **13,539** for CRC rejection.
+A separate **14,488** comparison withheld only one write observation:
+all eight modeled SRAM writes and the stock ACK still occurred, but no
+result or load was authorized during the bounded comparison. See the [design guide](../../hw/rtl/dxa/v2/GUARDED_GZIP_TMEM.md).
+
 The [optional full clean-set policy](evidence/b2-wave-16/w16-p2-clean-paired-sram-full-set-plru.json) passed **112,036** modeled SoC checks.
 Two paid warm reads changed which clean line a fifth fill replaced.
 The evicted line refetched through backing without rewriting its existing

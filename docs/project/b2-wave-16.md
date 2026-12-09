@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P143 release tree has 111,971 verified
-production lines and 263,541 separate verification lines. The configured
-full clean-set check ran at [`7eaaf63`](https://github.com/baabi-boo/AI-GPU/commit/7eaaf63853da2dc993bc7b2d7557890403870576). The earlier
+Wave 16 is **in progress**. This P144 release tree has 112,659 verified
+production lines and 264,914 separate verification lines. The configured
+guarded gzip TMEM check ran at [`527509d`](https://github.com/baabi-boo/AI-GPU/commit/527509d54ace0351a65073b747ef96604fd962d8). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in guarded gzip TMEM import](evidence/b2-wave-16/w16-guarded-gzip-tmem-import.json) passed **14,878**
+modeled import/readback checks, plus **13,539** for CRC rejection.
+A separate **14,488** comparison withheld only one write observation:
+all eight modeled SRAM writes and the stock ACK still occurred, but no
+result or load was authorized during the bounded comparison. See the [design guide](../../hw/rtl/dxa/v2/GUARDED_GZIP_TMEM.md).
 
 The [optional full clean-set policy](evidence/b2-wave-16/w16-p2-clean-paired-sram-full-set-plru.json) passed **112,036** modeled SoC checks.
 Two paid warm reads changed which clean line a fifth fill replaced.
