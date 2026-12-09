@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,506 / 500,000 production lines** (25.90%) and **311,685 separate verification lines**.
-The configured tracked scoped AXI-Lite writer used [`882ba0a`](https://github.com/baabi-boo/AI-GPU/commit/882ba0a2dc7b4ec49ef99b590455f697847719bb).
+This release tree counts **129,579 / 500,000 production lines** (25.92%) and **312,430 separate verification lines**.
+The configured writer debt-lane controller used [`5196367`](https://github.com/baabi-boo/AI-GPU/commit/5196367f40d517c2d29188f9be975e4aaf956849).
+The [writer debt-lane controller](evidence/b2-wave-16/w16-dxa-post-writer-debt-lane.json) routes the held response to the requester that actually booked it. A new prospective warm selection did not steal the old scoped response in the mounted model. See [the acceptance and replay guide](dxa-post-writer-debt-lane.md).
+
 The [tracked scoped AXI-Lite writer](evidence/b2-wave-16/w16-dxa-tracked-axil-writer.json) now uses the same registered split-write implementation for bounded POST and the original fixed transport. Both the mounted proof and the separate real cold simulator passed. See [the writer and compatibility guide](dxa-tracked-axil-writer.md).
 
 The [tracked shared POST controller](evidence/b2-wave-16/w16-dxa-tracked-post-owner.json) now supplies the bounded and reusable owners through one RTL state-machine implementation. The optional configured proof matched all 18 prior mounted outcomes. See [the replay and compatibility guide](dxa-tracked-post-owner.md).
