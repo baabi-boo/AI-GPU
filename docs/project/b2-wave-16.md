@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P179 release tree has 124,924 verified
-production lines and 293,538 separate verification lines. The configured
-image-to-column round trip ran at [`c8d6028`](https://github.com/baabi-boo/AI-GPU/commit/c8d602832bf58e98b444ad7aa2d3aabd42aa7471). The earlier
+Wave 16 is **in progress**. This P180 release tree has 125,095 verified
+production lines and 293,889 separate verification lines. The configured
+payload-image round trip ran at [`cc14a5b`](https://github.com/baabi-boo/AI-GPU/commit/cc14a5ba48d4e25fd6058ac7629ef16f6ebe5a88). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P180: Build standalone simulator payload images
+
+The [payload image builder](evidence/b2-wave-16/w16-dxa-payload-image.json) assembles exact 384-byte simulator inputs from bounded, non-overlapping binary segments. The host tool builds without Verilator. The optional stock-model test read a padded plain image and a raw Snappy stream ending at the window boundary; both selected CTAs returned the expected bytes. See the [simulator guide](guarded-simulator.md#assemble-payload-images).
 
 ## P179: Author and read image-to-column tiles
 

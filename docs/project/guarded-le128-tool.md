@@ -192,6 +192,14 @@ without changing either input image or B's readback. A one-byte full-shape
 overflow was rejected by stock ingress; the standalone profile rejected
 a nonzero dummy shape before starting the model.
 
+## Build the separate payload images
+
+The descriptor tool emits one 128-byte metadata record, not a payload.
+Use [the payload image builder](guarded-simulator.md#assemble-payload-images)
+to place plain or already-compressed bytes at the descriptor's absolute
+source address in the selected slot. The builder does not compress input
+or validate the descriptor's source length or encoding.
+
 ## Test the full path
 
 ```sh

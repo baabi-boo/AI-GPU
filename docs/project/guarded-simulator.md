@@ -32,7 +32,7 @@ To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 | Input | Exact size | Meaning |
 |---|---:|---|
 | `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. No swizzle is supported. Plain affine records allow ranks one through five, plain im2col is rank five, and raw Snappy, LZ4, and DEFLATE remain rank one. |
-| `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
+| `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. See [the image builder](#assemble-payload-images). |
 
 For compressed input, set the LE128 compression flag and the matching raw codec,
 and set `input_bytes` to the exact raw stream length. The payload image is
@@ -104,3 +104,35 @@ its exact configured source.
 The backing store is a bounded, deterministic digital simulator. This is
 not host DMA, a deployed runtime, an arbitrary descriptor interpreter,
 physical HBM verification, or a bandwidth or timing result.
+
+## Assemble payload images
+
+From the configured build directory on Linux with procfs mounted:
+
+```sh
+make wave16-dxa-payload-image
+./sw/runtime/dxa-payload-image --slot A --fill-byte 0x6d --segment 0x23d tile.bin > A.payload
+./sw/runtime/dxa-payload-image --slot B --segment 0x5f6 block.snappy > B.payload
+make wave16-dxa-payload-image-test
+```
+
+The tool writes exactly 384 binary bytes to standard output. A addresses
+start at `0x200`; B addresses start at `0x480`. The addresses are absolute
+within those windows. Supply at least one nonempty regular file.
+Segments may touch and may be supplied in any order, but they may not
+overlap or extend beyond the selected window. Unused bytes default to
+zero. Address and fill values accept decimal or `0x` hexadecimal.
+Use paths beginning with `./` for filenames beginning with `--`.
+
+Invalid arguments or segment layouts return 2, and detected storage or
+output I/O failures return 3. A closed output pipe may instead terminate
+the process with SIGPIPE. No payload bytes are written until all segments
+have been validated and read. Avoid editing the input files while the
+tool reads them: it pins the file identity, not a snapshot of its contents.
+A shell redirect can create or truncate the destination even on failure;
+to replace an existing image, use a temporary file and rename on success.
+
+The host-only checks need neither the simulator nor Verilator. The
+optional `make wave16-dxa-payload-image-sim-test` exercises both authoring
+tools and the stock simulator. These images do not check descriptor
+semantics, encode compression, or touch a device.

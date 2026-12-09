@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **124,924 / 500,000 production lines** (24.98%) and **293,538 separate verification lines**.
-The configured image-to-column round trip used [`c8d6028`](https://github.com/baabi-boo/AI-GPU/commit/c8d602832bf58e98b444ad7aa2d3aabd42aa7471).
+This release tree counts **125,095 / 500,000 production lines** (25.02%) and **293,889 separate verification lines**.
+The configured payload-image round trip used [`cc14a5b`](https://github.com/baabi-boo/AI-GPU/commit/cc14a5ba48d4e25fd6058ac7629ef16f6ebe5a88).
+The [payload image builder](evidence/b2-wave-16/w16-dxa-payload-image.json) assembles exact 384-byte simulator inputs from bounded, non-overlapping binary segments. The host tool builds without Verilator. The optional stock-model test read a padded plain image and a raw Snappy stream ending at the window boundary; both selected CTAs returned the expected bytes. See the [simulator guide](guarded-simulator.md#assemble-payload-images).
+
 The [image-to-column round trip](evidence/b2-wave-16/w16-dxa-le128-im2col-tool.json) authors no-swizzle rank-five records and verifies the stock modeled tensor mapper.
 It passed **295** CLI checks for padding, dilation, signed origins, batch selection, and a full-physical-image span rejection. Both selected CTAs returned the expected bytes.
 See the [descriptor authoring guide](guarded-le128-tool.md).
