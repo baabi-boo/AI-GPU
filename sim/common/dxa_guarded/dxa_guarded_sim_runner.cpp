@@ -38,10 +38,11 @@ MediaConfig metadata_layout() noexcept {
     return layout;
 }
 
-MediaConfig device_layout() noexcept {
+MediaConfig device_layout(std::optional<std::uint32_t> read_error) noexcept {
     MediaConfig layout{};
     layout.lanes = 2;
     layout.latency = 3;
+    layout.one_shot_read_error = read_error;
     layout.windows = {{{0x180,0x200,false,true},{0x200,0x380,true,false},
                        {0x400,0x480,false,true},{0x480,0x600,true,false}}};
     return layout;
@@ -170,7 +171,7 @@ class Engine {
     VerilatedContext context_;
     VVX_dxa_guarded_sim_top dut_{&context_};
     PhyMedia metadata_{metadata_layout()};
-    PhyMedia device_{device_layout()};
+    PhyMedia device_;
     CompletionStore host_memory_;
     client_api::Client client_;
     std::optional<client_api::Command> command_;
@@ -426,6 +427,9 @@ class Engine {
     }
 
 public:
+    explicit Engine(std::optional<std::uint32_t> read_error)
+        : device_(device_layout(read_error)) {}
+
     SimulationResult run(const SimulationInput& input,const std::array<batch::Job,2>& jobs) {
         SimulationResult result{};
         if(!metadata_.good() || !device_.good()
@@ -472,6 +476,16 @@ public:
 } // namespace
 
 SimulationResult simulate_guarded(const SimulationInput& input) {
+    if (input.model_read_error) {
+        const auto address=*input.model_read_error;
+        const bool allowed=address%64==0 && std::any_of(payload_base.begin(),payload_base.end(),
+            [address](auto base){return address>=base && address-base<payload_width;});
+        if(!allowed) {
+            SimulationResult invalid{};
+            invalid.status=SimulationStatus::malformed_input;
+            return invalid;
+        }
+    }
     std::array<batch::Job,2> jobs{};
     for(std::size_t i=0;i<jobs.size();++i) {
         auto& job=jobs[i];
@@ -484,7 +498,7 @@ SimulationResult simulate_guarded(const SimulationInput& input) {
         job.epoch=0x124u+static_cast<std::uint32_t>(i);
         job.tag=0xa7;
     }
-    return Engine{}.run(input,jobs);
+    return Engine{input.model_read_error}.run(input,jobs);
 }
 
 } // namespace vortex::dxa::sim

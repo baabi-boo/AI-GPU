@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "dxa_guarded_sim_runner.h"
 
+#include <charconv>
 #include <exception>
+#include <system_error>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -21,6 +23,20 @@ bool read_exact(const char* path, std::array<std::uint8_t,N>& out) {
         return false;
     const auto extra=input.peek();
     return extra==std::char_traits<char>::eof() && input.eof() && !input.bad();
+}
+
+std::optional<std::uint32_t> parse_beat_address(std::string_view text) noexcept {
+    int base=10;
+    if(text.size()>2 && text[0]=='0' && (text[1]=='x' || text[1]=='X')) {
+        base=16;
+        text.remove_prefix(2);
+    }
+    if(text.empty())return std::nullopt;
+    std::uint32_t value=0;
+    const auto end=text.data()+text.size();
+    const auto result=std::from_chars(text.data(),end,value,base);
+    if(result.ec!=std::errc{} || result.ptr!=end)return std::nullopt;
+    return value;
 }
 
 const char* status(sim::SimulationStatus value) noexcept {
@@ -99,19 +115,27 @@ int main(int argc,char** argv) {
 #endif
         "Provide two 128-byte canonical LE128 records and two 384-byte payload images.\n"
 #ifdef VX_DXA_WIDE_LMEM_WINDOW
-        "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-96 result bytes each with 8-, 16- or 32-bit elements.\n";
+        "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-96 result bytes each with 8-, 16- or 32-bit elements.\n"
 #else
-        "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-36 result bytes each with 8-, 16- or 32-bit elements.\n";
+        "Scope: two records, plain rank 1-5, raw compressed rank 1 or plain rank-5 im2col; 1-36 result bytes each with 8-, 16- or 32-bit elements.\n"
 #endif
+        "Append --model-read-error ADDRESS to fail the first accepted read of one aligned payload beat.\n";
     if(argc==2 && std::string_view(argv[1])=="--help") {
         std::cout<<usage;
         return 0;
     }
-    if(argc!=5) {
+    if(argc!=5 && argc!=7) {
         std::cerr<<usage;
         return 2;
     }
     sim::SimulationInput input{};
+    if(argc==7) {
+        if(std::string_view(argv[5])!="--model-read-error" ||
+           !(input.model_read_error=parse_beat_address(argv[6]))) {
+            std::cerr<<"dxa-guarded-sim: invalid --model-read-error byte address\n";
+            return 2;
+        }
+    }
     for(std::size_t i=0;i<input.records.size();++i) {
         if(!read_exact(argv[1+2*i],input.records[i]) || !read_exact(argv[2+2*i],input.payloads[i])) {
             std::cerr<<"dxa-guarded-sim: unreadable or wrong-sized input pair "<<i<<'\n';
@@ -121,6 +145,9 @@ int main(int argc,char** argv) {
     try {
         const auto result=sim::simulate_guarded(input);
         report(result);
+        if(input.model_read_error && result.status!=sim::SimulationStatus::malformed_input)
+            std::cout<<"FAULT address=0x"<<std::hex<<*input.model_read_error<<std::dec
+                     <<" paid="<<result.device.paid_injected_read_errors<<'\n';
         return exit_status(result.status);
     } catch(const std::exception& e) {
         std::cerr<<"dxa-guarded-sim: "<<e.what()<<'\n';

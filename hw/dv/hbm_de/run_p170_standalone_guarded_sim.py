@@ -321,6 +321,31 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         wide_details={"wide_model":{"binary_sha256":h(welf),"header_sha256":wide_spec["header"],
             "files":wide_files,"objects":wide_spec["objects"],"opened":85,"compile_roles":wdeps,
             "consumer_dependencies":wcpp}}
+    media_details={}
+    media_cases=media_unit=None
+    media_spec=extension.get("media_injected") if extension is not None else None
+    if media_spec is not None:
+        need(wide_cases is not None,"modeled media fault proof requires the exact wide profile")
+        media_cases,media_files=cli_evidence(media_spec["marker"],media_spec["artifact"],media_spec["files"])
+        need(media_cases.parent.parent==app and media_cases.parent.name.startswith("read-error-test."),
+             "unexpected modeled fault fixture directory")
+        fixture_check=media_cases.parent/"fixture-check.log"
+        need(fixture_check.read_bytes()==wide_spec["marker"]+b"\n","modeled fault inputs were not exercised")
+        copies=("a.le128","a.payload","b.le128","b.payload")
+        need(all(media_files[n]==wide_details["wide_model"]["files"][n] and
+                 h(media_cases.parent/"fixtures"/n)==media_files[n] for n in copies),
+             "fault controls changed the exact authored payload or descriptor")
+        u=src/media_spec["source"]
+        need(u.relative_to(src) in roles,"unbound media injection unit")
+        media_unit=out/"media-injected-unit"
+        scope.exec("media-injected-unit-link",("/usr/bin/g++","-std=c++17","-O2","-Wall","-Wextra",
+            "-Wconversion","-Wsign-conversion","-Werror","-pedantic-errors","-I"+str(src/SIM),
+            u,state/"dxa_hbm_phy_media.o","-o",media_unit),out,maximum=90)
+        stdout=scope.exec("media-injected-unit",(media_unit,),out,maximum=90)
+        digest=sha256(stdout).hexdigest()
+        need(digest==media_spec["stdout_sha256"],"media injection unit differs from exact direct receipt")
+        media_details={"media_injected":{"files":media_files,"unit_stdout_sha256":digest,
+            "unit_binary_sha256":h(media_unit),"fixture_run_sha256":h(fixture_check)}}
     payload_exe=None
     if extension is not None and "payload_builder" in extension:
         spec=extension["payload_builder"]
@@ -422,6 +447,13 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         need(h(wr/welf.name)==wide_details["wide_model"]["binary_sha256"],"wide linker custody broken")
         wmodel.rename(wr/"obj")
         need(h(wr/"obj"/(MODEL+".h"))==wide_spec["header"],"wide object custody broken")
+    if media_cases is not None:
+        fr=proof/"media-injected";fr.mkdir()
+        for f in sorted(media_cases.iterdir()):shutil.copy2(f,fr/f.name)
+        shutil.copy2(media_cases.parent/"fixture-check.log",fr/"fixture-check.log")
+        shutil.copy2(media_unit,fr/media_unit.name)
+        need(h(fr/media_unit.name)==media_details["media_injected"]["unit_binary_sha256"],
+             "modeled fault unit custody failed")
     receipt=shared["archive_phase"](scope,"cli-proof")
     need(prior["checkout"](scope,src,roles,"after")==head,"configured snapshot diverged")
     checked(bound|kit_pins|support|native)
@@ -430,7 +462,7 @@ def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
         "consumer_dependency_sha256":consumer_roles,"binary_sha256":h(elf),"cli_file_sha256":test_inputs,
         **({"size_cli_file_sha256":size_inputs} if size_inputs is not None else {}),
         **({"snappy_cli_file_sha256":snappy_inputs} if snappy_inputs is not None else {}),
-        **tool_details,**wide_details,
+        **tool_details,**wide_details,**media_details,
         "helper_unit_stdout_sha256":sha256(unit_log).hexdigest(),"helper_unit_binary_sha256":h(unit),
         "packages":package,"custody":receipt,"storage":{"initial_available_bytes":scope.start,
         "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak,

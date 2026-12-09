@@ -72,6 +72,14 @@ PhyMedia::PhyMedia(const MediaConfig& config) noexcept
             cell.writable = w.allow_write;
         }
     }
+    if (config_.one_shot_read_error) {
+        const auto address = *config_.one_shot_read_error;
+        const auto target = location(address);
+        if (address % beat_bytes != 0 || !target
+            || !store_[*target].preloadable || store_[*target].writable)
+            return;
+        armed_read_error_ = target;
+    }
     configured_ = true;
 }
 
@@ -181,10 +189,17 @@ bool PhyMedia::accept(std::size_t lane, const PhyCommand& command) noexcept {
                 }
             } else {
                 increment(stats_.read_commands);
-                if (index && store_[*index].populated)
-                    pending.visible.read_codeword = store_[*index].codeword;
-                else
+                if (!index || !store_[*index].populated) {
                     pending.visible.media_error = true;
+                } else if (index == armed_read_error_) {
+                    // Change only this accepted read's terminal. Keep its
+                    // original token and due tick; never alter the cell.
+                    pending.visible.media_error = true;
+                    pending.read_error_injected = true;
+                    armed_read_error_.reset();
+                } else {
+                    pending.visible.read_codeword = store_[*index].codeword;
+                }
             }
             state.pending = pending;
             break;
@@ -208,6 +223,8 @@ bool PhyMedia::pay(std::size_t lane, std::uint8_t exact_token) noexcept {
 
     if (old->visible.media_error) {
         increment(stats_.paid_media_errors);
+        if (old->read_error_injected)
+            increment(stats_.paid_injected_read_errors);
     } else if (old->write_location) {
         auto& cell = store_[*old->write_location];
         cell.codeword = old->write_codeword;

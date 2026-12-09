@@ -28,6 +28,8 @@ enum class SimulationStatus : std::uint8_t {
 struct SimulationInput {
     std::array<le128::WireRecord, 2> records;
     std::array<Payload, 2> payloads;
+    // Optional, exact modeled payload beat address. Not a host or device address.
+    std::optional<std::uint32_t> model_read_error{};
 };
 struct SimulationResult {
     SimulationStatus status = SimulationStatus::poisoned;
