@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P183 release tree has 125,232 verified
-production lines and 294,880 separate verification lines. The configured
-modeled completion-error proof ran at [`4a2ce5a`](https://github.com/baabi-boo/AI-GPU/commit/4a2ce5af6b3e7f17feda9c33c1443b9da08c3d49). The earlier
+Wave 16 is **in progress**. This P184 release tree has 125,316 verified
+production lines and 295,210 separate verification lines. The configured
+modeled SECDED proof ran at [`16935a5`](https://github.com/baabi-boo/AI-GPU/commit/16935a56cdb04bd6937264a54ad4b32062c2bcfc). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P184: Exercise actual stock SECDED correction and detection
+
+The [modeled SECDED proof](evidence/b2-wave-16/w16-dxa-modeled-ecc.json) exercised the actual stock ECC result on paid payload reads. One altered bit was corrected and both selected CTAs returned unchanged bytes. Two altered bits in the same codeword lane were detected in two separate slot tests, with no lower PHY error flag and no final LSU readback. See the [modeled ECC guide](guarded-simulator.md#exercise-modeled-secded-correction-and-detection).
 
 ## P183: Exercise a matched modeled host-completion failure
 

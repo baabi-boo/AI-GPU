@@ -217,3 +217,30 @@ A had retired and B failed its outer completion. The failed slot still
 reported the successful inner CTA work by its original byte counts.
 No failed batch exposed a final LSU readback. This is a simulator-only
 fault, not a hardware failure or rollback guarantee.
+
+## Exercise modeled SECDED correction and detection
+
+Append one of `--model-ecc-single ADDRESS` or
+`--model-ecc-double ADDRESS` after the two descriptor/payload pairs.
+Do not combine it with another fault option. The address must be a
+64-byte-aligned modeled beat in slot A's `[0x200,0x380)` or B's
+`[0x480,0x600)` payload aperture.
+
+```sh
+./sim/dxa_guarded/dxa-guarded-sim-wide A.le128 A.payload B.le128 B.payload --model-ecc-single 0x340
+make wave16-dxa-guarded-sim-ecc-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+The option changes only the first accepted, populated matching READ's
+returned codeword. It flips one or two fixed data bits in the same
+72-bit SECDED lane, preserving the stored word, return token and delay.
+The media model does not assert a PHY error for the upset. The optional
+`FAULT` line reports the injection as `paid` only on the original
+modeled PHY payment. Its `corrected` and `guard_error` fields count
+matching accepted stock guard replies for the selected READ beat.
+
+The single-bit run returned byte-identical CTA readbacks. Each double-bit
+run raised a paid stock guard error without a PHY error, retained the
+original stock completion reports and exposed no final LSU readback.
+An unused address armed the option but paid nothing. These are modeled
+SECDED checks, not Chipkill, physical HBM or an all-pattern guarantee.
