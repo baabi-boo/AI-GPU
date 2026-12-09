@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **116,741 / 500,000 production lines** (23.35%) and **277,654 separate verification lines**.
-The configured coherent P2 pause and resume check used [`6179f0f`](https://github.com/baabi-boo/AI-GPU/commit/6179f0ff01404cbe08833a604303cda778b2e7ea).
+This release tree counts **117,030 / 500,000 production lines** (23.41%) and **278,596 separate verification lines**.
+The configured stock two-row INT8 K16 check used [`96b7239`](https://github.com/baabi-boo/AI-GPU/commit/96b723905d30dda040aa1d9d7bb63d3dc770b215).
+The [opt-in two-row signed INT8 K16 tile](evidence/b2-wave-16/w16-tmem-i8-kpair.json) passed **1,045** modeled checks.
+Two native tensor-memory reads fed the unchanged array. A separate upper-row ECC case passed **857** checks
+with no array work issued and an exact no-tile receipt. See the [design guide](../../hw/rtl/dxa/v2/TMEM_I8_KPAIR.md).
+
 The [opt-in coherent P2 pause and resume check](evidence/b2-wave-16/w16-p2-guarded-rs-paused.json) passed **9,732** modeled checks.
 An independent coherent read completed while patrol was paused. Resume restarted the entire interval,
 and an accepted disable prevented a third round. See the [design guide](../../hw/rtl/ucie/bridge/P2_GUARDED_RS_PAUSED.md).

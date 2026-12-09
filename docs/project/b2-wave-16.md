@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P157 release tree has 116,741 verified
-production lines and 277,654 separate verification lines. The configured
-coherent P2 pause and resume check ran at [`6179f0f`](https://github.com/baabi-boo/AI-GPU/commit/6179f0ff01404cbe08833a604303cda778b2e7ea). The earlier
+Wave 16 is **in progress**. This P158 release tree has 117,030 verified
+production lines and 278,596 separate verification lines. The configured
+stock two-row INT8 K16 check ran at [`96b7239`](https://github.com/baabi-boo/AI-GPU/commit/96b723905d30dda040aa1d9d7bb63d3dc770b215). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,10 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in two-row signed INT8 K16 tile](evidence/b2-wave-16/w16-tmem-i8-kpair.json) passed **1,045** modeled checks.
+Two native tensor-memory reads fed the unchanged array. A separate upper-row ECC case passed **857** checks
+with no array work issued and an exact no-tile receipt. See the [design guide](../../hw/rtl/dxa/v2/TMEM_I8_KPAIR.md).
 
 The [opt-in coherent P2 pause and resume check](evidence/b2-wave-16/w16-p2-guarded-rs-paused.json) passed **9,732** modeled checks.
 An independent coherent read completed while patrol was paused. Resume restarted the entire interval,
