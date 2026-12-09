@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,618 / 500,000 production lines** (25.92%) and **313,859 separate verification lines**.
-The configured public stage observation used [`904c6b5`](https://github.com/baabi-boo/AI-GPU/commit/904c6b5814070414bb03579299b3694ce0915db5).
+This release tree counts **129,650 / 500,000 production lines** (25.93%) and **314,613 separate verification lines**.
+The configured public retirement observation used [`910000b`](https://github.com/baabi-boo/AI-GPU/commit/910000bf7bf4404dc6f32bad43cb2e9411bb8c42).
+The [public retirement observation](evidence/b2-wave-16/w16-dxa-retire-observation.json) distinguishes a real stock retirement from a paid original result that cannot release its slot. See [the directed tests and replay guide](dxa-retire-observation.md).
+
 The [public stage observation](evidence/b2-wave-16/w16-dxa-stage-observation.json) distinguishes a genuine held offer from a stage acceptance. The optional mounted test held an exact stage with READY low, then resumed one genuine transfer. See [the observation and replay guide](dxa-stage-observation.md).
 
 The [checked ledger witnesses](evidence/b2-wave-16/w16-dxa-checked-ledger-witness.json) supply the real scoped POST gate and retained host lookup. The optional model withheld a POST with both stock stages paid but the second ledger receipt absent. See [the witness and replay guide](dxa-checked-ledger-witness.md).
