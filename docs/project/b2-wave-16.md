@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P207 release tree has 129,750 verified
-production lines and 316,830 separate verification lines. The configured
-mapped handoff and ingress proof ran at [`2fa293f`](https://github.com/baabi-boo/AI-GPU/commit/2fa293fb7370f1b92bfe19f6ded4568010be8a25). The earlier
+Wave 16 is **in progress**. This P208 release tree has 129,816 verified
+production lines and 317,006 separate verification lines. The configured
+initial scoped writer claim proof ran at [`912560c`](https://github.com/baabi-boo/AI-GPU/commit/912560c6d83d2770316dc32a71445313f40e9d4b). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P208: Claim the initial scoped writer from the paid activation
+
+The [initial scoped writer claim](evidence/b2-wave-16/w16-dxa-scoped-writer-route-claim.json) uses the paid retained activation, exact prior retirement and the idle original writer. The mounted check withheld authority for eight samples, then accepted one route claim. See [the replay guide](dxa-scoped-writer-route-claim.md).
 
 ## P207: Restore mapped warm handoff and checked descriptor ingress
 
