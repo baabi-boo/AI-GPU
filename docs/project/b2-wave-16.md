@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P214 release tree has 130,633 verified
-production lines and 319,030 separate verification lines. The configured
-paid write-media close proof ran at [`cd33497`](https://github.com/baabi-boo/AI-GPU/commit/cd334974ce3e3dd9e74f410fb971fa2c3c1e00ca). The earlier
+Wave 16 is **in progress**. This P215 release tree has 130,925 verified
+production lines and 319,137 separate verification lines. The configured
+guarded export service proof ran at [`16fe772`](https://github.com/baabi-boo/AI-GPU/commit/16fe772a2528d291f682d65af1f802803950032c). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P215: Compose guarded export and cleanup in reusable RTL
+
+The [reusable guarded export service](evidence/b2-wave-16/w16-dxa-guarded-export-service.json) now owns the original export, readback and window-close wiring inside production RTL. Its optional mounted replay also checked the early write-media opt-out. See [the replay guide and scope](dxa-guarded-export-service.md).
 
 ## P214: Retire the write grant after an accepted early write-media error
 

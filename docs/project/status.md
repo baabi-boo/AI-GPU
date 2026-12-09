@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **130,633 / 500,000 production lines** (26.13%) and **319,030 separate verification lines**.
-The configured paid write-media close proof used [`cd33497`](https://github.com/baabi-boo/AI-GPU/commit/cd334974ce3e3dd9e74f410fb971fa2c3c1e00ca).
+This release tree counts **130,925 / 500,000 production lines** (26.18%) and **319,137 separate verification lines**.
+The configured guarded export service proof used [`16fe772`](https://github.com/baabi-boo/AI-GPU/commit/16fe772a2528d291f682d65af1f802803950032c).
+The [reusable guarded export service](evidence/b2-wave-16/w16-dxa-guarded-export-service.json) now owns the original export, readback and window-close wiring inside production RTL. Its optional mounted replay also checked the early write-media opt-out. See [the replay guide and scope](dxa-guarded-export-service.md).
+
 The [paid write-media close](evidence/b2-wave-16/w16-dxa-paid-write-media-close.json) retires the original write window after acceptance of a matching early media failure, without issuing readback or turning failure into success. See [the replay guide and scope](dxa-paid-write-media-close.md).
 
 The [verified read-error close](evidence/b2-wave-16/w16-dxa-verified-read-error-close.json) can also retire the earlier write window after acceptance of an identity-matched readback error, without changing the failed report. See [the replay guide and scope](dxa-verified-read-error-close.md).
