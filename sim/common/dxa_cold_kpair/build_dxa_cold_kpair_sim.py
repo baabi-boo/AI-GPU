@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=106 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=108 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -169,7 +169,7 @@ def main():
                    help="compile the optional stock close on a failed output write")
     p.add_argument("--result-egress",action="store_true",help="enable the separately paid raw result packet")
     p.add_argument("--second-slot",action="store_true",help="enable the fixed second destination slot")
-    p.add_argument("--raw-profile",type=int,choices=(0,1,2),default=0,help="1=raw LZ4, 2=raw Snappy")
+    p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
     build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile)

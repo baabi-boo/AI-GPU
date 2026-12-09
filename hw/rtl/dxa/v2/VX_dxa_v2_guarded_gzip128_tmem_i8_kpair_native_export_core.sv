@@ -162,7 +162,11 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
     output wire result_verified_raw_codec_paid,
     output wire [2:0] result_verified_raw_codec_status,
     output wire result_verified_raw_decoder_paid,
-    output wire [2:0] result_verified_raw_decoder_status
+    output wire [2:0] result_verified_raw_decoder_status,
+
+    input wire [1:0] import_codec,
+    input wire import_crc_present,
+    output wire [1:0] result_record_codec
 );
     wire cfg_valid, cfg_ready, cfg_enable, cfg_allow_read, cfg_allow_write;
     wire [WINDOW_BITS-1:0] cfg_window_base, cfg_window_end;
@@ -255,6 +259,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
         .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,
         .result_valid, .result_ready, .result_tag, .result_epoch, .result_status, .result_de_status,
+        .import_codec, .import_crc_present, .result_record_codec,
         .import_expected_crc32, .result_verified_raw_codec_paid, .result_verified_raw_codec_status,
         .result_verified_raw_decoder_paid, .result_verified_raw_decoder_status,
         .result_de_paid, .result_gzip_status, .result_raw_error, .result_source_prefix_corrected,

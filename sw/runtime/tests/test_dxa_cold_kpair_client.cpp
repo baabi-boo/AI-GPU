@@ -285,7 +285,7 @@ void checked_raw_paths(const std::array<std::uint8_t,151>& bytes) {
         ready_to_import(*c,bytes);
         const auto in=accept<Import>(*c);
         require(in.decoded_crc32==0,"zero raw expected CRC changed");
-        require(c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true,true,true,0,0}),
+        require(c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true,true,true,0,0,FrameCodec::lz4}),
                 "authentic checked raw codec report refused");
         require(!c->present(),"checked raw verdict substituted for the stock publication");
         c->observe({true,true,true,false,false,false,id.epoch});
@@ -297,7 +297,7 @@ void checked_raw_paths(const std::array<std::uint8_t,151>& bytes) {
         require(c.has_value(),"valid Snappy descriptor refused");
         ready_to_import(*c,bytes);
         require(accept<Import>(*c).decoded_crc32==0x8723ea29,"typed raw CRC changed in transit");
-        require(!c->receive(ImportReport{id.epoch,id.import_tag,1,2,0,0,0,true,true,true,4,0}) &&
+        require(!c->receive(ImportReport{id.epoch,id.import_tag,1,2,0,0,0,true,true,true,4,0,FrameCodec::snappy}) &&
                 c->outcome()==Outcome::device_failure && !c->present(),
                 "paid decoded-CRC failure continued to tensor work");
     }
@@ -305,10 +305,23 @@ void checked_raw_paths(const std::array<std::uint8_t,151>& bytes) {
         auto c=create({FrameCodec::lz4,0x87});
         ready_to_import(*c,bytes);
         accept<Import>(*c);
-        require(!c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true}) &&
+        require(!c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true,false,false,0,0,FrameCodec::lz4}) &&
                 c->outcome()==Outcome::protocol_fault && !c->present(),
                 "missing independent raw terminal created new compute authority");
     }
+}
+void selected_codec_echo(const std::array<std::uint8_t,151>& bytes) {
+    auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::stop_on_report,
+                          ResultPolicy::metadata_only,DestinationSlot::primary,
+                          FrameCheck{FrameCodec::lz4,0x334d1359});
+    require(c.has_value(),"typed codec selection refused");
+    ready_to_import(*c,bytes);
+    const auto issue=accept<Import>(*c);
+    require(issue.codec==FrameCodec::lz4 && issue.crc_present && issue.decoded_crc32==0x334d1359,
+            "accepted import lost codec or checksum scope");
+    require(!c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true,true,true,0,0,FrameCodec::snappy}) &&
+            c->outcome()==Outcome::protocol_fault && !c->present(),
+            "another successfully checked codec was misattributed to this accepted descriptor");
 }
 }
 
@@ -324,6 +337,7 @@ int main() {
         paid_result_paths(payload);
         secondary_result_path(payload);
         checked_raw_paths(payload);
+        selected_codec_echo(payload);
         std::printf("P219_TYPED_COLD_CLIENT_PASS checks=%u\n",checks);
         return 0;
     } catch(const std::exception& e) {

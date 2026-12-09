@@ -29,6 +29,7 @@ int main(int argc,char** argv) {
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
     frame_check.codec=sim::configured_frame_codec();
+    bool explicitly_selected=false;
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
@@ -54,8 +55,18 @@ int main(int argc,char** argv) {
             continue;
         }
 #endif
-        if(frame_check.codec!=FrameCodec::gzip && !frame_check.decoded_crc32 &&
-           i+1<argc-1 && std::strcmp(token,"--expected-crc32")==0) {
+        if(sim::selectable_frame_codec() && !explicitly_selected && i+1<argc-1 &&
+           std::strcmp(token,"--codec")==0) {
+            const auto* name=argv[++i];
+            if(std::strcmp(name,"gzip")==0) frame_check.codec=FrameCodec::gzip;
+            else if(std::strcmp(name,"lz4")==0) frame_check.codec=FrameCodec::lz4;
+            else if(std::strcmp(name,"snappy")==0) frame_check.codec=FrameCodec::snappy;
+            else { unknown_option=true; break; }
+            explicitly_selected=true;
+            continue;
+        }
+        if((sim::selectable_frame_codec() || frame_check.codec!=FrameCodec::gzip) &&
+           !frame_check.decoded_crc32 && i+1<argc-1 && std::strcmp(token,"--expected-crc32")==0) {
             const auto* hex=argv[++i];
             const auto* end=hex+std::strlen(hex);
             std::uint32_t crc=0;
@@ -69,7 +80,8 @@ int main(int argc,char** argv) {
         unknown_option=true;
         break;
     }
-    if(argc<2 || unknown_option || (frame_check.codec!=FrameCodec::gzip && !frame_check.decoded_crc32)) {
+    if(argc<2 || unknown_option ||
+       ((frame_check.codec!=FrameCodec::gzip)!=frame_check.decoded_crc32.has_value())) {
         std::fprintf(stderr,"usage: dxa-cold-kpair-sim INPUT.gz\n");
 #ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
         std::fprintf(stderr,"   or: dxa-cold-kpair-sim --fail-destination-write INPUT.gz\n");
@@ -77,7 +89,9 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_PAID_RESULT
         std::fprintf(stderr,"   or: dxa-cold-kpair-sim --binary-result INPUT.gz\n");
 #endif
-        if(frame_check.codec!=FrameCodec::gzip)
+        if(sim::selectable_frame_codec())
+            std::fprintf(stderr,"selectable profile: --codec gzip|lz4|snappy; raw codecs require --expected-crc32 HEX\n");
+        else if(frame_check.codec!=FrameCodec::gzip)
             std::fprintf(stderr,"raw profile requires: --expected-crc32 EIGHT_HEX_DIGITS INPUT\n");
         return 1;
     }

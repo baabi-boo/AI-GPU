@@ -100,7 +100,11 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
     output wire result_verified_raw_codec_paid,
     output wire [2:0] result_verified_raw_codec_status,
     output wire result_verified_raw_decoder_paid,
-    output wire [2:0] result_verified_raw_decoder_status
+    output wire [2:0] result_verified_raw_decoder_status,
+
+    input wire [1:0] import_codec,
+    input wire import_crc_present,
+    output wire [1:0] result_record_codec
 );
     wire de_cmd_ready, owner_begin_ready;
     wire de_valid, de_ready, de_source_valid, de_gzip_valid, de_source_corrected, de_protocol_fault;
@@ -118,6 +122,8 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
 
     // Profiles 1 and 2 are raw LZ4 and raw Snappy, respectively.
     // A raw codec receipt is not, and cannot be treated as, a gzip payment.
+    wire [1:0] selected_record_codec;
+    wire de_local_rejected;
     wire [31:0] verified_raw_epoch, verified_raw_crc32;
     wire verified_raw_codec_paid, verified_raw_decoder_paid;
     wire [2:0] verified_raw_codec_status, verified_raw_decoder_status;
@@ -142,11 +148,14 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
             .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
             .guard_protocol_fault, .source_protocol_fault, .protocol_fault(de_protocol_fault)
         );
-        assign {verified_raw_epoch,verified_raw_crc32,verified_raw_codec_paid,verified_raw_decoder_paid,
+        assign {selected_record_codec,de_local_rejected,verified_raw_epoch,verified_raw_crc32,verified_raw_codec_paid,verified_raw_decoder_paid,
             verified_raw_codec_status,verified_raw_decoder_status} = '0;
-        wire unused_crc32 = &{1'b0,import_expected_crc32};
+        wire unused_import_format = &{1'b0,import_codec,import_crc_present,import_expected_crc32};
     end else if (RAW_RECORD_PROFILE == 1 || RAW_RECORD_PROFILE == 2) begin : g_verified_raw_record
         localparam bit REQUIRE_SNAPPY = RAW_RECORD_PROFILE == 2;
+        assign selected_record_codec = 2'(RAW_RECORD_PROFILE);
+        assign de_local_rejected = 1'b0;
+        wire unused_import_format = &{1'b0,import_codec,import_crc_present};
         wire [2:0] raw_record_status;
         wire checked_codec_echo, raw_protocol_fault;
         assign de_gzip_valid = 1'b0;
@@ -178,7 +187,45 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
             .guard_rsp_op, .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
             .guard_protocol_fault, .source_protocol_fault, .protocol_fault(raw_protocol_fault)
         );
+    end else if (RAW_RECORD_PROFILE == 3) begin : g_dynamic_record
+        wire [2:0] combined_status, selected_codec_status, embedded_gzip_error, raw_decoder_status;
+        wire combined_codec_paid, raw_decoder_paid, record_fault;
+        assign de_local_rejected = combined_status == 3'd1;
+        assign de_status = combined_status==3'd0 ? 2'd0 :
+                           combined_status==3'd2 ? 2'd1 : combined_status==3'd3 ? 2'd2 : 2'd3;
+        assign de_gzip_valid = selected_record_codec==0 && combined_codec_paid;
+        assign de_gzip_status = de_gzip_valid ? selected_codec_status : '0;
+        assign de_raw_error = de_gzip_valid ? embedded_gzip_error : '0;
+        assign verified_raw_codec_paid = selected_record_codec!=0 && combined_codec_paid;
+        assign verified_raw_codec_status = verified_raw_codec_paid ? selected_codec_status : '0;
+        assign verified_raw_decoder_paid = verified_raw_codec_paid && raw_decoder_paid;
+        assign verified_raw_decoder_status = verified_raw_decoder_paid ? raw_decoder_status : '0;
+        assign de_protocol_fault = record_fault;
+        VX_de_cold_codec_record #(
+            .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH),
+            .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG)
+        ) u_record (
+            .clk, .reset, .cmd_valid(import_valid && owner_begin_ready), .cmd_ready(de_cmd_ready),
+            .cmd_epoch(import_epoch), .cmd_tag(import_tag), .cmd_codec(import_codec),
+            .cmd_crc_present(import_crc_present), .cmd_expected_crc32(import_expected_crc32),
+            .cmd_base(import_base), .cmd_bytes(import_bytes),
+            .cmd_window_base(import_window_base), .cmd_window_end(import_window_end),
+            .source_terminal_allow, .codec_terminal_allow(gzip_terminal_allow),
+            .rsp_valid(de_valid), .rsp_ready(de_ready), .rsp_epoch(verified_raw_epoch), .rsp_tag(de_tag),
+            .rsp_codec(selected_record_codec), .rsp_status(combined_status),
+            .rsp_source_paid(de_source_valid), .rsp_source_status(de_source_status),
+            .rsp_source_bytes(de_source_bytes), .rsp_source_prefix_corrected(de_source_corrected),
+            .rsp_codec_paid(combined_codec_paid), .rsp_codec_status(selected_codec_status),
+            .rsp_gzip_embedded_error(embedded_gzip_error), .rsp_raw_decoder_paid(raw_decoder_paid),
+            .rsp_raw_decoder_status(raw_decoder_status), .rsp_decoded_crc32(verified_raw_crc32),
+            .rsp_decoded_bytes(de_staged_bytes), .rsp_record(de_record),
+            .guard_req_valid, .guard_req_ready, .guard_req_op, .guard_req_beat, .guard_req_tag,
+            .guard_req_data, .guard_req_strobe, .guard_rsp_valid, .guard_rsp_ready, .guard_rsp_op,
+            .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
+            .guard_protocol_fault, .source_protocol_fault, .protocol_fault(record_fault)
+        );
     end else begin : g_invalid_profile
+        assign {selected_record_codec,de_local_rejected} = '0;
         initial $fatal(1, "unknown raw record codec profile");
         // If synthesis ignores the simulation diagnostic, this branch
         // is still inert: no codec or source request can be elaborated.
@@ -192,10 +239,16 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
         assign de_protocol_fault = 1'b1;
     end
 
-    VX_de_gzip128_tmem_import_owner #(.USE_VERIFIED_RAW_RECORD(RAW_RECORD_PROFILE != 0)) u_import (
+    VX_de_gzip128_tmem_import_owner #(
+        .USE_VERIFIED_RAW_RECORD(RAW_RECORD_PROFILE == 1 || RAW_RECORD_PROFILE == 2),
+        .DYNAMIC_RECORD_CODEC(RAW_RECORD_PROFILE == 3)
+    ) u_import (
         .clk, .reset, .allocation_live, .begin_ready(owner_begin_ready), .begin_fire(launch),
         .begin_tag(import_tag), .begin_epoch(import_epoch), .begin_source_bytes(import_bytes),
-        .begin_expected_crc32(import_expected_crc32), .verified_raw_epoch, .verified_raw_codec_paid,
+        .begin_expected_crc32(import_expected_crc32),
+        .begin_record_codec(RAW_RECORD_PROFILE == 3 ? import_codec : 2'(RAW_RECORD_PROFILE)),
+        .de_rsp_record_codec(selected_record_codec), .de_rsp_local_rejected(de_local_rejected),
+        .result_record_codec, .verified_raw_epoch, .verified_raw_codec_paid,
         .verified_raw_codec_status, .verified_raw_decoder_paid, .verified_raw_decoder_status, .verified_raw_crc32,
         .de_terminal_allow(record_terminal_allow), .st_terminal_allow(store_terminal_allow),
         .de_protocol_fault(path_fault), .de_rsp_valid(de_valid), .de_rsp_ready(de_ready),

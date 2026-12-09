@@ -13,7 +13,8 @@ template<class T> auto fields(const T& command) {
     else if constexpr (std::is_same_v<T,BootData>)
         return std::tie(command.id,command.address,command.bytes);
     else if constexpr (std::is_same_v<T,Import>)
-        return std::tie(command.epoch,command.address,command.bytes,command.tag,command.decoded_crc32);
+        return std::tie(command.epoch,command.address,command.bytes,command.tag,command.decoded_crc32,
+                        command.codec,command.crc_present);
     else if constexpr (std::is_same_v<T,Compute>)
         return std::tie(command.epoch,command.descriptor);
     else if constexpr (std::is_same_v<T,Authorize>)
@@ -81,7 +82,8 @@ std::optional<Offer> Client::present() const {
             return Offer{generation_,BootData{id_.epoch,
                 source_begin+static_cast<std::uint32_t>(beat_bytes*next_beat_),payload_[next_beat_]}};
         case Phase::import_offer:return Offer{generation_,
-            Import{id_.epoch,frame_begin,static_cast<std::uint32_t>(bytes_),id_.import_tag,frame_check_.decoded_crc32.value_or(0)}};
+            Import{id_.epoch,frame_begin,static_cast<std::uint32_t>(bytes_),id_.import_tag,frame_check_.decoded_crc32.value_or(0),
+                   frame_check_.codec,frame_check_.decoded_crc32.has_value()}};
         case Phase::compute_offer:return Offer{generation_,Compute{id_.epoch,id_.descriptor}};
         case Phase::authorize_offer:return Offer{generation_,Authorize{id_.epoch,slot_}};
         case Phase::export_offer:return Offer{generation_,Export{id_.epoch,id_.descriptor,id_.export_tag}};
@@ -170,7 +172,7 @@ bool Client::receive(const Receipt& receipt) {
         }
         case ReportKind::import_frame: {
             const auto& r=std::get<ImportReport>(receipt);
-            if(r.epoch!=id_.epoch || r.tag!=id_.import_tag) return malformed();
+            if(r.epoch!=id_.epoch || r.tag!=id_.import_tag || r.record_codec!=frame_check_.codec) return malformed();
             const bool raw=frame_check_.codec!=FrameCodec::gzip;
             if((!r.raw_codec_paid && (r.raw_codec_status || r.raw_decoder_paid)) ||
                (!r.raw_decoder_paid && r.raw_decoder_status) ||

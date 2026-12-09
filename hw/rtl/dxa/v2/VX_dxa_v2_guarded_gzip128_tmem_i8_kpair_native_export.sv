@@ -155,6 +155,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export
         .import_base, .import_bytes, .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,
         .result_valid, .result_ready, .result_tag, .result_epoch,
+        .import_codec(2'b0), .import_crc_present(1'b0), `UNUSED_PIN(result_record_codec),
         .import_expected_crc32(32'b0),
         `UNUSED_PIN(result_verified_raw_codec_paid), `UNUSED_PIN(result_verified_raw_codec_status),
         `UNUSED_PIN(result_verified_raw_decoder_paid), `UNUSED_PIN(result_verified_raw_decoder_status),

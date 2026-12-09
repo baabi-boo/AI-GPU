@@ -178,7 +178,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire result_verified_raw_codec_paid,
     output wire [2:0] result_verified_raw_codec_status,
     output wire result_verified_raw_decoder_paid,
-    output wire [2:0] result_verified_raw_decoder_status
+    output wire [2:0] result_verified_raw_decoder_status,
+
+    input wire [1:0] import_codec,
+    input wire import_crc_present,
+    output wire [1:0] result_record_codec
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -310,6 +314,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .import_window_base(import_job_window_base), .import_window_end(import_job_window_end),
         .source_terminal_allow(1'b1), .gzip_terminal_allow(1'b1), .record_terminal_allow(1'b1),
         .store_terminal_allow(1'b1), .result_valid, .result_ready, .result_tag, .result_epoch, .result_status,
+        .import_codec, .import_crc_present, .result_record_codec,
         .import_expected_crc32, .result_verified_raw_codec_paid, .result_verified_raw_codec_status,
         .result_verified_raw_decoder_paid, .result_verified_raw_decoder_status,
         .result_de_status, .result_de_paid, .result_gzip_status, .result_raw_error,

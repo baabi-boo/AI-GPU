@@ -14,6 +14,7 @@ namespace vortex::dxa::cold_kpair::sim {
 
 enum class MediaScenario { clean, fail_destination_write };
 FrameCodec configured_frame_codec();
+bool selectable_frame_codec();
 
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;

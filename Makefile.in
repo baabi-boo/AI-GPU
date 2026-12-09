@@ -3804,7 +3804,7 @@ wave16-dxa-guarded-cold-client:
 	    "$$src/common/dxa_cold_kpair_client.cpp" "$$src/tests/test_dxa_cold_kpair_client.cpp" \
 	    -o "$$out/client"; \
 	"$$out/client" >"$$out/run.log"; \
-	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=3222' "$$out/run.log"
+	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=3440' "$$out/run.log"
 
 .PHONY: wave16-dxa-guarded-cold-output-write-error wave16-dxa-modeled-output-write-error
 wave16-dxa-guarded-cold-output-write-error:
@@ -3948,3 +3948,41 @@ wave16-de-verified-raw-unit:
 	done; \
 	grep -Fx 'P223_VERIFIED_RAW_RECORD_PASS checks=1127 cases=5' "$$out/tb_de_verified_raw_record/run.log"; \
 	grep -Fx 'P223_GUARDED_RAW_READAHEAD_PASS checks=2061 cases=4' "$$out/tb_de_verified_raw_readahead_record/run.log"
+
+.PHONY: wave16-dxa-guarded-cold-selectable-codec
+wave16-dxa-guarded-cold-selectable-codec:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P224 selectable guarded codec simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_selectable_codec.py" \
+	    --binary "$$binary" --output "$$out/selectable-proof"
+
+.PHONY: wave16-de-selectable-cold-codec-unit
+wave16-de-selectable-cold-codec-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
+	for top in tb_de_cold_record_route_owner tb_de_cold_codec_record; do \
+	    run="$$out/$$top"; mkdir "$$run"; \
+	    "$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS -DSIMULATION \
+	        -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" -y "$$rtl/de" -y "$$rtl/dxa/v2" \
+	        "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" --top-module "$$top" --Mdir "$$run" \
+	        "$$rtl/de/VX_de_cold_record_route_owner.sv" "$$rtl/de/VX_de_cold_codec_record.sv" \
+	        "$$dv/$$top.sv" >"$$run/translate.log" 2>&1; \
+	    $(MAKE) -C "$$run" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
+	        VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" \
+	        >"$$run/compile.log" 2>&1; \
+	    "$$run/V$$top" >"$$run/run.log"; \
+	done; \
+	grep -Fx 'P224_COLD_CODEC_ROUTE_PASS checks=34 cases=5' "$$out/tb_de_cold_record_route_owner/run.log"; \
+	grep -Fx 'P224_DYNAMIC_GUARDED_CODECS_PASS checks=2597 cases=7' "$$out/tb_de_cold_codec_record/run.log"

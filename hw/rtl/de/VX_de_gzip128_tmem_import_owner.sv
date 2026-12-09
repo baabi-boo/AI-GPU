@@ -9,7 +9,10 @@
 // evidence can leave the accepted job parked with debt, not an invented pay.
 module VX_de_gzip128_tmem_import_owner
     import VX_tmem_pkg::*;
-#(parameter bit USE_VERIFIED_RAW_RECORD = 1'b0)
+#(
+    parameter bit USE_VERIFIED_RAW_RECORD = 1'b0,
+    parameter bit DYNAMIC_RECORD_CODEC = 1'b0
+)
 (
     input  wire                                  clk,
     input  wire                                  reset,
@@ -93,7 +96,11 @@ module VX_de_gzip128_tmem_import_owner
     output wire                                  result_verified_raw_codec_paid,
     output wire [2:0]                            result_verified_raw_codec_status,
     output wire                                  result_verified_raw_decoder_paid,
-    output wire [2:0]                            result_verified_raw_decoder_status
+    output wire [2:0]                            result_verified_raw_decoder_status,
+    input  wire [1:0]                            begin_record_codec,
+    input  wire [1:0]                            de_rsp_record_codec,
+    input  wire                                  de_rsp_local_rejected,
+    output wire [1:0]                            result_record_codec
 );
     localparam logic [1:0] IMPORT_OK = 2'd0, DE_FAIL = 2'd1,
         STORE_FAIL = 2'd2, PROTOCOL_FAIL = 2'd3;
@@ -138,6 +145,8 @@ module VX_de_gzip128_tmem_import_owner
     logic [1:0] status_q, de_status_q;
     logic [2:0] gzip_status_q, raw_error_q;
     logic [31:0] expected_crc_q;
+    logic use_raw_q;
+    logic [1:0] record_codec_q;
     logic verified_raw_codec_paid_q, verified_raw_decoder_paid_q;
     logic [2:0] verified_raw_codec_status_q, verified_raw_decoder_status_q;
     logic de_paid_q, source_prefix_corrected_q, published_q;
@@ -164,6 +173,7 @@ module VX_de_gzip128_tmem_import_owner
     wire de_details_known = known_bit(^{de_rsp_source_valid, de_rsp_source_status,
         de_rsp_source_bytes, de_rsp_source_prefix_corrected, de_rsp_gzip_valid,
         de_rsp_gzip_status, de_rsp_raw_error, de_rsp_staged_bytes});
+    wire codec_scope_ok = !DYNAMIC_RECORD_CODEC || (de_rsp_record_codec === record_codec_q);
     wire de_complete_source = de_rsp_source_valid && de_rsp_source_status == SOURCE_OK
         && de_rsp_source_bytes == source_bytes_q;
     wire gzip_good = de_details_known && de_rsp_status == DE_OK && de_complete_source
@@ -185,7 +195,7 @@ module VX_de_gzip128_tmem_import_owner
         && (de_source_failure || de_gzip_failure);
     wire verified_raw_details_known = known_bit(^{verified_raw_epoch,verified_raw_codec_paid,
         verified_raw_codec_status,verified_raw_decoder_paid,verified_raw_decoder_status,verified_raw_crc32});
-    wire raw_metadata = verified_raw_details_known && (verified_raw_epoch === epoch_q)
+    wire raw_metadata = verified_raw_details_known && codec_scope_ok && (verified_raw_epoch === epoch_q)
         && de_details_known && !de_rsp_gzip_valid && gzip_consistent;
     wire raw_good = raw_metadata && de_rsp_status == DE_OK && de_complete_source &&
         verified_raw_codec_paid && verified_raw_codec_status == 3'd0 &&
@@ -202,8 +212,13 @@ module VX_de_gzip128_tmem_import_owner
         verified_raw_crc32 == 0 && de_rsp_staged_bytes == 0;
     wire raw_clean_failure = raw_metadata && (de_rsp_record === 1024'd0) &&
         de_rsp_staged_bytes <= 8'd128 && (raw_codec_failure || raw_source_failure);
-    wire de_good = USE_VERIFIED_RAW_RECORD ? raw_good : gzip_good;
-    wire de_clean_failure = USE_VERIFIED_RAW_RECORD ? raw_clean_failure : gzip_clean_failure;
+    wire local_descriptor_failure = DYNAMIC_RECORD_CODEC && (de_rsp_local_rejected === 1'b1)
+        && codec_scope_ok && de_rsp_status==2'd3 && !de_rsp_source_valid && !de_rsp_gzip_valid
+        && !verified_raw_codec_paid && !verified_raw_decoder_paid && (de_rsp_record === '0);
+    wire accepted_mode_raw = USE_VERIFIED_RAW_RECORD || (DYNAMIC_RECORD_CODEC && use_raw_q);
+    wire de_good = codec_scope_ok && (accepted_mode_raw ? raw_good : gzip_good);
+    wire de_clean_failure = local_descriptor_failure ||
+        (codec_scope_ok && (accepted_mode_raw ? raw_clean_failure : gzip_clean_failure));
     wire bad_de_record = de_offered && de_owned && !de_good && !de_clean_failure;
 
     assign st_req_tag = tag_q ^ (upper_q ? 8'h80 : 8'h00);
@@ -252,7 +267,8 @@ module VX_de_gzip128_tmem_import_owner
     // depend on begin_fire (the returned joint handshake) in this predicate.
     assign begin_ready = live && phase_q == IDLE && allocation_ok && !fault_q && !prior_fault_now
         && known_bit(^{begin_epoch, begin_tag, begin_source_bytes}) && (begin_epoch != 32'd0)
-        && (!USE_VERIFIED_RAW_RECORD || known_bit(^begin_expected_crc32));
+        && ((!USE_VERIFIED_RAW_RECORD && !DYNAMIC_RECORD_CODEC) || known_bit(^begin_expected_crc32))
+        && (!DYNAMIC_RECORD_CODEC || known_bit(^begin_record_codec));
     wire begin_take = (begin_fire === 1'b1) && begin_ready;
     wire bad_begin = live && (begin_fire !== 1'b0) && !begin_take;
     wire fault_now = prior_fault_now || bad_begin;
@@ -269,7 +285,8 @@ module VX_de_gzip128_tmem_import_owner
     assign result_de_status = result_de_paid ? de_status_q : DE_OK;
     assign result_gzip_status = result_de_paid ? gzip_status_q : GZIP_OK;
     assign result_raw_error = result_de_paid ? raw_error_q : '0;
-    assign result_verified_raw_codec_paid = USE_VERIFIED_RAW_RECORD && result_de_paid && verified_raw_codec_paid_q;
+    assign result_record_codec = result_valid ? record_codec_q : '0;
+    assign result_verified_raw_codec_paid = accepted_mode_raw && result_de_paid && verified_raw_codec_paid_q;
     assign result_verified_raw_codec_status = result_verified_raw_codec_paid ? verified_raw_codec_status_q : '0;
     assign result_verified_raw_decoder_paid = result_verified_raw_codec_paid && verified_raw_decoder_paid_q;
     assign result_verified_raw_decoder_status = result_verified_raw_decoder_paid ? verified_raw_decoder_status_q : '0;
@@ -306,6 +323,7 @@ module VX_de_gzip128_tmem_import_owner
             gzip_status_q <= GZIP_OK;
             raw_error_q <= '0;
             expected_crc_q <= '0;
+            {record_codec_q,use_raw_q} <= '0;
             {verified_raw_codec_paid_q,verified_raw_decoder_paid_q,
                 verified_raw_codec_status_q,verified_raw_decoder_status_q} <= '0;
             de_paid_q <= 1'b0;
@@ -326,8 +344,11 @@ module VX_de_gzip128_tmem_import_owner
                     epoch_q <= begin_epoch;
                     tag_q <= begin_tag;
                     source_bytes_q <= begin_source_bytes;
-                    if (USE_VERIFIED_RAW_RECORD)
+                    if (USE_VERIFIED_RAW_RECORD || DYNAMIC_RECORD_CODEC) begin
                         expected_crc_q <= begin_expected_crc32;
+                        record_codec_q <= begin_record_codec;
+                        use_raw_q <= begin_record_codec != 2'd0;
+                    end
                     phase_q <= WAIT_DE;
                 end else if (fault_active) begin
                     phase_q <= PARK;
@@ -340,7 +361,8 @@ module VX_de_gzip128_tmem_import_owner
                         raw_error_q <= de_rsp_gzip_valid ? de_rsp_raw_error : 3'd0;
                         source_prefix_corrected_q <= de_rsp_source_valid && de_rsp_source_prefix_corrected;
                     end
-                    if (USE_VERIFIED_RAW_RECORD && verified_raw_details_known && (verified_raw_epoch === epoch_q)) begin
+                    if (accepted_mode_raw && codec_scope_ok && verified_raw_details_known &&
+                        (verified_raw_epoch === epoch_q)) begin
                         verified_raw_codec_paid_q <= verified_raw_codec_paid;
                         verified_raw_codec_status_q <= verified_raw_codec_status;
                         verified_raw_decoder_paid_q <= verified_raw_decoder_paid;

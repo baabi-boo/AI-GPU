@@ -51,6 +51,8 @@ struct Import {
     std::uint32_t bytes;
     std::uint8_t tag;
     std::uint32_t decoded_crc32=0;
+    FrameCodec codec=FrameCodec::gzip;
+    bool crc_present=false;
 };
 struct Compute { std::uint32_t epoch; std::uint8_t descriptor; };
 struct Authorize { std::uint32_t epoch; DestinationSlot slot; };
@@ -78,6 +80,7 @@ struct ImportReport {
     bool de_paid;
     bool raw_codec_paid=false, raw_decoder_paid=false;
     std::uint8_t raw_codec_status=0, raw_decoder_status=0;
+    FrameCodec record_codec=FrameCodec::gzip;
 };
 struct ComputeReport {
     std::uint32_t epoch;
