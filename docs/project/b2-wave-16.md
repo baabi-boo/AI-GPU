@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P142 release tree has 111,927 verified
-production lines and 262,576 separate verification lines. The configured
-clean demand repair check ran at [`a21d8e2`](https://github.com/baabi-boo/AI-GPU/commit/a21d8e2c3304e95a238bd1ea1bb723672392907e). The earlier
+Wave 16 is **in progress**. This P143 release tree has 111,971 verified
+production lines and 263,541 separate verification lines. The configured
+full clean-set check ran at [`7eaaf63`](https://github.com/baabi-boo/AI-GPU/commit/7eaaf63853da2dc993bc7b2d7557890403870576). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,13 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [optional full clean-set policy](evidence/b2-wave-16/w16-p2-clean-paired-sram-full-set-plru.json) passed **112,036** modeled SoC checks.
+Two paid warm reads changed which clean line a fifth fill replaced.
+The evicted line refetched through backing without rewriting its existing
+directory permission. The control without warm updates diverged at the
+bank write offer, before acceptance. The default and dirty behavior
+remain unchanged; see the [design guide](../../hw/rtl/coherence/l2_slc/P2_CLEAN_FULL_SET_PLRU.md).
 
 The [optional clean demand repair](evidence/b2-wave-16/w16-p2-clean-paired-sram-demand-repair.json) passed **56,782** modeled SoC checks.
 A correctable SRAM read repaired the affected word locally before the

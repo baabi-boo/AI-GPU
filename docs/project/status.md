@@ -5,8 +5,15 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **111,927 / 500,000 production lines** (22.39%) and **262,576 separate verification lines**.
-The configured clean demand repair check used [`a21d8e2`](https://github.com/baabi-boo/AI-GPU/commit/a21d8e2c3304e95a238bd1ea1bb723672392907e).
+This release tree counts **111,971 / 500,000 production lines** (22.39%) and **263,541 separate verification lines**.
+The configured full clean-set check used [`7eaaf63`](https://github.com/baabi-boo/AI-GPU/commit/7eaaf63853da2dc993bc7b2d7557890403870576).
+The [optional full clean-set policy](evidence/b2-wave-16/w16-p2-clean-paired-sram-full-set-plru.json) passed **112,036** modeled SoC checks.
+Two paid warm reads changed which clean line a fifth fill replaced.
+The evicted line refetched through backing without rewriting its existing
+directory permission. The control without warm updates diverged at the
+bank write offer, before acceptance. The default and dirty behavior
+remain unchanged; see the [design guide](../../hw/rtl/coherence/l2_slc/P2_CLEAN_FULL_SET_PLRU.md).
+
 The [optional clean demand repair](evidence/b2-wave-16/w16-p2-clean-paired-sram-demand-repair.json) passed **56,782** modeled SoC checks.
 A correctable SRAM read repaired the affected word locally before the
 normal response paid. The next read used the repaired row, reported
