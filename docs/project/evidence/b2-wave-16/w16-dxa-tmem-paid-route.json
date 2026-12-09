@@ -1,0 +1,109 @@
+{
+  "cumulative": {
+    "production": 129880,
+    "remaining": 370120,
+    "rtl": 116615,
+    "verification": 317713
+  },
+  "four_state": {
+    "checks_per_revision": 109,
+    "evidence_sha256": {
+      "tb_p160_retire_route-before-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tb_p160_retire_route-before-run.log": "1ef1753ac9ad7864fe22ac727204761549ca485a4176469f5223fa1ec893d406",
+      "tb_p160_retire_route-before.vvp": "5887ac0c7e96fb7a978c522e694eff89cecb4f703a7327170bef0e12599407e3",
+      "tb_p160_retire_route-fixed-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tb_p160_retire_route-fixed-run.log": "1ef1753ac9ad7864fe22ac727204761549ca485a4176469f5223fa1ec893d406",
+      "tb_p160_retire_route-fixed.vvp": "a1d333ae098b690169ddf76cb1e06750ffa97815b33578ae8614567ac457f272",
+      "tb_tmem_retire_route_paid_four_state-before-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tb_tmem_retire_route_paid_four_state-before-run.log": "26fa1baadace9cd25176fe2b40432d886af3fff0e71d602a05b49fd7dffce02a",
+      "tb_tmem_retire_route_paid_four_state-before.vvp": "e97a0c205bee4c77f80e001ba64838c857655c0dfba582b3bdca07bbd4c7e2dc",
+      "tb_tmem_retire_route_paid_four_state-fixed-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tb_tmem_retire_route_paid_four_state-fixed-run.log": "26fa1baadace9cd25176fe2b40432d886af3fff0e71d602a05b49fd7dffce02a",
+      "tb_tmem_retire_route_paid_four_state-fixed.vvp": "f9410bf8e0d0d964a63fb8d46ac6f4aff3a27d70b3df00c2415390bb91b0ad15",
+      "tool.log": "8492e2897d14ab83b6903da7fd0d93664d2710957f9bab18ea3085de58ea819d"
+    },
+    "new_checks": 22,
+    "original_checks": 87,
+    "unknown_receipt_cases": 6
+  },
+  "map": {
+    "artifacts_sha256": {
+      "before-clean-reaches-result-t5.log": "831161b6860f36aa9960676ab1d37a3339be7babdc029d2c9e03fbb5c3728699",
+      "before-false-denied-t10.log": "b32fb1fba5418f1efa8d74fe6a4c89a62644e15cf15524ae10f9541b3b772139",
+      "before-false-denied-t3.log": "8ed4a61922c6713ed7c2502befbedc2db95f40645b5982df71c1552f1f22a09f",
+      "before-false-denied-t5.log": "ebd7138652f3baf0224524d41dd8933fba1e708f977a02e0d90e1c41e4d28bb2",
+      "before-map.log": "042b0ed8b15214e5335e3c6344872edcb103f68d49ce389b3a1f9ec9890df140",
+      "before.json": "28925f4d5390ac431f8eade12c7707dd2d2676725fd94afd2b660ac4c550fcc1",
+      "fixed-legal-t10.log": "a55b886002dc670fc6e781e7c322de533bb55594fda86419320b36d8209d6480",
+      "fixed-legal-t12.log": "2ee28ce549b9a3b8b44b77903f5d8a9a488ffdc7cb7c6a1145ed318e5f4a9bc1",
+      "fixed-legal-t3.log": "7fa9bb2d561479cfeae46b784172b06a89055582f0bc10630a2b763d747fda51",
+      "fixed-legal-t4.log": "e1aca84e4b3d8ce4aab7bd0065d8e9630f04c05ef2fafbbef87aea02b8f2ef10",
+      "fixed-legal-t5.log": "65ed3729da52113cb830618d8119cdd8c459823007f6b114e6d244cdffe4cee5",
+      "fixed-legal-t6.log": "90e89dd09d80c80c93555ccc8fe2b8b8b881211d408b0b7191c5518d116c615c",
+      "fixed-legal-t7.log": "82cb03b20b50eaba57b432c81fc674ada43ed7d84e131b462de7ee2734fc5614",
+      "fixed-legal-t8.log": "980b613e73641aabe22967549d576f3152aaa8a5f816e67cccd3794b3c51cb36",
+      "fixed-legal-t9.log": "49c07e555a0402bb039eac8b2e3d10a3e42fb692c57fc694574f0adcc724310e",
+      "fixed-map.log": "de5f86a6a2914b6cac1dcec602f6a4a7c173d7b745eb13b749976d8f3c484911",
+      "fixed-wrong-publication-t10.log": "b3e83ae6db2e3fe3131fb4f5c86fca67b92dacfd0b472de0b84851e658cfe976",
+      "fixed-wrong-publication-t5.log": "b51b646b27269b0c98b4e2688efe5319ee3fe29339e1afa90b900201fc8c2843",
+      "fixed-zero-epoch-t10.log": "efc89991056a26ce43b0f3a06ab690ed34b86f87f2d145d106ba61fb03e2d99d",
+      "fixed-zero-epoch-t5.log": "7896a2717ada089f1149264451ddb94bf0035473d1b4cd5da45763a6311aa5ce",
+      "fixed.json": "93680c27fbd884b3d8a5b91875400f97c270755caa2329296bd0b19225af4a4f",
+      "tool.log": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91"
+    },
+    "causal_counterexamples": 1,
+    "checks": 34,
+    "inverse_step": 5,
+    "old_false_denial_properties": 6
+  },
+  "mounted": {
+    "checks": 51933,
+    "cycles": 5192,
+    "prior_receipt_commit": "c445809aa682fba65e4e8bd5826f164d47e83df0",
+    "prior_receipt_path": "docs/project/evidence/b2-wave-16/w16-gzip128-tmem-verify.json",
+    "prior_receipt_sha256": "c3418962272db93e19b7bddce5e61d9908bcb81a7f7da50547b638ff41cb86e3",
+    "six_cases": {
+      "clean-mismatch": {
+        "archive": {
+          "archive_sha256": "2800f3030333d5bca4b0772ccaccd2018526a165e41211c482330683158dcb63",
+          "member_ledger_sha256": "d942a10b1769ea2a7e274f031560b1ef8db9b575084a3d650bc678da5f90b867",
+          "members": 439
+        },
+        "cases": {
+          "tmem_clean_mismatch": "19dc9442cac34810b10bbae401b9cc7b3c4ac1d0931bccb289c11078bb12c3ec"
+        },
+        "elf_sha256": "afa5cb2bcd5154978b4071f2b0265eab0afc7c62e04a8bd642946b49333196ac",
+        "opened_ledger_sha256": "a26c74fdbbc2c3c032bc4959e73231b81bb7bbf26627c0ed670401b2b3b5d5f2",
+        "opened_roles": 97,
+        "ordered_hdl": 91
+      },
+      "normal": {
+        "archive": {
+          "archive_sha256": "85a4370749de71238ef189e18eb9c980dd152455c9c42aacfcc052b39b27ca7a",
+          "member_ledger_sha256": "26e89283a1a290f3e79225947e62c1a13f9a3939eddcc0563cd68762e361ab39",
+          "members": 440
+        },
+        "cases": {
+          "bad_crc": "0aae361c6d8afd4e60de31ec9b752fbaba64857939f0101398400f364b6a9e6f",
+          "match": "eb3326c1919128107bb9bdef93c3f959202c6fa5a37ff082c50e73f9bc71c442",
+          "read_clean_mismatch": "39aac1b315ac4dabdd63277beff35d06a40eb8f8a7bf377175ffd06acfd7690a",
+          "read_media": "a44701623c6128d5cea65f711584fad8322e5678c38ee2a2c7f5d36b0743846c",
+          "write_media": "079b97393c86ab83def20b193845d2874205222e5a611af39d9a74ef3a0f4108"
+        },
+        "elf_sha256": "ea7fa33643050e252e255d7a8fa666be101799319fb7a27591908a4ba41466e2",
+        "opened_ledger_sha256": "a8388604c20faff174eb84e93d4dca218eaefa250bdae6a75961805c1a7371f5",
+        "opened_roles": 97,
+        "ordered_hdl": 91
+      }
+    },
+    "summary_sha256": "99ba76f5524b75e7a3613932720f0b3b2666fc8bcdcc5a3c27e1c4db317db3ff"
+  },
+  "previous_release": "b44be619242dccc89662a7bdbff8708029f98951",
+  "product_before_sha256": "b4916c331819f2d5328dac8f4188e8041c1a3e94048d08558a80239c4ce666ed",
+  "product_repaired_sha256": "56a0f092eb32bed7005c661655bc59253c4857254c81479b9c1ecffc945eff4a",
+  "scope": "isolated generic route and separately mounted protected egress/readback",
+  "source": "9c8da721bd84e0f14791cfed4a06f9ac1b0ecc2f",
+  "stage": "P210",
+  "tree": "0f4e07a90649352c60bbdfce81b8a8549a4e6449",
+  "wave": 16
+}

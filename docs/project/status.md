@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,879 / 500,000 production lines** (25.98%) and **317,501 separate verification lines**.
-The configured connected handoff and POST writer proof used [`dfcdaab`](https://github.com/baabi-boo/AI-GPU/commit/dfcdaab438e5d479d92b361902fdc1103cb59021).
+This release tree counts **129,880 / 500,000 production lines** (25.98%) and **317,713 separate verification lines**.
+The configured mapped TMEM retirement and protected replay used [`9c8da72`](https://github.com/baabi-boo/AI-GPU/commit/9c8da721bd84e0f14791cfed4a06f9ac1b0ecc2f).
+The [mapped TMEM retirement repair](evidence/b2-wave-16/w16-dxa-tmem-paid-route.json) preserves acceptance of a valid paid import identity in generic synthesis. The protected result export and verification cases repeat on the repaired RTL. See [the replay guide](dxa-tmem-paid-route.md).
+
 The [connected handoff and POST writer](evidence/b2-wave-16/w16-dxa-handoff-post-transport.json) blocks warm admission until the original cold write handoff is paid. The connected directed and mapped cuts preserve the booked response owner. See [the replay guide and limits](dxa-handoff-post-transport.md).
 
 The [initial scoped writer claim](evidence/b2-wave-16/w16-dxa-scoped-writer-route-claim.json) uses the paid retained activation, exact prior retirement and the idle original writer. The mounted check withheld authority for eight samples, then accepted one route claim. See [the replay guide](dxa-scoped-writer-route-claim.md).
