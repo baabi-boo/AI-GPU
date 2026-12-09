@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P215 release tree has 130,925 verified
-production lines and 319,137 separate verification lines. The configured
-guarded export service proof ran at [`16fe772`](https://github.com/baabi-boo/AI-GPU/commit/16fe772a2528d291f682d65af1f802803950032c). The earlier
+Wave 16 is **in progress**. This P216 release tree has 131,279 verified
+production lines and 319,652 separate verification lines. The configured
+stock TMEM lease proof ran at [`a0d6a8b`](https://github.com/baabi-boo/AI-GPU/commit/a0d6a8ba8691602b4a8cd6ea798954a8af1b2382). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P216: Earn the tensor-memory lease through real stock receipts
+
+The [stock TMEM lease](evidence/b2-wave-16/w16-dxa-stock-tmem-lease.json) gates the guarded export service on an actual ALLOC, a separate exact QUERY and a paid setup report. The mounted service no longer infers allocation from a testbench hierarchy probe. See [the replay guide](dxa-stock-tmem-lease.md).
 
 ## P215: Compose guarded export and cleanup in reusable RTL
 

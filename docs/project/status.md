@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **130,925 / 500,000 production lines** (26.18%) and **319,137 separate verification lines**.
-The configured guarded export service proof used [`16fe772`](https://github.com/baabi-boo/AI-GPU/commit/16fe772a2528d291f682d65af1f802803950032c).
+This release tree counts **131,279 / 500,000 production lines** (26.26%) and **319,652 separate verification lines**.
+The configured stock TMEM lease proof used [`a0d6a8b`](https://github.com/baabi-boo/AI-GPU/commit/a0d6a8ba8691602b4a8cd6ea798954a8af1b2382).
+The [stock TMEM lease](evidence/b2-wave-16/w16-dxa-stock-tmem-lease.json) gates the guarded export service on an actual ALLOC, a separate exact QUERY and a paid setup report. The mounted service no longer infers allocation from a testbench hierarchy probe. See [the replay guide](dxa-stock-tmem-lease.md).
+
 The [reusable guarded export service](evidence/b2-wave-16/w16-dxa-guarded-export-service.json) now owns the original export, readback and window-close wiring inside production RTL. Its optional mounted replay also checked the early write-media opt-out. See [the replay guide and scope](dxa-guarded-export-service.md).
 
 The [paid write-media close](evidence/b2-wave-16/w16-dxa-paid-write-media-close.json) retires the original write window after acceptance of a matching early media failure, without issuing readback or turning failure into success. See [the replay guide and scope](dxa-paid-write-media-close.md).
