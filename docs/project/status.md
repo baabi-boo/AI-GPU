@@ -5,8 +5,12 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **116,455 / 500,000 production lines** (23.29%) and **274,849 separate verification lines**.
-The configured coherent P2 patrol check used [`920afe6`](https://github.com/baabi-boo/AI-GPU/commit/920afe6a388c3ae3ef45ba170d234ef5a9064de6).
+This release tree counts **116,563 / 500,000 production lines** (23.31%) and **275,560 separate verification lines**.
+The configured programmable patrol window check used [`ee9d34c`](https://github.com/baabi-boo/AI-GPU/commit/ee9d34c625f97aa7c2eb7ddfb99d029cf3a7d891).
+The [opt-in programmable patrol windows](evidence/b2-wave-16/w16-hbm3e-rs-programmable-patrol.json) passed **6,811** mounted modeled checks.
+Two authorized epochs selected one and two patrol beats respectively. An independent AXI read completed
+while each older report was held. See the [design and reproduction guide](../../hw/rtl/hbm3e/RS_PROGRAMMABLE_PATROL.md).
+
 The [opt-in coherent P2 patrol](evidence/b2-wave-16/w16-p2-guarded-rs-autonomous.json) passed **4,492** modeled checks.
 Two periodic patrol rounds shared the original guarded memory path with three coherent replies.
 A peer read completed while the first patrol read was held. The target then refilled and hit warm

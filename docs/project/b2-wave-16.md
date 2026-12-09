@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P152 release tree has 116,455 verified
-production lines and 274,849 separate verification lines. The configured
-coherent P2 patrol check ran at [`920afe6`](https://github.com/baabi-boo/AI-GPU/commit/920afe6a388c3ae3ef45ba170d234ef5a9064de6). The earlier
+Wave 16 is **in progress**. This P153 release tree has 116,563 verified
+production lines and 275,560 separate verification lines. The configured
+programmable patrol window check ran at [`ee9d34c`](https://github.com/baabi-boo/AI-GPU/commit/ee9d34c625f97aa7c2eb7ddfb99d029cf3a7d891). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,10 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in programmable patrol windows](evidence/b2-wave-16/w16-hbm3e-rs-programmable-patrol.json) passed **6,811** mounted modeled checks.
+Two authorized epochs selected one and two patrol beats respectively. An independent AXI read completed
+while each older report was held. See the [design and reproduction guide](../../hw/rtl/hbm3e/RS_PROGRAMMABLE_PATROL.md).
 
 The [opt-in coherent P2 patrol](evidence/b2-wave-16/w16-p2-guarded-rs-autonomous.json) passed **4,492** modeled checks.
 Two periodic patrol rounds shared the original guarded memory path with three coherent replies.
