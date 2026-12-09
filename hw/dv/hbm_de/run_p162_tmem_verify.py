@@ -47,6 +47,7 @@ REVOKE_EVIDENCE={'board': '778ca2c4e3298b3d702dc801e97fbfe7f972f0308157623a4a109
 WRITE_CLOSE_EVIDENCE={'board': '45d0614e4cb1b294c9d89412bdca4290db533701eca56f6f4affb44ed69048b3', 'driver': '3168f2f89e25cbf0b4ce52fda14838c5666ec55703b077066e55de5bfde93c4d', 'header': '2091af1cbe5d10db4d54867f7b3846fc3cd96437b9ae550dcea9546c28efbcde', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': 'db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214', 'read_clean_mismatch': '3408359e4e6c537001fdbec40787b37a4da18394aa432d143e0dad42f04dc9d3', 'read_media': '6460f9efe8a3890f9b4f6e6be51c7221444e4e2ce30481f7a9fd7d22dddf26b5'}}
 ERROR_CLOSE_EVIDENCE={'board': 'ceb03b78dd9ef9f1e201981a1e2d4ce4ae80b7df14131e1498be8ea5dc52b3ce', 'driver': 'b61b18d73d6c3580851e723fe28c32af9c1ce871962b71d586591f89f440043c', 'header': '2091af1cbe5d10db4d54867f7b3846fc3cd96437b9ae550dcea9546c28efbcde', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': 'db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214', 'read_clean_mismatch': 'eeae70b8f88f772ab4fb917b427c40efb0ee88c85835beec5e75ec7e83614531', 'read_media': 'd46e4fe8ac108d807e417643bd858e3dbdd9ba60aea8b07572a5ffd3bf4b072d'}}
 WRITE_MEDIA_CLOSE_EVIDENCE={'board': '5b7c21824e1600ba09cf2c8eae15b3edd41b5555a73d72853a612949c5190c54', 'driver': '5de0c22702ab16364ab5c006a711fbd022222c3c48c4fa08a2ee6d4885d56f8b', 'header': '2091af1cbe5d10db4d54867f7b3846fc3cd96437b9ae550dcea9546c28efbcde', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': '4ffe241c744ebcc44aead16cdbf2bfe5cc2e557c9d140531cdb32377952d43e0', 'read_clean_mismatch': 'eeae70b8f88f772ab4fb917b427c40efb0ee88c85835beec5e75ec7e83614531', 'read_media': 'd46e4fe8ac108d807e417643bd858e3dbdd9ba60aea8b07572a5ffd3bf4b072d'}}
+SERVICE_EVIDENCE={'positive': {'board': 'd1cd94a6ea5b9ca5a400b85baa8fe76320f4efcc7947e47a649bd8f4efba8cc7', 'driver': '5de0c22702ab16364ab5c006a711fbd022222c3c48c4fa08a2ee6d4885d56f8b', 'header': '64cd5d53bad83a5a45db938bf5179f140da166f04380348334d1c3cd4f0fc53a', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'match': 'd7873c75f6492f692100213b40b78086ef33f44a2f0b05bed3eae46e5d81aacc', 'bad_crc': '4e91c020667e019674b1207003b5ebccef0dde03891d023f47b07d31d018f442', 'write_media': '4ffe241c744ebcc44aead16cdbf2bfe5cc2e557c9d140531cdb32377952d43e0', 'read_clean_mismatch': 'eeae70b8f88f772ab4fb917b427c40efb0ee88c85835beec5e75ec7e83614531', 'read_media': 'd46e4fe8ac108d807e417643bd858e3dbdd9ba60aea8b07572a5ffd3bf4b072d'}}, 'default-media': {'board': '238da7ef77e992a57fc894261cc59cf5fbcdf20f2289906be9642e8e5044cf49', 'driver': 'b61b18d73d6c3580851e723fe28c32af9c1ce871962b71d586591f89f440043c', 'header': '64cd5d53bad83a5a45db938bf5179f140da166f04380348334d1c3cd4f0fc53a', 'split': 'de62144fdde6539b267414dd04a348268379bbdae075c05399d26634b70dfa9b', 'split_count': 136, 'runtime': '6a314dce780bb6e8686981ae5a0c597c3cca685f9c4296cd040c52ab262c1def', 'runtime_count': 2, 'prereqs': 'fa87f55fa889f5d89c8d1c1e31b432bd83cab8cd61a009dc572d168f8c7422e9', 'raw': {'write_media': 'db4b5a0246ecb65a2dff14b98946407c3a80ff72fcdc7b1ff07225cc6ffa7214'}}}
 MODES={"normal":(("match",()),("bad_crc",("bad-crc",)),("write_media",("write-media",)),
                  ("read_clean_mismatch",("read-clean-mismatch",)),("read_media",("read-media",))),
        "clean-mismatch":(("tmem_clean_mismatch",("clean-mismatch",)),)}
@@ -84,8 +85,8 @@ def scan_reads(path,arguments,expected,*,opened_count):
          "actual opened source set differs")
     return {str(p):v for p,v in observed.items()}
 
-def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=False,write_close=False,error_close=False,media_close=False):
-    pins=WRITE_MEDIA_CLOSE_EVIDENCE if media_close else ERROR_CLOSE_EVIDENCE if error_close else WRITE_CLOSE_EVIDENCE if write_close else REVOKE_EVIDENCE if revoke else EVIDENCE[mode]
+def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=False,write_close=False,error_close=False,media_close=False,service_profile=None):
+    pins=SERVICE_EVIDENCE[service_profile] if service_profile else WRITE_MEDIA_CLOSE_EVIDENCE if media_close else ERROR_CLOSE_EVIDENCE if error_close else WRITE_CLOSE_EVIDENCE if write_close else REVOKE_EVIDENCE if revoke else EVIDENCE[mode]
     folder=scope.path/mode; folder.mkdir()
     obj=folder/"obj"; include=vr/"include"; rtl=source/RTL
     inv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
@@ -95,7 +96,7 @@ def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=Fa
     raw=scope.exec(mode+"-translate",inv,folder,maximum=180)
     need(not re.search(rb"(?im)^\s*%(?:warning|error)",raw),"native frontend diagnostic")
     wrote(folder/"actual-opens.json",scan_reads(obj/(MODEL+"__verFiles.dat"),inv,expect,
-                                              opened_count=102 if write_close else 97))
+                                              opened_count=103 if service_profile else 102 if write_close else 97))
     need(dig(obj/(MODEL+".h"))==pins["header"],"unbound actual generated ABI")
     scope.exec(mode+"-compile-driver",("/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
         "-I"+str(obj),"-I"+str(source/DV),"-isystem",include,"-isystem",include/"vltstd","-c",driver,"-o","driver.o"),folder,maximum=90)
@@ -123,7 +124,8 @@ def verify(scope,source,build,vr,ver,prior,inputs,expect,driver,mode,*,revoke=Fa
     scope.exec(mode+"-link",("/usr/bin/g++","driver.o",archive,lib,"-pthread","-lpthread","-latomic","-o",exe),folder)
     with exe.open("rb") as f: need(f.read(4)==b"\x7fELF" and os.access(exe,os.X_OK),"no fresh executable")
     outcome={}
-    for label,options in MODES[mode]:
+    cases=(("write_media",("write-media",)),) if service_profile=="default-media" else MODES[mode]
+    for label,options in cases:
         run=scope.exec(label,(exe,*options),folder,maximum=90)
         need(sha(run)==pins["raw"][label],"fresh case differs from actual direct verified terminal")
         outcome[label]={"stdout_sha256":sha(run),"terminal":run.decode().strip()}
@@ -141,7 +143,8 @@ def run(a):
     config=(build/"config.mk").read_text()
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M) and
          re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"requires configured RV64 tile profile")
-    media_close=a.close_paid_write_media_window
+    service_profile="positive" if a.guarded_export_service else "default-media" if a.guarded_export_service_media_off else None
+    media_close=a.close_paid_write_media_window or bool(service_profile)
     error_close=a.close_verified_read_error_window or media_close
     write_close=a.close_verified_write_window or error_close
     read_close=a.revoke_verify_window or write_close
@@ -197,6 +200,12 @@ def run(a):
             Path('hw/dv/hbm_de/project_p214_paid_write_media_close.py'):'b52817649f026a17f13323cb90347225046a8f96bc0481956400894c0a8928df',
             Path('hw/dv/hbm_de/project_p214_paid_write_media_close_unit.py'):'b0b4dbd1b1f6968e9d3f5dadfbe0238e5e2970b11f3dda479fedbd2e08899d22',
             Path('hw/rtl/dxa/v2/VX_dxa_v2_verified_export_close_bind.sv'):'88a9676ea753f232f7c9a8e69fc0768f1aefd0f5f35f0357f390564f48af7986',
+        })
+    if service_profile:
+        seeds.update({
+            Path('Makefile.in'):'a328535d676fe3a553154cc5037964cc4057066fc1c6ea2b3ecde0b479d9373f',
+            Path('hw/dv/hbm_de/project_p215_guarded_export_service.py'):'e2a651a1cb62dec957f493943478858417bc0b198451eb98a51e247ddaad6c45',
+            Path('hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_export_service.sv'):'afaf604db51944ef45d88cde9450068345fe7770c18f58eac83c1f1e37e13fd7',
         })
     checked({source/p:v for p,v in seeds.items()})
     prev=runpy.run_path(str(source/PREV)); prior=runpy.run_path(str(source/PRIOR))
@@ -282,16 +291,29 @@ def run(a):
                 "--source",current,"--out",target,"--role",role),stage)
             need(dig(target)==ERROR_CLOSE_EVIDENCE[role],"changed actual verified error cleanup projection")
     if media_close:
+        p214_board=intermediate/"p214-board.sv" if service_profile else board
         projector=source/DV/"project_p214_paid_write_media_close.py"
-        for role,current,target in (("board",p213_board,board),("driver",p213_driver,driver)):
+        for role,current,target in (("board",p213_board,p214_board),("driver",p213_driver,driver)):
             scope.exec("project-paid-write-media-close-"+role,(sys.executable,"-I","-S","-B",projector,
                 "--source",current,"--out",target,"--role",role),stage)
             need(dig(target)==WRITE_MEDIA_CLOSE_EVIDENCE[role],"changed actual WRITE_MEDIA cleanup projection")
+    service=RTL/"dxa/v2"/"VX_dxa_v2_guarded_kpair_export_service.sv"
+    if service_profile:
+        projector=source/DV/"project_p215_guarded_export_service.py"
+        opts=["--default-write-media"] if service_profile=="default-media" else []
+        scope.exec("project-guarded-export-service-board",(sys.executable,"-I","-S","-B",projector,
+            "--source",p214_board,"--out",board,*opts),stage)
+        if opts:
+            driver=p213_driver
+        need(dig(board)==SERVICE_EVIDENCE[service_profile]["board"] and
+             dig(driver)==SERVICE_EVIDENCE[service_profile]["driver"],"changed tracked export service projection")
     extra=[prev[k] for k in ("PKG","KPAIR","OWNER","TOP_RTL")]+[OWNER,ROUTE,BINDER,WINDOW]
     inc=vr/"include"
     base={source/p:tracked[source/p] for p in (*ordered,*implicit,*extra,GRANT,EXPORT,MOUNT,WITNESS,READ_OWNER,READ_COMPANION)}|{board:dig(board),stock_mount:dig(stock_mount)}
     base.update({p:tools[p] for p in (ver.with_name("verilator_bin"),inc/"verilated_std.sv",inc/"verilated_std_waiver.vlt")})
     base.update({source/p:tracked[source/p] for p in close_extras})
+    if service_profile:
+        base[source/service]=tracked[source/service]
     result={}
     for mode in (('normal',) if read_close else MODES):
         chosen=[source/p for p in (*ordered,*extra)]+[stock_mount,source/GRANT,source/EXPORT,source/MOUNT,source/WITNESS,source/READ_OWNER,source/READ_COMPANION,board]
@@ -304,14 +326,14 @@ def run(a):
                     ordered.append(cores[role.name])
                 ordered.append(role)
             need(set(cores.values()).issubset(ordered),"missing exact original facade inputs")
-            chosen=[*ordered,binder,board]
+            chosen=[*ordered,binder,*([source/service] if service_profile else []),board]
         expected=dict(base)
         if mode=="clean-mismatch":
             chosen[chosen.index(source/BASE_BANK)]=variant
             del expected[source/BASE_BANK]
             expected[variant]=dig(variant)
-        need(len(chosen)==len(set(chosen))==(96 if write_close else 91),"unexpected ordered file roles")
-        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode,revoke=read_close,write_close=write_close,error_close=error_close,media_close=media_close)
+        need(len(chosen)==len(set(chosen))==(97 if service_profile else 96 if write_close else 91),"unexpected ordered file roles")
+        result[mode]=verify(scope,source,build,vr,ver,prior,chosen,expected,driver,mode,revoke=read_close,write_close=write_close,error_close=error_close,media_close=media_close,service_profile=service_profile)
         result[mode]["custody"]=scoped["archive_phase"](scope,mode)
     need(prior["checkout"](scope,source,roles,"after")==head,"exact checkout drift")
     checked(tracked|tools|support)
@@ -319,7 +341,7 @@ def run(a):
     wrote(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,"modes":result,
           "storage":{"initial_available_bytes":scope.start,"minimum_sampled_available_bytes":scope.min_free,
                      "maximum_sampled_artifact_bytes":scope.peak}})
-    profile="P214" if media_close else "P213" if error_close else "P212" if write_close else "P211" if a.revoke_verify_window else "P210" if a.mapped_kpair_route else "P162"
+    profile="P215" if service_profile else "P214" if media_close else "P213" if error_close else "P212" if write_close else "P211" if a.revoke_verify_window else "P210" if a.mapped_kpair_route else "P162"
     print(f"{profile} configured evidence: {out/'summary.json'}")
 
 if __name__=="__main__":
@@ -332,4 +354,6 @@ if __name__=="__main__":
     profiles.add_argument("--close-verified-write-window",action="store_true")
     profiles.add_argument("--close-verified-read-error-window",action="store_true")
     profiles.add_argument("--close-paid-write-media-window",action="store_true")
+    profiles.add_argument("--guarded-export-service",action="store_true")
+    profiles.add_argument("--guarded-export-service-media-off",action="store_true")
     run(p.parse_args())

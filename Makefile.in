@@ -3691,3 +3691,20 @@ wave16-dxa-paid-write-media-close-binder:
 	    --source "$(VORTEX_HOME)" --output "$$out/gate" --verilator "$$v"; \
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p214_paid_write_media_close_mapped.py" \
 	    --source "$(VORTEX_HOME)" --output "$$out/mapped" --yosys "$$y"
+
+.PHONY: wave16-dxa-guarded-export-service wave16-dxa-guarded-export-service-media-off
+wave16-dxa-guarded-export-service wave16-dxa-guarded-export-service-media-off:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	vr=$$(realpath "$$(dirname "$$v")/../share/verilator"); \
+	proofs="$(CURDIR)/$@"; mkdir -p "$$proofs"; \
+	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
+	flag=--guarded-export-service; \
+	if test "$@" = wave16-dxa-guarded-export-service-media-off; then \
+	    flag=--guarded-export-service-media-off; \
+	fi; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_p162_tmem_verify.py" \
+	    "$$flag" --source-root "$(VORTEX_HOME)" --build-root "$(CURDIR)" \
+	    --out-dir "$$out" --verilator "$$v" --verilator-root "$$vr"
