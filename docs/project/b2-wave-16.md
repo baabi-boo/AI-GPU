@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P170 release tree has 124,464 verified
-production lines and 290,992 separate verification lines. The configured
-standalone guarded simulator ran at [`8c9b6a7`](https://github.com/baabi-boo/AI-GPU/commit/8c9b6a7e7a9fa981c7e5f534d12a49b288faa9c9). The earlier
+Wave 16 is **in progress**. This P171 release tree has 124,492 verified
+production lines and 291,176 separate verification lines. The configured
+variable-size guarded simulator ran at [`d9df588`](https://github.com/baabi-boo/AI-GPU/commit/d9df5887436d2e01b23c1afcd411914f26148e42). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,12 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P171: Bounded variable-size guarded DXA readback
+
+The [variable-size guarded DXA simulator](evidence/b2-wave-16/w16-dxa-guarded-sim-sizes.json) supports **1–36 result bytes per selected CTA** with rank-one, uncompressed 8-, 16-, or 32-bit elements.
+It reads only the modeled local-memory rows that contain committed bytes. Eight fresh CLI invocations passed **493** checks, and the original seven-invocation CLI suite still passed **275** checks.
+See the [simulator build and input guide](guarded-simulator.md).
 
 ## P170: File-fed guarded DXA simulator
 

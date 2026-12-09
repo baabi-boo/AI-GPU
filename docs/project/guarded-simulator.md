@@ -18,33 +18,42 @@ make wave16-dxa-guarded-sim W16_VERILATOR=/path/to/verilator/bin/verilator
 When switching Verilator installations, run `make -C sim/dxa_guarded clean`
 before rebuilding; changing the tool path alone does not clear the cache.
 
-The test target generates its own files, makes seven CLI invocations,
-checks their outputs, and prints the scoped results directory:
+Run both the original and variable-size CLI checks using the same built simulator:
 
 ```sh
-make wave16-dxa-guarded-sim-test W16_VERILATOR=/path/to/verilator/bin/verilator
+make wave16-dxa-guarded-sim-sizes-test W16_VERILATOR=/path/to/verilator/bin/verilator
 ```
+
+Both checks generate their own input files and print their results directories.
+To run only the original fixed-width checks, use `wave16-dxa-guarded-sim-test`.
 
 ## Input and output
 
 | Input | Exact size | Meaning |
 |---|---:|---|
-| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each must describe a rank-one uncompressed result of five 32-bit elements, without swizzle or im2col. |
-| `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only payload apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
+| `A.le128`, `B.le128` | 128 bytes each | Canonical DXA LE128 records. Each describes an uncompressed rank-one result without swizzle or im2col. |
+| `A.payload`, `B.payload` | 384 bytes each | Independent byte images for the simulator's two read-only source apertures: A at `[0x200, 0x380)`, B at `[0x480, 0x600)`. |
 
-The CLI checks file lengths and canonical wire/profile fields before starting
-the model. The stock RTL still checks spans against the guarded windows.
-Use the proof target's `a.le128`, `b.le128`, `a0.payload`, and `b0.payload`
-as working examples. The files `a1.payload` and `b1.payload` exercise the same
-descriptors with different input bytes.
+A result can be 1–36 bytes per selected CTA. For 8-, 16-, and 32-bit
+elements, this allows 1–36, 1–18, or 1–9 elements, respectively. The LE128
+`expected_bytes` field must equal extent × element size. Eight-byte
+elements cannot start at either fixed local-memory destination. The stock
+ingress checks the source span against its aperture; a canonical in-profile
+record can still fail that check. Signed origins, byte strides, and
+out-of-bounds fill are interpreted by the modeled stock datapath.
 
-On success, `SUMMARY` describes the batch and actual modeled handshakes.
-`INGEST` and `REPORT` describe typed ingest and accepted completion
-reports. `READBACK` shows the 20 result bytes read through the modeled LSU
-for each slot on CTA 0 and CTA 2. With the proof descriptors these equal
-bytes 61 through 80 inclusive in the corresponding input image. The device
-read count is aggregate PHY activity, not a payload-only count. A completion
-B counts the modeled response, not a readback of the completion page.
+Use `byte-and-max-a.le128`, `byte-and-max-b.le128`, `a.payload`, and
+`b.payload` from the variable-size results to run the 1-byte/36-byte example.
+
+On success, `SUMMARY` describes the batch and modeled handshakes. `INGEST`
+and `REPORT` show typed ingest and accepted completion reports. The simulator
+checks the two reported byte counts against each requested result size, then
+requests real local-memory rows on CTA 0 and CTA 2. From each CTA, it reads
+one row for a result up to four bytes and two rows for a longer result.
+`READBACK` exposes exactly the bytes committed for each slot and CTA, not
+unused bytes from those rows. The CLI does not expose a partial readback set.
+The device read count is aggregate PHY activity, not a payload-only count.
+A completion B counts the modeled response, not a readback of the completion page.
 
 Exit codes: 0 complete (or help), 2 invalid arguments, input files, or
 wire/profile fields, 3 modeled rejection, 4 model fault, and 5 cycle limit.
@@ -53,14 +62,15 @@ or a retry guarantee. No persistent media or reset/reuse contract is implied.
 
 ## Verification and limits
 
-The configured source is [`8c9b6a7`](https://github.com/baabi-boo/AI-GPU/commit/8c9b6a7e7a9fa981c7e5f534d12a49b288faa9c9). See the [machine-readable evidence](evidence/b2-wave-16/w16-dxa-guarded-sim.json).
-The native proof ran two successful 969-cycle batches and a 318-cycle
-modeled negative: B had a canonical record but an out-of-window span.
-B was rejected after its two clean host-metadata beats; A remained staged.
-There were no device-side PHY reads or writes, completion Bs, or LSU row reads. The four other CLI runs exercised
-pre-model input failures and help. In total, the CLI proof passed 275
-checks; 398 additional helper checks covered 17 cases separately.
+The configured source is [`d9df588`](https://github.com/baabi-boo/AI-GPU/commit/d9df5887436d2e01b23c1afcd411914f26148e42); see the [P171 evidence](evidence/b2-wave-16/w16-dxa-guarded-sim-sizes.json).
+The new suite passed 493 checks across eight CLI runs, including exact aperture
+ends, the four-to-five-byte row boundary, a strided result with out-of-bounds
+fill, and a stock span rejection with no device PHY reads or writes. The original CLI
+suite still passed 275 checks across seven runs. The storage and completion
+helpers passed 398 separate checks. See the [P170 receipt](evidence/b2-wave-16/w16-dxa-guarded-sim.json)
+for the historical five-word release; its sealed build verifier applies to
+its exact configured source.
 
 The backing store is a bounded, deterministic digital simulator. This is
-not host DMA, a deployed runtime, an arbitrary descriptor interpreter, a
+not host DMA, a deployed runtime, an arbitrary descriptor interpreter,
 physical HBM verification, or a bandwidth or timing result.
