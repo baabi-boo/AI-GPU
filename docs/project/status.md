@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **127,786 / 500,000 production lines** (25.56%) and **302,483 separate verification lines**.
-The configured repeat protected metadata proof used [`557937e`](https://github.com/baabi-boo/AI-GPU/commit/557937e3a57716dd1b5b9409fe7d9c146e7d84b7).
+This release tree counts **127,983 / 500,000 production lines** (25.60%) and **303,578 separate verification lines**.
+The configured third-page stock POST proof used [`f6a346f`](https://github.com/baabi-boo/AI-GPU/commit/f6a346f63d8260b506255e8e8b7765ceb3f91dc8).
+The [third-page stock POST proof](evidence/b2-wave-16/w16-dxa-third-post.json) posted, dispatched and retired tickets 320 and 384 without another reset. A first-job completion-write error instead kept both slots owned and prevented ticket 384 from dispatching. See the [third POST guide](third-protected-page-post.md).
+
 The [repeat protected metadata proof](evidence/b2-wave-16/w16-dxa-repeat-metadata.json) reopened a third modeled descriptor page without a reset and staged tickets 320 and 384. Qualification and retirement stayed at 256: the new jobs did not dispatch. A failed replacement write kept the page closed, and a separate failed metadata read denied new staging and retry. See the [repeat lifecycle guide](repeat-protected-metadata.md).
 
 The [generation drain ledger](evidence/b2-wave-16/w16-dxa-generation-ledger.json) independently observed accepted stock work on the cold and warm pages. A genuine matched warm completion error did not earn a new clean seal. A control hid one real retirement only from the ledger: stock still reached ticket 256, but the ledger retained the prior seal at 128. See the [ledger guide](generation-drain-ledger.md).

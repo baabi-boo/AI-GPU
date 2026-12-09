@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P190 release tree has 127,786 verified
-production lines and 302,483 separate verification lines. The configured
-repeat protected metadata proof ran at [`557937e`](https://github.com/baabi-boo/AI-GPU/commit/557937e3a57716dd1b5b9409fe7d9c146e7d84b7). The earlier
+Wave 16 is **in progress**. This P191 release tree has 127,983 verified
+production lines and 303,578 separate verification lines. The configured
+third-page stock POST proof ran at [`f6a346f`](https://github.com/baabi-boo/AI-GPU/commit/f6a346f63d8260b506255e8e8b7765ceb3f91dc8). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P191: Dispatch and retire the third protected pair
+
+The [third-page stock POST proof](evidence/b2-wave-16/w16-dxa-third-post.json) posted, dispatched and retired tickets 320 and 384 without another reset. A first-job completion-write error instead kept both slots owned and prevented ticket 384 from dispatching. See the [third POST guide](third-protected-page-post.md).
 
 ## P190: Prepare a third protected page without reset
 
