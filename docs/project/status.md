@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **112,659 / 500,000 production lines** (22.53%) and **264,914 separate verification lines**.
-The configured guarded gzip TMEM check used [`527509d`](https://github.com/baabi-boo/AI-GPU/commit/527509d54ace0351a65073b747ef96604fd962d8).
+This release tree counts **113,118 / 500,000 production lines** (22.62%) and **266,177 separate verification lines**.
+The configured INT8 tile from TMEM check used [`21df348`](https://github.com/baabi-boo/AI-GPU/commit/21df348bc2000ce5da4e9066c357ee7350ffe524).
+The [opt-in INT8 tile from TMEM](evidence/b2-wave-16/w16-guarded-gzip-tmem-i8-tile.json) passed **16,668**
+modeled read-and-compute checks and **14,196** for CRC rejection.
+A separate **16,672** read-bound comparison changed just one returned byte,
+leaving SRAM unchanged and changing exactly four predicted outputs in one tile row.
+The stock array stayed in its existing broadcast mode. See the [design guide](../../hw/rtl/dxa/v2/I8_TILE_FROM_TMEM.md).
+
 The [opt-in guarded gzip TMEM import](evidence/b2-wave-16/w16-guarded-gzip-tmem-import.json) passed **14,878**
 modeled import/readback checks, plus **13,539** for CRC rejection.
 A separate **14,488** comparison withheld only one write observation:

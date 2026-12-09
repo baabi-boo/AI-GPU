@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P144 release tree has 112,659 verified
-production lines and 264,914 separate verification lines. The configured
-guarded gzip TMEM check ran at [`527509d`](https://github.com/baabi-boo/AI-GPU/commit/527509d54ace0351a65073b747ef96604fd962d8). The earlier
+Wave 16 is **in progress**. This P145 release tree has 113,118 verified
+production lines and 266,177 separate verification lines. The configured
+INT8 tile from TMEM check ran at [`21df348`](https://github.com/baabi-boo/AI-GPU/commit/21df348bc2000ce5da4e9066c357ee7350ffe524). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in INT8 tile from TMEM](evidence/b2-wave-16/w16-guarded-gzip-tmem-i8-tile.json) passed **16,668**
+modeled read-and-compute checks and **14,196** for CRC rejection.
+A separate **16,672** read-bound comparison changed just one returned byte,
+leaving SRAM unchanged and changing exactly four predicted outputs in one tile row.
+The stock array stayed in its existing broadcast mode. See the [design guide](../../hw/rtl/dxa/v2/I8_TILE_FROM_TMEM.md).
 
 The [opt-in guarded gzip TMEM import](evidence/b2-wave-16/w16-guarded-gzip-tmem-import.json) passed **14,878**
 modeled import/readback checks, plus **13,539** for CRC rejection.
