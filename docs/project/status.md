@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **128,346 / 500,000 production lines** (25.67%) and **304,425 separate verification lines**.
-The configured typed third host client used [`662bbf2`](https://github.com/baabi-boo/AI-GPU/commit/662bbf255b0e3b4220ff681d437163f16c947e22).
+This release tree counts **128,656 / 500,000 production lines** (25.73%) and **305,468 separate verification lines**.
+The configured prospective generation allocator used [`673dab1`](https://github.com/baabi-boo/AI-GPU/commit/673dab1265fa4e85e2db204549f2c5125b4d33b9).
+The [prospective generation allocator](evidence/b2-wave-16/w16-dxa-generation-windows.json) mounted in front of the original protected rotate path and verified three contiguous, actually activated windows. It refused stale, gapped, aliased and over-capacity proposals without starting the lower transaction. See the [configuration and limits](dxa-generation-windows.md).
+
 The [typed third host client](evidence/b2-wave-16/w16-dxa-typed-third-client.json) issued the modeled third POST and observed the genuine original completions and retirements at 320 and 384. It uses separate actual activation, checked stage, POST, host grant and retirement witnesses. See the [typed client guide](../../sw/runtime/include/experimental/DXA_THIRD_POST_CLIENT.md).
 
 The [third-page stock POST proof](evidence/b2-wave-16/w16-dxa-third-post.json) posted, dispatched and retired tickets 320 and 384 without another reset. A first-job completion-write error instead kept both slots owned and prevented ticket 384 from dispatching. See the [third POST guide](third-protected-page-post.md).
