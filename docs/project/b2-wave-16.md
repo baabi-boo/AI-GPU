@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P182 release tree has 125,197 verified
-production lines and 294,535 separate verification lines. The configured
-modeled read-error proof ran at [`53136ba`](https://github.com/baabi-boo/AI-GPU/commit/53136ba51be3df106ff9a10b9165d6b694168e70). The earlier
+Wave 16 is **in progress**. This P183 release tree has 125,232 verified
+production lines and 294,880 separate verification lines. The configured
+modeled completion-error proof ran at [`4a2ce5a`](https://github.com/baabi-boo/AI-GPU/commit/4a2ce5af6b3e7f17feda9c33c1443b9da08c3d49). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P183: Exercise a matched modeled host-completion failure
+
+The [modeled completion-error option](evidence/b2-wave-16/w16-dxa-modeled-completion-error.json) returns a matched failed host write response while retaining the original inner CTA byte report. All four response positions were verified. Failure in A left both slots live; failure in B retained A's retirement. Neither case exposed final LSU readback. See the [simulator guide](guarded-simulator.md#inject-one-modeled-host-completion-error).
 
 ## P182: Exercise a paid modeled payload read failure
 

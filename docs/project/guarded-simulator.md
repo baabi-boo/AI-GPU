@@ -190,3 +190,30 @@ are unchanged, and the default stays at 36 bytes. The help text documents
 the new option. The option
 works in both simulator binaries; the configured fault fixtures use the
 wide profile. It has no path to real hardware.
+
+## Inject one modeled host completion error
+
+Append `--model-completion-error 1`, `2`, `3`, or `4` to select a
+one-based response position. Do not combine it with
+`--model-read-error`.
+
+```sh
+./sim/dxa_guarded/dxa-guarded-sim-wide A.le128 A.payload B.le128 B.payload --model-completion-error 2
+make wave16-dxa-guarded-sim-completion-error-test W16_VERILATOR=/path/to/verilator/bin/verilator
+```
+
+This mode returns SLVERR on one real matched response from the modeled
+host completion store. The write address and data must both be accepted;
+the response retains its original ID and modeled delay. A failed B does
+not install the new diagnostic bytes; an older line, if present, stays
+unchanged. The isolated completion-store test verifies this. The optional
+`FAULT` line shows how
+many selected error responses actually paid, zero or one.
+
+In the measured two-slot fixture, positions 1 and 2 selected A's first
+and second accepted B responses. B was staged, but the verified dispatch fence kept
+it from starting. At positions 3 and 4,
+A had retired and B failed its outer completion. The failed slot still
+reported the successful inner CTA work by its original byte counts.
+No failed batch exposed a final LSU readback. This is a simulator-only
+fault, not a hardware failure or rollback guarantee.

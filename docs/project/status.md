@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **125,197 / 500,000 production lines** (25.04%) and **294,535 separate verification lines**.
-The configured modeled read-error proof used [`53136ba`](https://github.com/baabi-boo/AI-GPU/commit/53136ba51be3df106ff9a10b9165d6b694168e70).
+This release tree counts **125,232 / 500,000 production lines** (25.05%) and **294,880 separate verification lines**.
+The configured modeled completion-error proof used [`4a2ce5a`](https://github.com/baabi-boo/AI-GPU/commit/4a2ce5af6b3e7f17feda9c33c1443b9da08c3d49).
+The [modeled completion-error option](evidence/b2-wave-16/w16-dxa-modeled-completion-error.json) returns a matched failed host write response while retaining the original inner CTA byte report. All four response positions were verified. Failure in A left both slots live; failure in B retained A's retirement. Neither case exposed final LSU readback. See the [simulator guide](guarded-simulator.md#inject-one-modeled-host-completion-error).
+
 The [one-shot modeled read-error option](evidence/b2-wave-16/w16-dxa-modeled-read-error.json) reaches the stock fault path without changing the input bytes. A late slot A failure retained 80 acknowledged bytes per selected CTA while B completed. A still completed successfully in the separate case that failed B's first payload read. Both batches retained their original completion reports and exposed no final LSU readback. An armed but unused beat did not change the ordinary result. See the [simulator fault guide](guarded-simulator.md#inject-one-modeled-payload-read-error).
 
 The [wide guarded simulator profile](evidence/b2-wave-16/w16-dxa-guarded-sim-wide.json) raises the opt-in result limit to 96 bytes per selected CTA while preserving the 36-byte default. In the actual stock model, CTA 0 and CTA 2 each returned all 96 plain bytes and 95 raw-Snappy decoded bytes across 16 accepted modeled LSU row replies in total. The default binary rejected the same wide inputs before model traffic; the wide binary still rejected a stock source-span violation. See the [wide simulator guide](guarded-simulator.md#use-the-opt-in-wide-profile).
