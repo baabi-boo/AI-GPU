@@ -88,6 +88,14 @@ PhyMedia::PhyMedia(const MediaConfig& config) noexcept
             return;
         armed_read_target_ = target;
     }
+    if (const auto& failure = config_.one_shot_write_error) {
+        const auto target = location(failure->address);
+        if (failure->address % beat_bytes != 0 || !target ||
+            !store_[*target].writable || store_[*target].preloadable)
+            return;
+        armed_write_target_ = target;
+        writes_before_error_ = failure->writes_before_error;
+    }
     configured_ = true;
 }
 
@@ -190,8 +198,18 @@ bool PhyMedia::accept(std::size_t lane, const PhyCommand& command) noexcept {
             if (command.op == PhyOp::write) {
                 increment(stats_.write_commands);
                 if (index && store_[*index].writable) {
-                    pending.write_location = index;
-                    pending.write_codeword = command.write_codeword;
+                    const bool armed = index == armed_write_target_;
+                    if (armed && writes_before_error_ == 0) {
+                        // A failed write owes an ordinary matched response but
+                        // cannot change storage, even when its token pays.
+                        pending.visible.media_error = true;
+                        pending.write_error_injected = true;
+                        armed_write_target_.reset();
+                    } else {
+                        if (armed) --writes_before_error_;
+                        pending.write_location = index;
+                        pending.write_codeword = command.write_codeword;
+                    }
                 } else {
                     pending.visible.media_error = true;
                 }
@@ -241,6 +259,8 @@ bool PhyMedia::pay(std::size_t lane, std::uint8_t exact_token) noexcept {
         increment(stats_.paid_media_errors);
         if (old->read_error_injected)
             increment(stats_.paid_injected_read_errors);
+        if (old->write_error_injected)
+            increment(stats_.paid_injected_write_errors);
     } else if (old->write_location) {
         auto& cell = store_[*old->write_location];
         cell.codeword = old->write_codeword;

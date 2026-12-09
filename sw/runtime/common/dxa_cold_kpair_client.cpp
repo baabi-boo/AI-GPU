@@ -37,17 +37,18 @@ bool matches(const Offer& a,const Offer& b) {
 Client::Client(Client&& old) noexcept
     : id_(old.id_), bytes_(old.bytes_), payload_(std::move(old.payload_)),
       phase_(old.phase_), outcome_(old.outcome_), generation_(old.generation_),
-      next_beat_(old.next_beat_), last_report_(std::move(old.last_report_)), stop_pending_(old.stop_pending_) {
+      next_beat_(old.next_beat_), last_report_(std::move(old.last_report_)), stop_pending_(old.stop_pending_),
+      write_error_policy_(old.write_error_policy_) {
     // Moving a live actor never leaves a second valid command producer.
     old.phase_=Phase::terminal;
     old.outcome_=Outcome::protocol_fault;
 }
 
-std::optional<Client> Client::create(Identity id,const std::uint8_t* frame,std::size_t bytes) {
+std::optional<Client> Client::create(Identity id,const std::uint8_t* frame,std::size_t bytes,WriteErrorPolicy policy) {
     if(!frame || bytes==0 || bytes>max_frame_bytes || id.epoch==0 ||
        id.prepare_id==0 || id.prepare_id==id.epoch)
         return {};
-    Client candidate(id,bytes);
+    Client candidate(id,bytes,policy);
     constexpr auto offset=frame_begin-source_begin;
     for(std::size_t i=0;i<bytes;++i)
         candidate.payload_[(i+offset)/beat_bytes][(i+offset)%beat_bytes]=frame[i];
@@ -195,6 +196,15 @@ bool Client::receive(const Receipt& receipt) {
             const auto& r=std::get<ExportReport>(receipt);
             if(r.epoch!=id_.epoch || r.descriptor!=id_.descriptor ||
                r.tag!=id_.export_tag || r.dst!=destination) return malformed();
+            if(r.status==4 && write_error_policy_==WriteErrorPolicy::wait_for_stock_close) {
+                // Same priced terminal as the stock optional close binder:
+                // actual failing paid WRITE, not no-write or verifier work.
+                if(r.bytes || !r.write_paid || r.write_status!=5 || !r.write_error || r.write_corrected)
+                    return malformed();
+                if(!commit()) return false;
+                advance(Phase::failed_write_close);
+                return true;
+            }
             if(r.status) return error();
             if(r.bytes!=64 || !r.write_paid || r.write_status ||
                r.write_error || r.write_corrected)
@@ -250,8 +260,9 @@ void Client::observe(const Observations& o,bool retained_offer) {
             if(o.dest_grant_live) advance(Phase::export_offer);
             break;
         case Phase::close_witness:
+        case Phase::failed_write_close:
             if(o.write_close_complete && !o.dest_grant_live) {
-                outcome_=Outcome::complete;
+                outcome_=phase_==Phase::close_witness ? Outcome::complete : Outcome::device_failure;
                 advance(Phase::terminal);
             }
             break;

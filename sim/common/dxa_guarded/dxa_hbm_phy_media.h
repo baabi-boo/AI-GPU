@@ -27,6 +27,11 @@ struct CodewordUpset {
     std::uint32_t address;
     std::uint8_t bit_count; // Exactly 1 or 2 fixed bits in SECDED word zero.
 };
+struct WriteError {
+    std::uint32_t address;
+    // Number of earlier matched writes to admit normally before firing once.
+    std::uint8_t writes_before_error = 0;
+};
 struct MediaConfig {
     std::uint8_t lanes = 0;          // Exactly 2 or 4 for the mounted profiles.
     std::uint16_t latency = 0;       // Positive, bounded modeled payment delay.
@@ -35,6 +40,8 @@ struct MediaConfig {
     std::optional<std::uint32_t> one_shot_read_error{};
     // Same address policy as read_error; the two options are exclusive.
     std::optional<CodewordUpset> one_shot_codeword_upset = std::nullopt;
+    // Optional aligned absolute address in a writable non-preload window.
+    std::optional<WriteError> one_shot_write_error{};
 };
 struct PhyCommand {
     PhyOp op;
@@ -60,6 +67,7 @@ struct MediaStats {
     std::uint64_t paid_media_errors = 0;
     std::uint64_t paid_injected_read_errors = 0; // Subset of paid_media_errors.
     std::uint64_t paid_injected_codewords = 0; // Raw upset, not a PHY error.
+    std::uint64_t paid_injected_write_errors = 0; // Subset of paid_media_errors.
 };
 
 // A clock owner samples visible commands and completions at actual bus
@@ -98,6 +106,7 @@ private:
         Codeword write_codeword{};
         bool read_error_injected = false;
         bool codeword_upset_injected = false;
+        bool write_error_injected = false;
     };
     struct Lane {
         std::array<std::optional<std::uint16_t>, 8> open_rows{};
@@ -115,6 +124,8 @@ private:
     std::size_t used_ = 0;
     std::optional<std::size_t> armed_read_target_;
     std::uint8_t armed_codeword_mask_ = 0;
+    std::optional<std::size_t> armed_write_target_;
+    std::uint8_t writes_before_error_ = 0;
     std::array<Location, max_beats> store_{};
     std::array<Lane, max_lanes> lanes_{};
     MediaStats stats_{};

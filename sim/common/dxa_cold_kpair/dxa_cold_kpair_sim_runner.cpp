@@ -193,14 +193,22 @@ bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
 } // namespace
 
 RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
-                         Identity id,unsigned hold_cycles,std::uint32_t budget) {
+                         Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario) {
     RunResult out;
-    auto client=Client::create(id,bytes,length);
+    const bool error_case=scenario==MediaScenario::fail_destination_write;
+#ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
+    const auto policy=WriteErrorPolicy::wait_for_stock_close;
+#else
+    if(error_case) return out;
+    const auto policy=WriteErrorPolicy::stop_on_report;
+#endif
+    auto client=Client::create(id,bytes,length,policy);
     if(!client || budget<8 || hold_cycles>budget/8) return out;
     backend::MediaConfig cfg;
     cfg.lanes=2;cfg.latency=8;
     cfg.windows[0]={source_begin,source_end,false,true};
     cfg.windows[1]={destination,destination+std::uint32_t(beat_bytes),false,true};
+    if(error_case) cfg.one_shot_write_error=backend::WriteError{destination};
     backend::PhyMedia media(cfg);
     if(!media.good()) return out;
     Tile t;
@@ -215,6 +223,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.reset=0;t.phy_platform_ready=1;
     bool drive_held_boot_data=false;
     bool retained_command=false;
+    bool failed_write_close_owed=false;
     while(client->outcome()==Outcome::running && out.cycles<budget) {
         t.clk=0;
         auto offer=client->present();
@@ -259,7 +268,8 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             (owed==ReportKind::boot && t.source_open) ||
             (owed==ReportKind::import_frame && t.published) ||
             (owed==ReportKind::authorize && t.dest_grant_live) ||
-            (owed==ReportKind::verify && (!t.dest_grant_live || t.write_close_complete));
+            ((owed==ReportKind::verify || owed==ReportKind::export_result) &&
+             (!t.dest_grant_live || t.write_close_complete));
         Observations observed{bool(t.allocation_live),bool(t.source_open),bool(t.published),
             bool(t.dest_grant_live),bool(t.write_close_complete),bool(t.protocol_fault),t.published_epoch};
 
@@ -274,6 +284,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         drive_held_boot_data=retained_command && std::holds_alternative<BootData>(offer->command);
         if(taken) {
             ++out.accepted_commands;
+            if(std::holds_alternative<Verify>(offer->command)) ++out.accepted_verifier_commands;
             if(!client->accept(*offer,next)) out.adapter_fault=true;
         }
         // Use witnesses before processing any newly paid report. A live bit
@@ -289,6 +300,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             held_receipts[k].reset();
             ++out.sampled_report_payments;
             client->receive(*sampled[k]);
+            failed_write_close_owed|=client->failed_write_close_owed();
             // Keep raw transfer count distinct from validated receipt content.
             if(client->last_report() && same_receipt(*client->last_report(),*sampled[k]))
                 out.paid_reports[k]=client->last_report();
@@ -297,8 +309,15 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     }
     out.media=media.stats();
     out.media_idle=media.idle();
-    out.undrained=client->response_ready().has_value() || retained_command || out.adapter_fault || !out.media_idle;
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
+    // Lower INSTALLED is real before the higher policy grant is allowed
+    // to appear. A paid AUTH protocol report may preserve that lower debt
+    // even when dest_grant_live was already masked by the independent fault.
+    const auto& auth_receipt=out.paid_reports[4];
+    const auto* auth=auth_receipt ? std::get_if<AuthorizeReport>(&*auth_receipt) : nullptr;
+    const bool installed_write=auth && auth->config_paid && auth->config_status==0;
+    out.undrained=client->response_ready().has_value() || retained_command || out.adapter_fault ||
+        !out.media_idle || ((failed_write_close_owed || installed_write) && !out.write_closed);
     out.timed_out=client->outcome()==Outcome::running && out.cycles>=budget;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete && (!out.write_closed || out.undrained)))

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 
 namespace {
@@ -22,11 +23,18 @@ const char* label(Outcome outcome) {
 
 int main(int argc,char** argv) {
     using namespace vortex::dxa::cold_kpair;
-    if(argc!=2) {
+    bool inject=false;
+#ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
+    inject=argc==3 && std::strcmp(argv[1],"--fail-destination-write")==0;
+#endif
+    if(argc!=2 && !inject) {
         std::fprintf(stderr,"usage: dxa-cold-kpair-sim INPUT.gz\n");
+#ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
+        std::fprintf(stderr,"   or: dxa-cold-kpair-sim --fail-destination-write INPUT.gz\n");
+#endif
         return 1;
     }
-    std::ifstream in(argv[1],std::ios::binary);
+    std::ifstream in(argv[inject ? 2 : 1],std::ios::binary);
     std::array<std::uint8_t,max_frame_bytes+1> frame{};
     if(!in.is_open()) {
         std::fprintf(stderr,"could not open input file\n");
@@ -39,7 +47,8 @@ int main(int argc,char** argv) {
         return 1;
     }
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
-    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id);
+    const auto scenario=inject ? sim::MediaScenario::fail_destination_write : sim::MediaScenario::clean;
+    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario);
     const ImportReport* imported=result.paid_reports[2] ? std::get_if<ImportReport>(&*result.paid_reports[2]) : nullptr;
     const VerifyReport* verified=result.paid_reports[6] ? std::get_if<VerifyReport>(&*result.paid_reports[6]) : nullptr;
     std::printf("DXA_COLD_KPAIR_SIM outcome=%s cycles=%u commands=%u phy_writes=%llu phy_reads=%llu "
@@ -57,6 +66,18 @@ int main(int argc,char** argv) {
         std::printf("DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),
                     unsigned(imported->tmem_paid),unsigned(imported->row_qualified));
+    if(inject && result.paid_reports[5]) {
+        const auto& failed=std::get<ExportReport>(*result.paid_reports[5]);
+        std::printf("DXA_COLD_KPAIR_EXPORT epoch=%u descriptor=%u dst=%llu tag=%u status=%u "
+                    "bytes=%u write_status=%u write_paid=%u write_error=%u corrected=%u "
+                    "export_held=%u verifier_commands=%u issued_phy_writes=%llu injected_write_errors=%llu\n",
+                    unsigned(failed.epoch),unsigned(failed.descriptor),static_cast<unsigned long long>(failed.dst),
+                    unsigned(failed.tag),unsigned(failed.status),unsigned(failed.bytes),unsigned(failed.write_status),
+                    unsigned(failed.write_paid),unsigned(failed.write_error),unsigned(failed.write_corrected),
+                    unsigned(result.held_report_samples[5]),result.accepted_verifier_commands,
+                    static_cast<unsigned long long>(result.media.write_commands),
+                    static_cast<unsigned long long>(result.media.paid_injected_write_errors));
+    }
     if(result.outcome==Outcome::complete) return 0;
     return result.outcome==Outcome::device_failure ? 2 : 1;
 }

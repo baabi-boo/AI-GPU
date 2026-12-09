@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver):
+def build(source,config,out,ver,write_error_close):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -66,10 +66,12 @@ def build(source,config,out,ver):
     vr=(ver.parent/"../share/verilator").resolve(strict=True)
     rtl=source/RTL; obj=out/"obj"
     vlt=source/"hw/unittest/verilator.vlt.in"
+    parameters=["-GALLOW_EXPORT_WRITE_MEDIA_CLOSE=1'b1"] if write_error_close else []
+    host_definitions=["-DAIGPU_DXA_STOCK_WRITE_ERROR_CLOSE=1"] if write_error_close else []
     argv=[ver,"--cc","--assert","--language","1800-2012","--x-initial","unique","--x-assign","unique",
           "-Wall","-DASSERTIONS","-DSIMULATION","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
           *("-I"+str(x) for x in (config/"hw",rtl,rtl/"libs",rtl/"tmem",rtl/"tcu/v2")),
-          vlt,"--Mdir",obj,"--top-module",TOP,"--output-split","20000",*ordered]
+          vlt,"--Mdir",obj,"--top-module",TOP,*parameters,"--output-split","20000",*ordered]
     raw=run("product-translate",argv,230)
     if re.search(rb"(?im)^\s*%(?:warning|error)",raw):
         raise RuntimeError("unexpected product RTL frontend diagnostics")
@@ -84,12 +86,17 @@ def build(source,config,out,ver):
                 raise ValueError("unexpected Verilator source record")
             observed[role]=h(role)
         elif line.startswith("C "):
-            invoked.append(shlex.split(shlex.split(line)[1]))
+            record=shlex.split(line)
+            if len(record)!=2:
+                raise ValueError("unexpected Verilator command record")
+            # The record is one quoted display string, not a shell command.
+            # In particular the apostrophe in an SV-width override is literal.
+            invoked.append(record[1])
     tools=(ver.with_name("verilator_bin"),vr/"include/verilated_std.sv",vr/"include/verilated_std_waiver.vlt")
     implicit=(rtl/"VX_scope.vh",rtl/"VX_platform.vh")
     expected={path:digest for path,(_,digest) in zip(ordered,manifest,strict=True)}
     expected.update({role:h(role) for role in (*tools,*implicit,vlt)})
-    if observed!=expected or invoked!=[list(map(str,argv[1:]))]:
+    if observed!=expected or invoked!=[" ".join(map(str,argv[1:]))]:
         raise ValueError("actual product RTL role set or argv changed")
     include=vr/"include"
     cpp_roles=[
@@ -102,7 +109,7 @@ def build(source,config,out,ver):
     for cpp in cpp_roles:
         target=out/(cpp.stem+".o")
         run("compile-"+cpp.stem,["/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
-            "-I"+str(obj),"-I"+str(source/"sw/runtime/include"),"-isystem",include,
+            *host_definitions,"-I"+str(obj),"-I"+str(source/"sw/runtime/include"),"-isystem",include,
             "-isystem",include/"vltstd","-c",cpp,"-o",target])
         compiled.append(target)
     fragment=out/"split-no-pch.mk"
@@ -136,7 +143,7 @@ def build(source,config,out,ver):
         raise ValueError("source changed while building")
     if any(h(role)!=digest for role,digest in observed.items()):
         raise ValueError("verified RTL source or tool changed while building")
-    receipt=dict(source_head=head,manifest_sha256=h(source/SIM/"product-rtl.json"),
+    receipt=dict(source_head=head,write_error_close=write_error_close,manifest_sha256=h(source/SIM/"product-rtl.json"),
                  ordered_rtl=[str(p.relative_to(source)) for p in ordered],
                  actual_opens={str(p):v for p,v in observed.items()},
                  cpp_roles={str(p.relative_to(source)):h(p) for p in cpp_roles},
@@ -149,8 +156,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for role in ("source","configured","output","verilator"):
         p.add_argument("--"+role,type=Path,required=True)
+    p.add_argument("--write-error-close",action="store_true",
+                   help="compile the optional stock close on a failed output write")
     a=p.parse_args()
-    build(*(Path.resolve(role,strict=True) for role in (a.source,a.configured,a.output,a.verilator)))
+    roles=(a.source,a.configured,a.output,a.verilator)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close)
 
 
 if __name__=="__main__":

@@ -86,6 +86,7 @@ using Receipt = std::variant<PrepareReport,BootReport,ImportReport,ComputeReport
 
 enum class ReportKind { prepare, boot, import_frame, compute, authorize, export_result, verify };
 enum class Outcome { running, complete, device_failure, protocol_fault };
+enum class WriteErrorPolicy { stop_on_report, wait_for_stock_close };
 
 struct Observations {
     bool allocation_live, source_open, published, dest_grant_live, write_close_complete, protocol_fault;
@@ -104,12 +105,14 @@ public:
     Client(Client&&) noexcept;
     Client& operator=(Client&&)=delete;
 
-    static std::optional<Client> create(Identity, const std::uint8_t* frame, std::size_t bytes);
+    static std::optional<Client> create(Identity, const std::uint8_t* frame, std::size_t bytes,
+                                        WriteErrorPolicy=WriteErrorPolicy::stop_on_report);
 
     Outcome outcome() const { return outcome_; }
     const std::optional<Receipt>& last_report() const { return last_report_; }
     std::optional<Offer> present() const;
     std::optional<ReportKind> response_ready() const;
+    bool failed_write_close_owed() const { return phase_==Phase::failed_write_close; }
 
     // Only call these for real edge payments. Commit any taken command
     // before delivering the corresponding registered receipt.
@@ -124,9 +127,9 @@ private:
         prepare_offer, prepare_response, allocation_witness, boot_offer, boot_data, boot_response,
         source_witness, import_offer, import_response, import_witness,
         compute_offer, compute_response, authorize_offer, authorize_response, grant_witness,
-        export_offer, export_response, verify_offer, verify_response, close_witness, terminal
+        export_offer, export_response, verify_offer, verify_response, close_witness, failed_write_close, terminal
     };
-    Client(Identity id,std::size_t bytes) : id_(id),bytes_(bytes) {}
+    Client(Identity id,std::size_t bytes,WriteErrorPolicy policy) : id_(id),bytes_(bytes),write_error_policy_(policy) {}
     void advance(Phase);
     bool fail(Outcome);
 
@@ -139,6 +142,7 @@ private:
     unsigned next_beat_=0;
     std::optional<Receipt> last_report_;
     bool stop_pending_=false;
+    WriteErrorPolicy write_error_policy_;
 };
 
 } // namespace vortex::dxa::cold_kpair

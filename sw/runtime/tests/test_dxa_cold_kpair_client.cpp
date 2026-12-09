@@ -56,21 +56,25 @@ void ready_to_import(Client& c,const std::array<std::uint8_t,151>& bytes) {
     c.observe({true,true,false,false,false,false,0});
 }
 
+void prepare_export(Client& c,const std::array<std::uint8_t,151>& bytes) {
+    ready_to_import(c,bytes);
+    const auto in=accept<Import>(c);
+    require(in.address==frame_begin && in.bytes==bytes.size() && in.tag==id.import_tag,"import range/cookie changed");
+    require(c.receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true}) && !c.present(),
+            "import response was mistaken for paid publication");
+    c.observe({true,true,true,false,false,false,id.epoch});
+    require(accept<Compute>(c).descriptor==id.descriptor &&
+            c.receive(ComputeReport{id.epoch,id.descriptor,0,0,0xff,true,true,true}),"compute take/pay");
+    accept<Authorize>(c);
+    require(c.receive(AuthorizeReport{id.epoch,0x9d,0,0,true}) && !c.present(),"configuration report bypassed live grant");
+    c.observe({true,true,true,true,false,false,id.epoch});
+    accept<Export>(c);
+}
+
 void good_path(const std::array<std::uint8_t,151>& bytes) {
     auto c=Client::create(id,bytes.data(),bytes.size());
     require(c.has_value(),"valid frame rejected");
-    ready_to_import(*c,bytes);
-    const auto in=accept<Import>(*c);
-    require(in.address==frame_begin && in.bytes==bytes.size() && in.tag==id.import_tag,"import range/cookie changed");
-    require(c->receive(ImportReport{id.epoch,id.import_tag,0,0,0,3,3,true}) && !c->present(),
-            "import response was mistaken for paid publication");
-    c->observe({true,true,true,false,false,false,id.epoch});
-    require(accept<Compute>(*c).descriptor==id.descriptor &&
-            c->receive(ComputeReport{id.epoch,id.descriptor,0,0,0xff,true,true,true}),"compute take/pay");
-    accept<Authorize>(*c);
-    require(c->receive(AuthorizeReport{id.epoch,0x9d,0,0,true}) && !c->present(),"configuration report bypassed live grant");
-    c->observe({true,true,true,true,false,false,id.epoch});
-    accept<Export>(*c);
+    prepare_export(*c,bytes);
     require(c->receive(ExportReport{id.epoch,destination,id.descriptor,id.export_tag,0,64,0,true,false,false}),
             "valid export receipt lost");
     accept<Verify>(*c);
@@ -156,6 +160,38 @@ void negative_paths(const std::array<std::uint8_t,151>& bytes) {
                 "late fault erased actual boot protocol payment");
     }
 }
+void failed_write_close(const std::array<std::uint8_t,151>& bytes) {
+    const ExportReport fail{id.epoch,destination,id.descriptor,id.export_tag,4,0,5,true,true,false};
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::wait_for_stock_close);
+        prepare_export(*c,bytes);
+        c->observe({true,true,true,true,false,false,id.epoch});
+        require(c->response_ready()==ReportKind::export_result && !c->failed_write_close_owed(),
+                "a held report was misread as close authority");
+        require(c->receive(fail) && c->outcome()==Outcome::running && c->failed_write_close_owed() &&
+                !c->present() && !c->response_ready(),"a paid WRITE error opened a verify request");
+        c->observe({true,true,true,true,false,false,id.epoch});
+        require(c->outcome()==Outcome::running,"live write grant was mistaken for cleanup");
+        c->observe({true,true,true,false,true,false,id.epoch});
+        require(c->outcome()==Outcome::device_failure && !c->failed_write_close_owed() &&
+                c->last_report() && std::get<ExportReport>(*c->last_report()).write_status==5,
+                "stock close altered the paid error");
+    }
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size(),WriteErrorPolicy::wait_for_stock_close);
+        prepare_export(*c,bytes);
+        auto malformed=fail;
+        malformed.write_paid=false;
+        require(!c->receive(malformed) && c->outcome()==Outcome::protocol_fault &&
+                !c->failed_write_close_owed() && !c->present(),"unpaid failed WRITE authorized close");
+    }
+    {
+        auto c=Client::create(id,bytes.data(),bytes.size());
+        prepare_export(*c,bytes);
+        require(!c->receive(fail) && c->outcome()==Outcome::device_failure &&
+                !c->failed_write_close_owed() && !c->present(),"default host changed error policy");
+    }
+}
 }
 
 int main() {
@@ -166,6 +202,7 @@ int main() {
         require(!Client::create(id,payload.data(),max_frame_bytes+1),"oversize frame was accepted");
         good_path(payload);
         negative_paths(payload);
+        failed_write_close(payload);
         std::printf("P219_TYPED_COLD_CLIENT_PASS checks=%u\n",checks);
         return 0;
     } catch(const std::exception& e) {

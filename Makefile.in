@@ -3804,4 +3804,31 @@ wave16-dxa-guarded-cold-client:
 	    "$$src/common/dxa_cold_kpair_client.cpp" "$$src/tests/test_dxa_cold_kpair_client.cpp" \
 	    -o "$$out/client"; \
 	"$$out/client" >"$$out/run.log"; \
-	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=492' "$$out/run.log"
+	grep -Fx 'P219_TYPED_COLD_CLIENT_PASS checks=1173' "$$out/run.log"
+
+.PHONY: wave16-dxa-guarded-cold-output-write-error wave16-dxa-modeled-output-write-error
+wave16-dxa-guarded-cold-output-write-error:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --write-error-close \
+	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P220 file-fed cold K-pair simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_sim.py" \
+	    --source "$(VORTEX_HOME)" --binary "$$binary" --output "$$out/clean-file-proof"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_write_error.py" \
+	    --binary "$$binary" --clean-proof "$$out/clean-file-proof" --output "$$out/write-error-proof"
+
+wave16-dxa-modeled-output-write-error:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	media="$(VORTEX_HOME)/sim/common/dxa_guarded"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -I"$$media" \
+	    "$$media/dxa_hbm_phy_media.cpp" "$$dv/test_dxa_sim_phy_media_write_error.cpp" -o "$$out/media"; \
+	"$$out/media" >"$$out/run.log"; \
+	grep -Fx 'P220_MODELED_WRITE_ERROR_PASS checks=92 cases=3' "$$out/run.log"
