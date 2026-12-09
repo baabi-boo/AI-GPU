@@ -80,8 +80,9 @@ void report(const sim::SimulationResult& r) {
             if(!r.load[i][c])
                 continue;
             std::cout<<"READBACK slot="<<i<<" cta="<<2*c<<" bytes="<<std::hex<<std::setfill('0');
-            for(const auto byte:*r.load[i][c])
-                std::cout<<std::setw(2)<<unsigned(byte);
+            const auto& load=*r.load[i][c];
+            for(std::size_t byte=0;byte<load.size;++byte)
+                std::cout<<std::setw(2)<<unsigned(load.bytes[byte]);
             std::cout<<std::dec<<std::setfill(' ')<<'\n';
         }
     }
@@ -92,7 +93,7 @@ void report(const sim::SimulationResult& r) {
 int main(int argc,char** argv) {
     constexpr const char* usage="Usage: dxa-guarded-sim A.le128 A.payload B.le128 B.payload\n"
         "Provide two 128-byte canonical LE128 records and two 384-byte payload images.\n"
-        "Scope: one modeled batch of two rank-one, uncompressed five-word records.\n";
+        "Scope: two rank-one, uncompressed records; 1-36 bytes each, with 8-, 16- or 32-bit elements.\n";
     if(argc==2 && std::string_view(argv[1])=="--help") {
         std::cout<<usage;
         return 0;

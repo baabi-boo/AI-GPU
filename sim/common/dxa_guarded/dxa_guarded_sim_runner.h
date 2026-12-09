@@ -11,9 +11,12 @@
 namespace vortex::dxa::sim {
 
 inline constexpr std::size_t payload_width = 384;
-inline constexpr std::size_t result_width = 20;
+inline constexpr std::size_t max_result_bytes = 36;
 using Payload = std::array<std::uint8_t, payload_width>;
-using Readback = std::array<std::uint8_t, result_width>;
+struct Readback {
+    std::array<std::uint8_t, max_result_bytes> bytes{};
+    std::size_t size = 0;
+};
 
 enum class SimulationStatus : std::uint8_t {
     complete, rejected, malformed_input, poisoned, cycle_limit

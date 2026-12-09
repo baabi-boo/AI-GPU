@@ -37,15 +37,19 @@ def doc(f,value):
 def checked(pins):
     for p,digest in pins.items():need(h(p)==digest,f"changed role {p}")
 
-def run(a):
+def run(a,*,pins=PINS,evidence=EVIDENCE,extension=None):
     src,build,out,ver=(Path(getattr(a,k)).resolve(strict=True) for k in ("source_root","build_root","out_dir","verilator"))
-    need(PINS is not None and EVIDENCE is not None,"unsealed P170 receipt")
+    need(pins is not None and evidence is not None,"unsealed P170 receipt")
     need(not build.is_relative_to(src) and out.is_relative_to(build) and out!=build and not any(out.iterdir()),
          "requires a fresh configured evidence directory")
-    need(h(src/OLD)==PINS[OLD.as_posix()],"unbound inherited runner")
+    need(h(src/OLD)==pins[OLD.as_posix()],"unbound inherited runner")
     stock=runpy.run_path(str(src/OLD))
-    roles={Path(n):v for n,v in (stock["PINNED_SOURCE"]|PINS).items()}
-    roles[Path(__file__).resolve().relative_to(src)]=h(Path(__file__).resolve())
+    roles={Path(n):v for n,v in (stock["PINNED_SOURCE"]|pins).items()}
+    helper=Path(__file__).resolve()
+    roles.setdefault(helper.relative_to(src),h(helper))
+    if extension is not None:
+        wrapper=extension["runner"]
+        roles[wrapper.relative_to(src)]=h(wrapper)
     bound={src/p:v for p,v in roles.items()}
     checked(bound)
     prior=runpy.run_path(str(src/stock["PRIOR"]))
@@ -61,7 +65,7 @@ def run(a):
          "unexpected inherited compiler support")
     support[inc/"verilated.mk"]=prior["MAKE_RULES_SHA"]
     native={Path(n).resolve(strict=True):v for n,v in
-        (shared["NATIVE_EXECUTABLES"]|prior["AUX_TOOLS"]|EVIDENCE["extra_native"]).items()}
+        (shared["NATIVE_EXECUTABLES"]|prior["AUX_TOOLS"]|evidence["extra_native"]).items()}
     checked(kit_pins|support|native)
 
     app=build/"sim/dxa_guarded"; state=app/".dxa-guarded-sim"; model_dir=state/"obj"
@@ -83,17 +87,25 @@ def run(a):
             self.app_peak=max(getattr(self,"app_peak",0),work)
     scope=NamedScope(out,env)
     head=prior["checkout"](scope,src,roles,"before")
-    pat=rb"^P170 command-line artifacts: (.*)$"
-    log=scope.exec("cli-entry",("/usr/bin/make","-C",build,"-j1","wave16-dxa-guarded-sim-test",
+    target="wave16-dxa-guarded-sim-test" if extension is None else extension["target"]
+    log=scope.exec("cli-entry",("/usr/bin/make","-C",build,"-j1",target,
         "W16_VERILATOR="+str(ver),"CXX=/usr/bin/g++","AR=/usr/bin/ar"),out,maximum=480)
-    need(log.splitlines().count(b"PASS p170_standalone_guarded_sim checks=275 runs=7")==1,
-         "missing exact public CLI integral verification")
-    destinations=re.findall(pat,log,re.M)
-    need(len(destinations)==1,"ambiguous CLI evidence path")
-    cases=Path(os.fsdecode(destinations[0]))
-    need(cases.resolve(strict=True)==cases and cases.is_relative_to(app) and cases.name=="results","unbound CLI directory")
-    test_inputs={p.name:h(p) for p in cases.iterdir() if p.is_file()}
-    need(test_inputs==EVIDENCE["cli_files"],"fresh file inputs or actual CLI receipts differ")
+    def cli_evidence(marker,artifact,expected):
+        need(log.splitlines().count(marker)==1,"missing exact public CLI verification "+target)
+        destinations=re.findall(rb"^"+re.escape(artifact)+rb": (.*)$",log,re.M)
+        need(len(destinations)==1,"ambiguous CLI evidence path")
+        cases=Path(os.fsdecode(destinations[0]))
+        need(cases.resolve(strict=True)==cases and cases.is_relative_to(app) and cases.name=="results",
+             "unbound CLI directory")
+        roles={p.name:h(p) for p in cases.iterdir()}
+        need(roles==expected,"fresh file inputs or actual CLI receipts differ")
+        return cases,roles
+    cases,test_inputs=cli_evidence(b"PASS p170_standalone_guarded_sim checks=275 runs=7",
+        b"P170 command-line artifacts",evidence["cli_files"])
+    size_cases=size_inputs=None
+    if extension is not None:
+        size_cases,size_inputs=cli_evidence(extension["marker"],extension["artifact"],extension["cli_files"])
+        need(size_cases!=cases,"distinct CLI test directories required")
     need(re.match(rb"Verilator 5\.050(?:\s|$)",(state/"version.log").read_bytes()),"wrong actual translator")
     legacy=runpy.run_path(str(src/stock["STOCK"]))
     warn=legacy["stock_checker"](src/stock["TOOLS"],roles[stock["TOOLS"]])
@@ -122,7 +134,7 @@ def run(a):
         p=Path(f[-1]);need(p in opened and p not in actual and p.stat().st_size==int(f[1]),"unbound standalone open")
         actual[p]=h(p)
     need(actual==opened and len(actual)==85,"wrong actual frontend closure")
-    need(h(model_dir/(MODEL+".h"))==EVIDENCE["header"],"generated stock shim ABI drift")
+    need(h(model_dir/(MODEL+".h"))==evidence["header"],"generated stock shim ABI drift")
     need(not any(p.name.endswith((".gch",".pch","__ALL.cpp")) for p in model_dir.iterdir()),"unexpected unity/PCH")
 
     package={}
@@ -154,7 +166,7 @@ def run(a):
             p=(state/role).resolve(strict=True)
             need(p.parent==model_dir and role not in deps and p.suffix==".o","unbound model recipe role")
             deps[role]=h(p.with_suffix(".d"))
-    need(len(deps)==29 and sha256(json.dumps(deps,sort_keys=True,indent=2).encode()).hexdigest()==EVIDENCE["deps"],
+    need(len(deps)==29 and sha256(json.dumps(deps,sort_keys=True,indent=2).encode()).hexdigest()==evidence["deps"],
          "different model compilation prerequisites")
 
     consumer_roles={}
@@ -180,9 +192,12 @@ def run(a):
         "-Wsign-conversion","-Werror","-pedantic-errors","-I"+str(src/SIM),src/UNIT,
         state/"dxa_hbm_phy_media.o",state/"dxa_guarded_completion_store.o","-o",unit),out,maximum=90)
     unit_log=scope.exec("unit",(unit,),out,maximum=90)
-    need(sha256(unit_log).hexdigest()==EVIDENCE["unit"],"actual helper unit differs from direct")
+    need(sha256(unit_log).hexdigest()==evidence["unit"],"actual helper unit differs from direct")
     proof=out/"cli-proof"; proof.mkdir()
     for f in sorted(cases.iterdir()): shutil.copy2(f,proof/f.name)
+    if size_cases is not None:
+        scoped=proof/"size-cases"; scoped.mkdir()
+        for f in sorted(size_cases.iterdir()): shutil.copy2(f,scoped/f.name)
     shutil.copy2(elf,proof/"dxa-guarded-sim")
     need(h(proof/"dxa-guarded-sim")==h(elf),"wrong archive ELF")
     doc(proof/"read-roles.json",{str(p):v for p,v in actual.items()})
@@ -193,18 +208,20 @@ def run(a):
     # bytes in the verified archive. Removing the scoped obj after archive
     # does not affect the already linked executable or the separate unit.
     model_dir.rename(proof/"obj")
-    need(h(proof/"obj"/(MODEL+".h"))==EVIDENCE["header"],"object custody lost the actual ABI")
+    need(h(proof/"obj"/(MODEL+".h"))==evidence["header"],"object custody lost the actual ABI")
     receipt=shared["archive_phase"](scope,"cli-proof")
     need(prior["checkout"](scope,src,roles,"after")==head,"configured snapshot diverged")
     checked(bound|kit_pins|support|native)
     doc(out/"summary.json",{"outcome":"pass","checkout_head":head,"steps":scope.steps,
         "ordered_hdl":53,"actual_opens":85,"actual_compiler_dependencies":len(deps),
         "consumer_dependency_sha256":consumer_roles,"binary_sha256":h(elf),"cli_file_sha256":test_inputs,
+        **({"size_cli_file_sha256":size_inputs} if size_inputs is not None else {}),
         "helper_unit_stdout_sha256":sha256(unit_log).hexdigest(),"helper_unit_binary_sha256":h(unit),
         "packages":package,"custody":receipt,"storage":{"initial_available_bytes":scope.start,
         "minimum_sampled_available_bytes":scope.min_free,"maximum_sampled_artifact_bytes":scope.peak,
         "maximum_sampled_app_bytes":scope.app_peak}})
-    print(f"P170 configured evidence: {out/'summary.json'}")
+    milestone="P170" if extension is None else extension["milestone"]
+    print(f"{milestone} configured evidence: {out/'summary.json'}")
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)

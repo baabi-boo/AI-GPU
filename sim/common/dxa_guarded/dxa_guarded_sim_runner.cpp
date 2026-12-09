@@ -13,8 +13,15 @@ namespace client_api = transport_client;
 namespace batch = guarded_batch;
 constexpr std::uint64_t cycle_limit = 16'000;
 constexpr std::array<std::uint32_t, 2> payload_base{0x200,0x480};
+// These are the stock queue's two byte windows, not independent allocator state.
 constexpr std::array<std::uint16_t, 2> destination{0x03c,0x13c};
+constexpr std::array<std::uint16_t, 2> destination_end{0x060,0x160};
+constexpr std::size_t lsu_row_bytes = 32;
+static_assert(destination_end[0]-destination[0]==max_result_bytes
+    && destination_end[1]-destination[1]==max_result_bytes);
+static_assert(destination_end[0]<destination[1] && destination_end[1]<=4096);
 constexpr std::array<unsigned, 2> selected_ctas{0,2};
+constexpr auto selected_mask = (1u<<selected_ctas[0]) | (1u<<selected_ctas[1]);
 
 MediaConfig metadata_layout() noexcept {
     MediaConfig layout{};
@@ -34,8 +41,12 @@ MediaConfig device_layout() noexcept {
 }
 
 bool profile_accepts(const le128::Descriptor& d) noexcept {
-    return d.rank == 1 && d.element_log2 == 2 && d.expected_bytes == result_width
-        && d.axes[0].extent == 5 && !d.swizzle && !d.im2col && !d.compressed;
+    // Eight-byte elements cannot start at either stock destination (both
+    // are four-byte aligned). Leave source containment to the guarded RTL.
+    if (d.rank != 1 || d.element_log2 > 2 || d.swizzle || d.im2col || d.compressed)
+        return false;
+    const auto bytes = std::uint32_t{d.axes[0].extent} << d.element_log2;
+    return bytes != 0 && bytes <= max_result_bytes && d.expected_bytes == bytes;
 }
 
 template<std::size_t N, typename Wide>
@@ -344,28 +355,46 @@ class Engine {
         return std::nullopt;
     }
 
-    void copy_real_readback(SimulationResult& r) {
-        for(std::size_t j=0;j<2;++j) {
-            if(!r.reports[j] || !r.reports[j]->original.success)
-                continue;
+    void copy_real_readback(SimulationResult& r,const std::array<batch::Job,2>& jobs) {
+        decltype(r.load) load{};
+        // Only expose a complete set of verified readbacks. The original
+        // reports are retained separately even if this readout cannot finish.
+        for(std::size_t j=0;j<jobs.size();++j) {
+            const auto size=std::size_t{jobs[j].descriptor.expected_bytes};
+            const auto& report=r.reports[j];
+            if (!report || !report->original.success || !report->service.child_valid
+                || report->service.aggregate_cta_mask!=selected_mask
+                || report->service.aggregate_notified_mask!=selected_mask
+                || report->service.committed_bytes[0]!=size || report->service.committed_bytes[1]!=0
+                || report->service.committed_bytes[2]!=size) {
+                model_fault_=true;
+                return;
+            }
+            const std::size_t end=destination[j]+size;
+            if (size==0 || size>max_result_bytes || end>destination_end[j]) {
+                model_fault_=true;
+                return;
+            }
             for(std::size_t c=0;c<selected_ctas.size();++c) {
-                const auto first=static_cast<std::uint8_t>(destination[j]/32);
-                const auto tag=static_cast<std::uint8_t>(0xc0+4*j+2*c);
-                const auto lo=read_row(selected_ctas[c],first,tag);
-                const auto hi=read_row(selected_ctas[c],static_cast<std::uint8_t>(first+1),static_cast<std::uint8_t>(tag+1));
-                if(!lo || !hi) {
-                    r.status=model_fault_?SimulationStatus::poisoned:SimulationStatus::cycle_limit;
-                    return;
-                }
+                auto current=std::size_t{destination[j]};
+                auto tag=static_cast<std::uint8_t>(0xc0+4*j+2*c);
                 Readback bytes{};
-                const auto offset=std::size_t{destination[j]}%32;
-                for(std::size_t i=0;i<bytes.size();++i) {
-                    const auto at=offset+i;
-                    bytes[i]=at<32?(*lo)[at]:(*hi)[at-32];
+                while(current<end) {
+                    const auto row=read_row(selected_ctas[c],static_cast<std::uint8_t>(current/lsu_row_bytes),tag++);
+                    if (!row) {
+                        r.status=model_fault_?SimulationStatus::poisoned:SimulationStatus::cycle_limit;
+                        return;
+                    }
+                    const auto offset=current%lsu_row_bytes;
+                    const auto take=std::min(end-current,lsu_row_bytes-offset);
+                    std::copy_n(row->data()+offset,take,bytes.bytes.data()+bytes.size);
+                    bytes.size+=take;
+                    current+=take;
                 }
-                r.load[j][c]=bytes;
+                load[j][c]=bytes;
             }
         }
+        r.load=load;
     }
 
 public:
@@ -398,7 +427,7 @@ public:
         }
         result.reports=client_.completed();
         result.ingress=client_.session().staged();
-        if(result.status==SimulationStatus::complete)copy_real_readback(result);
+        if(result.status==SimulationStatus::complete)copy_real_readback(result,jobs);
         if(model_fault_)result.status=SimulationStatus::poisoned;
         result.cycles=cycles_;
         result.metadata=metadata_.stats();
