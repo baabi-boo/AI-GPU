@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P217 release tree has 131,369 verified
-production lines and 320,266 separate verification lines. The configured
-guarded cold source upload proof ran at [`fa1d822`](https://github.com/baabi-boo/AI-GPU/commit/fa1d8228b358973a11b002137581576caad2aafa). The earlier
+Wave 16 is **in progress**. This P218 release tree has 131,669 verified
+production lines and 320,512 separate verification lines. The configured
+guarded cold product tile proof ran at [`99ef999`](https://github.com/baabi-boo/AI-GPU/commit/99ef999ab64ea56b899adc76a2eee5f45659ab5e). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P218: Compose an optional guarded cold K-pair product tile
+
+The [optional guarded cold tile](evidence/b2-wave-16/w16-dxa-guarded-cold-product-tile.json) composes source upload, stock TMEM, export and verified close behind the product interface, without exposing the raw guard or allocation authority. See [the replay guide](dxa-guarded-cold-product-tile.md).
 
 ## P217: Upload and verify input through the stock guard before importing
 
