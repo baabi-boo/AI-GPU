@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P145 release tree has 113,118 verified
-production lines and 266,177 separate verification lines. The configured
-INT8 tile from TMEM check ran at [`21df348`](https://github.com/baabi-boo/AI-GPU/commit/21df348bc2000ce5da4e9066c357ee7350ffe524). The earlier
+Wave 16 is **in progress**. This P146 release tree has 114,171 verified
+production lines and 267,769 separate verification lines. The configured
+I32 tile writeback check ran at [`6707b06`](https://github.com/baabi-boo/AI-GPU/commit/6707b062ac23fa2b724462614d6cefa206a23cf5). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in I32 tile writeback](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-writeback.json) passed **25,535**
+modeled store-and-readback checks and **20,236** for CRC rejection.
+The separately compiled **25,591** comparison still completed all eight
+real modeled result writes, but hiding one write observation from the result
+owner blocked result publication and readback over the measured interval. See the [guide](../../hw/rtl/dxa/v2/I32_TILE_WRITEBACK.md).
 
 The [opt-in INT8 tile from TMEM](evidence/b2-wave-16/w16-guarded-gzip-tmem-i8-tile.json) passed **16,668**
 modeled read-and-compute checks and **14,196** for CRC rejection.

@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **113,118 / 500,000 production lines** (22.62%) and **266,177 separate verification lines**.
-The configured INT8 tile from TMEM check used [`21df348`](https://github.com/baabi-boo/AI-GPU/commit/21df348bc2000ce5da4e9066c357ee7350ffe524).
+This release tree counts **114,171 / 500,000 production lines** (22.83%) and **267,769 separate verification lines**.
+The configured I32 tile writeback check used [`6707b06`](https://github.com/baabi-boo/AI-GPU/commit/6707b062ac23fa2b724462614d6cefa206a23cf5).
+The [opt-in I32 tile writeback](evidence/b2-wave-16/w16-guarded-gzip-tmem-i32-writeback.json) passed **25,535**
+modeled store-and-readback checks and **20,236** for CRC rejection.
+The separately compiled **25,591** comparison still completed all eight
+real modeled result writes, but hiding one write observation from the result
+owner blocked result publication and readback over the measured interval. See the [guide](../../hw/rtl/dxa/v2/I32_TILE_WRITEBACK.md).
+
 The [opt-in INT8 tile from TMEM](evidence/b2-wave-16/w16-guarded-gzip-tmem-i8-tile.json) passed **16,668**
 modeled read-and-compute checks and **14,196** for CRC rejection.
 A separate **16,672** read-bound comparison changed just one returned byte,
