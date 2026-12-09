@@ -68,7 +68,12 @@ def run(a):
     config=(build/"config.mk").read_text()
     need(re.search(r"^PROFILE\s*[:+?]?=\s*aigpu-b2-tile\s*$",config,re.M)
          and re.search(r"^XLEN\s*[:+?]?=\s*64\s*$",config,re.M),"not exact B2 RV64 profile")
-    if a.initial_scoped_claim:
+    mounted_claim=a.initial_scoped_claim or a.handoff_post_transport
+    if a.handoff_post_transport:
+        profile="P209"
+        manifest=DV/"p209_handoff_post_transport_manifest.json"
+        expected_manifest="6ee9882479f1656cbbfaa8f23002d004039a4fd8661911040961ff25e7040c98"
+    elif a.initial_scoped_claim:
         profile = "P208"
         manifest=DV/"p208_scoped_writer_route_claim_manifest.json"
         expected_manifest="bacb1fe87046cc38a695871b89bdbfcee227418308675430663bbe0d9f78001f"
@@ -80,7 +85,7 @@ def run(a):
         profile = "P206"
         manifest=DV/"p206_shared_post_writer_manifest.json"
         expected_manifest="eaf98ef00e1922d850d62b85ebc63e81e8f1cdee8241127fafdd0215d6653bca"
-    open_count, order_count = (98,66) if a.initial_scoped_claim else (97,65)
+    open_count, order_count = (99,67) if a.handoff_post_transport else (98,66) if mounted_claim else (97,65)
     need(digest(source/manifest)==expected_manifest,f"exact {profile} source manifest changed")
     data=json.loads((source/manifest).read_text())
     evidence=data["evidence"]
@@ -294,7 +299,7 @@ def run(a):
             "--source",before,"--out",after),generated)
     need(digest(p205_driver)==evidence["p205_driver"],"changed exact P205 mounted driver")
     shared_board=out/"shared-board"; shared_board.mkdir()
-    shared_driver=generated/"p206-driver.cpp" if a.initial_scoped_claim else driver
+    shared_driver=generated/"p206-driver.cpp" if mounted_claim else driver
     writer_project=source/DV/"project_p206_shared_post_writer.py"
     for role,before,after in (("board",dispatch_board/(TOP+".sv"),shared_board/(TOP+".sv")),
             ("driver",p205_driver,shared_driver)):
@@ -303,7 +308,7 @@ def run(a):
     need(digest(shared_driver)==evidence.get("p206_driver",evidence["driver"]),
          "changed actual mounted shared writer precursor")
     claim_board=out/"claim-board"
-    if a.initial_scoped_claim:
+    if mounted_claim:
         claim_board.mkdir()
         route_project=source/DV/"project_p208_scoped_writer_route_claim.py"
         for role,before,after in (("board",shared_board/(TOP+".sv"),claim_board/(TOP+".sv")),
@@ -311,7 +316,13 @@ def run(a):
             scope.exec("project-claim-"+role,(sys.executable,"-I","-S","-B",route_project,
                 "--role",role,"--source",before,"--out",after),generated)
         need(digest(driver)==evidence["driver"],"changed actual route-claim host probe")
-    stem={"claim-board":claim_board,"shared-board":shared_board,"dispatch-board":dispatch_board,"retire-board":retire_board,"stage-board":stage_board,"witness-board":witness_board,"debt-board":debt_board,"selected":selected,"repository":source,"configured":build,"kit":kit,"projected":projected,"posted":posted,"ledger":ledger,"repeat":repeated,"third":third,"allocator":allocator,"lifecycle":lifecycle,"window":window,"scopedpost":scopedpost,"client":client,"fifth":fifth,"rearmed":rearmed}
+    transport_board=out/"transport-board"
+    if a.handoff_post_transport:
+        transport_board.mkdir()
+        transport_project=source/DV/"project_p209_handoff_post_transport.py"
+        scope.exec("project-transport",(sys.executable,"-I","-S","-B",transport_project,
+            "--source",claim_board/(TOP+".sv"),"--out",transport_board/(TOP+".sv")),generated)
+    stem={"transport-board":transport_board,"claim-board":claim_board,"shared-board":shared_board,"dispatch-board":dispatch_board,"retire-board":retire_board,"stage-board":stage_board,"witness-board":witness_board,"debt-board":debt_board,"selected":selected,"repository":source,"configured":build,"kit":kit,"projected":projected,"posted":posted,"ledger":ledger,"repeat":repeated,"third":third,"allocator":allocator,"lifecycle":lifecycle,"window":window,"scopedpost":scopedpost,"client":client,"fifth":fifth,"rearmed":rearmed}
     loads={stem[k]/n:h for k,n,h in data["opened"]}
     checked(loads)
     rtl=source/R
@@ -342,10 +353,15 @@ def run(a):
     need([p for p in frontier if p.name==shared_writer.name]==[shared_writer]
          and [p for p in loads if p.name==shared_writer.name]==[shared_writer],"missing actual tracked shared writer composition")
     route_claim=source/R/"dxa/v2/VX_dxa_v2_b2_scoped_writer_route_claim.sv"
-    if a.initial_scoped_claim:
+    if mounted_claim:
         need([p for p in frontier if p.name==route_claim.name]==[route_claim]
              and [p for p in loads if p.name==route_claim.name]==[route_claim],
              "missing actual tracked initial route claimant")
+    transport=source/R/"dxa/v2/VX_dxa_v2_b2_handoff_post_transport.sv"
+    if a.handoff_post_transport:
+        need([p for p in frontier if p.name==transport.name]==[transport]
+             and [p for p in loads if p.name==transport.name]==[transport],
+             "missing actual tracked connected transport")
     cmd=[ver,"--cc","--output-split","20000","--Mdir",obj,"--assert","-Wall","-Wno-fatal",
         "--language","1800-2012","-DASSERTIONS","-DSIMULATION","-DNDEBUG","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
         *(f"-I{n}" for n in (build/"hw",rtl,rtl/"mem",rtl/"libs",rtl/"cp")),
@@ -432,7 +448,7 @@ def run(a):
     with elf.open("rb") as f: need(f.read(4)==b"\x7fELF" and os.access(elf,os.X_OK),"no genuine configured ELF")
     modes={}
     selected_modes=('fifth-post-ok', 'fifth-post-host-error', 'fifth-ok', 'fifth-media', 'fifth-read-denied', 'fifth-prior-b-error', 'fourth-post-ok', 'fourth-post-host-error', 'fourth-ok', 'fourth-media', 'fourth-read-denied', 'third-ok', 'third-host-error', 'repeat-media', 'repeat-read-denied', 'warm-media', 'warm-cmp-error', 'lost-retire-control','post-debt-route-probe','checked-witness-veto','stage-observation-hold','stock-retire-observed','stock-nonreusable-observed','dispatch-observation-hold','wrong-lane-return-ready')
-    if a.initial_scoped_claim: selected_modes+=("retained-activation-claim",)
+    if mounted_claim: selected_modes+=("retained-activation-claim",)
     for name in selected_modes:
         args=(name,"+p205-real-dispatch-hold") if name=="dispatch-observation-hold" else (name,)
         cmd=(elf,*args)
@@ -603,7 +619,7 @@ def run(a):
         "source_sha256":digest(changed),"archive":shared["archive_phase"](scope,"inverse-mounted")}
     checked(inv_loads)
     claim_inverse=None
-    if a.initial_scoped_claim:
+    if mounted_claim:
         negate=out/"claim-inverse"; negate.mkdir()
         neg_obj=negate/"obj"
         altered=negate/route_claim.name
@@ -708,6 +724,7 @@ if __name__=="__main__":
     profiles=p.add_mutually_exclusive_group()
     profiles.add_argument("--mapped-ingress-chain",action="store_true")
     profiles.add_argument("--initial-scoped-claim",action="store_true")
+    profiles.add_argument("--handoff-post-transport",action="store_true")
     try: run(p.parse_args())
     except (ValueError,OSError,RuntimeError) as e:
         print(f"P206 failed: {e}",file=sys.stderr)
