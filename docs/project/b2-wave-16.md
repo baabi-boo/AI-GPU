@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P204 release tree has 129,650 verified
-production lines and 314,613 separate verification lines. The configured
-public retirement observation ran at [`910000b`](https://github.com/baabi-boo/AI-GPU/commit/910000bf7bf4404dc6f32bad43cb2e9411bb8c42). The earlier
+Wave 16 is **in progress**. This P205 release tree has 129,686 verified
+production lines and 315,381 separate verification lines. The configured
+public dispatch observation ran at [`9a924e0`](https://github.com/baabi-boo/AI-GPU/commit/9a924e09e0943f3a3d0c5330f99d22213bc2bf4b). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P205: Expose the actual raw dispatch
+
+The [public dispatch observation](evidence/b2-wave-16/w16-dxa-dispatch-observation.json) distinguishes a genuine held dispatch from acceptance. With test-only backpressure, the mounted case held an original offer for eight edges and accepted it once. See [the directed tests and replay guide](dxa-dispatch-observation.md).
 
 ## P204: Expose actual original retirement observation
 

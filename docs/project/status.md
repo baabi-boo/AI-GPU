@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **129,650 / 500,000 production lines** (25.93%) and **314,613 separate verification lines**.
-The configured public retirement observation used [`910000b`](https://github.com/baabi-boo/AI-GPU/commit/910000bf7bf4404dc6f32bad43cb2e9411bb8c42).
+This release tree counts **129,686 / 500,000 production lines** (25.94%) and **315,381 separate verification lines**.
+The configured public dispatch observation used [`9a924e0`](https://github.com/baabi-boo/AI-GPU/commit/9a924e09e0943f3a3d0c5330f99d22213bc2bf4b).
+The [public dispatch observation](evidence/b2-wave-16/w16-dxa-dispatch-observation.json) distinguishes a genuine held dispatch from acceptance. With test-only backpressure, the mounted case held an original offer for eight edges and accepted it once. See [the directed tests and replay guide](dxa-dispatch-observation.md).
+
 The [public retirement observation](evidence/b2-wave-16/w16-dxa-retire-observation.json) distinguishes a real stock retirement from a paid original result that cannot release its slot. See [the directed tests and replay guide](dxa-retire-observation.md).
 
 The [public stage observation](evidence/b2-wave-16/w16-dxa-stage-observation.json) distinguishes a genuine held offer from a stage acceptance. The optional mounted test held an exact stage with READY low, then resumed one genuine transfer. See [the observation and replay guide](dxa-stage-observation.md).
