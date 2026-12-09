@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P148 release tree has 115,599 verified
-production lines and 270,475 separate verification lines. The configured
-guarded tensor job check ran at [`73ea296`](https://github.com/baabi-boo/AI-GPU/commit/73ea2963f62d7f921cbc4c6a1a00410d52f3c693). The earlier
+Wave 16 is **in progress**. This P149 release tree has 115,870 verified
+production lines and 271,899 separate verification lines. The configured
+guarded cold source check ran at [`8412073`](https://github.com/baabi-boo/AI-GPU/commit/8412073e4458a699ed4c614d829da87d55928aac). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -2502,6 +2502,12 @@ or physical HBM result.
 The [design](../../hw/rtl/dxa/v2/AUDITED_RESIDENT_STOCK_UPLOAD.md) records the retained source proof and unchanged existing binding rules. This integration reuses counted production RTL. Wave 16 remains open.
 
 ## W16-HBM3E-P2-RESPONSE-OWNER: typed read and posted write completions
+
+The [opt-in guarded cold source](evidence/b2-wave-16/w16-guarded-tensor-job-cold.json) passed **48,176**
+modeled end-to-end checks and **14,386** for a matching final boot READ error.
+The successful run wrote and verified all three source beats through the stock guard.
+In the error run, the third verification READ failed after all three writes, so the descriptor stayed blocked.
+See the [guide](../../hw/rtl/dxa/v2/GUARDED_TENSOR_JOB_COLD_SOURCE.md).
 
 The [opt-in guarded tensor job](evidence/b2-wave-16/w16-guarded-tensor-job.json) passed **38,908**
 modeled end-to-end checks, **28,000** for a readable bad CRC,

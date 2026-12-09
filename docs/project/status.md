@@ -5,8 +5,14 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **115,599 / 500,000 production lines** (23.12%) and **270,475 separate verification lines**.
-The configured guarded tensor job check used [`73ea296`](https://github.com/baabi-boo/AI-GPU/commit/73ea2963f62d7f921cbc4c6a1a00410d52f3c693).
+This release tree counts **115,870 / 500,000 production lines** (23.17%) and **271,899 separate verification lines**.
+The configured guarded cold source check used [`8412073`](https://github.com/baabi-boo/AI-GPU/commit/8412073e4458a699ed4c614d829da87d55928aac).
+The [opt-in guarded cold source](evidence/b2-wave-16/w16-guarded-tensor-job-cold.json) passed **48,176**
+modeled end-to-end checks and **14,386** for a matching final boot READ error.
+The successful run wrote and verified all three source beats through the stock guard.
+In the error run, the third verification READ failed after all three writes, so the descriptor stayed blocked.
+See the [guide](../../hw/rtl/dxa/v2/GUARDED_TENSOR_JOB_COLD_SOURCE.md).
+
 The [opt-in guarded tensor job](evidence/b2-wave-16/w16-guarded-tensor-job.json) passed **38,908**
 modeled end-to-end checks, **28,000** for a readable bad CRC,
 and **38,324** for a matching modeled write failure.
