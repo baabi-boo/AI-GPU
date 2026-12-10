@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **135,493 / 500,000 production lines** (27.10%) and **324,331 separate verification lines**.
-The configured paid source boot rearm proof used [`6ff3ea5`](https://github.com/baabi-boo/AI-GPU/commit/6ff3ea5c309f360c191fbbce7ea73bb18da879b2).
+This release tree counts **135,714 / 500,000 production lines** (27.14%) and **324,635 separate verification lines**.
+The configured second stock tensor-memory lease proof used [`7c28e11`](https://github.com/baabi-boo/AI-GPU/commit/7c28e115bd2739dd2a0d7065f51b6af6b38c8e07).
+The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY complete before it confirms the lease. No second import, compute, or result is admitted. See [the replay guide](dxa-cold-second-stock-lease.md).
+
 The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorizes a second readback-verified image only after the first job's source-close receipt pays. No second job is admitted. See [the replay guide](dxa-cold-paid-boot-rearm.md).
 
 The [two-image guarded boot wrapper](evidence/b2-wave-16/w16-hbm3e-guarded-second-boot-image.json) verifies a new image after an exact retirement and lower-idle witness. It never recycles the first tag bank for the second image. See [the replay guide](hbm3e-guarded-second-boot-image.md).
