@@ -166,7 +166,10 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
 
     input wire [1:0] import_codec,
     input wire import_crc_present,
-    output wire [1:0] result_record_codec
+    output wire [1:0] result_record_codec,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
     wire cfg_valid, cfg_ready, cfg_enable, cfg_allow_read, cfg_allow_write;
     wire [WINDOW_BITS-1:0] cfg_window_base, cfg_window_end;
@@ -255,6 +258,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
     ) u_local (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
+        .terminal_take, .terminal_epoch, .terminal_ready,
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,
         .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,

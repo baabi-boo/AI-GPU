@@ -151,6 +151,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export
                 unused_dest_base, unused_dest_end;
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core #(.ADDR_WIDTH(ADDR_WIDTH), .READ_TAG(READ_TAG)) core (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
+        .terminal_take(1'b0), .terminal_epoch(32'b0), `UNUSED_PIN(terminal_ready),
         .import_valid, .import_ready, .import_tag, .import_epoch,
         .import_base, .import_bytes, .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,

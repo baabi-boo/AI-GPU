@@ -100,7 +100,10 @@ module VX_de_gzip128_tmem_import_owner
     input  wire [1:0]                            begin_record_codec,
     input  wire [1:0]                            de_rsp_record_codec,
     input  wire                                  de_rsp_local_rejected,
-    output wire [1:0]                            result_record_codec
+    output wire [1:0]                            result_record_codec,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
     localparam logic [1:0] IMPORT_OK = 2'd0, DE_FAIL = 2'd1,
         STORE_FAIL = 2'd2, PROTOCOL_FAIL = 2'd3;
@@ -160,6 +163,8 @@ module VX_de_gzip128_tmem_import_owner
     wire active_scope = phase_q == WAIT_DE || phase_q == OFFER_ST || phase_q == WAIT_ST || phase_q == HOLD;
     wire allocation_ok = allocation_live === 1'b1;
     wire bad_allocation = (active_scope || published_q) && !allocation_ok;
+    wire terminal_owned = (terminal_take === 1'b1) && terminal_ready;
+    wire bad_terminal = live && (terminal_take !== 1'b0) && !terminal_owned;
 
     // A matching known transport terminal can pay even if its contents are
     // unusable. The record itself is captured only after all checks pass.
@@ -272,6 +277,8 @@ module VX_de_gzip128_tmem_import_owner
     wire begin_take = (begin_fire === 1'b1) && begin_ready;
     wire bad_begin = live && (begin_fire !== 1'b0) && !begin_take;
     wire fault_now = prior_fault_now || bad_begin;
+    assign terminal_ready = live && phase_q == DONE && published_q && allocation_ok &&
+                            !fault_q && !prior_fault_now && (terminal_epoch === epoch_q);
     wire fault_active = fault_q || fault_now;
     assign protocol_fault = live && fault_active;
     assign st_req_valid = live && phase_q == OFFER_ST && (st_held_q || !fault_active);
@@ -334,7 +341,7 @@ module VX_de_gzip128_tmem_import_owner
             ack_refused_q <= 1'b0;
             st_held_q <= 1'b0;
         end else if (live) begin
-            if (fault_now) fault_q <= 1'b1;
+            if (fault_now || bad_terminal) fault_q <= 1'b1;
             if (bad_de_head) de_refused_q <= 1'b1;
             if (bad_ack_head) ack_refused_q <= 1'b1;
             st_held_q <= st_req_valid && !store_take;
@@ -418,7 +425,10 @@ module VX_de_gzip128_tmem_import_owner
                         phase_q <= PARK;
                     end
                 end
-                DONE, PARK: begin end
+                DONE: if (terminal_owned) begin
+                    published_q <= 1'b0;
+                end
+                PARK: begin end
                 default: begin
                     fault_q <= 1'b1;
                     phase_q <= PARK;
@@ -428,6 +438,8 @@ module VX_de_gzip128_tmem_import_owner
     end
 
 `ifdef ASSERTIONS
+    assert property (@(posedge clk) disable iff (reset)
+        terminal_owned |=> phase_q == DONE && !published);
     assert property (@(posedge clk) disable iff (reset)
         begin_take |=> phase_q == WAIT_DE && {epoch_q, tag_q, source_bytes_q}
         == $past({begin_epoch, begin_tag, begin_source_bytes}));

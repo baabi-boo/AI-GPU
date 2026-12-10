@@ -54,9 +54,12 @@ module VX_dxa_v2_tmem_kpair_retire_route
     output tile_load_t ld,
     input wire ld_rsp_valid,
     output wire ld_rsp_ready,
-    input tile_load_rsp_t ld_rsp
+    input tile_load_rsp_t ld_rsp,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
-    logic import_paid_q, result_store_q, result_load_q, fault_q;
+    logic import_paid_q, result_store_q, result_load_q, fault_q, retired_q;
     logic [31:0] import_epoch_q;
     logic [TMEM_TAG_W-1:0] import_tag_q;
     wire live = reset === 1'b0;
@@ -74,17 +77,25 @@ module VX_dxa_v2_tmem_kpair_retire_route
         ((write_retired !== 1'b1) || !result_store_q);
     wire local_fault = bad_paid || bad_publication || old_owner_returned || bad_write_retirement;
     wire block_fresh = !live || fault_q || local_fault || (independent_fault !== 1'b0);
-    wire grant_st = !block_fresh && !result_store_q && import_paid_q && import_published &&
+    wire grant_st = !block_fresh && !retired_q && !result_store_q && import_paid_q && import_published &&
         (owner_st_valid[0] === 1'b0) && (ack_valid === 1'b0) && (commit.valid === '0);
-    wire grant_ld = !block_fresh && !result_load_q && (write_retired === 1'b1) &&
+    wire grant_ld = !block_fresh && !retired_q && !result_load_q && (write_retired === 1'b1) &&
         (owner_ld_valid[0] === 1'b0) && (ld_rsp_valid === 1'b0);
 
     // Consumers can gate future offers on the registered diagnosis.
     // Immediate contradictions interlock grants inside this owner; directly
     // exporting them would make an offer depend on its own route diagnosis.
+    wire terminal_owned = (terminal_take === 1'b1) && terminal_ready;
+    wire bad_terminal = (terminal_take !== 1'b0) && !terminal_owned;
+    wire raw_idle = (owner_st_valid === '0) && (owner_ld_valid === '0) &&
+                    (ack_valid === 1'b0) && (ld_rsp_valid === 1'b0) && (commit.valid === '0);
+    assign terminal_ready = !block_fresh && !retired_q && import_paid_q &&
+                            result_store_q && result_load_q && (write_retired === 1'b1) &&
+                            (terminal_epoch === import_epoch_q) && raw_idle;
+    wire late_traffic = retired_q && (!raw_idle || import_paid_ok !== 1'b0);
     assign route_protocol_fault = live && fault_q;
-    assign result_store_route = live && result_store_q;
-    assign result_load_route = live && result_load_q;
+    assign result_store_route = live && !retired_q && result_store_q;
+    assign result_load_route = live && !retired_q && result_load_q;
     assign bound_import_tag = live && import_paid_q ? import_tag_q : '0;
     assign bound_import_epoch = live && import_paid_q ? import_epoch_q : '0;
 
@@ -94,12 +105,18 @@ module VX_dxa_v2_tmem_kpair_retire_route
             result_store_q <= 1'b0;
             result_load_q <= 1'b0;
             fault_q <= 1'b0;
+            retired_q <= 1'b0;
             import_epoch_q <= '0;
             import_tag_q <= '0;
         end else if (live) begin
-            if (local_fault || (independent_fault !== 1'b0))
+            if (local_fault || (independent_fault !== 1'b0) || bad_terminal || late_traffic)
                 fault_q <= 1'b1;
-            if (!block_fresh && (import_paid_ok === 1'b1)) begin
+            if (terminal_owned) begin
+                retired_q <= 1'b1;
+                import_paid_q <= 1'b0;
+                {import_epoch_q, import_tag_q} <= '0;
+            end
+            if (!block_fresh && !retired_q && (import_paid_ok === 1'b1)) begin
                 import_paid_q <= 1'b1;
                 import_epoch_q <= import_paid_epoch;
                 import_tag_q <= import_paid_tag;
@@ -111,17 +128,17 @@ module VX_dxa_v2_tmem_kpair_retire_route
 
     // True raw terminals and bank observations only reach their selected
     // owner. Later faults may close its new commands, not a booked route.
-    assign st_valid = live && owner_st_valid[result_store_q];
+    assign st_valid = live && !retired_q && owner_st_valid[result_store_q];
     assign st = st_valid ? owner_st[result_store_q] : '0;
-    assign ack_ready = live && owner_ack_ready[result_store_q];
-    assign ld_valid = live && owner_ld_valid[result_load_q];
+    assign ack_ready = live && !retired_q && owner_ack_ready[result_store_q];
+    assign ld_valid = live && !retired_q && owner_ld_valid[result_load_q];
     assign ld = ld_valid ? owner_ld[result_load_q] : '0;
-    assign ld_rsp_ready = live && owner_ld_rsp_ready[result_load_q];
+    assign ld_rsp_ready = live && !retired_q && owner_ld_rsp_ready[result_load_q];
 
     for (genvar i=0;i<2;++i) begin : g_owner
         localparam logic OWNER = 1'(i);
-        wire owns_st = live && result_store_q == OWNER;
-        wire owns_ld = live && result_load_q == OWNER;
+        wire owns_st = live && !retired_q && result_store_q == OWNER;
+        wire owns_ld = live && !retired_q && result_load_q == OWNER;
         assign owner_st_ready[i] = owns_st && st_ready;
         assign owner_ack_valid[i] = owns_st && ack_valid;
         assign owner_ack[i] = owner_ack_valid[i] ? ack : '0;
@@ -133,13 +150,15 @@ module VX_dxa_v2_tmem_kpair_retire_route
 
 `ifdef ASSERTIONS
     assert property (@(posedge clk) disable iff (reset)
+        terminal_owned |=> !result_store_route && !result_load_route && bound_import_epoch == 0);
+    assert property (@(posedge clk) disable iff (reset)
         grant_st |-> (!st_valid && !ack_valid && (commit.valid == '0)));
     assert property (@(posedge clk) disable iff (reset)
         grant_ld |-> (!ld_valid && !ld_rsp_valid && result_store_route));
     assert property (@(posedge clk) disable iff (reset)
-        result_store_route |=> result_store_route);
+        result_store_route && !terminal_owned |=> result_store_route);
     assert property (@(posedge clk) disable iff (reset)
-        result_load_route |=> result_load_route);
+        result_load_route && !terminal_owned |=> result_load_route);
     assert property (@(posedge clk) disable iff (reset)
         $onehot0(owner_st_ready) && $onehot0(owner_ack_valid) &&
         $onehot0(owner_ld_ready) && $onehot0(owner_ld_rsp_valid));

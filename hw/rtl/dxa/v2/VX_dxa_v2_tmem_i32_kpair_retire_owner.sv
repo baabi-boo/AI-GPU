@@ -88,7 +88,10 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
 
     output wire                                  busy,
     output wire                                  parked,
-    output wire                                  protocol_fault
+    output wire                                  protocol_fault,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
     localparam logic [1:0] OK = 2'd0, LD_FAIL = 2'd1, PROTOCOL_FAIL = 2'd3;
     localparam logic [1:0] STORE_FAIL = 2'd2, READ_MISMATCH = 2'd2;
@@ -154,6 +157,7 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
 
     wire live = reset === 1'b0;
     wire active_scope = phase_q != IDLE && phase_q != DONE && phase_q != PARK;
+    wire terminal_owned = (terminal_take === 1'b1) && terminal_ready;
     wire publication_ok = (published === 1'b1) && known_bit(^published_epoch) && (published_epoch != 0);
     wire bad_scope = ((published !== 1'b0) && !publication_ok)
         || ((active_scope || write_retired_q) && (!publication_ok || (published_epoch !== epoch_q)));
@@ -252,7 +256,10 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     wire bad_read_cmd = phase_q == READ_ARMED && (read_cmd_valid !== 1'b0)
         && ((read_cmd_valid !== 1'b1) || !read_cmd_known);
     wire fault_now = live && (route_fault || source_fault || bad_scope || bad_route || bad_begin || bad_read_cmd);
+    wire bad_terminal = live && (terminal_take !== 1'b0) && !terminal_owned;
     wire fault_active = fault_q || fault_now;
+    assign terminal_ready = live && phase_q == DONE && write_retired_q &&
+                            !fault_q && !fault_now && (terminal_epoch === epoch_q);
     assign protocol_fault = live && fault_active;
 
     assign st_req_valid = live && phase_q == OFFER_ST && (st_held_q || !fault_active);
@@ -327,7 +334,7 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
             st_held_q <= 1'b0;
             ld_held_q <= 1'b0;
         end else if (live) begin
-            if (fault_now) fault_q <= 1'b1;
+            if (fault_now || bad_terminal) fault_q <= 1'b1;
             if (bad_tile_head) tile_refused_q <= 1'b1;
             if (bad_ack_head) ack_refused_q <= 1'b1;
             if (bad_ld_head) ld_refused_q <= 1'b1;
@@ -415,7 +422,10 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
                 end
                 HOLD_READ: if (read_pay)
                     phase_q <= parked ? PARK : DONE;
-                DONE, PARK: begin end
+                DONE: if (terminal_owned) begin
+                    write_retired_q <= 1'b0;
+                end
+                PARK: begin end
                 default: begin
                     fault_q <= 1'b1;
                     phase_q <= PARK;
@@ -425,6 +435,8 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     end
 
 `ifdef ASSERTIONS
+    assert property (@(posedge clk) disable iff (reset)
+        terminal_owned |=> phase_q == DONE && !write_retired && !result_access);
     assert property (@(posedge clk) disable iff (reset)
         begin_take |=> phase_q == WAIT_TILE && {epoch_q, desc_id_q} == $past({begin_epoch, begin_desc_id}));
     assert property (@(posedge clk) disable iff (reset)

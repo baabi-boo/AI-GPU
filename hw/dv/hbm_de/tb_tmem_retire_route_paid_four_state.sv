@@ -11,7 +11,9 @@ module tb_tmem_retire_route_paid_four_state
     wire result_store_route,result_load_route,route_protocol_fault;
     wire [TMEM_TAG_W-1:0] bound_import_tag;
     wire [31:0] bound_import_epoch;
+    wire unused_terminal_ready;
     VX_dxa_v2_tmem_kpair_retire_route dut (
+        .terminal_take(1'b0),.terminal_epoch(32'b0),.terminal_ready(unused_terminal_ready),
         .clk,.reset,.independent_fault(1'b0),.import_paid_ok,.import_paid_tag,.import_paid_epoch,
         .import_published,.import_published_epoch(32'h251),.write_retired(1'b0),
         .result_store_route,.result_load_route,.bound_import_tag,.bound_import_epoch,.route_protocol_fault,

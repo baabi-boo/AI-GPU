@@ -55,6 +55,10 @@ module tb_p160_kpair_retire_owner;
     int unsigned checks, cases;
     int unsigned begins, tiles, stores, acks, writes, read_cmds, loads, ld_pays, reads;
     string label_q;
+    wire terminal_take=1'b0;
+    wire [31:0] terminal_epoch=32'b0;
+    wire terminal_ready;
+    wire unused_terminal_ready=&{1'b0,terminal_ready};
     VX_dxa_v2_tmem_i32_kpair_retire_owner dut (.*);
 
     always_ff @(posedge clk) begin

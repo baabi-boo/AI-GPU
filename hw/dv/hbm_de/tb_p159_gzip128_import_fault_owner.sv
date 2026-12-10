@@ -49,6 +49,10 @@ module tb_p159_gzip128_import_fault_owner;
     int unsigned launches, de_pays, store_takes, ack_pays, result_pays;
     string scenario_name;
 
+    wire terminal_take=1'b0;
+    wire [31:0] terminal_epoch=32'b0;
+    wire terminal_ready;
+    wire unused_terminal_ready=&{1'b0,terminal_ready};
     VX_de_gzip128_tmem_import_owner dut (.*);
 
     // Count only sampled handshakes, independently of any DUT phase.

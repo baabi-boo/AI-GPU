@@ -128,7 +128,10 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
 
     input wire [1:0] import_codec,
     input wire import_crc_present,
-    output wire [1:0] result_record_codec
+    output wire [1:0] result_record_codec,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
     wire [1:0] owner_st_valid, owner_st_ready, owner_ack_valid, owner_ack_ready;
     wire [1:0] owner_ld_valid, owner_ld_ready, owner_ld_rsp_valid, owner_ld_rsp_ready;
@@ -148,6 +151,9 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
     wire tcu_v2_fp_flags_t tile_flags;
     wire tmem_status_e [1:0] tile_ld_status;
     wire tile_array_paid;
+    wire terminal_import_ready, terminal_result_ready, terminal_route_ready;
+    assign terminal_ready = terminal_import_ready && terminal_result_ready && terminal_route_ready;
+    wire joint_terminal = (terminal_take === 1'b1) && terminal_ready;
     wire source_health_fault = tmem_protocol_fault || import_protocol_fault || !allocation_live;
     // A not-yet-created allocation is normal. Only a live captured epoch can
     // be faulted by the disappearance of that exclusive allocation.
@@ -165,6 +171,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
 
     VX_dxa_v2_tmem_kpair_retire_route u_route (
         .clk, .reset, .independent_fault(route_external_fault),
+        .terminal_take(joint_terminal), .terminal_epoch, .terminal_ready(terminal_route_ready),
         .import_paid_ok(paid_import_ok), .import_paid_tag(result_tag), .import_paid_epoch(result_epoch),
         .import_published(published), .import_published_epoch(published_epoch), .write_retired,
         .result_store_route(write_destination_route), .result_load_route(readback_destination_route),
@@ -182,6 +189,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
         .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
     ) u_import_compute (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
+        .terminal_take(joint_terminal), .terminal_epoch, .terminal_ready(terminal_import_ready),
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,
         .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,
@@ -209,6 +217,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
     );
 
     VX_dxa_v2_tmem_i32_kpair_retire_owner u_retire (
+        .terminal_take(joint_terminal), .terminal_epoch, .terminal_ready(terminal_result_ready),
         .clk, .reset, .published, .published_epoch, .route_protocol_fault(route_fault || tmem_protocol_fault),
         .tile_protocol_fault(compute_protocol_fault),
         .begin_ready(retire_begin_ready), .begin_fire(compute_take), .begin_epoch(compute_epoch),

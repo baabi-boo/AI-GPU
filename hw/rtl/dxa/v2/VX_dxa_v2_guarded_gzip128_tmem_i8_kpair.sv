@@ -104,7 +104,10 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
 
     input wire [1:0] import_codec,
     input wire import_crc_present,
-    output wire [1:0] result_record_codec
+    output wire [1:0] result_record_codec,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
     wire de_cmd_ready, owner_begin_ready;
     wire de_valid, de_ready, de_source_valid, de_gzip_valid, de_source_corrected, de_protocol_fault;
@@ -243,7 +246,8 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
         .USE_VERIFIED_RAW_RECORD(RAW_RECORD_PROFILE == 1 || RAW_RECORD_PROFILE == 2),
         .DYNAMIC_RECORD_CODEC(RAW_RECORD_PROFILE == 3)
     ) u_import (
-        .clk, .reset, .allocation_live, .begin_ready(owner_begin_ready), .begin_fire(launch),
+        .clk, .reset, .allocation_live, .terminal_take, .terminal_epoch, .terminal_ready,
+        .begin_ready(owner_begin_ready), .begin_fire(launch),
         .begin_tag(import_tag), .begin_epoch(import_epoch), .begin_source_bytes(import_bytes),
         .begin_expected_crc32(import_expected_crc32),
         .begin_record_codec(RAW_RECORD_PROFILE == 3 ? import_codec : 2'(RAW_RECORD_PROFILE)),

@@ -125,6 +125,16 @@ int main(int argc,char** argv) {
                 result.outcome==Outcome::complete && verified && verified->status==0 ? unsigned(verified->bytes):0u,unsigned(result.write_closed),
                 unsigned(result.held_report_samples[0]),unsigned(result.held_report_samples[1]),
                 unsigned(result.held_report_samples[6]),unsigned(result.timed_out));
+    if(sim::paid_lease_retire_enabled()) {
+        const auto receipt=result.paid_lease_retire.value_or(sim::LeaseRetireReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_LEASE_CLOSE paid=%u held=%u prepare_id=%u epoch=%u descriptor=%u status=%u stock_seen=%u "
+                     "live_payload_samples=%u boundary_live=%u early_departure=%u close_timeout=%u\n",
+                     unsigned(result.paid_lease_retire.has_value()),result.held_lease_retire_samples,
+                     unsigned(receipt.prepare_id),unsigned(receipt.epoch),unsigned(receipt.descriptor),
+                     unsigned(receipt.status),unsigned(receipt.stock_seen),result.live_lease_payload_samples,
+                     unsigned(result.lease_live_at_result_boundary),unsigned(result.early_lease_departure),
+                     unsigned(result.lease_close_timed_out));
+    }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),

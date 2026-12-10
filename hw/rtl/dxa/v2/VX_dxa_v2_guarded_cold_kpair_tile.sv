@@ -12,6 +12,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
     parameter bit ENABLE_HOST_RESULT = 1'b0,
+    parameter bit ENABLE_PAID_LEASE_RETIRE = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer ADDR_WIDTH = 48
@@ -182,7 +183,13 @@ module VX_dxa_v2_guarded_cold_kpair_tile
 
     input wire [1:0] import_codec,
     input wire import_crc_present,
-    output wire [1:0] result_record_codec
+    output wire [1:0] result_record_codec,
+
+    output wire lease_retire_rsp_valid,
+    input wire lease_retire_rsp_ready,
+    output wire [31:0] lease_retire_rsp_id, lease_retire_rsp_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] lease_retire_rsp_desc,
+    output wire [1:0] lease_retire_rsp_status, lease_retire_rsp_stock_seen
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -227,7 +234,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire memory_fabric_fault = backend_fault || (|phy_protocol_fault) || (|refresh_overdue);
     wire tmem_path_fault = bounds_fault || deadlock_fault || lease_protocol_fault
         || cold_protocol_fault || cold_import_identity_fault;
-    assign protocol_fault = result_slot_protocol_fault || memory_fabric_fault || tmem_path_fault || source_protocol_fault
+    wire base_protocol_fault = result_slot_protocol_fault || memory_fabric_fault || tmem_path_fault || source_protocol_fault
         || (|guard_protocol_fault) || route_fault || import_protocol_fault || compute_protocol_fault
         || retirement_protocol_fault || grant_protocol_fault || export_protocol_fault
         || close_identity_fault || verify_protocol_fault;
@@ -243,8 +250,19 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .phy_protocol_fault, .guard_protocol_fault(backend_fault)
     );
 
-    VX_dxa_v2_stock_tmem_kpair_endpoint u_stock (
-        .clk, .reset, .prepare_valid, .prepare_ready, .prepare_id,
+    wire stock_prepare_ready, setup_scope_open, terminal_take, terminal_ready;
+    wire [31:0] terminal_epoch;
+    wire retire_valid, retire_ready, retire_drained, retire_rsp_valid, retire_rsp_ready;
+    wire [31:0] retire_id, retire_rsp_id;
+    wire [1:0] retire_rsp_status, retire_rsp_stock_seen;
+    wire retire_fault;
+    assign prepare_ready = stock_prepare_ready && setup_scope_open;
+    assign protocol_fault = base_protocol_fault || retire_fault;
+
+    VX_dxa_v2_stock_tmem_kpair_endpoint #(.ENABLE_LEASE_RELEASE(ENABLE_PAID_LEASE_RETIRE)) u_stock (
+        .clk, .reset, .prepare_valid(prepare_valid && setup_scope_open), .prepare_ready(stock_prepare_ready), .prepare_id,
+        .retire_valid, .retire_ready, .retire_id, .retire_drained, .retire_rsp_valid, .retire_rsp_ready,
+        .retire_rsp_id, .retire_rsp_status, .retire_rsp_stock_seen,
         .prepare_rsp_valid, .prepare_rsp_ready, .prepare_rsp_id,
         .prepare_rsp_status, .prepare_rsp_stock_seen, .prepare_rsp_alloc_status, .prepare_rsp_query_status,
         .allocation_live, .lease_protocol_fault, .deadlock_fault, .bounds_fault,
@@ -302,12 +320,74 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .protocol_fault(result_slot_protocol_fault)
     );
 
+    if (ENABLE_PAID_LEASE_RETIRE && ENABLE_HOST_RESULT) begin : g_paid_retire
+        logic terminal_closed_q, physical_quiet_q, base_fault_q, stock_retire_offer_q;
+        logic [31:0] stock_retire_id_q;
+        wire lower_offer, lower_drained;
+        wire [31:0] observer_lower_id;
+        wire physical_quiet = write_close_complete && (dest_grant_live === 1'b0) &&
+            ({st_req_valid,st_ack_valid,ld_valid,ld_rsp_valid} === '0) && (full_write_commit.valid === '0);
+        // Keep diagnostic flow one way: the observer can present a held
+        // release without combinational feedback from its stock recipient.
+        // The actual logical take also rechecks today's quiescence and scope.
+        assign terminal_take = lower_offer && lower_drained && !terminal_closed_q && terminal_ready &&
+                               physical_quiet && !base_protocol_fault && !host_result_protocol_fault;
+        always_ff @(posedge clk) begin
+            if (reset) begin
+                terminal_closed_q <= 1'b0;
+                physical_quiet_q <= 1'b0;
+                base_fault_q <= 1'b0;
+                stock_retire_offer_q <= 1'b0;
+                stock_retire_id_q <= '0;
+            end else begin
+                physical_quiet_q <= physical_quiet;
+                base_fault_q <= base_protocol_fault || host_result_protocol_fault;
+                if (terminal_take) begin
+                    terminal_closed_q <= 1'b1;
+                    stock_retire_offer_q <= 1'b1;
+                    stock_retire_id_q <= observer_lower_id;
+                end else if (retire_ready && stock_retire_offer_q) begin
+                    stock_retire_offer_q <= 1'b0;
+                end
+            end
+        end
+        assign retire_valid = stock_retire_offer_q;
+        assign retire_id = stock_retire_offer_q ? stock_retire_id_q : '0;
+        assign retire_drained = stock_retire_offer_q;
+        VX_dxa_v2_paid_result_lease_retire #(.DESC_BITS(TCU_V2_DESC_ID_W)) u_owner (
+            .clk,.reset,.independent_fault(base_fault_q),.backend_quiet(physical_quiet_q),
+            .setup_scope_open,.setup_take(prepare_rsp_valid && prepare_rsp_ready),
+            .setup_id(prepare_rsp_id),.setup_status(prepare_rsp_status),.setup_stock_seen(prepare_rsp_stock_seen),
+            .import_take(import_job_valid && import_job_ready),.import_epoch(import_job_epoch),
+            .compute_take(compute_valid && compute_ready),.compute_epoch,.compute_desc(compute_desc_id),
+            .result_take(host_result_valid && host_result_ready),.result_epoch(host_result_epoch),.result_desc(host_result_desc_id),
+            .lower_valid(lower_offer),.lower_ready(retire_ready && stock_retire_offer_q),
+            .lower_id(observer_lower_id),.lower_epoch(terminal_epoch),.lower_drained,
+            .lower_rsp_valid(retire_rsp_valid),.lower_rsp_ready(retire_rsp_ready),.lower_rsp_id(retire_rsp_id),
+            .lower_rsp_status(retire_rsp_status),.lower_rsp_stock_seen(retire_rsp_stock_seen),
+            .rsp_valid(lease_retire_rsp_valid),.rsp_ready(lease_retire_rsp_ready),.rsp_id(lease_retire_rsp_id),
+            .rsp_epoch(lease_retire_rsp_epoch),.rsp_desc(lease_retire_rsp_desc),.rsp_status(lease_retire_rsp_status),
+            .rsp_stock_seen(lease_retire_rsp_stock_seen),.protocol_fault(retire_fault)
+        );
+    end else begin : g_no_paid_retire
+        if (ENABLE_PAID_LEASE_RETIRE) begin : g_missing_result
+            initial $fatal(1,"paid lease retirement requires the host result");
+        end
+        assign setup_scope_open = !ENABLE_PAID_LEASE_RETIRE;
+        assign {terminal_take,terminal_epoch,retire_valid,retire_drained,retire_id,retire_rsp_ready,
+                lease_retire_rsp_valid,lease_retire_rsp_id,lease_retire_rsp_epoch,lease_retire_rsp_desc,
+                lease_retire_rsp_status,lease_retire_rsp_stock_seen,retire_fault} = '0;
+        wire unused_retire = &{1'b0,terminal_ready,retire_ready,retire_rsp_valid,retire_rsp_id,
+                                 retire_rsp_status,retire_rsp_stock_seen,lease_retire_rsp_ready};
+    end
+
     VX_dxa_v2_guarded_kpair_export_service #(
         .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
         .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE),
         .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
     ) u_export_service (
         .clk, .reset, .allocation_live, .tmem_protocol_fault(tmem_path_fault),
+        .terminal_take, .terminal_epoch, .terminal_ready,
         .memory_protocol_fault(memory_fabric_fault), .import_valid(import_job_valid),
         .import_ready(import_job_ready), .import_tag(import_job_tag), .import_epoch(import_job_epoch),
         .import_base(import_job_base), .import_bytes(import_job_bytes),

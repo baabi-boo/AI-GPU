@@ -21,6 +21,10 @@ module tb_p160_retire_route
     wire st_valid, ack_ready, ld_valid, ld_rsp_ready;
     logic st_ready, ack_valid, ld_ready, ld_rsp_valid;
     int unsigned checks=0;
+    wire terminal_take=1'b0;
+    wire [31:0] terminal_epoch=32'b0;
+    wire terminal_ready;
+    wire unused_terminal_ready=&{1'b0,terminal_ready};
     VX_dxa_v2_tmem_kpair_retire_route dut (.*);
 
     task automatic require(bit ok,string why);

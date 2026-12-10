@@ -4047,3 +4047,53 @@ wave16-tmem-paid-lease-close-mapped:
 	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p226_tmem_lease_close_mapped.py" \
 	    "$(VORTEX_HOME)" "$$out/close-mapped" "$$y"
+
+.PHONY: wave16-dxa-guarded-cold-paid-lease-retire wave16-dxa-paid-result-lease-owner
+wave16-dxa-guarded-cold-paid-lease-retire:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 --paid-lease-retire \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P227 paid cold lease retire simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_lease_retire.py" --binary "$$binary" --output "$$out/file-proof" ; \
+	model=VVX_dxa_v2_guarded_cold_kpair_tile; \
+	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+	    -I"$(VORTEX_HOME)/sw/runtime/include" -I"$$src" \
+	    "$$src/test_dxa_cold_kpair_lease_budget.cpp" "$$out/dxa_cold_kpair_client.o" \
+	    "$$out/dxa_cold_kpair_sim_runner.o" "$$out/dxa_hbm_phy_media.o" \
+	    "$$out/obj/$${model}__ALL.a" "$$out/obj/libverilated.a" -pthread -latomic -o "$$out/close-budget"; \
+	"$$out/close-budget" "$$out/file-proof/gzip.input" 968 >"$$out/close-budget.log"; \
+	grep -Fx 'P227_LEASE_CLOSE_BUDGET_PASS cycles=968 original_paid=1 close_paid=0 timeout=1' "$$out/close-budget.log"
+
+
+wave16-dxa-paid-result-lease-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
+	for mode in leaf stock; do \
+	    run="$$out/$$mode"; mkdir "$$run"; \
+	    set --; top=tb_dxa_paid_result_lease_retire; \
+	    if test "$$mode" = stock; then \
+	      top=tb_dxa_paid_result_lease_stock; \
+	      set -- "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/tmem/ctrl/VX_tmem_allocator.sv" \
+	        "$$rtl/dxa/v2/VX_dxa_v2_tmem_kpair_lease.sv"; \
+	    fi; \
+	    "$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS -DSIMULATION \
+	        -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" \
+	        "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" --top-module "$$top" --Mdir "$$run" "$$@" \
+	        "$$rtl/dxa/v2/VX_dxa_v2_paid_result_lease_retire.sv" "$$dv/$$top.sv" >"$$run/translate.log" 2>&1; \
+	    $(MAKE) -C "$$run" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
+	        VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" \
+	        >"$$run/compile.log" 2>&1; \
+	    "$$run/V$$top" >"$$run/run.log"; \
+	done; \
+	grep -Fx 'P227_PAID_RESULT_RETIRE_OWNER_PASS checks=39 cases=4' "$$out/leaf/run.log"; \
+	grep -Fx 'P227_PAID_RESULT_STOCK_RETIRE_PASS checks=32 cases=2' "$$out/stock/run.log"

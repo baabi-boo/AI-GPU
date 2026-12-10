@@ -329,23 +329,23 @@
   ],
   [
     "hw/rtl/de/VX_de_gzip128_tmem_import_owner.sv",
-    "b3aaa4f8287290494f7027db34e96e516e50d800dd1f8499d140ec0617bf8fe2"
+    "a9a52b6f3e5923373c7aa92512f7503f969ae1a4a74d05afed9df181c59a590f"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair.sv",
-    "4e7028f119efa49907196e394096fb396994ec775ca9268dc663c08282d311b2"
+    "e5f98bb6c94d348c274b14e7cdc99acd7336d7adf65c0dd80efb66926b888d44"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_tmem_i32_kpair_retire_owner.sv",
-    "a30bc07295adbed165144544030f5aa0534a5f35275e72ef5bf3c4b40045bd1d"
+    "0127c30f3dc1ae378e865508d8a18c384aa6591373ef0771e79848746f6aecbd"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv",
-    "56a0f092eb32bed7005c661655bc59253c4857254c81479b9c1ecffc945eff4a"
+    "4790986492c6fc1baaba8c46e7f9f9d154550cbd9ce8045446c29ca12eb38f64"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired.sv",
-    "70d23796d20be5000057a68d4eb0be420d1f86a56a0cd05eb3d4dc23664dbe81"
+    "0c75852fe773314f1e51db7d957420f0ccc7985fe8922970be0ceed745e4ffa4"
   ],
   [
     "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv",
@@ -357,7 +357,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_stock_tmem_kpair_endpoint.sv",
-    "9b65665ff741049db73649c28389a19d8ed68e009680dab44d65b84834cffca2"
+    "d8b77e8bff03f19a819ce69889f5e882bead02e72f420ecb1fb4cbf17ad277a3"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_hbm_result_write_grant_core.sv",
@@ -373,11 +373,11 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core.sv",
-    "44524aab575bdad1282fae89e6fed4bc0e924cc4f8eefb82c55888fb0df58f25"
+    "efc52ecc5c8c0aee39de339be00c3b559623177a18b17040bbac4dd1c6ec214a"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export.sv",
-    "c607f87c019b5ef87920a44ba3f00caff3cc51a59fe36fa4432aca527ec35daa"
+    "e1378e2e437f08efbda0cc0f9ee9a9c166caee484940c5baac3681608a946e58"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_p161_write_authority_witness_core.sv",
@@ -409,7 +409,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_export_service.sv",
-    "0f47df323162d0dc8e4a6dc2d70f6e6607b03178d922557360ada95a8875a594"
+    "78fc9dd8825ef3ad4ab67219aa541a380aafa446d173a1d98d55f30aedf2c879"
   ],
   [
     "hw/rtl/hbm3e/VX_hbm3e_guarded_boot_provisioner.sv",
@@ -432,7 +432,11 @@
     "0e59e377b1b8bfb5b4022765942e6e4d8d98d61f6808509a628cd357d3db58d8"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_paid_result_lease_retire.sv",
+    "23f66f4dc29711ad7c5bcc4fb3cdfb13989eb988595e7eeefc41d1d810087719"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "4b6496eaf1378e8a4627190252307ce32c4312170bf939c854fb6fb040b6ec94"
+    "98b7f033921f07f24ec98d640f3ca1b5182e6e935f67cb1a2c19df3017801acb"
   ]
 ]

@@ -6,7 +6,7 @@
 module VX_dxa_v2_stock_tmem_kpair_endpoint
     import VX_tmem_pkg::*;
     import VX_dxa_v2_tmem_shared_ports_pkg::*;
-(
+#(parameter bit ENABLE_LEASE_RELEASE = 1'b0) (
     input  wire clk, reset,
     input  wire prepare_valid,
     output wire prepare_ready,
@@ -31,15 +31,24 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     output wire ld_rsp_valid,
     input  wire ld_rsp_ready,
     output tile_load_rsp_t ld_rsp,
-    output tile_full_commit_t full_write_commit
+    output tile_full_commit_t full_write_commit,
+
+    input wire retire_valid,
+    output wire retire_ready,
+    input wire [31:0] retire_id,
+    input wire retire_drained,
+    output wire retire_rsp_valid,
+    input wire retire_rsp_ready,
+    output wire [31:0] retire_rsp_id,
+    output wire [1:0] retire_rsp_status, retire_rsp_stock_seen
 );
     localparam logic [TMEM_REGION_ID_W-1:0] REGION_ID = TMEM_REGION_ID_W'(1);
     localparam logic [4:0] OWNER_WARP = 5'd2;
     wire stock_alloc_valid, stock_alloc_ready, stock_query_valid;
     wire stock_st_req_ready, stock_ld_ready;
     // Before the held prepare receipt is paid, no client owns the row
-    // ports. A paid lease does not withdraw until the common reset, so
-    // already presented stock requests and all lower responses can drain.
+    // ports. The default lease lasts until the common reset. Optional
+    // withdrawal requires a booked retirement after the enclosing drain.
     assign st_req_ready = allocation_live && stock_st_req_ready;
     assign ld_ready = allocation_live && stock_ld_ready;
     wire [2:0] alloc_op;
@@ -58,7 +67,7 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     wire [(TMEM_NUM_BANKS-8)*64-1:0] unused_off_scope_data =
         observed_data[TMEM_NUM_BANKS-1:8];
 
-    VX_dxa_v2_tmem_kpair_lease u_lease (
+    VX_dxa_v2_tmem_kpair_lease #(.ENABLE_RELEASE(ENABLE_LEASE_RELEASE)) u_lease (
         .clk, .reset, .independent_fault(deadlock_fault || bounds_fault),
         .prepare_valid, .prepare_ready, .prepare_id, .prepare_rsp_valid, .prepare_rsp_ready,
         .prepare_rsp_id, .prepare_rsp_status, .prepare_rsp_stock_seen,
@@ -66,9 +75,8 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
         .stock_alloc_valid, .stock_alloc_ready, .stock_alloc_op(alloc_op),
         .stock_alloc_req(alloc_req), .stock_alloc_rsp,
         .stock_query_valid, .stock_query_entry, .allocation_live, .lease_protocol_fault,
-        .retire_valid(1'b0), .retire_id(32'b0), .retire_drained(1'b0), .retire_rsp_ready(1'b0),
-        `UNUSED_PIN(retire_ready), `UNUSED_PIN(retire_rsp_valid), `UNUSED_PIN(retire_rsp_id),
-        `UNUSED_PIN(retire_rsp_status), `UNUSED_PIN(retire_rsp_stock_seen)
+        .retire_valid, .retire_ready, .retire_id, .retire_drained, .retire_rsp_valid, .retire_rsp_ready,
+        .retire_rsp_id, .retire_rsp_status, .retire_rsp_stock_seen
     );
 
     VX_tmem_top #(

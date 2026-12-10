@@ -210,6 +210,14 @@ FrameCodec configured_frame_codec() {
 
 bool selectable_frame_codec() { return AIGPU_DXA_RAW_PROFILE==3; }
 
+bool paid_lease_retire_enabled() {
+#ifdef AIGPU_DXA_PAID_LEASE_RETIRE
+    return true;
+#else
+    return false;
+#endif
+}
+
 RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario,
                          DestinationSlot slot,FrameCheck check) {
@@ -248,6 +256,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     std::array<std::optional<Receipt>,7> held_receipts{};
     std::optional<ResultPacket> held_payload;
     t.host_result_ready=0;
+    t.lease_retire_rsp_ready=0;
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
     t.reset=1;t.phy_platform_ready=0;
@@ -260,6 +269,9 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     bool retained_command=false;
     bool failed_write_close_owed=false;
     bool auth_taken=false;
+#ifdef AIGPU_DXA_PAID_LEASE_RETIRE
+    bool acquired_lease=false;
+#endif
     while(client->outcome()==Outcome::running && out.cycles<budget) {
         t.clk=0;
         auto offer=client->present();
@@ -325,6 +337,15 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             bool(t.protocol_fault || t.host_result_protocol_fault),t.published_epoch};
         const bool premature_payload=payload && (!observed.write_close_complete ||
             observed.dest_grant_live || result_policy!=ResultPolicy::require_paid_payload);
+#ifdef AIGPU_DXA_PAID_LEASE_RETIRE
+        // Use actual live and VALID before the old payload's sampling edge.
+        // For a rejected import the old actor exits without a close wait.
+        acquired_lease|=bool(t.allocation_live);
+        out.early_lease_departure|=bool(t.lease_retire_rsp_valid) ||
+            (acquired_lease && !t.allocation_live) || (payload && !t.allocation_live);
+        if(payload && t.allocation_live) ++out.live_lease_payload_samples;
+        observed.protocol_fault|=out.early_lease_departure;
+#endif
 
         // None of the host or media accounting above may outlive an edge
         // which did not clock. Commit every independent sampled transfer.
@@ -371,6 +392,57 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         }
         if(out.adapter_fault) break;
     }
+#ifdef AIGPU_DXA_PAID_LEASE_RETIRE
+    // Sample the original terminal boundary independently of whether the
+    // old transaction succeeded, before driving any new terminal payment.
+    t.clk=0;
+    t.lease_retire_rsp_ready=0;
+    t.eval();
+    out.lease_live_at_result_boundary=bool(t.allocation_live);
+    out.early_lease_departure|=bool(t.lease_retire_rsp_valid) ||
+        (acquired_lease && !out.lease_live_at_result_boundary);
+    out.adapter_fault|=out.early_lease_departure;
+    if(client->outcome()==Outcome::complete && out.delivered_result && !out.adapter_fault) {
+        std::optional<LeaseRetireReceipt> held_retire;
+        const auto fields=[](const LeaseRetireReceipt& receipt) {
+            return std::tie(receipt.prepare_id,receipt.epoch,receipt.descriptor,receipt.status,receipt.stock_seen);
+        };
+        const LeaseRetireReceipt want{id.prepare_id,id.epoch,id.descriptor,0,3};
+        while(out.cycles<budget && !out.paid_lease_retire && !out.adapter_fault) {
+            t.clk=0;
+            drive_command(t,{});
+            drive_responses(t,{});
+            t.host_result_ready=0;
+            t.lease_retire_rsp_ready=out.held_lease_retire_samples>=hold_cycles;
+            drive_phy(t,media);
+            t.eval();
+            const auto phy=sample_phy(t);
+            std::optional<LeaseRetireReceipt> offered;
+            if(t.lease_retire_rsp_valid) {
+                offered=LeaseRetireReceipt{t.lease_retire_rsp_id,t.lease_retire_rsp_epoch,
+                    t.lease_retire_rsp_desc,t.lease_retire_rsp_status,t.lease_retire_rsp_stock_seen};
+            }
+            const bool taken=offered && t.lease_retire_rsp_ready;
+            const bool incorrect=t.protocol_fault || t.host_result_valid || t.dest_grant_live ||
+                !t.write_close_complete || (offered && (t.allocation_live || fields(*offered)!=fields(want))) ||
+                (held_retire && (!offered || fields(*offered)!=fields(*held_retire)));
+            t.clk=1;t.eval();++out.cycles;
+            const bool phy_good=commit_phy(phy,media);
+            const bool advanced=media.advance();
+            out.adapter_fault|=incorrect || !phy_good || !advanced;
+            if(taken && !out.adapter_fault)
+                out.paid_lease_retire=offered;
+            else if(offered) {
+                held_retire=offered;
+                ++out.held_lease_retire_samples;
+            }
+        }
+        out.lease_close_timed_out=!out.paid_lease_retire && out.cycles>=budget && !out.adapter_fault;
+        t.clk=0;t.lease_retire_rsp_ready=0;t.eval();
+        out.adapter_fault|=!out.paid_lease_retire || t.lease_retire_rsp_valid ||
+            t.allocation_live || t.protocol_fault;
+    }
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -383,7 +455,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=client->outcome()==Outcome::running && out.cycles>=budget;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||

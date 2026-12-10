@@ -15,6 +15,11 @@ namespace vortex::dxa::cold_kpair::sim {
 enum class MediaScenario { clean, fail_destination_write };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
+bool paid_lease_retire_enabled();
+struct LeaseRetireReceipt {
+    std::uint32_t prepare_id, epoch;
+    std::uint8_t descriptor, status, stock_seen;
+};
 
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
@@ -27,6 +32,12 @@ struct RunResult {
     unsigned paid_result_packets=0;
     unsigned held_result_samples=0;
     std::optional<ResultPacket> delivered_result;
+    std::optional<LeaseRetireReceipt> paid_lease_retire;
+    unsigned held_lease_retire_samples=0;
+    unsigned live_lease_payload_samples=0;
+    bool lease_live_at_result_boundary=false;
+    bool early_lease_departure=false;
+    bool lease_close_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

@@ -159,7 +159,9 @@ module tb_p159_guarded_gzip128_tmem_kpair
         .full_write_commit, .deadlock_fault_out(deadlock_fault), .bounds_fault_out(bounds_fault)
     );
 
+    wire unused_terminal_ready;
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair u_dut (
+        .terminal_take(1'b0),.terminal_epoch(32'b0),.terminal_ready(unused_terminal_ready),
         .clk, .reset, .allocation_live, .tmem_protocol_fault(bounds_fault || deadlock_fault),
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,
         .import_window_base, .import_window_end,

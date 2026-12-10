@@ -193,7 +193,10 @@ module VX_dxa_v2_guarded_kpair_export_service
 
     input wire [1:0] import_codec,
     input wire import_crc_present,
-    output wire [1:0] result_record_codec
+    output wire [1:0] result_record_codec,
+    input wire terminal_take,
+    input wire [31:0] terminal_epoch,
+    output wire terminal_ready
 );
     wire close_valid, close_ready, p212_source_booked;
     wire write_close_cfg_pay, write_close_seen;
@@ -215,6 +218,7 @@ module VX_dxa_v2_guarded_kpair_export_service
         .ADDR_WIDTH(ADDR_WIDTH), .READ_TAG(READ_TAG), .ENABLE_WRITE_WINDOW_CLOSE(1'b1), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
     ) u_export (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
+        .terminal_take, .terminal_epoch, .terminal_ready,
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,
         .import_window_base, .import_window_end,
         .source_terminal_allow, .gzip_terminal_allow, .record_terminal_allow, .store_terminal_allow,
