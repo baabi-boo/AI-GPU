@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **133,741 / 500,000 production lines** (26.75%) and **321,946 separate verification lines**.
-The configured checked raw-record proof used [`25d28de`](https://github.com/baabi-boo/AI-GPU/commit/25d28de32d1f9caa6373fd95e0c7b024fbd26ad6).
+This release tree counts **134,171 / 500,000 production lines** (26.83%) and **322,340 separate verification lines**.
+The configured selectable cold-codec proof used [`c2c6614`](https://github.com/baabi-boo/AI-GPU/commit/c2c6614f2eccfe200de23f2af2700eb936315e11).
+The [selectable cold codec profile](evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json) uses one optional model build to request gzip, raw LZ4, or raw Snappy. All three returned the expected 16 values in separate runs; malformed inputs returned no payload. See [the replay guide](dxa-selectable-cold-codec-record.md).
+
 The [checked raw input profiles](evidence/b2-wave-16/w16-dxa-checked-raw-cold-records.json) run LZ4 or Snappy through the guarded source, stock tensor memory and result delivery. Both valid inputs returned all 16 expected values. Changed and truncated blocks returned no payload. See [the replay guide](dxa-checked-raw-cold-records.md).
 
 The [optional destination selector](evidence/b2-wave-16/w16-dxa-cold-destination-slots.json) books either of two fixed guarded output slots. Both modeled PHY lanes returned the same independently checked result, with no traffic to the unselected slot. A failed lane-1 destination write returned no bytes. See [the replay guide](dxa-cold-destination-slots.md).

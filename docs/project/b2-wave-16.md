@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P223 release tree has 133,741 verified
-production lines and 321,946 separate verification lines. The configured
-checked raw-record proof ran at [`25d28de`](https://github.com/baabi-boo/AI-GPU/commit/25d28de32d1f9caa6373fd95e0c7b024fbd26ad6). The earlier
+Wave 16 is **in progress**. This P224 release tree has 134,171 verified
+production lines and 322,340 separate verification lines. The configured
+selectable cold-codec proof ran at [`c2c6614`](https://github.com/baabi-boo/AI-GPU/commit/c2c6614f2eccfe200de23f2af2700eb936315e11). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P224: Select the cold input codec per request
+
+The [selectable cold codec profile](evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json) uses one optional model build to request gzip, raw LZ4, or raw Snappy. All three returned the expected 16 values in separate runs; malformed inputs returned no payload. See [the replay guide](dxa-selectable-cold-codec-record.md).
 
 ## P223: Import checked raw LZ4 and Snappy records
 
