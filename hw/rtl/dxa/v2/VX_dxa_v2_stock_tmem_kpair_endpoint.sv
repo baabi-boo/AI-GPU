@@ -65,7 +65,10 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
         .prepare_rsp_alloc_status, .prepare_rsp_query_status,
         .stock_alloc_valid, .stock_alloc_ready, .stock_alloc_op(alloc_op),
         .stock_alloc_req(alloc_req), .stock_alloc_rsp,
-        .stock_query_valid, .stock_query_entry, .allocation_live, .lease_protocol_fault
+        .stock_query_valid, .stock_query_entry, .allocation_live, .lease_protocol_fault,
+        .retire_valid(1'b0), .retire_id(32'b0), .retire_drained(1'b0), .retire_rsp_ready(1'b0),
+        `UNUSED_PIN(retire_ready), `UNUSED_PIN(retire_rsp_valid), `UNUSED_PIN(retire_rsp_id),
+        `UNUSED_PIN(retire_rsp_status), `UNUSED_PIN(retire_rsp_stock_seen)
     );
 
     VX_tmem_top #(

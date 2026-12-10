@@ -353,11 +353,11 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_lease.sv",
-    "be2b86b48f7be14aa39cd2e258a67edb58b9ed957634d9747a6aad5e0f0445fd"
+    "0a9d7934615881175211e4fff1eb636a1f1e4a301f6939bfab5f926d21efc4ad"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_stock_tmem_kpair_endpoint.sv",
-    "f099fdfda99ba97a35193c47f011a1162bc2df174513899f382dfb3335459abe"
+    "9b65665ff741049db73649c28389a19d8ed68e009680dab44d65b84834cffca2"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_hbm_result_write_grant_core.sv",

@@ -42,6 +42,12 @@ module tb_tmem_kpair_lease_stock;
         `UNUSED_PIN(active_regions_out), `UNUSED_PIN(alloc_ok_count_out),
         `UNUSED_PIN(alloc_err_count_out), `UNUSED_PIN(dealloc_count_out)
     );
+    wire retire_valid=1'b0,retire_drained=1'b0,retire_rsp_ready=1'b0;
+    wire [31:0] retire_id=32'b0;
+    wire retire_ready,retire_rsp_valid;
+    wire [31:0] retire_rsp_id;
+    wire [1:0] retire_rsp_status,retire_rsp_stock_seen;
+    wire unused_release = &{1'b0,retire_ready,retire_rsp_valid,retire_rsp_id,retire_rsp_status,retire_rsp_stock_seen};
     VX_dxa_v2_tmem_kpair_lease dut (.*);
 
     int checks=0, cases=0, stock_takes=0, query_takes=0;

@@ -4017,3 +4017,33 @@ wave16-de-guarded-record-reuse:
 	grep -Fx 'P225_GUARDED_READ_EPOCH_TAGS_PASS checks=101 cases=4' "$$out/tags/run.log"; \
 	grep -Fx 'P225_TAGGED_RECORD_REUSE_PASS checks=63 cases=5' "$$out/abstract/run.log"; \
 	grep -E '^P225_STOCK_TAGGED_RECORD_REUSE_PASS checks=64 cases=5 phy_reads=[1-9][0-9]*$$' "$$out/stock/run.log"
+
+.PHONY: wave16-tmem-paid-lease-close
+wave16-tmem-paid-lease-close:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
+	top=tb_dxa_tmem_paid_lease_close; \
+	"$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS -DSIMULATION \
+	    -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" \
+	    "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" --top-module "$$top" --Mdir "$$out" \
+	    "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/tmem/ctrl/VX_tmem_allocator.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_tmem_kpair_lease.sv" "$$dv/$$top.sv" >"$$out/translate.log" 2>&1; \
+	$(MAKE) -C "$$out" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
+	    VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" >"$$out/compile.log" 2>&1; \
+	"$$out/V$$top" >"$$out/run.log"; \
+	grep -Fx 'P226_PAID_TMEM_LEASE_CLOSE_PASS checks=45 cases=4' "$$out/run.log"
+
+.PHONY: wave16-tmem-paid-lease-close-mapped
+wave16-tmem-paid-lease-close-mapped:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	y=$$(command -v "$(W16_YOSYS)"); y=$$(realpath "$$y"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p226_tmem_lease_close_mapped.py" \
+	    "$(VORTEX_HOME)" "$$out/close-mapped" "$$y"
