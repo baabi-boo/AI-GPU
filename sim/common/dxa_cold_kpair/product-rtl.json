@@ -317,11 +317,15 @@
   ],
   [
     "hw/rtl/de/VX_de_cold_record_route_owner.sv",
-    "604f12fe02e5f7465d7eacc5a68f94e9d8edcba876bf56a0b375edce576c3eaf"
+    "ce66fec4427adf1e62e80c87abc1a694de18e2a926640d7f4c61867fcb7e8b93"
+  ],
+  [
+    "hw/rtl/de/VX_de_guarded_read_epoch_tags.sv",
+    "4d81e133bc553fc481462798baeec7a358b16877e1536d66281cd71712d029f2"
   ],
   [
     "hw/rtl/de/VX_de_cold_codec_record.sv",
-    "61b29ef80546d77525fa69a4564685695af9b24d61960a6095fbcf182bb4d6e4"
+    "3a919879942ccc7019927e4d12c341b6bf343443a848c6e02227928fe6e62a8c"
   ],
   [
     "hw/rtl/de/VX_de_gzip128_tmem_import_owner.sv",

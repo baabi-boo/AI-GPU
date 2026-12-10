@@ -3986,3 +3986,34 @@ wave16-de-selectable-cold-codec-unit:
 	done; \
 	grep -Fx 'P224_COLD_CODEC_ROUTE_PASS checks=34 cases=5' "$$out/tb_de_cold_record_route_owner/run.log"; \
 	grep -Fx 'P224_DYNAMIC_GUARDED_CODECS_PASS checks=2597 cases=7' "$$out/tb_de_cold_codec_record/run.log"
+
+.PHONY: wave16-de-guarded-record-reuse
+wave16-de-guarded-record-reuse:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
+	for mode in tags abstract stock; do \
+	    run="$$out/$$mode"; mkdir "$$run"; \
+	    set --; top=tb_de_cold_codec_record; \
+	    if test "$$mode" = tags; then top=tb_de_guarded_read_epoch_tags; \
+	    else set -- "-GEXERCISE_REUSE=1'b1"; fi; \
+	    if test "$$mode" = stock; then set -- "$$@" "-GMOUNT_STOCK=1'b1"; fi; \
+	    "$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS -DSIMULATION \
+	        -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" -y "$$rtl/de" -y "$$rtl/dxa/v2" -y "$$rtl/hbm3e" \
+	        "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" --top-module "$$top" --Mdir "$$run" "$$@" \
+	        "$$rtl/de/VX_de_guarded_read_epoch_tags.sv" "$$rtl/de/VX_de_cold_record_route_owner.sv" \
+	        "$$rtl/de/VX_de_cold_codec_record.sv" "$$dv/$$top.sv" >"$$run/translate.log" 2>&1; \
+	    $(MAKE) -C "$$run" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
+	        VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" \
+	        >"$$run/compile.log" 2>&1; \
+	    "$$run/V$$top" >"$$run/run.log"; \
+	done; \
+	python3 -I -S -B "$$dv/check_de_guarded_record_tag_budget.py" >"$$out/tag-budget.log"; \
+	grep -Fx 'P225_ALIGNED_TAG_BUDGET_MODEL_PASS cases=32832 tight_excess=5 sample=(1, 14)' "$$out/tag-budget.log"; \
+	grep -Fx 'P225_GUARDED_READ_EPOCH_TAGS_PASS checks=101 cases=4' "$$out/tags/run.log"; \
+	grep -Fx 'P225_TAGGED_RECORD_REUSE_PASS checks=63 cases=5' "$$out/abstract/run.log"; \
+	grep -E '^P225_STOCK_TAGGED_RECORD_REUSE_PASS checks=64 cases=5 phy_reads=[1-9][0-9]*$$' "$$out/stock/run.log"

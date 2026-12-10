@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// A one-shot codec-selected record source over two shared guarded-reader
+// A codec-selected record source over two shared guarded-reader
 // clients. The actual accepted format books both read clients. We store a
 // new typed parent result only when the selected child's real terminal
 // pays, so later live descriptors and diagnostics cannot relabel it.
@@ -9,6 +9,7 @@ module VX_de_cold_codec_record #(
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [GUARD_TAG_BITS-1:0] READ_TAG = GUARD_TAG_BITS'(8'hd0),
+    parameter bit REUSE_TAGGED_GUARD = 1'b0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
     input  wire clk,
@@ -108,9 +109,15 @@ module VX_de_cold_codec_record #(
 
     wire route_valid, route_rejected, owner_gzip, owner_raw, route_fault, route_cmd_ready;
     wire [1:0] route_codec;
-    wire guard_head_present = guard_rsp_valid !== 2'b00;
+    wire [1:0] routed_req_ready, routed_rsp_valid, routed_rsp_ready;
+    wire [1:0][1:0] routed_rsp_op;
+    wire [1:0][GUARD_TAG_BITS-1:0] routed_rsp_tag;
+    wire [1:0][511:0] routed_rsp_data;
+    wire [1:0] routed_rsp_corrected, routed_rsp_error;
+    wire tagged_fault, tag_budget_ok, tag_scope_drained;
+    wire guard_head_present = routed_rsp_valid !== 2'b00;
     wire off_route_head = !owner_gzip && !owner_raw && guard_head_present;
-    wire allow_new_route = !local_fault_q && !off_route_head;
+    wire allow_new_route = !local_fault_q && !off_route_head && !tagged_fault && !reusable_child_fault;
     assign cmd_ready = route_cmd_ready && allow_new_route;
     wire cmd_fire = cmd_valid && cmd_ready;
     wire route_take = route_valid && !held_q;
@@ -118,28 +125,73 @@ module VX_de_cold_codec_record #(
                        raw_echo_snappy === (route_codec == 2'd2);
     wire gzip_matches = gzip_tag === booked_tag_q;
 
-    VX_de_cold_record_route_owner u_owner (
+    wire scope_rearm = REUSE_TAGGED_GUARD && (rsp_valid && rsp_ready) &&
+                       tag_scope_drained && !protocol_fault && packet_q.status != PROTOCOL;
+    VX_de_cold_record_route_owner #(.ALLOW_REUSE(REUSE_TAGGED_GUARD)) u_owner (
         .clk,.reset,.cmd_valid(cmd_valid && allow_new_route),.cmd_ready(route_cmd_ready),.cmd_codec,.cmd_crc_present,
         .gzip_cmd_valid,.gzip_cmd_ready,.raw_cmd_valid,.raw_cmd_ready,.raw_cmd_snappy,
         .gzip_result_valid(gzip_rsp_valid),.gzip_result_ready(gzip_rsp_ready),
         .raw_result_valid(raw_rsp_valid),.raw_result_ready(raw_rsp_ready),
         .result_valid(route_valid),.result_ready(!held_q),.result_codec(route_codec),
-        .result_rejected(route_rejected),.owner_gzip,.owner_raw,.protocol_fault(route_fault)
+        .result_rejected(route_rejected),.owner_gzip,.owner_raw,.protocol_fault(route_fault),
+        .cmd_budget_ok(tag_budget_ok),.rearm(scope_rearm)
     );
 
     assign selected_req = owner_gzip ? gzip_req : owner_raw ? raw_req : '0;
-    assign {guard_req_valid,guard_req_op,guard_req_beat,guard_req_tag,guard_req_data,guard_req_strobe} = selected_req;
-    assign guard_rsp_ready = owner_gzip ? gzip_guard_rsp_ready : owner_raw ? raw_guard_rsp_ready : '0;
+    assign routed_rsp_ready = owner_gzip ? gzip_guard_rsp_ready : owner_raw ? raw_guard_rsp_ready : '0;
+    if (REUSE_TAGGED_GUARD) begin : g_tagged_guard
+        // The aligned reader emits at most floor(bytes/8) full fragments
+        // and at most 3 naturally aligned fragments at each end. Charge the
+        // entire bound to both lanes conservatively before dispatching.
+        localparam integer BUDGET_BITS = GUARD_TAG_BITS > 32 ? GUARD_TAG_BITS : 32;
+        wire [31:0] needed_tags = (cmd_bytes >> 3) + 32'd6;
+        wire [1:0][GUARD_TAG_BITS-1:0] tags_available;
+        wire [1:0] legal_read, tag_read_ready, tags_exhausted;
+        wire book_fault;
+        for (genvar i=0;i<2;++i) begin : g_read_form
+            assign legal_read[i] = ({selected_req.op[i],selected_req.data[i],
+                                     selected_req.strobe[i]} === '0);
+        end
+        wire invalid_read = (selected_req.valid & ~legal_read) != 0;
+        assign tagged_fault = book_fault || invalid_read;
+        assign tag_budget_ok = ((^cmd_bytes === 1'b1) || (^cmd_bytes === 1'b0)) &&
+                               tags_exhausted == 0 &&
+                               BUDGET_BITS'(tags_available[0]) >= BUDGET_BITS'(needed_tags) &&
+                               BUDGET_BITS'(tags_available[1]) >= BUDGET_BITS'(needed_tags);
+        assign routed_req_ready = tag_read_ready & legal_read;
+        assign {guard_req_op,guard_req_data,guard_req_strobe,routed_rsp_op} = '0;
+        VX_de_guarded_read_epoch_tags #(.ADDR_BITS(HBM_ADDR_WIDTH),.TAG_BITS(GUARD_TAG_BITS)) u_tags (
+            .clk,.reset,.allow_fault_drain(owner_gzip || owner_raw),.read_valid(selected_req.valid & legal_read),.read_ready(tag_read_ready),
+            .read_addr(selected_req.beat),.read_tag(selected_req.tag),
+            .read_reply_valid(routed_rsp_valid),.read_reply_ready(routed_rsp_ready),.read_reply_tag(routed_rsp_tag),
+            .read_reply_data(routed_rsp_data),.read_reply_corrected(routed_rsp_corrected),.read_reply_error(routed_rsp_error),
+            .guard_valid(guard_req_valid),.guard_ready(guard_req_ready),.guard_addr(guard_req_beat),.guard_tag(guard_req_tag),
+            .guard_reply_valid(guard_rsp_valid),.guard_reply_ready(guard_rsp_ready),.guard_reply_op(guard_rsp_op),
+            .guard_reply_tag(guard_rsp_tag),.guard_reply_data(guard_rsp_data),.guard_reply_corrected(guard_rsp_corrected),
+            .guard_reply_error(guard_rsp_error),.all_drained(tag_scope_drained),.exhausted(tags_exhausted),
+            .tags_available,.protocol_fault(book_fault)
+        );
+    end else begin : g_fixed_guard
+        assign {guard_req_valid,guard_req_op,guard_req_beat,guard_req_tag,guard_req_data,guard_req_strobe} = selected_req;
+        assign {routed_rsp_valid,routed_rsp_op,routed_rsp_tag,routed_rsp_data,routed_rsp_corrected,routed_rsp_error} =
+               {guard_rsp_valid,guard_rsp_op,guard_rsp_tag,guard_rsp_data,guard_rsp_corrected,guard_rsp_error};
+        assign routed_req_ready = guard_req_ready;
+        assign guard_rsp_ready = routed_rsp_ready;
+        assign {tagged_fault,tag_budget_ok,tag_scope_drained} = 3'b011;
+    end
     // Both child routes reset together and only the booked child sees lower
     // VALID. Keep sticky diagnostics visible even after its final handshake.
     assign guard_protocol_fault = gzip_guard_fault | raw_guard_fault;
     assign source_protocol_fault = gzip_source_fault || raw_source_fault;
+    wire reusable_child_fault = REUSE_TAGGED_GUARD &&
+                                ((guard_protocol_fault !== 2'b00) || (source_protocol_fault !== 1'b0));
     // A producer terminal has already drained all legitimate lower read debt.
     // A new lower head on that capture edge must not authorize fresh data.
     wire terminal_guard_head = route_take && guard_head_present;
     wire unowned_guard = (!owner_gzip && (gzip_req.valid !== 2'b00))
                       || (!owner_raw && (raw_req.valid !== 2'b00)) || off_route_head || terminal_guard_head;
-    assign protocol_fault = !reset && (local_fault_q || route_fault || unowned_guard || gzip_fault || raw_fault);
+    assign protocol_fault = !reset && (local_fault_q || route_fault || unowned_guard ||
+                                       gzip_fault || raw_fault || tagged_fault || reusable_child_fault);
 
     assign rsp_valid = !reset && held_q;
     assign {rsp_codec,rsp_epoch,rsp_tag,rsp_status,rsp_source_paid,rsp_source_prefix_corrected,
@@ -194,7 +246,7 @@ module VX_de_cold_codec_record #(
                 packet_q <= '0;
                 held_q <= 1'b0;
             end
-            if (unowned_guard)
+            if (unowned_guard || tagged_fault || reusable_child_fault)
                 local_fault_q <= 1'b1;
         end
     end
@@ -211,11 +263,12 @@ module VX_de_cold_codec_record #(
         .rsp_source_prefix_corrected(gzip_src_corrected),.rsp_gzip_valid(gzip_codec_paid),
         .rsp_gzip_status(gzip_codec_status),.rsp_raw_error(gzip_embedded_error),
         .rsp_staged_bytes(gzip_decoded),.guard_req_valid(gzip_req.valid),
-        .guard_req_ready(owner_gzip ? guard_req_ready : '0),.guard_req_op(gzip_req.op),
+        .guard_req_ready(owner_gzip ? routed_req_ready : '0),.guard_req_op(gzip_req.op),
         .guard_req_beat(gzip_req.beat),.guard_req_tag(gzip_req.tag),.guard_req_data(gzip_req.data),
-        .guard_req_strobe(gzip_req.strobe),.guard_rsp_valid(owner_gzip ? guard_rsp_valid : '0),
-        .guard_rsp_ready(gzip_guard_rsp_ready),.guard_rsp_op,.guard_rsp_tag,.guard_rsp_data,
-        .guard_rsp_corrected,.guard_rsp_error,.guard_protocol_fault(gzip_guard_fault),
+        .guard_req_strobe(gzip_req.strobe),.guard_rsp_valid(owner_gzip ? routed_rsp_valid : '0),
+        .guard_rsp_ready(gzip_guard_rsp_ready),
+        .guard_rsp_op(routed_rsp_op),.guard_rsp_tag(routed_rsp_tag),.guard_rsp_data(routed_rsp_data),
+        .guard_rsp_corrected(routed_rsp_corrected),.guard_rsp_error(routed_rsp_error),.guard_protocol_fault(gzip_guard_fault),
         .source_protocol_fault(gzip_source_fault),.protocol_fault(gzip_fault)
     );
 
@@ -232,11 +285,12 @@ module VX_de_cold_codec_record #(
         .rsp_source_prefix_corrected(raw_src_corrected),.rsp_codec_paid(raw_codec_paid),.rsp_codec_status(raw_codec_status),
         .rsp_decoder_paid(raw_decoder_paid),.rsp_decoder_status(raw_decoder_status),
         .rsp_decoded(raw_decoded),.rsp_decoded_crc32(raw_crc),.rsp_record(raw_record),
-        .guard_req_valid(raw_req.valid),.guard_req_ready(owner_raw ? guard_req_ready : '0),
+        .guard_req_valid(raw_req.valid),.guard_req_ready(owner_raw ? routed_req_ready : '0),
         .guard_req_op(raw_req.op),.guard_req_beat(raw_req.beat),.guard_req_tag(raw_req.tag),
         .guard_req_data(raw_req.data),.guard_req_strobe(raw_req.strobe),
-        .guard_rsp_valid(owner_raw ? guard_rsp_valid : '0),.guard_rsp_ready(raw_guard_rsp_ready),
-        .guard_rsp_op,.guard_rsp_tag,.guard_rsp_data,.guard_rsp_corrected,.guard_rsp_error,
+        .guard_rsp_valid(owner_raw ? routed_rsp_valid : '0),.guard_rsp_ready(raw_guard_rsp_ready),
+        .guard_rsp_op(routed_rsp_op),.guard_rsp_tag(routed_rsp_tag),.guard_rsp_data(routed_rsp_data),
+        .guard_rsp_corrected(routed_rsp_corrected),.guard_rsp_error(routed_rsp_error),
         .guard_protocol_fault(raw_guard_fault),.source_protocol_fault(raw_source_fault),
         .protocol_fault(raw_fault)
     );

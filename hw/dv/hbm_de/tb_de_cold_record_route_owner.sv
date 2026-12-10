@@ -4,6 +4,7 @@ module tb_de_cold_record_route_owner;
     logic [1:0] cmd_codec;
     logic gzip_result_valid, raw_result_valid, result_ready;
     wire cmd_ready, gzip_cmd_valid, raw_cmd_valid, raw_cmd_snappy;
+    wire cmd_budget_ok=1'b1, rearm=1'b0;
     wire gzip_result_ready, raw_result_ready, result_valid, result_rejected;
     wire owner_gzip, owner_raw, protocol_fault;
     wire [1:0] result_codec;

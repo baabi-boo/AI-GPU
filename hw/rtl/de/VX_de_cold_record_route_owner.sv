@@ -4,7 +4,9 @@
 // and cannot request either producer. An actual accepted descriptor keeps
 // that producer's response path until its own payment; an unrelated head
 // diagnoses a protocol problem but cannot take the older owner's READY.
-module VX_de_cold_record_route_owner (
+module VX_de_cold_record_route_owner #(
+    parameter bit ALLOW_REUSE = 1'b0
+) (
     input  wire clk,
     input  wire reset,
     input  wire cmd_valid,
@@ -29,7 +31,9 @@ module VX_de_cold_record_route_owner (
     output wire result_rejected,
     output wire owner_gzip,
     output wire owner_raw,
-    output wire protocol_fault
+    output wire protocol_fault,
+    input wire cmd_budget_ok,
+    input wire rearm
 );
     localparam logic [1:0] GZIP=2'd0, LZ4=2'd1, SNAPPY=2'd2;
     typedef enum logic [2:0] {IDLE, OWN_GZIP, OWN_RAW, REJECT, DONE} phase_t;
@@ -42,8 +46,9 @@ module VX_de_cold_record_route_owner (
     endfunction
 
     wire live = reset === 1'b0;
-    wire legal_gzip = (cmd_codec === GZIP) && (cmd_crc_present === 1'b0);
-    wire legal_raw = ((cmd_codec === LZ4) || (cmd_codec === SNAPPY)) && (cmd_crc_present === 1'b1);
+    wire budget_ok = !ALLOW_REUSE || (cmd_budget_ok === 1'b1);
+    wire legal_gzip = budget_ok && (cmd_codec === GZIP) && (cmd_crc_present === 1'b0);
+    wire legal_raw = budget_ok && ((cmd_codec === LZ4) || (cmd_codec === SNAPPY)) && (cmd_crc_present === 1'b1);
     wire foreign_head = live && (((gzip_result_valid !== 1'b0) && phase_q != OWN_GZIP) ||
                                  ((raw_result_valid !== 1'b0) && phase_q != OWN_RAW));
     wire admit = live && phase_q == IDLE && !fault_q && !foreign_head;
@@ -83,6 +88,10 @@ module VX_de_cold_record_route_owner (
                 else phase_q <= REJECT;
             end else if (result_pay) begin
                 phase_q <= DONE;
+            end else if (ALLOW_REUSE && live && phase_q == DONE &&
+                         (rearm === 1'b1) && !fault_q && !foreign_head) begin
+                phase_q <= IDLE;
+                codec_q <= '0;
             end
         end
     end
