@@ -18,6 +18,7 @@ bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
 bool paid_source_retire_enabled();
 bool paid_boot_rearm_enabled();
+bool second_stock_lease_enabled();
 struct SourceRetireReceipt { std::uint32_t boot_id, epoch; };
 struct LeaseRetireReceipt {
     std::uint32_t prepare_id, epoch;
@@ -50,6 +51,10 @@ struct RunResult {
     unsigned held_rearmed_boot_samples=0, blocked_early_rearm_samples=0;
     bool accepted_boot_rearm=false;
     bool boot_rearm_timed_out=false;
+    std::optional<PrepareReport> sampled_second_stock_lease, paid_second_stock_lease;
+    unsigned held_second_stock_lease_samples=0;
+    bool second_stock_lease_live=false;
+    bool second_stock_lease_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

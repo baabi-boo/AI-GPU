@@ -4196,3 +4196,39 @@ wave16-dxa-paid-source-boot-rearm-owner:
 	    "$$dv/$$top.sv" >"$$out/build.log" 2>&1; \
 	"$$out/obj/V$$top" >"$$out/run.log"; \
 	grep -Fx 'P230_PAID_SOURCE_BOOT_REARM_OWNER_PASS checks=19 cases=3' "$$out/run.log"
+
+.PHONY: wave16-dxa-guarded-cold-second-stock-lease wave16-dxa-second-stock-lease-authority
+wave16-dxa-guarded-cold-second-stock-lease:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P231 second stock lease simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_stock_lease.py" --binary "$$binary" --output "$$out/file-proof"
+
+wave16-dxa-second-stock-lease-authority:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	for top in tb_dxa_second_stock_lease_authority tb_dxa_second_stock_lease_native; do \
+	    set --; \
+	    if test "$$top" = tb_dxa_second_stock_lease_native; then \
+	      set -- "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/tmem/ctrl/VX_tmem_allocator.sv" \
+	        "$$rtl/dxa/v2/VX_dxa_v2_tmem_kpair_lease.sv" "$$rtl/dxa/v2/VX_dxa_v2_paid_result_lease_retire.sv"; \
+	    fi; \
+	    OBJCACHE= "$$v" --timing --binary -j 1 --assert -Wall -DASSERTIONS -DSIMULATION \
+	        --top-module "$$top" --Mdir "$$out/$$top" -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" \
+	        "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" "$$@" \
+	        "$$rtl/dxa/v2/VX_dxa_v2_second_stock_lease_authority.sv" "$$dv/$$top.sv" >"$$out/$$top-build.log" 2>&1; \
+	    "$$out/$$top/V$$top" >"$$out/$$top.log"; \
+	done; \
+	grep -Fx 'P231_SECOND_STOCK_LEASE_AUTH_PASS checks=23 cases=4' "$$out/tb_dxa_second_stock_lease_authority.log"; \
+	grep -Fx 'P231_SECOND_STOCK_LEASE_NATIVE_PASS checks=27 allocated=2 paid_frees=1 paid_queries=3' "$$out/tb_dxa_second_stock_lease_native.log"

@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm):
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=112 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=113 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -86,6 +86,11 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             raise ValueError("paid boot rearm needs the original paid source retirement")
         parameters.append("-GENABLE_PAID_BOOT_REARM=1'b1")
         host_definitions.append("-DAIGPU_DXA_PAID_BOOT_REARM=1")
+    if second_stock_lease:
+        if not paid_boot_rearm:
+            raise ValueError("the second stock lease needs the paid second boot")
+        parameters.append("-GENABLE_SECOND_STOCK_LEASE=1'b1")
+        host_definitions.append("-DAIGPU_DXA_SECOND_STOCK_LEASE=1")
     if second_slot:
         parameters.append("-GENABLE_SECOND_RESULT_SLOT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_SLOT=1")
@@ -167,7 +172,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         raise ValueError("source changed while building")
     if any(h(role)!=digest for role,digest in observed.items()):
         raise ValueError("verified RTL source or tool changed while building")
-    receipt=dict(source_head=head,write_error_close=write_error_close,result_egress=result_egress,second_slot=second_slot,raw_profile=raw_profile,paid_lease_retire=paid_lease_retire,paid_source_retire=paid_source_retire,paid_boot_rearm=paid_boot_rearm,manifest_sha256=h(source/SIM/"product-rtl.json"),
+    receipt=dict(source_head=head,write_error_close=write_error_close,result_egress=result_egress,second_slot=second_slot,raw_profile=raw_profile,paid_lease_retire=paid_lease_retire,paid_source_retire=paid_source_retire,paid_boot_rearm=paid_boot_rearm,second_stock_lease=second_stock_lease,manifest_sha256=h(source/SIM/"product-rtl.json"),
                  ordered_rtl=[str(p.relative_to(source)) for p in ordered],
                  actual_opens={str(p):v for p,v in observed.items()},
                  cpp_roles={str(p.relative_to(source)):h(p) for p in cpp_roles},
@@ -184,13 +189,14 @@ def main():
                    help="compile the optional stock close on a failed output write")
     p.add_argument("--result-egress",action="store_true",help="enable the separately paid raw result packet")
     p.add_argument("--second-slot",action="store_true",help="enable the fixed second destination slot")
+    p.add_argument("--second-stock-lease",action="store_true",help="open one verified stock lease after the paid second boot")
     p.add_argument("--paid-boot-rearm",action="store_true",help="verify one more guarded boot after paid source retirement")
     p.add_argument("--paid-source-retire",action="store_true",help="close logical cold source after the original paid lease close")
     p.add_argument("--paid-lease-retire",action="store_true",help="pay the stock lease close after the original result")
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease)
 
 
 if __name__=="__main__":

@@ -154,6 +154,18 @@ int main(int argc,char** argv) {
                      unsigned(proof.verified),unsigned(result.boot_rearm_timed_out),
                      result.blocked_early_rearm_samples);
     }
+    if(sim::second_stock_lease_enabled()) {
+        const auto proof=result.paid_second_stock_lease.value_or(PrepareReport{});
+        const auto sampled=result.sampled_second_stock_lease.value_or(PrepareReport{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_LEASE paid=%u raw_paid=%u raw_prepare_id=%u live=%u held=%u prepare_id=%u "
+                     "status=%u stock_seen=%u alloc=%u query=%u timeout=%u\n",
+                     unsigned(result.paid_second_stock_lease.has_value()),
+                     unsigned(result.sampled_second_stock_lease.has_value()),unsigned(sampled.id),
+                     unsigned(result.second_stock_lease_live),
+                     result.held_second_stock_lease_samples,unsigned(proof.id),unsigned(proof.status),
+                     unsigned(proof.stock_seen),unsigned(proof.alloc_status),unsigned(proof.query_status),
+                     unsigned(result.second_stock_lease_timed_out));
+    }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),

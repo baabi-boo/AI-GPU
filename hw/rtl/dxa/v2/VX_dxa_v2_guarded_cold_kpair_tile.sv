@@ -15,6 +15,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_PAID_LEASE_RETIRE = 1'b0,
     parameter bit ENABLE_PAID_SOURCE_RETIRE = 1'b0,
     parameter bit ENABLE_PAID_BOOT_REARM = 1'b0,
+    parameter bit ENABLE_SECOND_STOCK_LEASE = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer ADDR_WIDTH = 48
@@ -45,6 +46,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     input wire [31:0] rearm_retired_id,
     output wire rearm_request_ready,
     output wire second_boot_lifetime,
+    output wire second_stock_lease_confirmed,
+    output wire [31:0] second_stock_lease_prepare_id, second_stock_lease_boot_id,
 
     // Fixed stock TMEM setup: the cookie is distinct from the job epoch.
     input  wire prepare_valid,
@@ -266,12 +269,48 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire retire_valid, retire_ready, retire_drained, retire_rsp_valid, retire_rsp_ready;
     wire [31:0] retire_id, retire_rsp_id;
     wire [1:0] retire_rsp_status, retire_rsp_stock_seen;
-    wire retire_fault;
-    assign prepare_ready = stock_prepare_ready && setup_scope_open;
-    assign protocol_fault = base_protocol_fault || retire_fault;
+    wire retire_fault, stock_boot_mount_fire;
+    wire second_stock_valid, second_stock_ready, second_stock_fault;
+    assign prepare_ready = setup_scope_open ? stock_prepare_ready : second_stock_ready;
+    assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault;
+
+    if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
+        if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
+            initial $fatal(1, "a second stock lease needs the paid second boot");
+        end
+        wire first_stock_close_paid = lease_retire_rsp_valid && lease_retire_rsp_ready
+            && (lease_retire_rsp_status === 2'd0) && (lease_retire_rsp_stock_seen === 2'b11);
+        // The stock owner's bad-setup output can depend on our request.
+        // It gates that owner itself on the current edge and reaches this
+        // observer after the edge; independent fabric faults veto now.
+        logic stock_fault_q;
+        always_ff @(posedge clk)
+            if (reset) stock_fault_q <= 1'b0;
+            else stock_fault_q <= stock_fault_q || lease_protocol_fault || retire_fault
+                || cold_protocol_fault || cold_import_identity_fault;
+        VX_dxa_v2_second_stock_lease_authority u_second (
+            .clk, .reset, .independent_fault(stock_fault_q || memory_fabric_fault
+                || (|guard_protocol_fault) || host_result_protocol_fault),
+            .first_close_paid(first_stock_close_paid), .first_close_id(lease_retire_rsp_id),
+            .second_boot_paid(second_boot_lifetime && stock_boot_mount_fire), .second_boot_id(boot_rsp_id),
+            .prepare_valid(prepare_valid && second_boot_lifetime), .prepare_id,
+            .prepare_ready(second_stock_ready), .stock_prepare_valid(second_stock_valid),
+            .stock_prepare_ready, .stock_allocation_live(allocation_live),
+            .stock_prepare_rsp_paid(second_boot_lifetime && prepare_rsp_valid && prepare_rsp_ready),
+            .stock_prepare_rsp_id(prepare_rsp_id), .stock_prepare_rsp_status(prepare_rsp_status),
+            .stock_prepare_rsp_seen(prepare_rsp_stock_seen),
+            .second_lease_confirmed(second_stock_lease_confirmed),
+            .confirmed_prepare_id(second_stock_lease_prepare_id), .confirmed_boot_id(second_stock_lease_boot_id),
+            .protocol_fault(second_stock_fault)
+        );
+    end else begin : g_first_lease_only
+        assign {second_stock_valid, second_stock_ready, second_stock_fault,
+                second_stock_lease_confirmed, second_stock_lease_prepare_id, second_stock_lease_boot_id} = '0;
+        wire unused_boot_mount = &{1'b0,stock_boot_mount_fire};
+    end
 
     VX_dxa_v2_stock_tmem_kpair_endpoint #(.ENABLE_LEASE_RELEASE(ENABLE_PAID_LEASE_RETIRE)) u_stock (
-        .clk, .reset, .prepare_valid(prepare_valid && setup_scope_open), .prepare_ready(stock_prepare_ready), .prepare_id,
+        .clk, .reset, .prepare_valid((prepare_valid && setup_scope_open) || second_stock_valid), .prepare_ready(stock_prepare_ready), .prepare_id,
         .retire_valid, .retire_ready, .retire_id, .retire_drained, .retire_rsp_valid, .retire_rsp_ready,
         .retire_rsp_id, .retire_rsp_status, .retire_rsp_stock_seen,
         .prepare_rsp_valid, .prepare_rsp_ready, .prepare_rsp_id,
@@ -350,7 +389,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .boot_data_valid, .boot_data_ready, .boot_data_id, .boot_data_addr, .boot_data,
         .boot_next_addr, .boot_rsp_valid, .boot_rsp_ready, .boot_rsp_id, .boot_rsp_status,
         .boot_rsp_committed_beats, .boot_rsp_verified_beats, .boot_rsp_fault_addr_valid,
-        .boot_rsp_fault_addr, `UNUSED_PIN(boot_mount_fire), `UNUSED_PIN(boot_mounted), `UNUSED_PIN(boot_quarantined),
+        .boot_rsp_fault_addr, .boot_mount_fire(stock_boot_mount_fire), `UNUSED_PIN(boot_mounted), `UNUSED_PIN(boot_quarantined),
         `UNUSED_PIN(boot_protocol_fault), `UNUSED_PIN(boot_guard_active), `UNUSED_PIN(phy_witness_fault), `UNUSED_PIN(native_debt_clear),
         `UNUSED_PIN(source_prepared), .source_open, .protocol_fault(cold_protocol_fault),
         .guard_req_valid(guard_req_valid[4]),
@@ -425,7 +464,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign retire_drained = stock_retire_offer_q;
         VX_dxa_v2_paid_result_lease_retire #(.DESC_BITS(TCU_V2_DESC_ID_W)) u_owner (
             .clk,.reset,.independent_fault(base_fault_q),.backend_quiet(physical_quiet_q),
-            .setup_scope_open,.setup_take(prepare_rsp_valid && prepare_rsp_ready),
+            .setup_scope_open,.setup_take(prepare_rsp_valid && prepare_rsp_ready && !second_boot_lifetime),
             .setup_id(prepare_rsp_id),.setup_status(prepare_rsp_status),.setup_stock_seen(prepare_rsp_stock_seen),
             .import_take(import_job_valid && import_job_ready),.import_epoch(import_job_epoch),
             .compute_take(compute_valid && compute_ready),.compute_epoch,.compute_desc(compute_desc_id),
@@ -512,6 +551,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     );
 `ifdef ASSERTIONS
     assert property (@(posedge clk) disable iff (reset)
-        second_boot_lifetime |-> !source_open && !import_ready && !allocation_live && !published && !dest_grant_live);
+        second_boot_lifetime |-> !source_open && !import_ready && !published && !dest_grant_live
+            && (ENABLE_SECOND_STOCK_LEASE || !allocation_live));
+    assert property (@(posedge clk) disable iff (reset)
+        second_stock_lease_confirmed |-> second_boot_lifetime && allocation_live && !prepare_ready);
 `endif
 endmodule

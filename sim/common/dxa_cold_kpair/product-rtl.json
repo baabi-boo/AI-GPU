@@ -444,7 +444,11 @@
     "23f66f4dc29711ad7c5bcc4fb3cdfb13989eb988595e7eeefc41d1d810087719"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_second_stock_lease_authority.sv",
+    "162d2dc03a9ed29e7ba0518ee0844b38220ee4edb0db1404560e3cbeffc1ccad"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "87f1afeffbccf83cac0ab113558d07d00edbf3e2bae94ed0d2dfd0fcac169b84"
+    "b13506f04b123723316a256898b7b781b2a088012e1a7d19192bf6e8f8bf65be"
   ]
 ]

@@ -283,6 +283,68 @@ void run_rearm(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_STOCK_LEASE
+void run_second_stock_lease(Tile& t,backend::PhyMedia& media,RunResult& out,
+                            unsigned hold_cycles,std::uint32_t budget) {
+    enum class Phase { setup, report, confirm, done };
+    Phase phase=Phase::setup;
+    const auto old_id=out.paid_lease_retire->prepare_id;
+    const auto boot_id=out.paid_rearmed_boot->id;
+    if(!old_id || old_id==std::numeric_limits<std::uint32_t>::max() || !boot_id) {
+        out.adapter_fault=true;
+        return;
+    }
+    const auto new_id=old_id+1;
+    while(out.cycles<budget && !out.adapter_fault && phase!=Phase::done) {
+        t.clk=0;drive_command(t,{});drive_responses(t,{});
+        t.prepare_valid=phase==Phase::setup;t.prepare_id=phase==Phase::setup ? new_id : 0u;
+        t.prepare_rsp_ready=phase==Phase::report && out.held_second_stock_lease_samples>=hold_cycles;
+        drive_phy(t,media);t.eval();
+        const auto pins=sample_phy(t);
+        const bool take=t.prepare_valid && t.prepare_ready;
+        const bool pay=t.prepare_rsp_valid && t.prepare_rsp_ready;
+        std::optional<PrepareReport> offered;
+        if(t.prepare_rsp_valid)
+            offered=PrepareReport{t.prepare_rsp_id,t.prepare_rsp_status,t.prepare_rsp_stock_seen,
+                                  t.prepare_rsp_alloc_status,t.prepare_rsp_query_status};
+        const bool confirm=t.second_stock_lease_confirmed;
+        const bool bad=t.protocol_fault || !t.second_boot_lifetime || t.source_open || t.import_ready ||
+            t.published || t.dest_grant_live || t.host_result_valid || !t.write_close_complete ||
+            (t.allocation_live != (phase==Phase::confirm)) ||
+            (offered && (phase!=Phase::report || offered->id!=new_id || offered->status!=0 ||
+                        offered->stock_seen!=3 || offered->alloc_status!=0 || offered->query_status!=0)) ||
+            (out.held_second_stock_lease_samples && phase==Phase::report && !offered) ||
+            (confirm && (phase!=Phase::confirm || t.second_stock_lease_prepare_id!=new_id ||
+                         t.second_stock_lease_boot_id!=boot_id || !out.sampled_second_stock_lease));
+        t.clk=1;t.eval();++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        out.accepted_commands+=unsigned(take);
+        out.sampled_report_payments+=unsigned(pay);
+        if(pay) out.sampled_second_stock_lease=offered;
+        out.adapter_fault|=bad || !phy_good || !advanced;
+        if(out.adapter_fault)
+            break;
+        if(take) phase=Phase::report;
+        else if(pay) phase=Phase::confirm;
+        else if(confirm) {
+            phase=Phase::done;
+        } else if(offered) {
+            ++out.held_second_stock_lease_samples;
+        }
+    }
+    out.second_stock_lease_timed_out=phase!=Phase::done && out.cycles>=budget && !out.adapter_fault;
+    t.clk=0;drive_command(t,{});drive_responses(t,{});t.eval();
+    out.adapter_fault|=phase!=Phase::done || !out.sampled_second_stock_lease || !t.allocation_live ||
+        !t.second_stock_lease_confirmed || t.source_open || t.import_ready || t.published ||
+        t.dest_grant_live || t.prepare_rsp_valid || t.protocol_fault;
+    if(!out.adapter_fault) {
+        out.paid_second_stock_lease=out.sampled_second_stock_lease;
+        out.second_stock_lease_live=true;
+    }
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -294,6 +356,14 @@ bool selectable_frame_codec() { return AIGPU_DXA_RAW_PROFILE==3; }
 
 bool paid_lease_retire_enabled() {
 #ifdef AIGPU_DXA_PAID_LEASE_RETIRE
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool second_stock_lease_enabled() {
+#ifdef AIGPU_DXA_SECOND_STOCK_LEASE
     return true;
 #else
     return false;
@@ -606,6 +676,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(out.paid_source_retire && !out.adapter_fault)
         run_rearm(t,media,out,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_STOCK_LEASE
+    if(out.paid_rearmed_boot && out.paid_lease_retire && !out.adapter_fault)
+        run_second_stock_lease(t,media,out,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -618,7 +692,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
