@@ -1,0 +1,459 @@
+{
+  "compatibility": {
+    "boot": {
+      "build_receipt_sha256": "a315c07d1fe83953eb47a9f69f765901e7c58c55d2d95775f31a00cba9819a17",
+      "cases": 6,
+      "model_archive_sha256": "0f70293e9d6dd6d002a17ed7548b936c0aa55485b3508c8b58e41b6516e84f68",
+      "model_elf_sha256": "24278d7364a935791d19c27378493add5eadea0ef195f144bc120cad9db783e2",
+      "native_file_cases_sha256": "ee037a90c32e4a9697ad9f639a75222a92a1c2f790a7494a325f783bf3849bf2",
+      "opened_sources_log_sha256": "b421c455912e2786300816a15188a3188d904a4962f02f8989289d68fe8f0302"
+    },
+    "default": {
+      "build_receipt_sha256": "a6d0271e639d831f7c6327de5f6b9542c6d9ca9634209b11a5fed9f70948661c",
+      "cases": 2,
+      "model_archive_sha256": "ecd54b8b8eb158959822989fbfc207c7bb8fa331913bb234b749f6f7a63ea673",
+      "model_elf_sha256": "cc7da6a2bc6717c9dc18c64baa686787bd8c1a937444de0ede4f770a99f852ce",
+      "native_file_cases_sha256": "1edce7f2c8aa8eba2df0ff99c3e92c4f1510a38d5832ea3f3f28ebeb3a4eb499",
+      "opened_sources_log_sha256": "ec20723c578e2a425bd7033057224a8dc2c709dfe89db0e67038d973a520d3d4"
+    },
+    "lease": {
+      "budget_elf_sha256": "689a1b64def73a29cdc0486335f6e614db3d16b0b1c99fa078bb17010ced853a",
+      "budget_witness_sha256": "79f75e0e99628d8810c1b262bcb6585a16009ecb267e1810623ef81448e18255",
+      "build_receipt_sha256": "04ed7e096df6b84d9ece18dd68b09ce5c9fba717ffe797e2ac9c2eb8ec8c9328",
+      "cases": 6,
+      "model_archive_sha256": "48a8442986c3cccbd58dd5137d2ea2d949d6bcc1c210c37d7214eb25c05cc9dc",
+      "model_elf_sha256": "d5ae2f454d9b6ccd1b687d2b6c4fd8389216b26573b677c34faba2f6d7770d6d",
+      "native_file_cases_sha256": "543792f4fe82c65f5a997998e15f861f8615bed5bfea00c89b6731f7d66747a6",
+      "opened_sources_log_sha256": "778e26006a952cdc3546bb9b077d3cac27c0de7394d1427e727bc5d65a7522da"
+    },
+    "selectable": {
+      "build_receipt_sha256": "dd22ee4df1b89e0393e5d9ea821bd1dbed396266e270d6bceb8636b96e0a6ea8",
+      "cases": 6,
+      "model_archive_sha256": "53d1a3eb79f7923fba560e02f31baa50b3df74f406fd5cfa71eeaa62ec502e95",
+      "model_elf_sha256": "6a4a0985eb5d073666dd26c56eb7c7508c50d1626b426327d13939efeb97daec",
+      "native_file_cases_sha256": "fe7bb6efed36c6ff923703e9c3de69f2a88a727639bd9bf49303cb67a6b22995",
+      "opened_sources_log_sha256": "ce1fcaf6ec6f52eb111a2a254c2463ed2836ef1bb2d9101f509356086cd783ed"
+    },
+    "source": {
+      "budget_elf_sha256": "b9a7af5d36f9d63c407f258913660b326e64cad94ee287699f34b6d5ca5c73f9",
+      "budget_witness_sha256": "9dba1bc2842b5a0bd7a0e9209e679ba8194016cfaed1ae1dbefc0e631aa89eef",
+      "build_receipt_sha256": "ce38583b8af749bf3c81d0dc0947cfa06d9e020a1fd176c6da4994425dddbbf5",
+      "cases": 6,
+      "model_archive_sha256": "468abf3b84d56464c8b35a6a276d4055e4db842b86aa36c1fdcb26d7b4163263",
+      "model_elf_sha256": "439dc6bbaba93cea17499a4a9614f4df865270f8359e0db6f273b6449d0a8951",
+      "native_file_cases_sha256": "811a510253deeb61f8778d7ba4096d4479ec2cedf3e36288cbae80e890c5bfae",
+      "opened_sources_log_sha256": "3cdb3202001ba1b0538f4e9bbc9131b714483ea137fd96a2fb5246fbe7731f9b"
+    }
+  },
+  "focused": {
+    "cases": 3,
+    "checks": 19
+  },
+  "integrated_cases": {
+    "gzip": {
+      "boot": {
+        "accepted": "1",
+        "boot_id": "367038514",
+        "committed": "3",
+        "early_blocked": "12",
+        "held": "11",
+        "paid": "1",
+        "raw_boot_id": "367038514",
+        "raw_paid": "1",
+        "timeout": "0",
+        "verified": "3"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "15",
+        "cycles": "1129",
+        "host_paid": "8",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "20",
+        "phy_reads": "13",
+        "phy_writes": "7",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+      "lease": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "114",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "live_payload_samples": "12",
+        "paid": "1",
+        "prepare_id": "506072042",
+        "status": "0",
+        "stock_seen": "3"
+      },
+      "original": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+      "source": {
+        "boot_id": "367038513",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "lease_boundary_live": "1",
+        "paid": "1",
+        "timeout": "0"
+      },
+      "status_sha256": "8d7c849d066eef4ba7ba013e9d0f5945827efbc4dda4880a27d4ee752975d7f8"
+    },
+    "gzip_crc": {
+      "boot": {
+        "accepted": "0",
+        "boot_id": "0",
+        "committed": "0",
+        "early_blocked": "0",
+        "held": "0",
+        "paid": "0",
+        "raw_boot_id": "0",
+        "raw_paid": "0",
+        "timeout": "0",
+        "verified": "0"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "702",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "12",
+        "phy_reads": "9",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "input_sha256": "de9d18713797355327f1e6624531cd44ff3c75b63e7f68bb7974e80ec1028bf8",
+      "lease": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "live_payload_samples": "0",
+        "paid": "0",
+        "prepare_id": "0",
+        "status": "0",
+        "stock_seen": "0"
+      },
+      "original": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": {
+        "boot_id": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "lease_boundary_live": "0",
+        "paid": "0",
+        "timeout": "0"
+      },
+      "status_sha256": "8b5a4809b1aa0dbf92b62cd98915db889d21a9383ba4de5dd03ccead560be413"
+    },
+    "lz4": {
+      "boot": {
+        "accepted": "1",
+        "boot_id": "367038514",
+        "committed": "3",
+        "early_blocked": "12",
+        "held": "11",
+        "paid": "1",
+        "raw_boot_id": "367038514",
+        "raw_paid": "1",
+        "timeout": "0",
+        "verified": "3"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "15",
+        "cycles": "958",
+        "host_paid": "8",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "22",
+        "phy_reads": "15",
+        "phy_writes": "7",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "input_sha256": "93f7641aa89346ee13c28d6516eff57ee029bc0508efe15c96dcca43564050f0",
+      "lease": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "114",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "live_payload_samples": "12",
+        "paid": "1",
+        "prepare_id": "506072042",
+        "status": "0",
+        "stock_seen": "3"
+      },
+      "original": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+      "source": {
+        "boot_id": "367038513",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "lease_boundary_live": "1",
+        "paid": "1",
+        "timeout": "0"
+      },
+      "status_sha256": "355c310cd8546c933263ba5f8c416638bbb3fe95302b42a064ac11ca13860154"
+    },
+    "lz4_crc": {
+      "boot": {
+        "accepted": "0",
+        "boot_id": "0",
+        "committed": "0",
+        "early_blocked": "0",
+        "held": "0",
+        "paid": "0",
+        "raw_boot_id": "0",
+        "raw_paid": "0",
+        "timeout": "0",
+        "verified": "0"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "556",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "14",
+        "phy_reads": "11",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "input_sha256": "0b6aeb8a6d4db0c07609dae3e8ff53e0aca93d25a6a182928c870069b204e8a5",
+      "lease": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "live_payload_samples": "0",
+        "paid": "0",
+        "prepare_id": "0",
+        "status": "0",
+        "stock_seen": "0"
+      },
+      "original": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": {
+        "boot_id": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "lease_boundary_live": "0",
+        "paid": "0",
+        "timeout": "0"
+      },
+      "status_sha256": "61e6e2ad5d31426ca55cdfe760e9ebb6c3477efb0e728718fb479d6325225c44"
+    },
+    "snappy": {
+      "boot": {
+        "accepted": "1",
+        "boot_id": "367038514",
+        "committed": "3",
+        "early_blocked": "12",
+        "held": "11",
+        "paid": "1",
+        "raw_boot_id": "367038514",
+        "raw_paid": "1",
+        "timeout": "0",
+        "verified": "3"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "15",
+        "cycles": "977",
+        "host_paid": "8",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "23",
+        "phy_reads": "16",
+        "phy_writes": "7",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "input_sha256": "e076c31605c16b99bf471ffa5918709ddef3ec5ff2bd093394013570dd809afc",
+      "lease": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "114",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "live_payload_samples": "12",
+        "paid": "1",
+        "prepare_id": "506072042",
+        "status": "0",
+        "stock_seen": "3"
+      },
+      "original": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+      "source": {
+        "boot_id": "367038513",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "lease_boundary_live": "1",
+        "paid": "1",
+        "timeout": "0"
+      },
+      "status_sha256": "cee3a2565dbc4e373f3d7ab066192474044ce98e34354cc86e07c3c310e37628"
+    },
+    "snappy_short": {
+      "boot": {
+        "accepted": "0",
+        "boot_id": "0",
+        "committed": "0",
+        "early_blocked": "0",
+        "held": "0",
+        "paid": "0",
+        "raw_boot_id": "0",
+        "raw_paid": "0",
+        "timeout": "0",
+        "verified": "0"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "551",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "14",
+        "phy_reads": "11",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "input_sha256": "79f45fba109e6c9dc2536216bfc26b50066856968fb1a6c31599e3e53fb9ce12",
+      "lease": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "live_payload_samples": "0",
+        "paid": "0",
+        "prepare_id": "0",
+        "status": "0",
+        "stock_seen": "0"
+      },
+      "original": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": {
+        "boot_id": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "lease_boundary_live": "0",
+        "paid": "0",
+        "timeout": "0"
+      },
+      "status_sha256": "533d6531bc73109aacdb49264bfa65aa9ff35e480cd1600697fe709d10348fd4"
+    }
+  },
+  "named_source_sha": "6ff3ea5c309f360c191fbbce7ea73bb18da879b2",
+  "named_source_tree": "4547344405975451c84d385d3c2e7f0c91f78df5",
+  "previous_release": "5761e0eb52f8e82390af9ba2a9ebfd7888fff0c3",
+  "production_tracker": {
+    "production_loc": 135493,
+    "production_remaining": 364507,
+    "rtl_loc": 120716,
+    "verification_loc": 324331
+  },
+  "scope": "modeled boot-only renewal after paid real source close; no new import or lease authority",
+  "separate_fault_control": {
+    "model_elf_sha256": "3b705bd93bd16b7bd994b29c41af5a5a68f008d72d231cebea0be0e457b05d20",
+    "raw_sha256": "0cd24e018bd0d6fd3f9959e2e60fd3151e83d891f2afcd190cbfe314c3a2404c",
+    "rtl_variant": "earlier captured admission-observer fault candidate"
+  }
+}

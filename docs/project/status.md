@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **135,205 / 500,000 production lines** (27.04%) and **324,162 separate verification lines**.
-The configured guarded second-boot proof used [`84420df`](https://github.com/baabi-boo/AI-GPU/commit/84420df254526b7e480aa62c4fc28b8a53e11bf7).
+This release tree counts **135,493 / 500,000 production lines** (27.10%) and **324,331 separate verification lines**.
+The configured paid source boot rearm proof used [`6ff3ea5`](https://github.com/baabi-boo/AI-GPU/commit/6ff3ea5c309f360c191fbbce7ea73bb18da879b2).
+The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorizes a second readback-verified image only after the first job's source-close receipt pays. No second job is admitted. See [the replay guide](dxa-cold-paid-boot-rearm.md).
+
 The [two-image guarded boot wrapper](evidence/b2-wave-16/w16-hbm3e-guarded-second-boot-image.json) verifies a new image after an exact retirement and lower-idle witness. It never recycles the first tag bank for the second image. See [the replay guide](hbm3e-guarded-second-boot-image.md).
 
 The [paid cold-source retirement](evidence/b2-wave-16/w16-dxa-cold-paid-source-retirement.json) follows the original stock lease close. All three modeled codec cases paid the separate logical retirement. See [the replay guide](dxa-cold-paid-source-retirement.md).

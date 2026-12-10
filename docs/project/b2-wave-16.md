@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P229 release tree has 135,205 verified
-production lines and 324,162 separate verification lines. The configured
-guarded second-boot proof ran at [`84420df`](https://github.com/baabi-boo/AI-GPU/commit/84420df254526b7e480aa62c4fc28b8a53e11bf7). The earlier
+Wave 16 is **in progress**. This P230 release tree has 135,493 verified
+production lines and 324,331 separate verification lines. The configured
+paid source boot rearm proof ran at [`6ff3ea5`](https://github.com/baabi-boo/AI-GPU/commit/6ff3ea5c309f360c191fbbce7ea73bb18da879b2). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P230: Authorize a fresh boot image after the paid source close
+
+The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorizes a second readback-verified image only after the first job's source-close receipt pays. No second job is admitted. See [the replay guide](dxa-cold-paid-boot-rearm.md).
 
 ## P229: Verify a second guarded boot image with disjoint tags
 
