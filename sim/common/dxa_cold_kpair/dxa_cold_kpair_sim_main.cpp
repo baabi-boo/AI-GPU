@@ -143,6 +143,17 @@ int main(int argc,char** argv) {
                      unsigned(receipt.boot_id),unsigned(receipt.epoch),unsigned(result.source_live_at_lease_boundary),
                      unsigned(result.early_source_departure),unsigned(result.source_retire_timed_out));
     }
+    if(sim::paid_boot_rearm_enabled()) {
+        const auto proof=result.paid_rearmed_boot.value_or(BootReport{});
+        const auto sampled=result.sampled_rearmed_boot.value_or(BootReport{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_BOOT_REARM accepted=%u paid=%u raw_paid=%u raw_boot_id=%u held=%u boot_id=%u "
+                     "committed=%u verified=%u timeout=%u early_blocked=%u\n",
+                     unsigned(result.accepted_boot_rearm),unsigned(result.paid_rearmed_boot.has_value()),
+                     unsigned(result.sampled_rearmed_boot.has_value()),unsigned(sampled.id),
+                     result.held_rearmed_boot_samples,unsigned(proof.id),unsigned(proof.committed),
+                     unsigned(proof.verified),unsigned(result.boot_rearm_timed_out),
+                     result.blocked_early_rearm_samples);
+    }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),

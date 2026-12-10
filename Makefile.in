@@ -4169,3 +4169,30 @@ wave16-hbm3e-guarded-boot-rearm-four-state:
 	    "$$rtl/VX_hbm3e_guarded_boot_rearm.sv" "$$dv/$$top.sv" >"$$run/build.log" 2>&1; \
 	"$(W16_BOOT_REARM_VVP)" "$$run/test.vvp" >"$$run/run.log" 2>&1; \
 	grep -Fx 'P229_GUARDED_BOOT_REARM_4STATE_PASS checks=23' "$$run/run.log"
+
+.PHONY: wave16-dxa-guarded-cold-paid-boot-rearm wave16-dxa-paid-source-boot-rearm-owner
+wave16-dxa-guarded-cold-paid-boot-rearm:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 --paid-lease-retire --paid-source-retire --paid-boot-rearm \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P230 paid boot rearm simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_boot_rearm.py" --binary "$$binary" --output "$$out/file-proof"
+
+wave16-dxa-paid-source-boot-rearm-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl/dxa/v2"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	top=tb_dxa_paid_source_boot_rearm_owner; \
+	OBJCACHE= "$$v" --timing --binary -j 1 --assert -Wall -DASSERTIONS \
+	    --top-module "$$top" --Mdir "$$out/obj" "$$rtl/VX_dxa_v2_paid_source_boot_rearm_owner.sv" \
+	    "$$dv/$$top.sv" >"$$out/build.log" 2>&1; \
+	"$$out/obj/V$$top" >"$$out/run.log"; \
+	grep -Fx 'P230_PAID_SOURCE_BOOT_REARM_OWNER_PASS checks=19 cases=3' "$$out/run.log"

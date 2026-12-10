@@ -14,6 +14,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_HOST_RESULT = 1'b0,
     parameter bit ENABLE_PAID_LEASE_RETIRE = 1'b0,
     parameter bit ENABLE_PAID_SOURCE_RETIRE = 1'b0,
+    parameter bit ENABLE_PAID_BOOT_REARM = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer ADDR_WIDTH = 48
@@ -40,6 +41,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire boot_rsp_fault_addr_valid,
     output wire [31:0] boot_rsp_fault_addr,
     output wire source_open,
+    input wire rearm_request_valid,
+    input wire [31:0] rearm_retired_id,
+    output wire rearm_request_ready,
+    output wire second_boot_lifetime,
 
     // Fixed stock TMEM setup: the cookie is distinct from the job epoch.
     input  wire prepare_valid,
@@ -325,7 +330,13 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         wire unused_source_retire_ready = &{1'b0,source_retire_ready};
     end
 
-    VX_dxa_v2_guarded_tensor_cold_source_service #(.ENABLE_PAID_SOURCE_RETIRE(ENABLE_PAID_SOURCE_RETIRE)) u_cold (
+    wire rearm_transport_idle = ({guard_req_valid,guard_rsp_valid} === '0)
+        && (!allocation_live && !published && !dest_grant_live && !host_result_valid)
+        && (!independent_job_fault && !host_result_protocol_fault && !retire_fault);
+    VX_dxa_v2_guarded_tensor_cold_source_service #(
+        .ENABLE_PAID_SOURCE_RETIRE(ENABLE_PAID_SOURCE_RETIRE), .ENABLE_BOOT_REARM(ENABLE_PAID_BOOT_REARM)
+    ) u_cold (
+        .rearm_request_valid, .rearm_retired_id, .rearm_transport_idle, .rearm_request_ready, .second_boot_lifetime,
         .source_use_take, .source_use_epoch,
         .retire_valid(source_retire_valid), .retire_ready(source_retire_ready), .retire_boot_id(source_retire_boot_id),
         .retire_epoch(source_retire_epoch), .retire_job_paid(source_retire_valid), .retire_client_idle(source_retire_clients_idle),
@@ -359,7 +370,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     );
     VX_dxa_v2_guarded_cold_import_gate u_admission (
         .clk, .reset, .source_open, .source_protocol_fault(cold_protocol_fault),
-        .boot_rsp_valid, .boot_rsp_ready, .boot_rsp_id, .boot_rsp_status,
+        // The old import certificate observes exactly one boot receipt.
+        // Second boot is a host-visible proof, not an import authorization.
+        .boot_rsp_valid(boot_rsp_valid && !second_boot_lifetime), .boot_rsp_ready,
+        .boot_rsp_id, .boot_rsp_status,
         .boot_rsp_committed_beats, .boot_rsp_verified_beats, .boot_rsp_fault_addr_valid,
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_bytes, .import_base,
         .job_valid(import_job_valid), .job_ready(import_job_ready),
@@ -496,4 +510,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .host_result_export_tag, .host_result_verify_tag, .host_result_dst, .host_result_payload,
         .host_result_protocol_fault
     );
+`ifdef ASSERTIONS
+    assert property (@(posedge clk) disable iff (reset)
+        second_boot_lifetime |-> !source_open && !import_ready && !allocation_live && !published && !dest_grant_live);
+`endif
 endmodule

@@ -416,12 +416,20 @@
     "f005fd772f19b17aeb33ccb9c01a874214d3aa255c21cb0e67ab03d4146f6ba8"
   ],
   [
+    "hw/rtl/hbm3e/VX_hbm3e_guarded_boot_rearm.sv",
+    "e4e678f7e9d4af7fdc12d262887b7e02ee878281565911aec60e1c175f96724a"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_source_fence.sv",
     "f20655c760c757a4c632b6b3c77c649a05e12730d1008b7b26f0a9761f49263c"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_paid_source_boot_rearm_owner.sv",
+    "a5e6156dc46449087743fadccfc1fc94faf4b98e962bd92984835ea50e032a3a"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_tensor_cold_source_service.sv",
-    "1788481f3f70d3654ccee2d0e5b637848a17a293d4bd2d847042f9ff8bfedc0a"
+    "c1b45e1fa633c18a0b0001ea6b5d1dbf0494b9c1496295b60e578eaa32a39e49"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_import_gate.sv",
@@ -437,6 +445,6 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "933ef55e2c0225dd36aaa79cc17882625ef319078619a8d044ef144b2fcb133c"
+    "87f1afeffbccf83cac0ab113558d07d00edbf3e2bae94ed0d2dfd0fcac169b84"
   ]
 ]

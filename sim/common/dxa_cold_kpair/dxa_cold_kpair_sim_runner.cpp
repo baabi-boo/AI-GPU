@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <tuple>
@@ -201,6 +202,87 @@ bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
     }
     return good;
 }
+#ifdef AIGPU_DXA_PAID_BOOT_REARM
+void run_rearm(Tile& t,backend::PhyMedia& media,RunResult& out,
+               unsigned hold_cycles,std::uint32_t budget) {
+    enum class Phase { authorize, start, image, report, done };
+    Phase phase=Phase::authorize;
+    const auto old_id=out.paid_source_retire->boot_id;
+    if(!old_id || old_id==std::numeric_limits<std::uint32_t>::max()) {
+        out.adapter_fault=true;
+        return;
+    }
+    const auto new_id=old_id+1;
+    unsigned beat=0;
+    while(out.cycles<budget && !out.adapter_fault && phase!=Phase::done) {
+        t.clk=0;
+        drive_command(t,{});
+        drive_responses(t,{});
+        t.rearm_request_valid=phase==Phase::authorize;
+        t.rearm_retired_id=phase==Phase::authorize ? old_id : 0u;
+        t.boot_start_valid=phase==Phase::start;
+        t.boot_start_id=phase==Phase::start ? new_id : 0u;
+        if(phase==Phase::image) {
+            t.boot_data_valid=1;
+            t.boot_data_id=new_id;
+            t.boot_data_addr=source_begin+64*beat;
+            std::array<std::uint8_t,64> fresh{};
+            for(unsigned i=0;i<fresh.size();++i)
+                fresh[i]=std::uint8_t((new_id>>(8*(i%4)))^(0x47u*(1+beat))^(i*0x5du));
+            to_wire(t.boot_data,fresh);
+        }
+        t.boot_rsp_ready=phase==Phase::report && out.held_rearmed_boot_samples>=hold_cycles;
+        drive_phy(t,media);t.eval();
+        const auto pins=sample_phy(t);
+        const bool rearm=t.rearm_request_valid && t.rearm_request_ready;
+        const bool boot=t.boot_start_valid && t.boot_start_ready;
+        const bool data=t.boot_data_valid && t.boot_data_ready;
+        const bool pay=t.boot_rsp_valid && t.boot_rsp_ready;
+        std::optional<BootReport> proof;
+        if(t.boot_rsp_valid)
+            proof=BootReport{t.boot_rsp_id,t.boot_rsp_status,t.boot_rsp_committed_beats,t.boot_rsp_verified_beats,
+                            bool(t.boot_rsp_fault_addr_valid),t.boot_rsp_fault_addr};
+        const bool invalid=t.protocol_fault || t.source_open || t.published || t.allocation_live ||
+            !t.write_close_complete || t.dest_grant_live || t.host_result_valid || t.source_retire_rsp_valid ||
+            (t.second_boot_lifetime != out.accepted_boot_rearm) ||
+            (data && t.boot_next_addr!=source_begin+64*beat) ||
+            (proof && (phase!=Phase::report || proof->id!=new_id || proof->status!=0 ||
+                       proof->committed!=3 || proof->verified!=3 || proof->fault_address_valid || proof->fault_address)) ||
+            (out.held_rearmed_boot_samples && phase==Phase::report && !proof);
+        t.clk=1;t.eval();++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        // Count the actual handshakes even if this same clock also
+        // exposed a protocol or modeled transport fault.
+        out.accepted_commands+=unsigned(rearm)+unsigned(boot)+unsigned(data);
+        out.sampled_report_payments+=unsigned(pay);
+        out.accepted_boot_rearm|=rearm;
+        if(pay) out.sampled_rearmed_boot=proof;
+        out.adapter_fault|=invalid || !phy_good || !advanced;
+        if(out.adapter_fault)
+            break;
+        if(rearm) {
+            phase=Phase::start;
+        } else if(boot) {
+            phase=Phase::image;
+        } else if(data) {
+            if(++beat==3) phase=Phase::report;
+        } else if(pay) {
+            phase=Phase::done;
+        } else if(proof) {
+            ++out.held_rearmed_boot_samples;
+        }
+    }
+    out.boot_rearm_timed_out=phase!=Phase::done && out.cycles>=budget && !out.adapter_fault;
+    t.clk=0;drive_command(t,{});drive_responses(t,{});
+    t.rearm_request_valid=0;t.rearm_retired_id=0;t.eval();
+    out.adapter_fault|=phase!=Phase::done || !out.sampled_rearmed_boot || t.boot_rsp_valid || t.protocol_fault ||
+        t.source_open || t.allocation_live || t.published || !t.second_boot_lifetime;
+    if(!out.adapter_fault)
+        out.paid_rearmed_boot=out.sampled_rearmed_boot;
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -212,6 +294,14 @@ bool selectable_frame_codec() { return AIGPU_DXA_RAW_PROFILE==3; }
 
 bool paid_lease_retire_enabled() {
 #ifdef AIGPU_DXA_PAID_LEASE_RETIRE
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool paid_boot_rearm_enabled() {
+#ifdef AIGPU_DXA_PAID_BOOT_REARM
     return true;
 #else
     return false;
@@ -266,6 +356,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.host_result_ready=0;
     t.lease_retire_rsp_ready=0;
     t.source_retire_rsp_ready=0;
+    t.rearm_request_valid=0;t.rearm_retired_id=0;
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
     t.reset=1;t.phy_platform_ready=0;
@@ -479,13 +570,24 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         while(!out.adapter_fault && !out.paid_source_retire && out.cycles<budget) {
             t.clk=0;
             t.source_retire_rsp_ready=out.held_source_retire_samples>=hold_cycles;
+#ifdef AIGPU_DXA_PAID_BOOT_REARM
+            // Present the exact old identity while the source close is
+            // still unaccepted. The same offer is eligible only later.
+            t.rearm_request_valid=1;t.rearm_retired_id=boot->id;
+#endif
             drive_phy(t,media);t.eval();
             const auto phy=sample_phy(t);
             std::optional<SourceRetireReceipt> rsp;
             if(t.source_retire_rsp_valid)
                 rsp=SourceRetireReceipt{t.source_retire_rsp_boot_id,t.source_retire_rsp_epoch};
             const bool paid=rsp && t.source_retire_rsp_ready;
-            const bool invalid=t.protocol_fault || t.allocation_live || t.host_result_valid ||
+            bool early_ready=false;
+#ifdef AIGPU_DXA_PAID_BOOT_REARM
+            early_ready=t.rearm_request_ready || t.second_boot_lifetime;
+            if(rsp && !early_ready)
+                ++out.blocked_early_rearm_samples;
+#endif
+            const bool invalid=early_ready || t.protocol_fault || t.allocation_live || t.host_result_valid ||
                 t.lease_retire_rsp_valid || (rsp && (t.source_open || rsp->boot_id!=boot->id || rsp->epoch!=id.epoch)) ||
                 (held && (!rsp || rsp->boot_id!=held->boot_id || rsp->epoch!=held->epoch));
             t.clk=1;t.eval();++out.cycles;
@@ -500,6 +602,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         out.adapter_fault|=!out.paid_source_retire || t.source_retire_rsp_valid || t.source_open || t.protocol_fault;
     }
 #endif
+#ifdef AIGPU_DXA_PAID_BOOT_REARM
+    if(out.paid_source_retire && !out.adapter_fault)
+        run_rearm(t,media,out,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -512,7 +618,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||

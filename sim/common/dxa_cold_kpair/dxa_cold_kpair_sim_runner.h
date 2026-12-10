@@ -17,6 +17,7 @@ FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
 bool paid_source_retire_enabled();
+bool paid_boot_rearm_enabled();
 struct SourceRetireReceipt { std::uint32_t boot_id, epoch; };
 struct LeaseRetireReceipt {
     std::uint32_t prepare_id, epoch;
@@ -45,6 +46,10 @@ struct RunResult {
     bool source_live_at_lease_boundary=false;
     bool early_source_departure=false;
     bool source_retire_timed_out=false;
+    std::optional<BootReport> sampled_rearmed_boot, paid_rearmed_boot;
+    unsigned held_rearmed_boot_samples=0, blocked_early_rearm_samples=0;
+    bool accepted_boot_rearm=false;
+    bool boot_rearm_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;
