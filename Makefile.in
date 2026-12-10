@@ -4232,3 +4232,15 @@ wave16-dxa-second-stock-lease-authority:
 	done; \
 	grep -Fx 'P231_SECOND_STOCK_LEASE_AUTH_PASS checks=23 cases=4' "$$out/tb_dxa_second_stock_lease_authority.log"; \
 	grep -Fx 'P231_SECOND_STOCK_LEASE_NATIVE_PASS checks=27 allocated=2 paid_frees=1 paid_queries=3' "$$out/tb_dxa_second_stock_lease_native.log"
+
+W16_IVERILOG ?= iverilog
+W16_VVP ?= vvp
+.PHONY: wave16-tmem-full-write-origin
+wave16-tmem-full-write-origin:
+	@set -eu; \
+	  test "$(XLEN)" = "64"; \
+	  test "$(PROFILE)" = "aigpu-b2-tile"; \
+	  test "$(VORTEX_HOME)" != "$(CURDIR)"; \
+	  bash "$(VORTEX_HOME)/hw/dv/hbm_de/run_p232_write_origin_proof.sh" \
+	    "$(W16_VERILATOR)" "$(W16_IVERILOG)" "$(W16_VVP)" "$(CURDIR)/hw" \
+	    "$(CURDIR)/wave16-tmem-full-write-origin"
