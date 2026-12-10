@@ -1,0 +1,31 @@
+{
+  "compatibility_build_sha256": "65f3bc0299a553d2b0f7e475cd43b38f4bc186092a9ff00b8e9d9a02f6124fb1",
+  "compatibility_receipt_sha256": "913e7d22bd589d0a11a0ef29ec45538ef52968f2e6c85efb63cfa403eae05bf9",
+  "modes": {
+    "abstract": {
+      "direct_run_sha256": "098d6f5fabc702956e8603617f5c245766296e4f98058d89055298638bca4132",
+      "named_run_sha256": "5a959b6a1b460ebb7503ea0b09493aa2a5794b5b90a9399b7d6c48642df1cc76"
+    },
+    "stock": {
+      "direct_run_sha256": "6c73be8025fcc37935792f9c7fcc5e655d1d2ea2b8a21b3881ca96db19d4c7fd",
+      "named_run_sha256": "1358f7b612b6ed7f4acabdc3d5ea80ee06af989bbc31d6e1ac9764a1d13205be"
+    },
+    "tags": {
+      "direct_run_sha256": "da60b0fa1a5cb1bd51239dff1e8544116fb8d870d79ce13c7538175e3d3bbbd1",
+      "named_run_sha256": "77d135f2f8fc50906b43a5387b8bce3c37649e41ad3944d693a5a7940b37e575"
+    }
+  },
+  "named_source_sha": "e6df121d376885afabb6093b2af944d0dd22ed1b",
+  "named_source_tree": "b0b95ad35e6fb02feadeddd30f45ab4dfd56cc65",
+  "previous_release": "ae0d534aa14a7b07c6db719fbc60767a130785e9",
+  "production_tracker": {
+    "production_loc": 134372,
+    "production_remaining": 365628,
+    "rtl_loc": 119888,
+    "verification_loc": 322669
+  },
+  "scope": "reusable record service with stock guards, SECDED controller and modeled PHY, no full cold-job reuse",
+  "stale_tag_control_log_sha256": "9d195cc0b55fd94f8b4563325368f485791377f5bf61fc3da67c3d73fcd3b7f8",
+  "stock_guards_paying_read_model_observations": 20,
+  "tag_budget_reference_alignments_and_lengths": 32832
+}

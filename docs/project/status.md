@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **134,171 / 500,000 production lines** (26.83%) and **322,340 separate verification lines**.
-The configured selectable cold-codec proof used [`c2c6614`](https://github.com/baabi-boo/AI-GPU/commit/c2c6614f2eccfe200de23f2af2700eb936315e11).
+This release tree counts **134,372 / 500,000 production lines** (26.87%) and **322,669 separate verification lines**.
+The configured guarded-record reuse proof used [`e6df121`](https://github.com/baabi-boo/AI-GPU/commit/e6df121d376885afabb6093b2af944d0dd22ed1b).
+The [reusable guarded record service](evidence/b2-wave-16/w16-dxa-guarded-record-reuse.json) reads gzip, raw LZ4 and raw Snappy records in one coordinated reset. It rejects an old lower read tag instead of spending newer read debt. See [the replay guide](dxa-guarded-record-reuse.md).
+
 The [selectable cold codec profile](evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json) uses one optional model build to request gzip, raw LZ4, or raw Snappy. All three returned the expected 16 values in separate runs; malformed inputs returned no payload. See [the replay guide](dxa-selectable-cold-codec-record.md).
 
 The [checked raw input profiles](evidence/b2-wave-16/w16-dxa-checked-raw-cold-records.json) run LZ4 or Snappy through the guarded source, stock tensor memory and result delivery. Both valid inputs returned all 16 expected values. Changed and truncated blocks returned no payload. See [the replay guide](dxa-checked-raw-cold-records.md).

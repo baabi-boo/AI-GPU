@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P224 release tree has 134,171 verified
-production lines and 322,340 separate verification lines. The configured
-selectable cold-codec proof ran at [`c2c6614`](https://github.com/baabi-boo/AI-GPU/commit/c2c6614f2eccfe200de23f2af2700eb936315e11). The earlier
+Wave 16 is **in progress**. This P225 release tree has 134,372 verified
+production lines and 322,669 separate verification lines. The configured
+guarded record reuse proof ran at [`e6df121`](https://github.com/baabi-boo/AI-GPU/commit/e6df121d376885afabb6093b2af944d0dd22ed1b). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P225: Reuse a guarded record reader without resetting
+
+The [reusable guarded record service](evidence/b2-wave-16/w16-dxa-guarded-record-reuse.json) reads gzip, raw LZ4 and raw Snappy records in one coordinated reset. It rejects an old lower read tag instead of spending newer read debt. See [the replay guide](dxa-guarded-record-reuse.md).
 
 ## P224: Select the cold input codec per request
 
