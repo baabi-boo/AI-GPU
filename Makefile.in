@@ -4140,3 +4140,32 @@ wave16-dxa-paid-cold-source-retire-unit:
 	done; \
 	grep -Fx 'P228_COLD_SOURCE_PAID_RETIRE_PASS checks=38 cases=4' "$$out/tb_dxa_paid_cold_source_retirement/run.log"; \
 	python3 -I -S -B "$$dv/check_p228_paid_cold_source_mapped.py" "$(VORTEX_HOME)" "$$out/generic" "$$y"
+
+.PHONY: wave16-hbm3e-guarded-boot-rearm
+wave16-hbm3e-guarded-boot-rearm:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	out="$(CURDIR)/$@"; mkdir -p "$$out"; \
+	bash "$(VORTEX_HOME)/hw/dv/hbm_de/run_p229_guarded_boot_rearm.sh" \
+	    "$(W16_VERILATOR)" "$(CURDIR)/hw" "$$out"; \
+	y=$$(command -v "$(W16_YOSYS)"); y=$$(realpath "$$y"); \
+	map=$$(mktemp -d "$$out/map.XXXXXX"); \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/check_p229_guarded_boot_rearm_mapped.py" \
+	    "$(VORTEX_HOME)" "$$map/netlist" "$$y"
+
+W16_BOOT_REARM_IVERILOG ?= iverilog
+W16_BOOT_REARM_VVP ?= vvp
+.PHONY: wave16-hbm3e-guarded-boot-rearm-four-state
+wave16-hbm3e-guarded-boot-rearm-four-state:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	out="$(CURDIR)/$@"; mkdir -p "$$out"; run=$$(mktemp -d "$$out/run.XXXXXX"); \
+	dv="$(VORTEX_HOME)/hw/dv/hbm_de"; rtl="$(VORTEX_HOME)/hw/rtl/hbm3e"; \
+	top=tb_hbm3e_guarded_boot_rearm_four_state; \
+	"$(W16_BOOT_REARM_IVERILOG)" -g2012 -DP229_FOUR_STATE_HARNESS -s "$$top" -o "$$run/test.vvp" \
+	    "$$dv/tb_hbm3e_guarded_boot_rearm_pin_surrogate.sv" \
+	    "$$rtl/VX_hbm3e_guarded_boot_rearm.sv" "$$dv/$$top.sv" >"$$run/build.log" 2>&1; \
+	"$(W16_BOOT_REARM_VVP)" "$$run/test.vvp" >"$$run/run.log" 2>&1; \
+	grep -Fx 'P229_GUARDED_BOOT_REARM_4STATE_PASS checks=23' "$$run/run.log"
