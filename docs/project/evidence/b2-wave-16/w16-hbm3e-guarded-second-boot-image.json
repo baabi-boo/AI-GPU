@@ -1,0 +1,59 @@
+{
+  "artifacts": {
+    "four_state": {
+      "model_vvp_sha256": "f450ae7f133cef24407b255404e19bf3a202897e8f7b27cb4fe782b4533c08ef",
+      "run_sha256": "775a8bcd5e918c90243c7eb75e78a0a516119df9e89541256cf0a5c66d60eacb",
+      "source_scope": "production wrapper plus a test-only stock-pin surrogate"
+    },
+    "mapped": {
+      "netlist_sha256": "901c6b5feb87126d55fc30e82f93d731fb01bde8642c1a6de25c03e565e4fd7f",
+      "version_sha256": "25bac3e60ba293f587f75294053ba26d6bda568463c968bcd6de9fec2f350b91"
+    },
+    "native": {
+      "model_archive_sha256": "60f53745422f971f96a37c31a665c308b9bda232d4946d482c0310ce5bc8f1ba",
+      "model_elf_sha256": "62961aff19c88ca1d112c69c2f214ede2cd46f8256dc99e43813538209f7e779",
+      "opened_sources_log_sha256": "7180f1e391568e6feb28b8fa70e004e4278fa3a014b43d37cffb70e0596a3619",
+      "raw_sha256": "5c259a58c85120aae12ff8bbcb4e8ba4a942dc846433a70e6c6b78463cef38e5"
+    },
+    "unit": {
+      "model_archive_sha256": "f91571500770c060fd253e98a9d65c0240d2375c96d28cf29c762f5bf7c7117d",
+      "model_elf_sha256": "f005dce80f69d4a52ee681ede6acf088d93ac4e6980e067db5ca4d181f1bc02d",
+      "opened_sources_log_sha256": "6240a25ca23263513d8e0f730685fe39c2bbfe7d7e51b7bea807187f34dde00f",
+      "raw_sha256": "b52564617c2f8e497b928c69d919ce7e5c19d8acdc7930aa70861de724e71494"
+    }
+  },
+  "compatibility": {
+    "unchanged_ordered_roles": 110
+  },
+  "focused": {
+    "cases": 3,
+    "checks": 260,
+    "guard_requests": 25
+  },
+  "four_state": {
+    "checks": 23
+  },
+  "generic_map": {
+    "checks": 35,
+    "ports": 44,
+    "traces": 11
+  },
+  "named_source_sha": "84420df254526b7e480aa62c4fc28b8a53e11bf7",
+  "named_source_tree": "9bd55b54cbe2da96afbe36a0a42d7143570d167d",
+  "native": {
+    "checks": 854,
+    "cycles": 326,
+    "guard_payments": 12,
+    "images": 2,
+    "native_payments": 12,
+    "phy_payments": 12
+  },
+  "previous_release": "46d830dbc5fc1c1e574b6f30c2e3e6e8d1707209",
+  "production_tracker": {
+    "production_loc": 135205,
+    "production_remaining": 364795,
+    "rtl_loc": 120550,
+    "verification_loc": 324162
+  },
+  "scope": "optional two-image boot wrapper, modeled native path, test-supplied prior retirement"
+}

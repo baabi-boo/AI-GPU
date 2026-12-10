@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P228 release tree has 135,027 verified
-production lines and 323,438 separate verification lines. The configured
-paid cold-source retirement proof ran at [`a6ca0e7`](https://github.com/baabi-boo/AI-GPU/commit/a6ca0e77a4cb36f0f7efafb487f90c98369ae0f9). The earlier
+Wave 16 is **in progress**. This P229 release tree has 135,205 verified
+production lines and 324,162 separate verification lines. The configured
+guarded second-boot proof ran at [`84420df`](https://github.com/baabi-boo/AI-GPU/commit/84420df254526b7e480aa62c4fc28b8a53e11bf7). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P229: Verify a second guarded boot image with disjoint tags
+
+The [two-image guarded boot wrapper](evidence/b2-wave-16/w16-hbm3e-guarded-second-boot-image.json) verifies a new image after an exact retirement and lower-idle witness. It never recycles the first tag bank for the second image. See [the replay guide](hbm3e-guarded-second-boot-image.md).
 
 ## P228: Retire the cold source after the paid lease close
 
