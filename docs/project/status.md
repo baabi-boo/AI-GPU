@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **134,833 / 500,000 production lines** (26.97%) and **323,157 separate verification lines**.
-The configured paid cold-job lease close proof used [`371f736`](https://github.com/baabi-boo/AI-GPU/commit/371f736bfd818bad414bd30460c494c7c29a0d05).
+This release tree counts **135,027 / 500,000 production lines** (27.01%) and **323,438 separate verification lines**.
+The configured paid cold-source retirement proof used [`a6ca0e7`](https://github.com/baabi-boo/AI-GPU/commit/a6ca0e77a4cb36f0f7efafb487f90c98369ae0f9).
+The [paid cold-source retirement](evidence/b2-wave-16/w16-dxa-cold-paid-source-retirement.json) follows the original stock lease close. All three modeled codec cases paid the separate logical retirement. See [the replay guide](dxa-cold-paid-source-retirement.md).
+
 The [paid cold-job lease close](evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json) ties the original completed result to a separate stock tensor-memory release. All three modeled codec cases retained their original payload and paid a close. See [the replay guide](dxa-cold-paid-result-lease-retire.md).
 
 The [paid tensor-memory close owner](evidence/b2-wave-16/w16-dxa-paid-tmem-lease-close.json) lets a caller release and reopen the fixed stock allocation after deallocation and a separate empty query. This is allocator-level scope, not a second cold tile job. See [the replay guide](dxa-paid-tmem-lease-close.md).
