@@ -4097,3 +4097,46 @@ wave16-dxa-paid-result-lease-owner:
 	done; \
 	grep -Fx 'P227_PAID_RESULT_RETIRE_OWNER_PASS checks=39 cases=4' "$$out/leaf/run.log"; \
 	grep -Fx 'P227_PAID_RESULT_STOCK_RETIRE_PASS checks=32 cases=2' "$$out/stock/run.log"
+
+.PHONY: wave16-dxa-guarded-cold-paid-source-retire wave16-dxa-paid-cold-source-retire-unit
+wave16-dxa-guarded-cold-paid-source-retire:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 --paid-lease-retire --paid-source-retire \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P228 paid source retire simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_source_retire.py" --binary "$$binary" --output "$$out/file-proof" ; \
+	model=VVX_dxa_v2_guarded_cold_kpair_tile; \
+	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+	    -I"$(VORTEX_HOME)/sw/runtime/include" -I"$$src" \
+	    "$$src/test_dxa_cold_kpair_source_budget.cpp" "$$out/dxa_cold_kpair_client.o" \
+	    "$$out/dxa_cold_kpair_sim_runner.o" "$$out/dxa_hbm_phy_media.o" \
+	    "$$out/obj/$${model}__ALL.a" "$$out/obj/libverilated.a" -pthread -lpthread -latomic -o "$$out/source-budget"; \
+	"$$out/source-budget" "$$out/file-proof/gzip.input" 987 >"$$out/source-budget.log"; \
+	grep -Fx 'P228_SOURCE_RETIRE_BUDGET_PASS cycles=987 lease_paid=1 source_paid=0 timeout=1' "$$out/source-budget.log"
+
+wave16-dxa-paid-cold-source-retire-unit:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	y=$$(command -v "$(W16_YOSYS)"); y=$$(realpath "$$y"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	rtl="$(VORTEX_HOME)/hw/rtl/dxa/v2"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
+	for top in tb_dxa_paid_cold_source_retirement tb_dxa_v2_guarded_cold_source_fence; do \
+	    run="$$out/$$top"; mkdir "$$run"; \
+	    "$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS \
+	        --top-module "$$top" --Mdir "$$run" "$$rtl/VX_dxa_v2_guarded_cold_source_fence.sv" \
+	        "$$dv/$$top.sv" >"$$run/translate.log" 2>&1; \
+	    $(MAKE) -C "$$run" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
+	        VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" \
+	        >"$$run/compile.log" 2>&1; \
+	    "$$run/V$$top" >"$$run/run.log"; \
+	done; \
+	grep -Fx 'P228_COLD_SOURCE_PAID_RETIRE_PASS checks=38 cases=4' "$$out/tb_dxa_paid_cold_source_retirement/run.log"; \
+	python3 -I -S -B "$$dv/check_p228_paid_cold_source_mapped.py" "$(VORTEX_HOME)" "$$out/generic" "$$y"

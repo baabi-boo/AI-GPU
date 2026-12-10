@@ -135,6 +135,14 @@ int main(int argc,char** argv) {
                      unsigned(result.lease_live_at_result_boundary),unsigned(result.early_lease_departure),
                      unsigned(result.lease_close_timed_out));
     }
+    if(sim::paid_source_retire_enabled()) {
+        const auto receipt=result.paid_source_retire.value_or(sim::SourceRetireReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SOURCE_CLOSE paid=%u held=%u boot_id=%u epoch=%u "
+                     "lease_boundary_live=%u early_departure=%u timeout=%u\n",
+                     unsigned(result.paid_source_retire.has_value()),result.held_source_retire_samples,
+                     unsigned(receipt.boot_id),unsigned(receipt.epoch),unsigned(result.source_live_at_lease_boundary),
+                     unsigned(result.early_source_departure),unsigned(result.source_retire_timed_out));
+    }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),

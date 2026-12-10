@@ -417,11 +417,11 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_source_fence.sv",
-    "9a48d22e4db5f572502b7df877cd7bf9553517ed01a076ebab56dcb6062f69f6"
+    "f20655c760c757a4c632b6b3c77c649a05e12730d1008b7b26f0a9761f49263c"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_tensor_cold_source_service.sv",
-    "d33048c161b60dfb2828fd6627b6397f254f5541f67fa2443659d6f553bdce14"
+    "1788481f3f70d3654ccee2d0e5b637848a17a293d4bd2d847042f9ff8bfedc0a"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_import_gate.sv",
@@ -437,6 +437,6 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "98b7f033921f07f24ec98d640f3ca1b5182e6e935f67cb1a2c19df3017801acb"
+    "933ef55e2c0225dd36aaa79cc17882625ef319078619a8d044ef144b2fcb133c"
   ]
 ]

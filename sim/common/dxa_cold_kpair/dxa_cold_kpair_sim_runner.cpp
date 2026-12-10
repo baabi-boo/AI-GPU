@@ -218,6 +218,14 @@ bool paid_lease_retire_enabled() {
 #endif
 }
 
+bool paid_source_retire_enabled() {
+#ifdef AIGPU_DXA_PAID_SOURCE_RETIRE
+    return true;
+#else
+    return false;
+#endif
+}
+
 RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario,
                          DestinationSlot slot,FrameCheck check) {
@@ -257,6 +265,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     std::optional<ResultPacket> held_payload;
     t.host_result_ready=0;
     t.lease_retire_rsp_ready=0;
+    t.source_retire_rsp_ready=0;
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
     t.reset=1;t.phy_platform_ready=0;
@@ -269,6 +278,9 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     bool retained_command=false;
     bool failed_write_close_owed=false;
     bool auth_taken=false;
+#ifdef AIGPU_DXA_PAID_SOURCE_RETIRE
+    bool source_opened=false;
+#endif
 #ifdef AIGPU_DXA_PAID_LEASE_RETIRE
     bool acquired_lease=false;
 #endif
@@ -344,6 +356,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         out.early_lease_departure|=bool(t.lease_retire_rsp_valid) ||
             (acquired_lease && !t.allocation_live) || (payload && !t.allocation_live);
         if(payload && t.allocation_live) ++out.live_lease_payload_samples;
+#ifdef AIGPU_DXA_PAID_SOURCE_RETIRE
+        source_opened|=bool(t.source_open);
+        out.early_source_departure|=bool(t.source_retire_rsp_valid) || (source_opened && !t.source_open);
+        observed.protocol_fault|=out.early_source_departure;
+#endif
         observed.protocol_fault|=out.early_lease_departure;
 #endif
 
@@ -399,6 +416,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.lease_retire_rsp_ready=0;
     t.eval();
     out.lease_live_at_result_boundary=bool(t.allocation_live);
+#ifdef AIGPU_DXA_PAID_SOURCE_RETIRE
+    out.early_source_departure|=bool(t.source_retire_rsp_valid) || (source_opened && !t.source_open);
+    out.adapter_fault|=out.early_source_departure;
+#endif
     out.early_lease_departure|=bool(t.lease_retire_rsp_valid) ||
         (acquired_lease && !out.lease_live_at_result_boundary);
     out.adapter_fault|=out.early_lease_departure;
@@ -423,6 +444,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                     t.lease_retire_rsp_desc,t.lease_retire_rsp_status,t.lease_retire_rsp_stock_seen};
             }
             const bool taken=offered && t.lease_retire_rsp_ready;
+#ifdef AIGPU_DXA_PAID_SOURCE_RETIRE
+            out.early_source_departure|=bool(t.source_retire_rsp_valid) || !t.source_open;
+            if(taken && t.source_open) out.source_live_at_lease_boundary=true;
+            out.adapter_fault|=out.early_source_departure;
+#endif
             const bool incorrect=t.protocol_fault || t.host_result_valid || t.dest_grant_live ||
                 !t.write_close_complete || (offered && (t.allocation_live || fields(*offered)!=fields(want))) ||
                 (held_retire && (!offered || fields(*offered)!=fields(*held_retire)));
@@ -443,6 +469,37 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             t.allocation_live || t.protocol_fault;
     }
 #endif
+#ifdef AIGPU_DXA_PAID_SOURCE_RETIRE
+    if(out.paid_lease_retire && !out.adapter_fault) {
+        const auto& boot_receipt=out.paid_reports[1];
+        const auto* boot=boot_receipt ? std::get_if<BootReport>(&*boot_receipt) : nullptr;
+        if(!boot || boot->status!=0 || !out.source_live_at_lease_boundary)
+            out.adapter_fault=true;
+        std::optional<SourceRetireReceipt> held;
+        while(!out.adapter_fault && !out.paid_source_retire && out.cycles<budget) {
+            t.clk=0;
+            t.source_retire_rsp_ready=out.held_source_retire_samples>=hold_cycles;
+            drive_phy(t,media);t.eval();
+            const auto phy=sample_phy(t);
+            std::optional<SourceRetireReceipt> rsp;
+            if(t.source_retire_rsp_valid)
+                rsp=SourceRetireReceipt{t.source_retire_rsp_boot_id,t.source_retire_rsp_epoch};
+            const bool paid=rsp && t.source_retire_rsp_ready;
+            const bool invalid=t.protocol_fault || t.allocation_live || t.host_result_valid ||
+                t.lease_retire_rsp_valid || (rsp && (t.source_open || rsp->boot_id!=boot->id || rsp->epoch!=id.epoch)) ||
+                (held && (!rsp || rsp->boot_id!=held->boot_id || rsp->epoch!=held->epoch));
+            t.clk=1;t.eval();++out.cycles;
+            const bool phy_good=commit_phy(phy,media);
+            const bool advanced=media.advance();
+            out.adapter_fault|=invalid || !phy_good || !advanced;
+            if(paid && !out.adapter_fault) out.paid_source_retire=rsp;
+            else if(rsp) { held=rsp; ++out.held_source_retire_samples; }
+        }
+        out.source_retire_timed_out=!out.paid_source_retire && out.cycles>=budget && !out.adapter_fault;
+        t.clk=0;t.source_retire_rsp_ready=0;t.eval();
+        out.adapter_fault|=!out.paid_source_retire || t.source_retire_rsp_valid || t.source_open || t.protocol_fault;
+    }
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -455,7 +512,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||

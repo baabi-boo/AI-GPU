@@ -3,7 +3,9 @@
 // Cold-only source provision and live permission for the guarded tensor job.
 // The caller connects this as a peer on the SAME stock beat guard as the job.
 // This block has no source-memory bypass, warm writer, or reset output.
-module VX_dxa_v2_guarded_tensor_cold_source_service (
+module VX_dxa_v2_guarded_tensor_cold_source_service #(
+    parameter bit ENABLE_PAID_SOURCE_RETIRE = 1'b0
+) (
     input wire clk,
     input wire reset,
 
@@ -59,7 +61,17 @@ module VX_dxa_v2_guarded_tensor_cold_source_service (
     input wire [7:0] guard_rsp_tag,
     input wire [511:0] guard_rsp_data,
     input wire guard_rsp_corrected,
-    input wire guard_rsp_error
+    input wire guard_rsp_error,
+
+    input wire source_use_take,
+    input wire [31:0] source_use_epoch,
+    input wire retire_valid,
+    output wire retire_ready,
+    input wire [31:0] retire_boot_id, retire_epoch,
+    input wire retire_job_paid, retire_client_idle,
+    output wire retire_rsp_valid,
+    input wire retire_rsp_ready,
+    output wire [31:0] retire_rsp_boot_id, retire_rsp_epoch
 );
     // Packed dimension order is region [2], [1], [0]. These correspond
     // to exact byte beats 11, 10, and 9; beat 13 is reserved for egress.
@@ -95,7 +107,9 @@ module VX_dxa_v2_guarded_tensor_cold_source_service (
         .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error
     );
 
-    VX_dxa_v2_guarded_cold_source_fence u_fence (
+    VX_dxa_v2_guarded_cold_source_fence #(.ENABLE_PAID_SOURCE_RETIRE(ENABLE_PAID_SOURCE_RETIRE)) u_fence (
+        .source_use_take, .source_use_epoch, .retire_valid, .retire_ready, .retire_boot_id, .retire_epoch,
+        .retire_job_paid, .retire_client_idle, .retire_rsp_valid, .retire_rsp_ready, .retire_rsp_boot_id, .retire_rsp_epoch,
         .clk, .reset, .phy_platform_ready, .fabric_protocol_fault,
         .boot_start_valid, .boot_start_ready, .boot_start_id,
         .boot_rsp_valid, .boot_rsp_ready, .boot_rsp_id, .boot_rsp_status,

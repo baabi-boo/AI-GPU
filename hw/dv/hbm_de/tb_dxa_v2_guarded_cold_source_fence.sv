@@ -21,6 +21,11 @@ module tb_dxa_v2_guarded_cold_source_fence;
     wire [1:0] phy_witness_fault;
     wire native_debt_clear, source_prepared, source_open, protocol_fault;
 
+    wire source_use_take=1'b0,retire_valid=1'b0,retire_job_paid=1'b0,retire_client_idle=1'b0,retire_rsp_ready=1'b0;
+    wire [31:0] source_use_epoch=32'b0,retire_boot_id=32'b0,retire_epoch=32'b0;
+    wire retire_ready,retire_rsp_valid;
+    wire [31:0] retire_rsp_boot_id,retire_rsp_epoch;
+    wire unused_retire=&{1'b0,retire_ready,retire_rsp_valid,retire_rsp_boot_id,retire_rsp_epoch};
     VX_dxa_v2_guarded_cold_source_fence dut (.*);
 
     int checks, cycles, scenarios;

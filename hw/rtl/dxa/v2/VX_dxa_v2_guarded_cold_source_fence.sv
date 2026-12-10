@@ -3,7 +3,9 @@
 // A passive admission fence for the fixed three-beat cold source used by
 // the guarded tensor job. The original provisioner and PHY remain the
 // owners of memory transfers; this module never drives their handshakes.
-module VX_dxa_v2_guarded_cold_source_fence (
+module VX_dxa_v2_guarded_cold_source_fence #(
+    parameter bit ENABLE_PAID_SOURCE_RETIRE = 1'b0
+) (
     input  wire           clk,
     input  wire           reset,
     input  wire           phy_platform_ready,
@@ -36,7 +38,17 @@ module VX_dxa_v2_guarded_cold_source_fence (
     output wire           native_debt_clear,
     output wire           source_prepared,
     output wire           source_open,
-    output wire           protocol_fault
+    output wire           protocol_fault,
+
+    input wire source_use_take,
+    input wire [31:0] source_use_epoch,
+    input wire retire_valid,
+    output wire retire_ready,
+    input wire [31:0] retire_boot_id, retire_epoch,
+    input wire retire_job_paid, retire_client_idle,
+    output wire retire_rsp_valid,
+    input wire retire_rsp_ready,
+    output wire [31:0] retire_rsp_boot_id, retire_rsp_epoch
 );
     localparam logic [2:0] PHY_ACT = 3'd0, PHY_PRE = 3'd1,
         PHY_RD = 3'd2, PHY_WR = 3'd3, PHY_REF = 3'd4;
@@ -47,7 +59,7 @@ module VX_dxa_v2_guarded_cold_source_fence (
     endfunction
 
     wire live = reset === 1'b0;
-    wire [1:0] native_debt, accepted_cas;
+    wire [1:0] native_debt, accepted_cas, retirement_phy_quiet;
 
     // Same native geometry and echo ownership as the P65 guarded boot
     // mount. Slot is token[2:0]; compare all six bits within the actual
@@ -66,6 +78,12 @@ module VX_dxa_v2_guarded_cold_source_fence (
         wire cas_op = (phy_cmd_op[c] === PHY_RD) || (phy_cmd_op[c] === PHY_WR);
         wire maintenance_op = (phy_cmd_op[c] === PHY_ACT) || (phy_cmd_op[c] === PHY_PRE)
             || (phy_cmd_op[c] === PHY_REF);
+        // No outstanding decoded data offer may straddle the source close.
+        // A known maintenance CMD is unrelated to source data and owes no
+        // completion. An offered return blocks regardless of READY.
+        assign retirement_phy_quiet[c] = ((phy_cmd_valid[c] === 1'b0)
+            || ((phy_cmd_valid[c] === 1'b1) && maintenance_op))
+            && (phy_cpl_valid[c] === 1'b0);
         assign accepted_cas[c] = cmd_take && cas_op;
         wire book_cas = accepted_cas[c] && known_bit(^phy_cmd_token[c])
             && (pending_q[cmd_slot] === 1'b0);
@@ -104,10 +122,12 @@ module VX_dxa_v2_guarded_cold_source_fence (
     end
     assign native_debt_clear = live && (native_debt === 2'b00) && (accepted_cas === 2'b00);
 
-    typedef enum logic [2:0] { COLD, WAIT_BOOT, VERIFY_MOUNT, PREPARED, CLOSED } phase_t;
+    typedef enum logic [2:0] { COLD, WAIT_BOOT, VERIFY_MOUNT, PREPARED, CLOSED, HOLD_RETIRE } phase_t;
     phase_t phase_q;
     logic [31:0] boot_id_q;
     logic prepared_q, protocol_fault_q;
+    logic use_booked_q, retire_fault_q;
+    logic [31:0] use_epoch_q;
 
     wire platform_ready = phy_platform_ready === 1'b1;
     wire fabric_healthy = (fabric_protocol_fault === 1'b0) && (phy_witness_fault === 2'b00);
@@ -152,9 +172,29 @@ module VX_dxa_v2_guarded_cold_source_fence (
     // permission closes only fresh descriptor admission. Runtime PHY
     // work after preparation is not a reason to withdraw that history.
     assign source_prepared = live && prepared_q;
-    assign source_open = source_prepared && (phase_q == PREPARED) && mounted && boot_idle
-        && healthy && !protocol_fault_q && !fault_now;
-    assign protocol_fault = live && (protocol_fault_q || fault_now);
+    wire live_source_scope = source_prepared && (phase_q == PREPARED) && mounted && boot_idle
+        && healthy && !protocol_fault_q && !fault_now && !retire_fault_q;
+    assign source_open = live_source_scope;
+    wire use_owned = live_source_scope && !use_booked_q && known_bit(^source_use_epoch) && source_use_epoch!=0;
+    wire use_pay = ENABLE_PAID_SOURCE_RETIRE && (source_use_take === 1'b1) && use_owned;
+    wire retire_identity_ok = use_booked_q && (retire_boot_id === boot_id_q) && (retire_epoch === use_epoch_q);
+    wire bad_use = ENABLE_PAID_SOURCE_RETIRE && (source_use_take !== 1'b0) && !use_pay;
+    // Offering a correctly scoped close while real debt or payment is
+    // outstanding is ordinary backpressure, not a failed transaction.
+    wire bad_retire = ENABLE_PAID_SOURCE_RETIRE && (retire_valid !== 1'b0) &&
+        ((retire_valid !== 1'b1) || !retire_identity_ok || phase_q != PREPARED ||
+          !known_bit(retire_job_paid) || !known_bit(retire_client_idle));
+    assign retire_ready = ENABLE_PAID_SOURCE_RETIRE && live_source_scope && retire_identity_ok &&
+        !bad_use && !bad_retire && (retire_job_paid === 1'b1) &&
+        (retire_client_idle === 1'b1) && native_debt_clear && (retirement_phy_quiet === 2'b11);
+    wire retire_take = (retire_valid === 1'b1) && retire_ready;
+    assign retire_rsp_valid = ENABLE_PAID_SOURCE_RETIRE && live && phase_q == HOLD_RETIRE;
+    assign retire_rsp_boot_id = retire_rsp_valid ? boot_id_q : '0;
+    assign retire_rsp_epoch = retire_rsp_valid ? use_epoch_q : '0;
+    wire retire_pay = retire_rsp_valid && (retire_rsp_ready === 1'b1);
+    // Monitor errors through a register so a take generated by the
+    // downstream-ready handshake cannot feed its own permission.
+    assign protocol_fault = live && (protocol_fault_q || fault_now || retire_fault_q);
 
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -162,9 +202,16 @@ module VX_dxa_v2_guarded_cold_source_fence (
             boot_id_q <= '0;
             prepared_q <= 1'b0;
             protocol_fault_q <= 1'b0;
+            {use_booked_q,retire_fault_q,use_epoch_q} <= '0;
         end else if (live) begin
             if (fault_now)
                 protocol_fault_q <= 1'b1;
+            if (bad_use || bad_retire)
+                retire_fault_q <= 1'b1;
+            if (use_pay) begin
+                use_booked_q <= 1'b1;
+                use_epoch_q <= source_use_epoch;
+            end
             case (phase_q)
                 COLD: begin
                     if (boot_start_take && boot_start_owned && healthy && !fault_now) begin
@@ -184,7 +231,11 @@ module VX_dxa_v2_guarded_cold_source_fence (
                         phase_q <= CLOSED;
                     end
                 end
-                PREPARED: if (fault_now || !healthy)
+                PREPARED: if (retire_take)
+                    phase_q <= HOLD_RETIRE;
+                else if (fault_now || !healthy || bad_use || bad_retire)
+                    phase_q <= CLOSED;
+                HOLD_RETIRE: if (retire_pay)
                     phase_q <= CLOSED;
                 CLOSED: begin end
                 default: begin
@@ -196,6 +247,14 @@ module VX_dxa_v2_guarded_cold_source_fence (
     end
 
 `ifdef ASSERTIONS
+    assert property (@(posedge clk) disable iff (reset)
+        retire_take |-> source_prepared && native_debt_clear && !boot_guard_active
+        && (retirement_phy_quiet === 2'b11));
+    assert property (@(posedge clk) disable iff (reset)
+        retire_take |=> !source_open && retire_rsp_valid && source_prepared);
+    assert property (@(posedge clk) disable iff (reset)
+        retire_rsp_valid && !retire_pay |=> retire_rsp_valid &&
+        $stable({retire_rsp_boot_id, retire_rsp_epoch}));
     assert property (@(posedge clk) disable iff (reset)
         qualify_boot_pay |-> !source_open && !source_prepared);
     assert property (@(posedge clk) disable iff (reset)

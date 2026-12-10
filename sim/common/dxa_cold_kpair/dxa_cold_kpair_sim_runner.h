@@ -16,6 +16,8 @@ enum class MediaScenario { clean, fail_destination_write };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
+bool paid_source_retire_enabled();
+struct SourceRetireReceipt { std::uint32_t boot_id, epoch; };
 struct LeaseRetireReceipt {
     std::uint32_t prepare_id, epoch;
     std::uint8_t descriptor, status, stock_seen;
@@ -38,6 +40,11 @@ struct RunResult {
     bool lease_live_at_result_boundary=false;
     bool early_lease_departure=false;
     bool lease_close_timed_out=false;
+    std::optional<SourceRetireReceipt> paid_source_retire;
+    unsigned held_source_retire_samples=0;
+    bool source_live_at_lease_boundary=false;
+    bool early_source_departure=false;
+    bool source_retire_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

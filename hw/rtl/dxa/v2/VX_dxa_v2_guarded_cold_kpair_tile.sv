@@ -13,6 +13,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
     parameter bit ENABLE_HOST_RESULT = 1'b0,
     parameter bit ENABLE_PAID_LEASE_RETIRE = 1'b0,
+    parameter bit ENABLE_PAID_SOURCE_RETIRE = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer ADDR_WIDTH = 48
@@ -189,7 +190,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     input wire lease_retire_rsp_ready,
     output wire [31:0] lease_retire_rsp_id, lease_retire_rsp_epoch,
     output wire [TCU_V2_DESC_ID_W-1:0] lease_retire_rsp_desc,
-    output wire [1:0] lease_retire_rsp_status, lease_retire_rsp_stock_seen
+    output wire [1:0] lease_retire_rsp_status, lease_retire_rsp_stock_seen,
+
+    output wire source_retire_rsp_valid,
+    input wire source_retire_rsp_ready,
+    output wire [31:0] source_retire_rsp_boot_id, source_retire_rsp_epoch
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -234,10 +239,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire memory_fabric_fault = backend_fault || (|phy_protocol_fault) || (|refresh_overdue);
     wire tmem_path_fault = bounds_fault || deadlock_fault || lease_protocol_fault
         || cold_protocol_fault || cold_import_identity_fault;
-    wire base_protocol_fault = result_slot_protocol_fault || memory_fabric_fault || tmem_path_fault || source_protocol_fault
+    wire independent_job_fault = result_slot_protocol_fault || memory_fabric_fault || tmem_path_fault
         || (|guard_protocol_fault) || route_fault || import_protocol_fault || compute_protocol_fault
         || retirement_protocol_fault || grant_protocol_fault || export_protocol_fault
         || close_identity_fault || verify_protocol_fault;
+    wire base_protocol_fault = independent_job_fault || source_protocol_fault;
 
     VX_hbm3e_guarded_top #(.CLIENTS(5), .CLIENT_TAG_BITS(8)) u_memory (
         .clk, .reset, .req_valid(guard_req_valid), .req_ready(guard_req_ready),
@@ -275,7 +281,56 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [31:0] import_job_epoch, import_job_bytes, import_job_window_base, import_job_window_end;
     wire [47:0] import_job_base;
 
-    VX_dxa_v2_guarded_tensor_cold_source_service u_cold (
+    wire source_retire_valid, source_retire_ready, source_retire_clients_idle, source_use_take;
+    wire [31:0] source_retire_boot_id, source_retire_epoch, source_use_epoch;
+    if (ENABLE_PAID_SOURCE_RETIRE && ENABLE_PAID_LEASE_RETIRE && ENABLE_HOST_RESULT) begin : g_source_close
+        logic offered_q, spent_q;
+        logic boot_paid_q;
+        logic [31:0] boot_id_q, epoch_q;
+        wire boot_accept = boot_rsp_valid && boot_rsp_ready && (boot_rsp_status === 4'd0) &&
+                           (boot_rsp_committed_beats === 8'd3) && (boot_rsp_verified_beats === 8'd3) &&
+                           (boot_rsp_fault_addr_valid === 1'b0);
+        wire lease_accept = lease_retire_rsp_valid && lease_retire_rsp_ready &&
+                            (lease_retire_rsp_status === 2'd0) && (lease_retire_rsp_stock_seen === 2'b11);
+        assign source_retire_valid = offered_q;
+        assign source_retire_boot_id = offered_q ? boot_id_q : '0;
+        assign source_retire_epoch = offered_q ? epoch_q : '0;
+        assign source_retire_clients_idle = ({guard_req_valid,guard_rsp_valid} === '0) &&
+                                           !independent_job_fault && !host_result_protocol_fault && !retire_fault;
+        assign source_use_take = import_job_valid && import_job_ready;
+        assign source_use_epoch = import_job_epoch;
+        always_ff @(posedge clk) begin
+            if (reset) begin
+                {offered_q,spent_q,boot_paid_q,boot_id_q,epoch_q} <= '0;
+            end else begin
+                if (boot_accept && !boot_paid_q) begin
+                    boot_paid_q <= 1'b1;
+                    boot_id_q <= boot_rsp_id;
+                end
+                if (lease_accept && boot_paid_q && !offered_q && !spent_q) begin
+                    epoch_q <= lease_retire_rsp_epoch;
+                    offered_q <= 1'b1;
+                end else if (offered_q && source_retire_ready) begin
+                    offered_q <= 1'b0;
+                    spent_q <= 1'b1;
+                end
+            end
+        end
+    end else begin : g_no_source_close
+        if (ENABLE_PAID_SOURCE_RETIRE) begin : g_invalid_tuple
+            initial $fatal(1,"source retirement requires original host result and paid stock close");
+        end
+        assign {source_retire_valid,source_retire_boot_id,source_retire_epoch,source_retire_clients_idle,
+                source_use_take,source_use_epoch} = '0;
+        wire unused_source_retire_ready = &{1'b0,source_retire_ready};
+    end
+
+    VX_dxa_v2_guarded_tensor_cold_source_service #(.ENABLE_PAID_SOURCE_RETIRE(ENABLE_PAID_SOURCE_RETIRE)) u_cold (
+        .source_use_take, .source_use_epoch,
+        .retire_valid(source_retire_valid), .retire_ready(source_retire_ready), .retire_boot_id(source_retire_boot_id),
+        .retire_epoch(source_retire_epoch), .retire_job_paid(source_retire_valid), .retire_client_idle(source_retire_clients_idle),
+        .retire_rsp_valid(source_retire_rsp_valid), .retire_rsp_ready(source_retire_rsp_ready),
+        .retire_rsp_boot_id(source_retire_rsp_boot_id), .retire_rsp_epoch(source_retire_rsp_epoch),
         .clk, .reset, .phy_platform_ready,
         .fabric_protocol_fault(memory_fabric_fault),
         .phy_cmd_valid, .phy_cmd_ready, .phy_cmd_op, .phy_cmd_token,
