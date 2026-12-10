@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **134,470 / 500,000 production lines** (26.89%) and **322,852 separate verification lines**.
-The configured paid tensor-memory close proof used [`61239ce`](https://github.com/baabi-boo/AI-GPU/commit/61239ceeb2575e8c464873ed3e37edc9a01f9efb).
+This release tree counts **134,833 / 500,000 production lines** (26.97%) and **323,157 separate verification lines**.
+The configured paid cold-job lease close proof used [`371f736`](https://github.com/baabi-boo/AI-GPU/commit/371f736bfd818bad414bd30460c494c7c29a0d05).
+The [paid cold-job lease close](evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json) ties the original completed result to a separate stock tensor-memory release. All three modeled codec cases retained their original payload and paid a close. See [the replay guide](dxa-cold-paid-result-lease-retire.md).
+
 The [paid tensor-memory close owner](evidence/b2-wave-16/w16-dxa-paid-tmem-lease-close.json) lets a caller release and reopen the fixed stock allocation after deallocation and a separate empty query. This is allocator-level scope, not a second cold tile job. See [the replay guide](dxa-paid-tmem-lease-close.md).
 
 The [reusable guarded record service](evidence/b2-wave-16/w16-dxa-guarded-record-reuse.json) reads gzip, raw LZ4 and raw Snappy records in one coordinated reset. It rejects an old lower read tag instead of spending newer read debt. See [the replay guide](dxa-guarded-record-reuse.md).

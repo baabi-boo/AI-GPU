@@ -1,0 +1,312 @@
+{
+  "compatibility": {
+    "default": {
+      "build_receipt_sha256": "a0224cb878a2ea7ba54dc2383354a70777cb42f90b76dd4c2e1f9fdeaca5f8cb",
+      "cases": 2,
+      "model_archive_sha256": "a0f4da5513889de52275045437f37895a5ed262371f7e0f1f701b9c091f57a5e",
+      "model_elf_sha256": "7ab0d83a0f2bc46a93acc002971af5f163a396a63cdcb2c821a291e755937ad1",
+      "native_file_cases_sha256": "9b3e1abee39b481ff15d1f17e945877e30436f72a8d8debc8fd295de3606cd2b",
+      "opened_sources_log_sha256": "d7e6ed06088fb85831e6c51175eb9e96ed2ae944854f4700bd35c5bc9579112f"
+    },
+    "retire": {
+      "budget_elf_sha256": "2a97dffb8a255928ef321606ce6351cfb982eef067f485d40c8fc186d9cb5daf",
+      "budget_witness_sha256": "79f75e0e99628d8810c1b262bcb6585a16009ecb267e1810623ef81448e18255",
+      "build_receipt_sha256": "74284463a5258bc1ab39b155ccdb7a5d7bce02794298b745c1f269d082d8f41a",
+      "cases": 6,
+      "model_archive_sha256": "6bdf7b373993a1d5904bab4f0358963d8aae80375b716cfa011a59192e206bab",
+      "model_elf_sha256": "e6281ccfed23e2345e4dba8bb5cb59635c98d86cf0a65de544128bc8f932c3ca",
+      "native_file_cases_sha256": "376441b5214adb09e3460635b82afe78beb7a5f41c5f88c4eb3c4322a982db51",
+      "opened_sources_log_sha256": "575135bb74287e5e3117795231f84dd7466162c2775cc165a1d767abf6913953"
+    },
+    "selectable": {
+      "build_receipt_sha256": "9ad89c0e6129c9de68c1be4b1662e7a909e4672d62be9f26032c062249077797",
+      "cases": 6,
+      "model_archive_sha256": "80879407c87c2fc43b9b0013ac4ea2bc96ec3dfe7cbd149fc4e6c4224639038b",
+      "model_elf_sha256": "bc5110ffe3a149cfe28a773ad1f498e98ee12c9e92770e01ae83afbcb2490344",
+      "native_file_cases_sha256": "0570dcd77dc64da804389c1c4cbb828b33d2969906de4fc88f198bbef0790501",
+      "opened_sources_log_sha256": "c541bcb1f394e7770d38c403ce2a72955aba7cd522d873d44c375e29d95a1526"
+    }
+  },
+  "focused": {
+    "abstract_cases": 4,
+    "abstract_checks": 39,
+    "stock_cases": 2,
+    "stock_checks": 32
+  },
+  "integrated_cases": {
+    "gzip": {
+      "close": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "114",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "live_payload_samples": "12",
+        "paid": "1",
+        "prepare_id": "506072042",
+        "status": "0",
+        "stock_seen": "3"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "10",
+        "cycles": "987",
+        "host_paid": "7",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "14",
+        "phy_reads": "10",
+        "phy_writes": "4",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+      "payload": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+      "status_sha256": "95b23876d894d57689b5a796a254f56cb47315a04808a9629973c57e70fb2132"
+    },
+    "gzip_crc": {
+      "close": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "live_payload_samples": "0",
+        "paid": "0",
+        "prepare_id": "0",
+        "status": "0",
+        "stock_seen": "0"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "702",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "12",
+        "phy_reads": "9",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "input_sha256": "de9d18713797355327f1e6624531cd44ff3c75b63e7f68bb7974e80ec1028bf8",
+      "payload": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "status_sha256": "f67cddcf67462047a4a9c62a1a568ca2405d4045fa4491fc1134acfc688e03b8"
+    },
+    "lz4": {
+      "close": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "114",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "live_payload_samples": "12",
+        "paid": "1",
+        "prepare_id": "506072042",
+        "status": "0",
+        "stock_seen": "3"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "10",
+        "cycles": "765",
+        "host_paid": "7",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "16",
+        "phy_reads": "12",
+        "phy_writes": "4",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "input_sha256": "93f7641aa89346ee13c28d6516eff57ee029bc0508efe15c96dcca43564050f0",
+      "payload": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+      "status_sha256": "b6bb0fe207d522293ef60cc461a1cd9cd1ecd7169fd6a213d53b26b88088da35"
+    },
+    "lz4_crc": {
+      "close": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "live_payload_samples": "0",
+        "paid": "0",
+        "prepare_id": "0",
+        "status": "0",
+        "stock_seen": "0"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "556",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "14",
+        "phy_reads": "11",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "input_sha256": "0b6aeb8a6d4db0c07609dae3e8ff53e0aca93d25a6a182928c870069b204e8a5",
+      "payload": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "status_sha256": "0a1c3db02c9a7a3c245e2a2e5aa57d3d198ff4cca70bfb61b81b13d65eb3cc00"
+    },
+    "snappy": {
+      "close": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "114",
+        "early_departure": "0",
+        "epoch": "367038513",
+        "held": "11",
+        "live_payload_samples": "12",
+        "paid": "1",
+        "prepare_id": "506072042",
+        "status": "0",
+        "stock_seen": "3"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "10",
+        "cycles": "776",
+        "host_paid": "7",
+        "media_idle": "1",
+        "outcome": "complete",
+        "phy_paid": "17",
+        "phy_reads": "13",
+        "phy_writes": "4",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "64",
+        "verify_held": "11",
+        "write_closed": "1"
+      },
+      "input_sha256": "e076c31605c16b99bf471ffa5918709ddef3ec5ff2bd093394013570dd809afc",
+      "payload": {
+        "descriptor": "114",
+        "dst": "768",
+        "epoch": "367038513",
+        "export_tag": "155",
+        "held": "11",
+        "paid": "1",
+        "verify_tag": "135"
+      },
+      "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+      "status_sha256": "c69830fe75f7c6d840c892173a8f30121671c58fea9b4a76361ba58c51ee02c9"
+    },
+    "snappy_short": {
+      "close": {
+        "boundary_live": "1",
+        "close_timeout": "0",
+        "descriptor": "0",
+        "early_departure": "0",
+        "epoch": "0",
+        "held": "0",
+        "live_payload_samples": "0",
+        "paid": "0",
+        "prepare_id": "0",
+        "status": "0",
+        "stock_seen": "0"
+      },
+      "counters": {
+        "boot_held": "11",
+        "commands": "6",
+        "cycles": "551",
+        "host_paid": "3",
+        "media_idle": "1",
+        "outcome": "device_failure",
+        "phy_paid": "14",
+        "phy_reads": "11",
+        "phy_writes": "3",
+        "prepare_held": "11",
+        "timed_out": "0",
+        "undrained": "0",
+        "verified_bytes": "0",
+        "verify_held": "0",
+        "write_closed": "0"
+      },
+      "input_sha256": "79f45fba109e6c9dc2536216bfc26b50066856968fb1a6c31599e3e53fb9ce12",
+      "payload": {
+        "descriptor": "0",
+        "dst": "0",
+        "epoch": "0",
+        "export_tag": "0",
+        "held": "0",
+        "paid": "0",
+        "verify_tag": "0"
+      },
+      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "status_sha256": "fb74d26d961dd294a9aada57f39c4e3f8ad5106807f1ffcf44634cea85fa27d8"
+    }
+  },
+  "named_source_sha": "371f736bfd818bad414bd30460c494c7c29a0d05",
+  "named_source_tree": "2b243ed4ec9dfa434e8bb9578c62b50a9e1a0260",
+  "previous_release": "d4a4b1e87c31f0f010a34b4a2bbba1eba563f4e4",
+  "production_tracker": {
+    "production_loc": 134833,
+    "production_remaining": 365167,
+    "rtl_loc": 120255,
+    "verification_loc": 323157
+  },
+  "scope": "modeled cold-job result, logical terminal, and paid stock allocator closure; no restart"
+}

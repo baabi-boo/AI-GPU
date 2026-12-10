@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P226 release tree has 134,470 verified
-production lines and 322,852 separate verification lines. The configured
-paid tensor-memory close proof ran at [`61239ce`](https://github.com/baabi-boo/AI-GPU/commit/61239ceeb2575e8c464873ed3e37edc9a01f9efb). The earlier
+Wave 16 is **in progress**. This P227 release tree has 134,833 verified
+production lines and 323,157 separate verification lines. The configured
+paid cold-job lease close proof ran at [`371f736`](https://github.com/baabi-boo/AI-GPU/commit/371f736bfd818bad414bd30460c494c7c29a0d05). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P227: Close the cold job's lease after the paid result
+
+The [paid cold-job lease close](evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json) ties the original completed result to a separate stock tensor-memory release. All three modeled codec cases retained their original payload and paid a close. See [the replay guide](dxa-cold-paid-result-lease-retire.md).
 
 ## P226: Retire and reopen an exclusive tensor-memory lease
 
