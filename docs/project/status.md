@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **134,372 / 500,000 production lines** (26.87%) and **322,669 separate verification lines**.
-The configured guarded-record reuse proof used [`e6df121`](https://github.com/baabi-boo/AI-GPU/commit/e6df121d376885afabb6093b2af944d0dd22ed1b).
+This release tree counts **134,470 / 500,000 production lines** (26.89%) and **322,852 separate verification lines**.
+The configured paid tensor-memory close proof used [`61239ce`](https://github.com/baabi-boo/AI-GPU/commit/61239ceeb2575e8c464873ed3e37edc9a01f9efb).
+The [paid tensor-memory close owner](evidence/b2-wave-16/w16-dxa-paid-tmem-lease-close.json) lets a caller release and reopen the fixed stock allocation after deallocation and a separate empty query. This is allocator-level scope, not a second cold tile job. See [the replay guide](dxa-paid-tmem-lease-close.md).
+
 The [reusable guarded record service](evidence/b2-wave-16/w16-dxa-guarded-record-reuse.json) reads gzip, raw LZ4 and raw Snappy records in one coordinated reset. It rejects an old lower read tag instead of spending newer read debt. See [the replay guide](dxa-guarded-record-reuse.md).
 
 The [selectable cold codec profile](evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json) uses one optional model build to request gzip, raw LZ4, or raw Snappy. All three returned the expected 16 values in separate runs; malformed inputs returned no payload. See [the replay guide](dxa-selectable-cold-codec-record.md).

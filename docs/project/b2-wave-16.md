@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P225 release tree has 134,372 verified
-production lines and 322,669 separate verification lines. The configured
-guarded record reuse proof ran at [`e6df121`](https://github.com/baabi-boo/AI-GPU/commit/e6df121d376885afabb6093b2af944d0dd22ed1b). The earlier
+Wave 16 is **in progress**. This P226 release tree has 134,470 verified
+production lines and 322,852 separate verification lines. The configured
+paid tensor-memory close proof ran at [`61239ce`](https://github.com/baabi-boo/AI-GPU/commit/61239ceeb2575e8c464873ed3e37edc9a01f9efb). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P226: Retire and reopen an exclusive tensor-memory lease
+
+The [paid tensor-memory close owner](evidence/b2-wave-16/w16-dxa-paid-tmem-lease-close.json) lets a caller release and reopen the fixed stock allocation after deallocation and a separate empty query. This is allocator-level scope, not a second cold tile job. See [the replay guide](dxa-paid-tmem-lease-close.md).
 
 ## P225: Reuse a guarded record reader without resetting
 

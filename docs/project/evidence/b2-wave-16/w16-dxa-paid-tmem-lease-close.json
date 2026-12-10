@@ -1,0 +1,35 @@
+{
+  "compatibility": {
+    "default": {
+      "build_sha256": "c5f40223e2724228fe749e790c39dbf3165e3d3a1d5ca4879a111b1bf292b559",
+      "elf_sha256": "50553d947674a00922aac44605d09e511ea5f0b397c10cf9a8261b6332b93c47",
+      "file_receipt_sha256": "5af17ef1123995e86c5d4f74b7947986e11538c4ac73870198978ce7de495ac9",
+      "retained_model_archive_sha256": "95a939657c3dab8858dd163beb04dde5e46ebdbd15cbcaf6e8b41125f185c7b1",
+      "source_open_log_sha256": "32f3043beabc8e339f03c3bcd6fa9fd4cb94dc0fdb318fd860c6b0bec7c37427",
+      "unchanged_cases": 2
+    },
+    "selectable": {
+      "build_sha256": "e8542cc41ad0ea3f2b0e277ce29fd3c1cf6bce3b49ac8d5a66463b58446c5099",
+      "elf_sha256": "95302ffff30a442afccfa40f72c34fb5769b8af718cdc285971976c1ae989329",
+      "file_receipt_sha256": "a6ea48907048717a6cf0e38b39e8713de69f2c6482f51d3e7593d75517caa07a",
+      "retained_model_archive_sha256": "e280a4804fe3b01641ad8ced4aafc0a8b2d54f09c84bf8d004fa46eb7f5e8947",
+      "source_open_log_sha256": "cc7d7b7d471f2c4f71fea6d49cab4905733e3c25e8b3f0295bd510552836c8cc",
+      "unchanged_cases": 6
+    }
+  },
+  "generic_map_sha256": "1672fbe46f7195e51750c111aa2d6cfe1d91e6c9acbc751679203e14b2ed5486",
+  "mapped_bounded_checks": 25,
+  "named_source_sha": "61239ceeb2575e8c464873ed3e37edc9a01f9efb",
+  "named_source_tree": "bef190dd7f3749707ed4e935980cb4df06b16539",
+  "previous_release": "24a09310d2b56314472ebd9f8c272cac245ffbfa",
+  "production_tracker": {
+    "production_loc": 134470,
+    "production_remaining": 365530,
+    "rtl_loc": 119986,
+    "verification_loc": 322852
+  },
+  "scope": "optional exclusive allocation closure; no complete cold job reuse",
+  "stock_allocator_assertions": 45,
+  "stock_allocator_cases": 4,
+  "stock_native_log_sha256": "d9ddb16f9787ecd4b0ff0b4a79fd9070e0d3422e7ae9df9428ffc61d185ecc65"
+}
