@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **137,327 / 500,000 production lines** (27.47%) and **325,937 separate verification lines**.
-The configured second native compute and cancellation proof ran at [`4411287`](https://github.com/baabi-boo/AI-GPU/commit/4411287aca0f7062a0c0064a37f5f6ce49f0becb).
+This release tree counts **137,674 / 500,000 production lines** (27.53%) and **326,120 separate verification lines**.
+The configured second stock result writeback and cancellation proof ran at [`00ce716`](https://github.com/baabi-boo/AI-GPU/commit/00ce716a4fcc541ce04a60c8ec4d8e2293c0df1b).
+The [second stock result writeback](evidence/b2-wave-16/w16-dxa-cold-second-result-writeback.json) paid a stock store acknowledgement and all eight origin-qualified bank bits for the 64-byte second result. All 16 signed I32 values matched independent arithmetic. The exact pre-native abort paid once without a new compute or store; the only successful stdout payload remains the original first result. No second-result HBM transfer or second host output was tested. See [the exact replay guide](dxa-cold-second-result-writeback.md).
+
 The [second native compute](evidence/b2-wave-16/w16-dxa-cold-second-native-compute.json) matched independent arithmetic for all 16 signed I32 values. An exact explicit abort paid one held local cancellation before native execution, with zero new native compute work. Earlier stock readback still paid. The only successful host output is the unchanged first 64-byte result. See [the exact replay guide](dxa-cold-second-native-compute.md).
 
 The [second import's stock readback](evidence/b2-wave-16/w16-dxa-cold-second-import-readback.json) paid two actual stock LD terminals after the separate second import. All 128 observed bytes matched independent gzip decompression. The alias and CRC failures authorized no second-import stock LDs. The named source is [`56f1636`](https://github.com/baabi-boo/AI-GPU/commit/56f1636d1c7e49bd6cd5c402b972b4181729da72); the 64-byte host result still belongs to the first job. This does not execute a second compute or qualify physical hardware. See [the replay guide](dxa-second-import-stock-readback.md).
