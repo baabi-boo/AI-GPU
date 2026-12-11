@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P239 release tree has 138,041 verified
-production lines and 326,347 separate verification lines. The configured
-second stock result-row readback proof ran at [`ea2db63`](https://github.com/baabi-boo/AI-GPU/commit/ea2db63a6c11da9cc3f153a805434715b22a1093). The earlier
+Wave 16 is **in progress**. This P240 release tree has 138,476 verified
+production lines and 326,699 separate verification lines. The configured
+second guarded write-only authorization proof ran at [`b81227b`](https://github.com/baabi-boo/AI-GPU/commit/b81227bccfa20c1617158fdcb03f70175474b875). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P240: Authorize the second modeled result destination
+
+The [second guarded destination authorization](evidence/b2-wave-16/w16-dxa-cold-second-result-auth.json) paid one exact modeled stock configuration after the distinct P239 result-row load and the original destination's verified retirement. It installed only the second write permission for [0x340, 0x380); its data path remained disconnected. The canceled compute, retired-tag and bad-CRC cases installed nothing. The result remained in the model, and stdout still contained only the original 64-byte result. See [the replay and scope guide](dxa-cold-second-result-auth.md).
 
 ## P239: Read back the second computed row from stock tensor memory
 
