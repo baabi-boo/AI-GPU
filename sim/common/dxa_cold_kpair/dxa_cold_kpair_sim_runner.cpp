@@ -415,6 +415,62 @@ void run_second_import(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_READBACK
+void run_second_readback(Tile& t,backend::PhyMedia& media,RunResult& out,
+                         unsigned hold_cycles,std::uint32_t budget) {
+    const auto epoch=out.paid_second_import->epoch;
+    const auto cookie=out.paid_second_stock_lease->id;
+    constexpr std::uint8_t tag=0x40;
+    std::optional<SecondReadbackReceipt> held;
+    while(out.cycles<budget && !out.adapter_fault && !out.paid_second_readback) {
+        t.clk=0; drive_command(t,{}); drive_responses(t,{});
+        t.second_readback_valid=!out.second_readback_accepted;
+        t.second_readback_epoch=epoch; t.second_readback_prepare_id=cookie; t.second_readback_tag=tag;
+        t.second_readback_rsp_ready=out.held_second_readback_samples>=hold_cycles;
+        drive_phy(t,media); t.eval();
+        const auto pins=sample_phy(t);
+        const bool take=t.second_readback_valid && t.second_readback_ready;
+        std::optional<SecondReadbackReceipt> report;
+        if(t.second_readback_rsp_valid)
+            report=SecondReadbackReceipt{t.second_readback_rsp_epoch,t.second_readback_rsp_prepare_id,
+                t.second_readback_rsp_tag,t.second_readback_rsp_status,t.second_readback_rsp_paid,
+                t.second_readback_rsp_corrected,
+                from_wire<std::array<std::uint8_t,128>>(t.second_readback_rsp_rows)};
+        const bool pay=report && t.second_readback_rsp_ready;
+        const bool invalid=t.protocol_fault || !t.second_import_published || !t.allocation_live
+            || !t.second_stock_lease_confirmed || t.second_stock_lease_boot_id!=epoch
+            || t.second_stock_lease_prepare_id!=cookie || t.host_result_valid || t.published || t.dest_grant_live
+            || t.second_import_ready || t.second_import_rsp_valid || t.source_open
+            || (report && (!out.second_readback_accepted || report->epoch!=epoch || report->prepare_id!=cookie
+                || report->tag!=tag))
+            || (held && (!report || report->status!=held->status || report->paid!=held->paid
+                || report->corrected!=held->corrected || report->rows!=held->rows));
+        t.clk=1; t.eval(); ++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        out.accepted_commands+=unsigned(take);
+        out.sampled_report_payments+=unsigned(pay);
+        out.second_readback_accepted|=take;
+        out.adapter_fault|=invalid || !phy_good || !advanced;
+        if(pay && !out.adapter_fault)
+            out.paid_second_readback=report;
+        else if(report && !t.second_readback_rsp_ready) {
+            held=report;
+            ++out.held_second_readback_samples;
+        }
+    }
+    out.second_readback_timed_out=!out.paid_second_readback && out.cycles>=budget && !out.adapter_fault;
+    t.clk=0; t.second_readback_valid=0; t.second_readback_rsp_ready=0; t.eval();
+    const bool qualified=out.paid_second_readback && out.paid_second_readback->status==0
+        && out.paid_second_readback->paid==3;
+    const bool device_rejected=out.paid_second_readback && out.paid_second_readback->status==1
+        && (out.paid_second_readback->paid==1 || out.paid_second_readback->paid==3)
+        && out.paid_second_readback->rows==std::array<std::uint8_t,128>{};
+    out.adapter_fault|=(!qualified && !device_rejected) || t.second_readback_rsp_valid || t.second_readback_ready
+        || !t.second_import_published || t.host_result_valid || t.protocol_fault;
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -467,6 +523,9 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                  (second->check.codec!=FrameCodec::gzip)!=second->check.decoded_crc32.has_value()))
         return out;
 #endif
+#ifndef AIGPU_DXA_SECOND_READBACK
+    if(second && second->readback) return out;
+#endif
     // The selected HDL codec is fixed at build time. Reject a different
     // descriptor before constructing any simulated endpoint or clock.
     if(!selectable_frame_codec() && check.codec!=configured_frame_codec()) return out;
@@ -508,6 +567,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.second_import_valid=0; t.second_import_rsp_ready=0; t.second_import_tag=0;
     t.second_import_epoch=0; t.second_import_base=0; t.second_import_bytes=0;
     t.second_import_codec=0; t.second_import_crc_present=0; t.second_import_crc32=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_READBACK
+    t.second_readback_valid=0; t.second_readback_rsp_ready=0;
+    t.second_readback_epoch=0; t.second_readback_prepare_id=0; t.second_readback_tag=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -766,6 +829,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(second && out.paid_second_stock_lease && !out.adapter_fault)
         run_second_import(t,media,out,*second,id.import_tag,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_READBACK
+    if(second && second->readback && out.paid_second_import && out.paid_second_import->status==0 && !out.adapter_fault)
+        run_second_readback(t,media,out,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -778,7 +845,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
@@ -786,6 +853,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         out.outcome=Outcome::protocol_fault;
 #ifdef AIGPU_DXA_SECOND_IMPORT
     if(out.outcome==Outcome::complete && out.paid_second_import && out.paid_second_import->status==1)
+        out.outcome=Outcome::device_failure;
+#endif
+#ifdef AIGPU_DXA_SECOND_READBACK
+    if(out.outcome==Outcome::complete && out.paid_second_readback && out.paid_second_readback->status==1)
         out.outcome=Outcome::device_failure;
 #endif
     t.final();

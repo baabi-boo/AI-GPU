@@ -4336,3 +4336,35 @@ wave16-dxa-second-import-boundary:
 	"$$out/obj/V$$top" > "$$out/route.log" 2>&1; \
 	grep -Fx 'P235_SECOND_IMPORT_ROUTE_PASS checks=14' "$$out/route.log"; \
 	printf 'P235 second import boundary evidence: %s\n' "$$out"
+
+# Separate stock LD readback after the second import, not another compute job.
+.PHONY: wave16-dxa-second-import-readback wave16-dxa-second-import-readback-owner
+wave16-dxa-second-import-readback:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	    --require-import-write-origin --second-import --second-readback --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
+	    --output "$$out" --verilator "$$v"); \
+	printf 'P236 second import stock readback simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_readback.py" --binary "$$binary" --output "$$out/file-proof"
+
+wave16-dxa-second-import-readback-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	top=tb_second_import_readback_owner; \
+	"$$v" --version > "$$out/tool.log"; grep -Fq 'Verilator 5.050 ' "$$out/tool.log"; \
+	OBJCACHE= "$$v" --binary --timing -j 1 -Wall --assert -DASSERTIONS --top-module "$$top" \
+	    --Mdir "$$out/obj" "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_import_readback_owner.sv" "$$dv/$$top.sv" > "$$out/build.log" 2>&1; \
+	"$$out/obj/V$$top" > "$$out/run.log" 2>&1; \
+	grep -Fx 'P236_SECOND_IMPORT_READBACK_PASS checks=55' "$$out/run.log"; \
+	printf 'P236 second import readback owner evidence: %s\n' "$$out"

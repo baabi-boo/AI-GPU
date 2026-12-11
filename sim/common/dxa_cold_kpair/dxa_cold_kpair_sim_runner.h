@@ -30,6 +30,7 @@ struct SecondImportCase {
     std::size_t length=0;
     FrameCheck check{};
     bool use_retired_tag=false;
+    bool readback=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -37,6 +38,11 @@ struct SecondImportReceipt {
     std::uint16_t write_mask;
 };
 
+struct SecondReadbackReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint8_t tag, status, paid, corrected;
+    std::array<std::uint8_t,128> rows;
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -72,6 +78,9 @@ struct RunResult {
     bool second_import_accepted=false;
     bool second_import_timed_out=false;
     bool second_import_lease_live=false;
+    std::optional<SecondReadbackReceipt> paid_second_readback;
+    unsigned held_second_readback_samples=0;
+    bool second_readback_accepted=false, second_readback_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

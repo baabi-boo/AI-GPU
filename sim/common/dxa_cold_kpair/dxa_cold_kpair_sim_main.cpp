@@ -33,11 +33,18 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_SECOND_IMPORT
     const char* second_input=nullptr;
     bool second_retired_tag=false;
+    bool readback=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_READBACK
+        if(!readback && std::strcmp(token,"--second-readback")==0) {
+            readback=true;
+            continue;
+        }
+#endif
         if(!second_input && i+1<argc-1 && std::strcmp(token,"--second-gzip-input")==0) {
             second_input=argv[++i];
             continue;
@@ -135,9 +142,9 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag};
-    } else if(second_retired_tag) {
-        std::fprintf(stderr,"second retired tag control requires --second-gzip-input\n");
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback};
+    } else if(second_retired_tag || readback) {
+        std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
     }
 #endif
@@ -205,6 +212,18 @@ int main(int argc,char** argv) {
                      result.held_second_import_samples,unsigned(proof.epoch),unsigned(proof.tag),
                      unsigned(proof.status),unsigned(proof.paid),unsigned(proof.write_mask),
                      unsigned(result.second_import_timed_out),unsigned(result.second_import_lease_live));
+    }
+    if(second && second->readback) {
+        const auto proof=result.paid_second_readback.value_or(sim::SecondReadbackReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_READBACK accepted=%u paid=%u held=%u "
+            "epoch=%u prepare_id=%u tag=%u status=%u stock_paid=%u corrected=%u timeout=%u rows=",
+            unsigned(result.second_readback_accepted),unsigned(result.paid_second_readback.has_value()),
+            result.held_second_readback_samples,unsigned(proof.epoch),unsigned(proof.prepare_id),
+            unsigned(proof.tag),unsigned(proof.status),unsigned(proof.paid),unsigned(proof.corrected),
+            unsigned(result.second_readback_timed_out));
+        if(result.paid_second_readback)
+            for(const auto b:proof.rows) std::fprintf(status_stream,"%02x",unsigned(b));
+        std::fprintf(status_stream,"\n");
     }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
