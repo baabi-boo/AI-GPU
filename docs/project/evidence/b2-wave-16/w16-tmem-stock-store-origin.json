@@ -1,0 +1,131 @@
+{
+  "four_state_shadow_pins": {
+    "checks": 8,
+    "iverilog_bytecode_sha256": "10644ae8f8311be6f610941a58d6bd6c6a40c1f6e5d665871f37642d886529c9",
+    "proof_sha256": "40cdc7b2ed4222e31bc58a1bca25e0adb3e1af3f36afe2fc7ea426b7989e25cc"
+  },
+  "manifest_sha256": "18604e2bf65c66a1229d7ad07997928e81aca2229beed1acfb69fe32baf9127a",
+  "mounted_compatibility": {
+    "boot": {
+      "actual_opens": 123,
+      "archive_sha256": "33327429c69ad271c9d7c67c9185dee4a3425ddc1413901aee390087cf272f83",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json",
+      "baseline_source_sha": "6ff3ea5c309f360c191fbbce7ea73bb18da879b2",
+      "build_receipt_sha256": "ab6449f968686b56d4fb97e9549af710c3c9b86ad1be7bc49db2e523c75e68e9",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "fe10afae730fc4c2df87dc5ecf89e834bf5b6381d5ad9bcfcc65114f3942682c",
+      "opened_sources_log_sha256": "0ae7a66bcaac408d76ef53d46b3d124d103796d25d69fe98e1b9f14df5fdc2bd",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "1ed07021416b5b2b08289100d343404af3ad6835f408812a0c25cd228c5dc19f",
+      "run_log_sha256": "8a2c0460f34b0126457332b4ef4b1dd5eeb3f5459f8880efc761712d63575688"
+    },
+    "default": {
+      "actual_opens": 123,
+      "archive_sha256": "da34b8d766e7b35bb41134a8a7e386c9b05ba24f3b4322865a218917112efd95",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json",
+      "baseline_source_sha": "f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c",
+      "build_receipt_sha256": "837e79b77bb421a6386cd210cde797977af0ae38c4065f40a3ca68193f4b746d",
+      "case_records_equal_to_baseline": true,
+      "cases": 2,
+      "elf_sha256": "a2c13e6ea395a319b296842360ec336fcf4e0544a2bac422282378842b74803b",
+      "opened_sources_log_sha256": "71dbcfe5d56a3ee0974c08a19e3253bfa0ef161b058313dfba5377e348a81f0d",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "bfdfc9f34c590b257eeb09034fdeb746551decb9fc87b342fc0792273f637606",
+      "run_log_sha256": "d3428657a41e794b62e6b7fea15ab0cf558a6ad2120f219a0d38c0500a5f6243"
+    },
+    "lease": {
+      "actual_opens": 123,
+      "archive_sha256": "530d8415fe7fc308a2088123633f5c78c7862596bec1a5ad7317b43101ddd062",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json",
+      "baseline_source_sha": "371f736bfd818bad414bd30460c494c7c29a0d05",
+      "budget_control": {
+        "elf_sha256": "33c392927f125a046a9be5cf74f5b6e589665dcbb0b6373502770ab2c76e0671",
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "log_sha256": "79f75e0e99628d8810c1b262bcb6585a16009ecb267e1810623ef81448e18255",
+        "marker": "P227_LEASE_CLOSE_BUDGET_PASS cycles=968 original_paid=1 close_paid=0 timeout=1"
+      },
+      "build_receipt_sha256": "0b4ab40c1f87fdb6333043b4f0c1564627568ef6764d69b831ccfad96ac14ff8",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "8842b037d25ded560ad6e5a80aa526b9972706abe7c6b38f214108c3a17fdaef",
+      "opened_sources_log_sha256": "8d9ab423d0b697c590564f2be91e174610a28af3aa884c23a27b133f74e4a877",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "8418ff57a7f4b88a4308705b20357cc9924882a92a3396e5c676158ea18ca933",
+      "run_log_sha256": "244b71b83dd72873cefbcdd57b93513c81990c5a25c907150931f338dd67ac43"
+    },
+    "second": {
+      "actual_opens": 123,
+      "archive_sha256": "38df22d8118d578671df83e9f3bc4fdec269c27d8f3dacfc1fdd8065d2f5a7a2",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json",
+      "baseline_source_sha": "7c28e115bd2739dd2a0d7065f51b6af6b38c8e07",
+      "build_receipt_sha256": "41e1e5d261b57e43d8c7d972e5caad56c2a749047623b248094dcba8c178ad6c",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "71b903db8e885905555b5e861e591f430e5a3b984227aa26f17dd26d4b009b60",
+      "opened_sources_log_sha256": "61b3d452bf1581047acffb2ffe99764cb369e21bf672804296b4e992fc41711a",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "44c8d6021c9cb6d6898c3540630f7ee857463246826c6c77375dfb8455e6b3d4",
+      "run_log_sha256": "85e3f2ff314fca1566c309054024328898395ee104a737d47db960a305728b59"
+    },
+    "selectable": {
+      "actual_opens": 123,
+      "archive_sha256": "bb45330657ceb2af11fa77c680118b2d2f846ecd09ed692420485db58701ac68",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json",
+      "baseline_source_sha": "c2c6614f2eccfe200de23f2af2700eb936315e11",
+      "build_receipt_sha256": "e1a2f3c6640102441063c41732a10e0fb28ae8ff07b5a85735e7b40a1fd5673b",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "273e94163d350150b4a3ff14a1251125cc12bc429eaa0a9473aeeb447fd6736b",
+      "invalid_cli_records_equal_to_baseline": 4,
+      "opened_sources_log_sha256": "aec005adb53668bd052dd9a629d02bcd30696be7996d465b9e49f20926f5db4f",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "d6fc5a0ee882780b79e8a0ef65019aaac8e5c1fcf40728ee9e97f6ec5f24cdbd",
+      "run_log_sha256": "5d824852143d5eb62389820bc9ece88bd752386fd57adbda6a29cef5b0953bf1"
+    },
+    "source": {
+      "actual_opens": 123,
+      "archive_sha256": "6cad25e792fd0c28240d4720d638fea0fb07dc23727265b334e92966acd65196",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-source-retirement.json",
+      "baseline_source_sha": "a6ca0e77a4cb36f0f7efafb487f90c98369ae0f9",
+      "budget_control": {
+        "elf_sha256": "49de66642524d7828d10632f4b0b5e37b7a985209d6e22144c896fd0a556a3f6",
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "log_sha256": "9dba1bc2842b5a0bd7a0e9209e679ba8194016cfaed1ae1dbefc0e631aa89eef",
+        "marker": "P228_SOURCE_RETIRE_BUDGET_PASS cycles=987 lease_paid=1 source_paid=0 timeout=1"
+      },
+      "build_receipt_sha256": "3b1edaed5b9a3ca0ce37d571c11992087cf9c6ab035ee5bab8478c761934fd4d",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "b1d5e9dafc32aa7190780a5caf667e03c8f31c1c3b133c54889f06946c38d6a0",
+      "opened_sources_log_sha256": "6df56c73851c96864b8d7aa0b54627f9f7c471fb11b5761ee3fc211af217e66f",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "68c0139edc325e0fb95aa57671d3c0a4786a9a94c52c66c26b7da7e8a1f2b07a",
+      "run_log_sha256": "8a7eccfb53843fbac344c79e5aac9605727a9776e021fd5f27a8592434249362"
+    }
+  },
+  "named_source_sha": "5edeffb09862f95830720687ad412b59244dc650",
+  "named_source_tree": "b66d61e06c51cdfa14786277b01fbe4166ee459e",
+  "native_stock": {
+    "accepted_full_bank_writes": 16,
+    "actual_opens": 125,
+    "archive_sha256": "5e12d126a9456ae93b5643cb3b4d55c5a9267da8d89464c4466b2912de4dcc21",
+    "checks": 805,
+    "distinct_store_tags": 2,
+    "elf_sha256": "fd763c1795c579433e5c974bef66b579a82264cb263b35dcf5455bc59380a237",
+    "fixture_sha256": "ae4026d2bce1debb15a169705db5a9a88e0dc96096aab19b93bea11efa78233e",
+    "open_file_hashes_sha256": "c421d6b6e22099d08489f7afec16600aa2f784943ad2d5a88407e9b754cf00c2",
+    "opened_sources_log_sha256": "37763e71821e02596fc3ea67c359326ed3e216919a2dd23d659ac6bd9df70f4b",
+    "ordered_rtl": 117,
+    "proof_sha256": "de2788d03e47c53927710ac21f8446bc119040961084d9e30bab9786114eb54a",
+    "same_warp_address_and_data": true
+  },
+  "previous_release": "27bef4cb8ff11a2f5553eb7298ffe0f0c7f7a345",
+  "production_tracker": {
+    "production_loc": 135956,
+    "production_remaining": 364044,
+    "rtl_loc": 121084,
+    "verification_loc": 325109
+  },
+  "scope": "passive stock ST grant and real modeled bank-write origin with common-data stock LD readback; no import authority or hardware qualification"
+}

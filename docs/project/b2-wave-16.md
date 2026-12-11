@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P232 release tree has 135,865 verified
-production lines and 324,951 separate verification lines. The configured
-full-write origin witness proof ran at [`4150e42`](https://github.com/baabi-boo/AI-GPU/commit/4150e42641948ec9d4c19f022ca1d1839527bfa3). The earlier
+Wave 16 is **in progress**. This P233 release tree has 135,956 verified
+production lines and 325,109 separate verification lines. The configured
+stock store origin proof ran at [`5edeffb`](https://github.com/baabi-boo/AI-GPU/commit/5edeffb09862f95830720687ad412b59244dc650). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P233: Carry stock store identity into real bank writeback
+
+The optional [stock store origin proof](evidence/b2-wave-16/w16-tmem-stock-store-origin.json) matched both real stock store tags to 16 bank commits and checked stock load readback. The stores used the same warp, addresses and data, with different tags. This is not yet mounted import authority. See [the replay guide](tmem-stock-store-origin.md).
 
 ## P232: Attribute modeled bank full writes without changing stock data
 
