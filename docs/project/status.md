@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **136,583 / 500,000 production lines** (27.32%) and **325,525 separate verification lines**.
-The configured second guarded import proof used [`54bd6c2`](https://github.com/baabi-boo/AI-GPU/commit/54bd6c280c84adc50514c9cb83950fd8c56c1b08).
+This release tree counts **136,920 / 500,000 production lines** (27.38%) and **325,726 separate verification lines**.
+The configured second import's stock readback proof ran at [`56f1636`](https://github.com/baabi-boo/AI-GPU/commit/56f1636d1c7e49bd6cd5c402b972b4181729da72).
+The [second import's stock readback](evidence/b2-wave-16/w16-dxa-cold-second-import-readback.json) paid two actual stock LD terminals after the separate second import. All 128 observed bytes matched independent gzip decompression. The alias and CRC failures authorized no second-import stock LDs. The named source is [`56f1636`](https://github.com/baabi-boo/AI-GPU/commit/56f1636d1c7e49bd6cd5c402b972b4181729da72); the 64-byte host result still belongs to the first job. This does not execute a second compute or qualify physical hardware. See [the replay guide](dxa-second-import-stock-readback.md).
+
 The [second guarded import](evidence/b2-wave-16/w16-dxa-cold-second-import.json) pays after the second stock lease, for a different decoded image and fresh store identity. Both matching stock store ACKs and all 16 modeled bank commit bits qualify. The second lease remains live; this proof does not admit a second compute or second host result. See [the replay guide](dxa-cold-second-import.md).
 
 The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. That earlier opt-in mounted proof preserved the first job and the second lease without admitting a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).

@@ -1,0 +1,326 @@
+{
+  "manifest_sha256": "9796b8d667491b1ef518207ab647a780eec376361fd0e0e637b71cd2e42140a1",
+  "mounted_compatibility": {
+    "boot": {
+      "archive_sha256": "bbddbfc5bb8287d7ecef1309fe202e62f45426e81e6a61b0b20049a0380a0db5",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json",
+      "build_receipt_sha256": "680c5d47ab6850adfd51d5ec84a03fcb198d1596290f26ebe36b9eae6be7225b",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "18d5006eeb16d897a93fcff04c24f956ff6ba7ee143a007d7890f85ea76bf294",
+      "opened_sources_log_sha256": "ddf5cb4b166609ee36ff1d2caac3eca5b7d04dc9bae37beaf7cec7c34756cef8",
+      "proof_receipt_sha256": "d7d40758217e11683701013679403ec2c5f2a770de34ab58b253c67f7e3cd9c6"
+    },
+    "default": {
+      "archive_sha256": "5ede5a023b4858c4ed9e72583738bf16528b2dddda2c1d649cdd2e65f493ef6d",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json",
+      "build_receipt_sha256": "0dec16c3620e266f9533fc76f815e89e72cd48feec2518eb0a9b2ea2024e7c87",
+      "case_records_equal_to_baseline": true,
+      "cases": 2,
+      "elf_sha256": "0d10c0e4f36cd12419ce86beef40a8f09b2058eb1aada58f260f516aed0c92e2",
+      "opened_sources_log_sha256": "e01c8bbd29759e38f17a65069e07d49fced68d3c7f6902e9a07e8b9d4d497205",
+      "proof_receipt_sha256": "2c8e3289ab0b5111e9f165baa84218f5c3eb390f92d8e9cf2ad03f110b728373"
+    },
+    "import": {
+      "archive_sha256": "858fd3b4dca7d2219ab243ceaedd68ec6591ed96dddc41bedac4a0cd9247a81e",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-cold-second-import.json",
+      "build_receipt_sha256": "5deebcf991b36d32132cd5c7438c13de8b118a3dacd0feb464faaff6c6879897",
+      "case_records_equal_to_baseline": true,
+      "cases": 3,
+      "elf_sha256": "5b63f54fa0f66c1a013ae614bb6290e62a4b933029f68f2c7192186a24f884b7",
+      "opened_sources_log_sha256": "59f3a9afca5a95d2cb2c7422164a566cedb062c75261d3a21b99598320ae43c8",
+      "proof_receipt_sha256": "b367993ab8e88c5276bcf982b94bb7d12c45b00a2510300fb62263313c536ba1"
+    },
+    "lease": {
+      "archive_sha256": "41afdc3e7e812df58e58af6062f3dba31723356fa3071b768030e6baee2dfe4e",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json",
+      "budget_control": {
+        "elf_sha256": "2a84fde39d6bee59d901308e8a484462a0d1c6144be9086202630f977eab6889",
+        "gzip_input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "terminal_log_sha256": "79f75e0e99628d8810c1b262bcb6585a16009ecb267e1810623ef81448e18255"
+      },
+      "build_receipt_sha256": "f90141975f2b4d2a941e529b2038f80d098985a1b287fe68f8cd31090fe2beb3",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "a8953815dad8b4c0d1a1124e069f2dd4a6c5172d365feb055a1f683f494964a0",
+      "opened_sources_log_sha256": "9946bff23cc31d913e5c937426ae7989f77742a33db68b8f404dd5e3391ba092",
+      "proof_receipt_sha256": "b92cf1a44a013d220f1fc0b06359a62dcd6633fbaffa54ab4867c74b05d85f86"
+    },
+    "second": {
+      "archive_sha256": "c9e8e36710c5bebeae47825cf08dc50354891bdddfef99a98b86b4c863a0fb8f",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json",
+      "build_receipt_sha256": "bd9e2605d6af68082b1e930db6fa7e2dc00069e0c010b631e7c8903417d4f1a4",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "e8ad8ef221e767f99d3beb3c8c96df06bd18ef4e702f8a0cc43e3c87b113062e",
+      "opened_sources_log_sha256": "d6802c654c2fcc23a3bbdc60aa209538ab6a170639a428cc7cf392eb56c2685d",
+      "proof_receipt_sha256": "c8574dfa16a5756c5b23b8afb9d3e90db920b2a014b7e5a07a6f44e51d297ab1"
+    },
+    "selectable": {
+      "archive_sha256": "318c9acb10a0ded3c1cef55ef43c84de81a0ed83451392ea051d86864d7b0c59",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json",
+      "build_receipt_sha256": "40dd5d3cfdf68cb9f0510a02371e96919d32e7e6f23a7709929afa8c5f65c0ff",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "6c375446c2e7f3d297909b7bc0b541d4f76219c1a166bc35e6af9cf15b001270",
+      "invalid_cli_records_equal_to_baseline": 4,
+      "opened_sources_log_sha256": "e01ffdb94db29383ca044a746a5ae30fea15d4c91029b84f408dac14a4b95862",
+      "proof_receipt_sha256": "6a18fd13324fc048e82a8a697769cbf84527e9afce527988018f17b6488e120f"
+    },
+    "source": {
+      "archive_sha256": "fe97cdb2ad73090394e3f57afc1822a06e921a9f3765ef2ca2bd6704bc5c2b52",
+      "baseline": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-source-retirement.json",
+      "budget_control": {
+        "elf_sha256": "c5b34cea2d97567a2f3a66a9f36664f5040bf7a5f45118c6a71d8b58e416845c",
+        "gzip_input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "terminal_log_sha256": "9dba1bc2842b5a0bd7a0e9209e679ba8194016cfaed1ae1dbefc0e631aa89eef"
+      },
+      "build_receipt_sha256": "1bb290aa7288cdaa733a3cf5f4b7ebb7d9027643f80db3caa1f2f84e7a7cae0f",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "de5d66d64b338673e5ea6b240d27427eacd41db3a3c65a350bc8584021c47411",
+      "opened_sources_log_sha256": "d753eb44f52361f242f918c3aba02e0e79ca5f598495f2939e9e4c757951ac51",
+      "proof_receipt_sha256": "249a640a633691ace2e01ab5fdbfdaee27e7447af050edfa4414fd19e008cb34"
+    }
+  },
+  "named_owner": {
+    "archive_sha256": "ed94a1eb05aaaa038b803aa4821751e388da2fc2ddf43dc2bd4e677d1a9b0879",
+    "elf_sha256": "0f16e911f91054632e2b293722f24b616604c73f324f7445a7d3d2386c3cd490",
+    "log_sha256": "8d65f55b99ae3459934b85ee305f7d3133ec2045f572fbb2a5e13637fd52a2e3",
+    "marker": "P236_SECOND_IMPORT_READBACK_PASS checks=55",
+    "opened_sources_log_sha256": "4250263692ef292eb3739cb8a84c109090e157f85e9a8705d5f1cd14bbafbb6a",
+    "simulation": "asserted Verilator (two-state)"
+  },
+  "named_second_readback": {
+    "actual_opens": 126,
+    "archive_sha256": "833a32361fd1d9866057a0707cc77de0cdc15ab7f1d795026023df910617832a",
+    "build_receipt_sha256": "a58a9b091341a1540e23734eca8671b4eca477a5cae9ed5879f279e292011626",
+    "cases": {
+      "bad_crc": {
+        "counts": {
+          "boot_held": "11",
+          "commands": "17",
+          "cycles": "1686",
+          "host_paid": "10",
+          "media_idle": "1",
+          "outcome": "device_failure",
+          "phy_paid": "41",
+          "phy_reads": "34",
+          "phy_writes": "7",
+          "prepare_held": "11",
+          "timed_out": "0",
+          "undrained": "0",
+          "verified_bytes": "0",
+          "verify_held": "11",
+          "write_closed": "1"
+        },
+        "exit_code": 2,
+        "input_sha256": "2661e4d83768b9ab8ac007b9c18fe462bcf0d2ebaf82f913a5e2aedc9c828033",
+        "original_payload": {
+          "descriptor": "114",
+          "dst": "768",
+          "epoch": "367038513",
+          "export_tag": "155",
+          "held": "11",
+          "paid": "1",
+          "verify_tag": "135"
+        },
+        "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "readback": {
+          "accepted": "0",
+          "corrected": "0",
+          "epoch": "0",
+          "held": "0",
+          "paid": "0",
+          "prepare_id": "0",
+          "rows": "",
+          "status": "0",
+          "stock_paid": "0",
+          "tag": "0",
+          "timeout": "0"
+        },
+        "second_import": {
+          "accepted": "1",
+          "epoch": "367038514",
+          "held": "11",
+          "lease_live": "1",
+          "paid": "1",
+          "status": "1",
+          "tag": "163",
+          "timeout": "0",
+          "tmem_paid": "0",
+          "write_mask": "0"
+        },
+        "second_lease": {
+          "alloc": "0",
+          "held": "11",
+          "live": "1",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "query": "0",
+          "raw_paid": "1",
+          "raw_prepare_id": "506072043",
+          "status": "0",
+          "stock_seen": "3",
+          "timeout": "0"
+        },
+        "status_sha256": "981be4d7e11389569c8512ab790ec50d2416630d9d0f93b2f8a2f481c078896a"
+      },
+      "fresh": {
+        "counts": {
+          "boot_held": "11",
+          "commands": "18",
+          "cycles": "1729",
+          "host_paid": "11",
+          "media_idle": "1",
+          "outcome": "complete",
+          "phy_paid": "41",
+          "phy_reads": "34",
+          "phy_writes": "7",
+          "prepare_held": "11",
+          "timed_out": "0",
+          "undrained": "0",
+          "verified_bytes": "64",
+          "verify_held": "11",
+          "write_closed": "1"
+        },
+        "exit_code": 0,
+        "input_sha256": "6c41ed3a13ac9b653e76ddc9df4c44706d3beaccc6d821df88d87601365046ee",
+        "original_payload": {
+          "descriptor": "114",
+          "dst": "768",
+          "epoch": "367038513",
+          "export_tag": "155",
+          "held": "11",
+          "paid": "1",
+          "verify_tag": "135"
+        },
+        "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+        "readback": {
+          "accepted": "1",
+          "corrected": "0",
+          "epoch": "367038514",
+          "held": "11",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "rows": "71e1ff4b5df5e3a7290997b3351dbb8f0131af9bed4553f7f95947c3c56d6bdfd1811f2bbd95030789a9371395bddb6f61d1cf7b4de5f35759f9e7a3250d8bbf3121bf8b1d35a3e7e94957f3f55d7bcfc1716fdbad851337b999070385ad2b1f91c1df6b7dd5c34749e9f75355fd9baf21118fbb0d25b3977ad46e55136af9db",
+          "status": "0",
+          "stock_paid": "3",
+          "tag": "64",
+          "timeout": "0"
+        },
+        "second_import": {
+          "accepted": "1",
+          "epoch": "367038514",
+          "held": "11",
+          "lease_live": "1",
+          "paid": "1",
+          "status": "0",
+          "tag": "163",
+          "timeout": "0",
+          "tmem_paid": "3",
+          "write_mask": "65535"
+        },
+        "second_lease": {
+          "alloc": "0",
+          "held": "11",
+          "live": "1",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "query": "0",
+          "raw_paid": "1",
+          "raw_prepare_id": "506072043",
+          "status": "0",
+          "stock_seen": "3",
+          "timeout": "0"
+        },
+        "status_sha256": "36872c4c8c804cc953600670ff2130f74cbda1d75b5cacc651a7be54d0f8cdb4"
+      },
+      "retired_tag": {
+        "counts": {
+          "boot_held": "11",
+          "commands": "16",
+          "cycles": "1150",
+          "host_paid": "9",
+          "media_idle": "1",
+          "outcome": "protocol_fault",
+          "phy_paid": "20",
+          "phy_reads": "13",
+          "phy_writes": "7",
+          "prepare_held": "11",
+          "timed_out": "0",
+          "undrained": "1",
+          "verified_bytes": "0",
+          "verify_held": "11",
+          "write_closed": "1"
+        },
+        "exit_code": 1,
+        "input_sha256": "6c41ed3a13ac9b653e76ddc9df4c44706d3beaccc6d821df88d87601365046ee",
+        "original_payload": {
+          "descriptor": "114",
+          "dst": "768",
+          "epoch": "367038513",
+          "export_tag": "155",
+          "held": "11",
+          "paid": "1",
+          "verify_tag": "135"
+        },
+        "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "readback": {
+          "accepted": "0",
+          "corrected": "0",
+          "epoch": "0",
+          "held": "0",
+          "paid": "0",
+          "prepare_id": "0",
+          "rows": "",
+          "status": "0",
+          "stock_paid": "0",
+          "tag": "0",
+          "timeout": "0"
+        },
+        "second_import": {
+          "accepted": "0",
+          "epoch": "0",
+          "held": "0",
+          "lease_live": "1",
+          "paid": "0",
+          "status": "0",
+          "tag": "0",
+          "timeout": "0",
+          "tmem_paid": "0",
+          "write_mask": "0"
+        },
+        "second_lease": {
+          "alloc": "0",
+          "held": "11",
+          "live": "1",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "query": "0",
+          "raw_paid": "1",
+          "raw_prepare_id": "506072043",
+          "status": "0",
+          "stock_seen": "3",
+          "timeout": "0"
+        },
+        "status_sha256": "6dd4145ef9ef1e5e8fb7808a1f567994fedaf5610a4c6fe2894fbd6c188d9863"
+      }
+    },
+    "elf_sha256": "c890fee4cfdf78f6df81f18f679c303089938234f88bde28688f7b04e8a3213c",
+    "opened_sources_log_sha256": "3768bbaaf5e486b4e8f617defeb73fa7ea0cc386df44227fe91400ff74033a2d",
+    "ordered_rtl": 120,
+    "original_input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+    "proof_receipt_sha256": "808fec1c878c89bf9fe96682f367ee73008c0fefc348e3f24d4e318c5abc959e"
+  },
+  "named_source_sha": "56f1636d1c7e49bd6cd5c402b972b4181729da72",
+  "named_source_tree": "394ba4935bbb27e11d237f29bad2d1840006377e",
+  "previous_release": "25b640919983fbf55575019a8d096ec10bfb3591",
+  "production_tracker": {
+    "production_loc": 136920,
+    "production_remaining": 363080,
+    "rtl_loc": 121785,
+    "verification_loc": 325726
+  },
+  "scope": "two modeled stock LD terminals observe independently decoded second-import bytes; no second compute, store of output, external result or hardware qualification"
+}
