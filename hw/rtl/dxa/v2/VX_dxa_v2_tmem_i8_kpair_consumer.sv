@@ -8,7 +8,9 @@
 module VX_dxa_v2_tmem_i8_kpair_consumer
     import VX_tmem_pkg::*;
     import VX_tcu_v2_pkg::*;
-(
+#(
+    parameter bit ATOMIC_COMMAND_INTAKE = 1'b0
+) (
     input  wire                                  clk,
     input  wire                                  reset,
     input  wire                                  published,
@@ -140,11 +142,19 @@ module VX_dxa_v2_tmem_i8_kpair_consumer
     assign out_ready = live && array_owned && array_offered && (array_terminal_allow === 1'b1);
     wire array_pay = array_offered && out_ready;
 
-    wire fault_now = live && (bad_source || bad_cmd || bad_ld_head || bad_ld_payload
-        || bad_array_head || bad_array_payload);
+    // The atomic caller proves known identity before making a transfer pulse.
+    // Its acceptance permit must not depend on the pulse itself. Generic
+    // callers retain the strict VALID-aware READY behavior.
+    wire independent_fault_now = bad_source || bad_ld_head || bad_ld_payload
+        || bad_array_head || bad_array_payload;
+    wire fault_now = live && (independent_fault_now || bad_cmd);
     wire fault_active = fault_q || fault_now;
-    assign protocol_fault = live && fault_active;
-    assign cmd_ready = live && phase_q == IDLE && publication_ready && !fault_active
+    // In atomic mode a malformed pulse still latches fault_q. Exclude
+    // the pulse from the combinational fault/acceptance feedback path.
+    assign protocol_fault = live && (fault_q || independent_fault_now
+        || (!ATOMIC_COMMAND_INTAKE && bad_cmd));
+    assign cmd_ready = live && phase_q == IDLE && publication_ready
+        && !fault_q && !independent_fault_now && (ATOMIC_COMMAND_INTAKE || !bad_cmd)
         && cmd_known && (cmd_epoch === published_epoch);
     wire cmd_take = (cmd_valid === 1'b1) && cmd_ready;
     assign ld_valid = live && phase_q == LD_OFFER && (ld_held_q || !fault_active);

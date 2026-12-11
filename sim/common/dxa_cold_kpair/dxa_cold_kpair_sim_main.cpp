@@ -34,11 +34,21 @@ int main(int argc,char** argv) {
     const char* second_input=nullptr;
     bool second_retired_tag=false;
     bool readback=false;
+    bool compute=false, abort_compute=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_COMPUTE
+        if(!abort_compute && std::strcmp(token,"--second-compute-abort-control")==0) {
+            abort_compute=true; continue;
+        }
+        if(!compute && std::strcmp(token,"--second-compute")==0) {
+            compute=true; readback=true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_READBACK
         if(!readback && std::strcmp(token,"--second-readback")==0) {
             readback=true;
@@ -133,6 +143,7 @@ int main(int argc,char** argv) {
     const auto scenario=inject ? sim::MediaScenario::fail_destination_write : sim::MediaScenario::clean;
     std::optional<sim::SecondImportCase> second;
 #ifdef AIGPU_DXA_SECOND_IMPORT
+    if(abort_compute && (!compute || !second_input)) return 1;
     std::array<std::uint8_t,max_frame_bytes+1> next_frame{};
     if(second_input) {
         std::ifstream next(second_input,std::ios::binary);
@@ -142,7 +153,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -223,6 +234,22 @@ int main(int argc,char** argv) {
             unsigned(result.second_readback_timed_out));
         if(result.paid_second_readback)
             for(const auto b:proof.rows) std::fprintf(status_stream,"%02x",unsigned(b));
+        std::fprintf(status_stream,"\n");
+    }
+    if(second && second->compute) {
+        const auto proof=result.paid_second_compute.value_or(sim::SecondComputeReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_COMPUTE accepted=%u paid=%u held=%u "
+            "epoch=%u desc=%u status=%u ld_paid=%u uop_paid=%u array_paid=%u timeout=%u tile=",
+            unsigned(result.second_compute_accepted),unsigned(result.paid_second_compute.has_value()),
+            result.held_second_compute_samples,unsigned(proof.epoch),unsigned(proof.desc),
+            unsigned(proof.status),unsigned(proof.ld_paid),unsigned(proof.uop_paid),
+            unsigned(proof.array_paid),unsigned(result.second_compute_timed_out));
+        if(result.paid_second_compute && !proof.canceled)
+            for(const auto b:proof.data) std::fprintf(status_stream,"%02x",unsigned(b));
+        if(proof.canceled)
+            std::fprintf(status_stream," canceled=1 abort_accepted=%u fault_canceled=%u native_commits=%u",
+                unsigned(result.second_compute_abort_accepted),unsigned(result.second_compute_fault_canceled),
+                result.native_second_compute_commits);
         std::fprintf(status_stream,"\n");
     }
     if(imported)

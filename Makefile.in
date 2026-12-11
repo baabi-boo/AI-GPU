@@ -4368,3 +4368,33 @@ wave16-dxa-second-import-readback-owner:
 	"$$out/obj/V$$top" > "$$out/run.log" 2>&1; \
 	grep -Fx 'P236_SECOND_IMPORT_READBACK_PASS checks=55' "$$out/run.log"; \
 	printf 'P236 second import readback owner evidence: %s\n' "$$out"
+
+# Second native compute only: retain the first binary result and permit
+# exact cancellation of a public queued command before any native transfer.
+.PHONY: wave16-dxa-second-compute wave16-dxa-second-compute-admission
+wave16-dxa-second-compute:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	    --require-import-write-origin --second-import --second-readback --second-compute \
+	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P237 second compute simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_compute.py" --binary "$$binary" --output "$$out/file-proof"
+
+wave16-dxa-second-compute-admission:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	top=tb_second_compute_admission; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	"$$i" -g2012 -s "$$top" -o "$$out/admission.vvp" \
+	  "$(VORTEX_HOME)/hw/rtl/dxa/v2/VX_dxa_v2_second_compute_admission.sv" \
+	  "$(VORTEX_HOME)/hw/dv/hbm_de/$$top.sv" > "$$out/build.log" 2>&1; \
+	"$$vp" "$$out/admission.vvp" > "$$out/admission.log" 2>&1; \
+	grep -Fx 'P237_SECOND_COMPUTE_ADMISSION_PASS checks=62' "$$out/admission.log"

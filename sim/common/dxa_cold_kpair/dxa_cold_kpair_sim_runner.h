@@ -31,6 +31,8 @@ struct SecondImportCase {
     FrameCheck check{};
     bool use_retired_tag=false;
     bool readback=false;
+    bool compute=false;
+    bool abort_compute=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -42,6 +44,13 @@ struct SecondReadbackReceipt {
     std::uint32_t epoch, prepare_id;
     std::uint8_t tag, status, paid, corrected;
     std::array<std::uint8_t,128> rows;
+};
+struct SecondComputeReceipt {
+    std::uint32_t epoch;
+    std::uint8_t desc, status, ld_paid, uop_paid;
+    bool array_paid;
+    bool canceled;
+    std::array<std::uint8_t,64> data;
 };
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
@@ -81,6 +90,10 @@ struct RunResult {
     std::optional<SecondReadbackReceipt> paid_second_readback;
     unsigned held_second_readback_samples=0;
     bool second_readback_accepted=false, second_readback_timed_out=false;
+    std::optional<SecondComputeReceipt> paid_second_compute;
+    unsigned held_second_compute_samples=0, native_second_compute_commits=0;
+    bool second_compute_accepted=false, second_compute_timed_out=false;
+    bool second_compute_abort_accepted=false, second_compute_fault_canceled=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

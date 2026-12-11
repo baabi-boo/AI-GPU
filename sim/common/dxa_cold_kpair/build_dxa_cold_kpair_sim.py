@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False):
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=120 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=121 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -103,6 +103,11 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             raise ValueError("second readback needs the fresh import")
         parameters.append("-GENABLE_SECOND_READBACK=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_READBACK=1")
+    if second_compute:
+        if not second_readback:
+            raise ValueError("second compute needs the paid independent readback")
+        parameters.append("-GENABLE_SECOND_COMPUTE=1'b1")
+        host_definitions.append("-DAIGPU_DXA_SECOND_COMPUTE=1")
     if second_slot:
         parameters.append("-GENABLE_SECOND_RESULT_SLOT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_SLOT=1")
@@ -195,6 +200,8 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         receipt["second_import"]=True
     if second_readback:
         receipt["second_readback"]=True
+    if second_compute:
+        receipt["second_compute"]=True
     (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
     print(exe)
 
@@ -215,10 +222,11 @@ def main():
                    help="qualify guarded import with the real stock store origin sideband")
     p.add_argument("--second-import",action="store_true",help="enable one second guarded import")
     p.add_argument("--second-readback",action="store_true",help="read the second imported tensor rows")
+    p.add_argument("--second-compute",action="store_true",help="enable one second stock-operand tile computation")
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute)
 
 
 if __name__=="__main__":

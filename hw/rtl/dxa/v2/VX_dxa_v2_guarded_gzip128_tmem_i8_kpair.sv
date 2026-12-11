@@ -15,6 +15,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [GUARD_TAG_BITS-1:0] READ_TAG = GUARD_TAG_BITS'(8'hd0),
     parameter bit ENABLE_COMPUTE = 1'b1,
+    parameter bit ATOMIC_COMPUTE_INTAKE = 1'b0,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
@@ -298,7 +299,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
         wire wrong_load_warp = ld_rsp_valid && ld_rsp.warp_id !== 5'd2;
         wire consumer_fault = path_fault || import_protocol_fault || wrong_load_warp;
 
-        VX_dxa_v2_tmem_i8_kpair_consumer u_compute (
+        VX_dxa_v2_tmem_i8_kpair_consumer #(.ATOMIC_COMMAND_INTAKE(ATOMIC_COMPUTE_INTAKE)) u_compute (
             .clk, .reset, .published, .published_epoch, .source_protocol_fault(consumer_fault),
             .cmd_valid(compute_valid), .cmd_ready(compute_ready), .cmd_epoch(compute_epoch),
             .cmd_desc_id(compute_desc_id), .rsp_valid(tile_valid), .rsp_ready(tile_ready), .rsp_epoch(tile_epoch),
