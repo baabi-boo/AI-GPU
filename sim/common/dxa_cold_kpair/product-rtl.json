@@ -488,7 +488,11 @@
     "fb844b2e5fb411f2ac79a1cacc5764dd664c51d133c5e77a1fa8c342846b46e1"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_second_guarded_result_write_owner.sv",
+    "8adfbb6cf8acb893873bd08fbacf0d5ba59b36c0475ba0b8f670f7cb41047797"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "00c2ad0bab304de5eed542f2e64104e643cd27b8c292bbbdcb86c52cf05275a7"
+    "a9990ad9cb7497a9fdffc685ad6b9d6e572a979c4f3ed6eb84b3f8c2ef9250fd"
   ]
 ]

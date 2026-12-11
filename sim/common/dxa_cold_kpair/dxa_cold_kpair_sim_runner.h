@@ -12,7 +12,8 @@
 
 namespace vortex::dxa::cold_kpair::sim {
 
-enum class MediaScenario { clean, fail_destination_write };
+enum class MediaScenario { clean, fail_destination_write, fail_second_destination_write,
+                           stale_readback_at_write_booking, stale_readback_after_write_phy };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
@@ -36,6 +37,7 @@ struct SecondImportCase {
     bool writeback=false;
     bool result_readback=false;
     bool authorize_result=false;
+    bool write_result=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -98,6 +100,17 @@ struct SecondResultAuthorizationReceipt {
             && status==b.status && cfg_status==b.cfg_status && cfg_paid==b.cfg_paid;
     }
 };
+struct SecondGuardedWriteReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint64_t destination;
+    std::uint8_t desc, tag, status, write_status;
+    bool write_paid;
+
+    bool operator==(const SecondGuardedWriteReceipt& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && destination==b.destination && desc==b.desc && tag==b.tag
+            && status==b.status && write_status==b.write_status && write_paid==b.write_paid;
+    }
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -150,6 +163,14 @@ struct RunResult {
     std::optional<SecondResultAuthorizationReceipt> paid_second_result_auth;
     unsigned held_second_result_auth_samples=0;
     bool second_result_auth_accepted=false, second_result_auth_timed_out=false;
+    std::optional<SecondGuardedWriteReceipt> paid_second_guarded_write;
+    unsigned held_second_guarded_write_samples=0;
+    bool second_guarded_write_accepted=false, second_guarded_write_timed_out=false;
+    // Passive PHY pins from this phase, not the TMEM row or generated expected data.
+    std::optional<vortex::dxa::sim::Codeword> second_write_phy_codeword;
+    std::uint32_t second_write_phy_beat=0;
+    bool second_write_fault_retired=false;
+    bool second_write_scope_probe=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

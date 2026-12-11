@@ -4499,3 +4499,32 @@ wave16-dxa-second-result-auth-window:
 	   "$$rtl/hbm3e/VX_hbm3e_guarded_window_port.sv" "$$dv/$$top.sv" >"$$out/build.log" 2>&1; \
 	"$$vp" "$$out/window.vvp" >"$$out/window.log" 2>&1; \
 	grep -Fx 'P240_ACTUAL_SECOND_RESULT_WINDOW_PASS checks=25' "$$out/window.log"
+
+.PHONY: wave16-dxa-second-guarded-result-write wave16-dxa-second-guarded-result-write-owner
+wave16-dxa-second-guarded-result-write:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --source "$(VORTEX_HOME)" \
+	  --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P241 second guarded result write simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_write.py" --binary "$$elf" --output "$$out/file-proof"
+
+wave16-dxa-second-guarded-result-write-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	src="$(VORTEX_HOME)/hw/rtl/dxa/v2"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	top=tb_second_guarded_result_write_owner; results="$(CURDIR)/$@"; \
+	mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	"$$i" -g2012 -s "$$top" -o "$$out/unit.vvp" \
+	  "$$src/../../hbm3e/VX_hbm3e_guarded_window_port.sv" "$$src/VX_dxa_v2_second_guarded_result_write_owner.sv" "$$dv/$$top.sv" > "$$out/build.log" 2>&1; \
+	"$$vp" "$$out/unit.vvp" > "$$out/unit.log" 2>&1; \
+	grep -Fx 'P241_SECOND_GUARDED_RESULT_WRITE_PASS checks=133' "$$out/unit.log"

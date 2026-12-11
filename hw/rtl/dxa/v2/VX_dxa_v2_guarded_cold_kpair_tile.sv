@@ -22,6 +22,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_WRITEBACK = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_READBACK = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_AUTH = 1'b0,
+    parameter bit ENABLE_SECOND_RESULT_WRITE = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
@@ -158,6 +159,19 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire second_dest_grant_live,
     output wire [31:0] second_dest_grant_epoch,
     output wire [63:0] second_dest_grant_base, second_dest_grant_end,
+
+    input wire second_result_write_valid,
+    output wire second_result_write_ready,
+    input wire [31:0] second_result_write_epoch, second_result_write_prepare_id,
+    input wire [7:0] second_result_write_desc, second_result_write_tag,
+    output wire second_result_write_rsp_valid,
+    input wire second_result_write_rsp_ready,
+    output wire [31:0] second_result_write_rsp_epoch, second_result_write_rsp_prepare_id,
+    output wire [7:0] second_result_write_rsp_desc, second_result_write_rsp_tag,
+    output wire [63:0] second_result_write_rsp_destination,
+    output wire [1:0] second_result_write_rsp_status,
+    output wire second_result_write_rsp_paid,
+    output wire [2:0] second_result_write_rsp_write_status,
 
     input  wire import_valid,
     output wire import_ready,
@@ -654,6 +668,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     localparam bit SECOND_RESULT_READBACK_CONFIGURED = ENABLE_SECOND_RESULT_READBACK && SECOND_WRITEBACK_CONFIGURED;
     localparam bit SECOND_RESULT_AUTH_CONFIGURED = ENABLE_SECOND_RESULT_AUTH && SECOND_RESULT_READBACK_CONFIGURED
         && !ENABLE_SECOND_RESULT_SLOT;
+    localparam bit SECOND_RESULT_WRITE_CONFIGURED = ENABLE_SECOND_RESULT_WRITE && SECOND_RESULT_AUTH_CONFIGURED;
+    if (ENABLE_SECOND_RESULT_WRITE && !SECOND_RESULT_WRITE_CONFIGURED) begin : g_bad_second_result_write_options
+        initial $fatal(1, "second result WRITE requires its distinct stock authorization");
+    end
     if (ENABLE_SECOND_RESULT_AUTH && !SECOND_RESULT_AUTH_CONFIGURED) begin : g_bad_second_result_auth_options
         initial $fatal(1, "second authorization needs paid second result readback and a fixed primary first destination");
     end
@@ -1243,7 +1261,15 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         wire [7:0] cfg_tag,cfg_rsp_tag;
         wire cfg_rsp_valid,cfg_rsp_ready;
         wire [1:0] cfg_rsp_status;
-        wire authority_fault, window_fault, auth_scoped_ready;
+        wire authority_fault, window_fault, auth_scoped_ready, second_data_fault;
+        wire data_req_valid, data_req_ready, data_rsp_valid, data_rsp_ready;
+        wire [1:0] data_req_op, data_rsp_op;
+        wire [24:0] data_req_beat;
+        wire [7:0] data_req_tag, data_rsp_tag;
+        wire [511:0] data_req_data, data_rsp_data;
+        wire [63:0] data_req_strobe;
+        wire data_rsp_corrected, data_rsp_error;
+        wire [2:0] data_rsp_status;
 
         // Old and new window adapters never overlap on the physical lane.
         // Once switched, an unsolicited old write can only report a fault.
@@ -1259,7 +1285,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign {old_write_rsp_op,old_write_rsp_tag,old_write_rsp_data,old_write_rsp_corrected,old_write_rsp_error} =
             old_write_rsp_valid ? {guard_rsp_op[2],guard_rsp_tag[2],guard_rsp_data[2],guard_rsp_corrected[2],guard_rsp_error[2]} : '0;
         assign second_auth_ready = window_selected && auth_scoped_ready;
-        assign second_auth_fault = authority_fault || window_fault || route_fault_q;
+        assign second_auth_fault = authority_fault || window_fault || route_fault_q || second_data_fault;
         always_ff @(posedge clk) begin
             if (reset===1'b1) begin
                 {host_seen_q,verified_seen_q,install_seen_q,revoke_seen_q,first_paid_q,
@@ -1326,15 +1352,68 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .dest_grant_end(second_dest_grant_end), .protocol_fault(authority_fault)
         );
 
+        if (SECOND_RESULT_WRITE_CONFIGURED) begin : g_write_data
+            logic [6:0] first_export_class_q, first_verify_class_q;
+            always_ff @(posedge clk) begin
+                if (reset===1'b1) {first_export_class_q,first_verify_class_q}<='0;
+                else if (host_result_valid===1'b1 && host_result_ready===1'b1)
+                    {first_export_class_q,first_verify_class_q}<={host_result_export_tag[6:0],host_result_verify_tag[6:0]};
+            end
+            wire [127:0] forbidden_classes = (128'b1 << first_export_class_q) | (128'b1 << first_verify_class_q);
+            VX_dxa_v2_second_guarded_result_write_owner u_write (
+                .clk, .reset,
+                .independent_fault(memory_fabric_fault || tmem_path_fault || second_stock_fault || result_row_fault
+                    || authority_fault || window_fault || route_fault_q),
+                .lease_live(second_stock_lease_confirmed && allocation_live),
+                .lease_epoch(second_stock_lease_boot_id), .lease_prepare_id(second_stock_lease_prepare_id),
+                .row_take(second_result_readback_rsp_valid && second_result_readback_rsp_ready),
+                .row_epoch(second_result_readback_rsp_epoch), .row_prepare_id(second_result_readback_rsp_prepare_id),
+                .row_desc(second_result_readback_rsp_desc_id), .row_tag(second_result_readback_rsp_tag),
+                .row_status(second_result_readback_rsp_status), .row_ld_paid(second_result_readback_rsp_paid),
+                .row_ecc_ce(second_result_readback_rsp_ce), .row_ecc_ue(second_result_readback_rsp_ue),
+                .row_ld_status(second_result_readback_rsp_ld_status), .row_bytes(second_result_readback_rsp_bytes),
+                .grant_take(second_auth_rsp_valid && second_auth_rsp_ready), .grant_epoch(second_auth_rsp_epoch),
+                .grant_prepare_id(second_auth_rsp_prepare_id), .grant_desc(second_auth_rsp_desc),
+                .grant_tag(second_auth_rsp_tag), .grant_status(second_auth_rsp_status),
+                .grant_cfg_status(second_auth_rsp_cfg_status), .grant_cfg_paid(second_auth_rsp_cfg_paid),
+                .grant_live(second_dest_grant_live), .live_grant_epoch(second_dest_grant_epoch),
+                .live_grant_base(second_dest_grant_base), .live_grant_end(second_dest_grant_end),
+                .excluded_data_tag_classes(forbidden_classes),
+                .cmd_valid(second_result_write_valid && window_selected), .cmd_ready(second_result_write_ready),
+                .cmd_epoch(second_result_write_epoch), .cmd_prepare_id(second_result_write_prepare_id),
+                .cmd_desc(second_result_write_desc), .cmd_tag(second_result_write_tag),
+                .req_valid(data_req_valid), .req_ready(data_req_ready), .req_op(data_req_op),
+                .req_beat(data_req_beat), .req_tag(data_req_tag), .req_data(data_req_data), .req_strobe(data_req_strobe),
+                .wnd_rsp_valid(data_rsp_valid), .wnd_rsp_ready(data_rsp_ready), .wnd_rsp_op(data_rsp_op),
+                .wnd_rsp_tag(data_rsp_tag), .wnd_rsp_data(data_rsp_data), .wnd_rsp_status(data_rsp_status),
+                .wnd_rsp_error(data_rsp_error), .wnd_rsp_corrected(data_rsp_corrected),
+                .rsp_valid(second_result_write_rsp_valid), .rsp_ready(second_result_write_rsp_ready),
+                .rsp_epoch(second_result_write_rsp_epoch), .rsp_prepare_id(second_result_write_rsp_prepare_id),
+                .rsp_desc(second_result_write_rsp_desc), .rsp_tag(second_result_write_rsp_tag),
+                .rsp_destination(second_result_write_rsp_destination), .rsp_status(second_result_write_rsp_status),
+                .rsp_write_paid(second_result_write_rsp_paid), .rsp_write_status(second_result_write_rsp_write_status),
+                .protocol_fault(second_data_fault)
+            );
+        end else begin : g_no_write_data
+            assign {data_req_valid,data_req_op,data_req_beat,data_req_tag,data_req_data,data_req_strobe,
+                data_rsp_ready,second_data_fault,second_result_write_ready,second_result_write_rsp_valid,
+                second_result_write_rsp_epoch,second_result_write_rsp_prepare_id,second_result_write_rsp_desc,
+                second_result_write_rsp_tag,second_result_write_rsp_destination,second_result_write_rsp_status,
+                second_result_write_rsp_paid,second_result_write_rsp_write_status}='0;
+            wire unused_data_ports = &{1'b0,data_req_ready,data_rsp_valid,data_rsp_op,data_rsp_tag,data_rsp_data,
+                data_rsp_status,data_rsp_corrected,data_rsp_error,second_result_write_valid,second_result_write_epoch,
+                second_result_write_prepare_id,second_result_write_desc,second_result_write_tag,second_result_write_rsp_ready};
+        end
+
         VX_hbm3e_guarded_window_port #(.ADDR_BITS(25), .CLIENT_TAG_BITS(8)) u_window (
             .clk, .reset, .cfg_valid, .cfg_ready, .cfg_enable, .cfg_allow_read, .cfg_allow_write,
             .cfg_window_base(cfg_base), .cfg_window_end(cfg_end), .cfg_tag, .cfg_rsp_valid, .cfg_rsp_ready,
             .cfg_rsp_tag, .cfg_rsp_status,
-            // The result data path is not part of this authorization.
-            .client_req_valid(1'b0), `UNUSED_PIN(client_req_ready), .client_req_op('0), .client_req_beat('0),
-            .client_req_tag('0), .client_req_data('0), .client_req_strobe('0), `UNUSED_PIN(client_rsp_valid),
-            .client_rsp_ready(1'b0), `UNUSED_PIN(client_rsp_op), `UNUSED_PIN(client_rsp_tag), `UNUSED_PIN(client_rsp_data),
-            `UNUSED_PIN(client_rsp_corrected), `UNUSED_PIN(client_rsp_error), `UNUSED_PIN(client_rsp_status),
+            .client_req_valid(data_req_valid), .client_req_ready(data_req_ready), .client_req_op(data_req_op),
+            .client_req_beat(data_req_beat), .client_req_tag(data_req_tag), .client_req_data(data_req_data),
+            .client_req_strobe(data_req_strobe), .client_rsp_valid(data_rsp_valid), .client_rsp_ready(data_rsp_ready),
+            .client_rsp_op(data_rsp_op), .client_rsp_tag(data_rsp_tag), .client_rsp_data(data_rsp_data),
+            .client_rsp_corrected(data_rsp_corrected), .client_rsp_error(data_rsp_error), .client_rsp_status(data_rsp_status),
             .guard_req_valid(second_window_req_valid), .guard_req_ready(window_selected && guard_req_ready[2]),
             .guard_req_op(second_window_req_op), .guard_req_beat(second_window_req_beat),
             .guard_req_tag(second_window_req_tag), .guard_req_data(second_window_req_data),
@@ -1354,10 +1433,15 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign {second_auth_fault,second_auth_ready,second_auth_rsp_valid,second_auth_rsp_epoch,
              second_auth_rsp_prepare_id,second_auth_rsp_desc,second_auth_rsp_tag,second_auth_rsp_status,
              second_auth_rsp_cfg_paid,second_auth_rsp_cfg_status,second_dest_grant_live,
-             second_dest_grant_epoch,second_dest_grant_base,second_dest_grant_end}='0;
+             second_dest_grant_epoch,second_dest_grant_base,second_dest_grant_end,second_result_write_ready,
+             second_result_write_rsp_valid,second_result_write_rsp_epoch,second_result_write_rsp_prepare_id,
+             second_result_write_rsp_desc,second_result_write_rsp_tag,second_result_write_rsp_destination,
+             second_result_write_rsp_status,second_result_write_rsp_paid,second_result_write_rsp_write_status}='0;
         wire unused_second_auth = &{1'b0,second_auth_valid,second_auth_epoch,second_auth_prepare_id,
             second_auth_desc,second_auth_tag,second_auth_rsp_ready,old_destination_revoke_paid,
-            old_destination_revoke_epoch,old_destination_revoke_base,old_destination_revoke_end};
+            old_destination_revoke_epoch,old_destination_revoke_base,old_destination_revoke_end,
+            second_result_write_valid,second_result_write_epoch,second_result_write_prepare_id,second_result_write_desc,
+            second_result_write_tag,second_result_write_rsp_ready};
     end
 
     VX_dxa_v2_guarded_kpair_export_service #(

@@ -754,6 +754,113 @@ void run_second_result_auth(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_RESULT_WRITE
+void run_second_result_write(Tile& t,backend::PhyMedia& media,RunResult& out,
+                             MediaScenario scenario,unsigned hold_cycles,std::uint32_t budget) {
+    const auto& grant=*out.paid_second_result_auth;
+    constexpr std::uint8_t tag=0x62, window_ok=0, window_media_error=5;
+    constexpr std::uint64_t address=secondary_destination, end=address+beat_bytes;
+    std::optional<SecondGuardedWriteReceipt> held;
+    bool fault_after_booking=false;
+    bool healthy_terminal_already_visible=false;
+    const bool probe_before=scenario==MediaScenario::stale_readback_at_write_booking;
+    const bool probe_after=scenario==MediaScenario::stale_readback_after_write_phy;
+    while(out.cycles<budget && !out.adapter_fault && !out.paid_second_guarded_write) {
+        t.clk=0; drive_command(t,{}); drive_responses(t,{});
+        // Both controls exercise real public pins: re-offer the already retired
+        // P239 command on the exact P241 booking edge, or after an actual PHY WR.
+        // It must never be accepted, and never supplies a synthetic lower reply.
+        const bool probe=!out.second_write_scope_probe &&
+            ((probe_before && !out.second_guarded_write_accepted) ||
+             (probe_after && out.second_write_phy_codeword.has_value()));
+        t.second_result_readback_valid=probe || out.second_write_scope_probe;
+        t.second_result_write_valid=!out.second_guarded_write_accepted;
+        t.second_result_write_epoch=grant.epoch; t.second_result_write_prepare_id=grant.prepare_id;
+        t.second_result_write_desc=grant.desc; t.second_result_write_tag=tag;
+        t.second_result_write_rsp_ready=0;
+        drive_phy(t,media); t.eval();
+        const bool take=t.second_result_write_valid && t.second_result_write_ready;
+        std::optional<SecondGuardedWriteReceipt> report;
+        if(t.second_result_write_rsp_valid)
+            report=SecondGuardedWriteReceipt{t.second_result_write_rsp_epoch,t.second_result_write_rsp_prepare_id,
+                t.second_result_write_rsp_destination,t.second_result_write_rsp_desc,t.second_result_write_rsp_tag,
+                t.second_result_write_rsp_status,t.second_result_write_rsp_write_status,
+                bool(t.second_result_write_rsp_paid)};
+        const bool owner=report && out.second_guarded_write_accepted && report->epoch==grant.epoch
+            && report->prepare_id==grant.prepare_id && report->desc==grant.desc
+            && report->tag==tag && report->destination==address;
+        const bool stored=owner && report->status==0 && report->write_paid && report->write_status==window_ok;
+        const bool device=owner && report->status==1 && report->write_paid && report->write_status==window_media_error;
+        // Before a lower offer, no window receipt can be owed. After a held or
+        // accepted offer, the *actual* raw status (including a clean write) pays.
+        const bool protocol=owner && report->status==2 && (report->write_paid || report->write_status==window_ok);
+        const bool exact=stored || device || protocol;
+        const bool restable=!held || (report && *report==*held);
+        const bool scope_fault=t.protocol_fault || !t.second_dest_grant_live || t.second_dest_grant_epoch!=grant.epoch
+            || t.second_dest_grant_base!=address || t.second_dest_grant_end!=end
+            || !t.allocation_live || !t.second_stock_lease_confirmed || t.second_stock_lease_boot_id!=grant.epoch
+            || t.second_stock_lease_prepare_id!=grant.prepare_id;
+        // Fault or scope loss may be the reason this already booked command
+        // owes a diagnostic. Stay within the caller's deadline, continue clocking
+        // real media, and preserve an already offered immutable terminal.
+        fault_after_booking|=out.second_guarded_write_accepted && scope_fault;
+        healthy_terminal_already_visible|=(stored || device) && !fault_after_booking && !scope_fault;
+        const bool invalid=(scope_fault && !out.second_guarded_write_accepted)
+            || !t.write_close_complete || t.host_result_valid || t.dest_grant_live || t.second_auth_rsp_valid
+            || t.second_result_readback_rsp_valid || t.second_write_rsp_valid || t.second_tile_valid
+            || (t.second_result_readback_valid && t.second_result_readback_ready) || (probe && probe_before && !take)
+            || (report && !exact) || !restable;
+        t.second_result_write_rsp_ready=!invalid && exact && out.held_second_guarded_write_samples>=hold_cycles;
+        t.eval();
+        const auto pins=sample_phy(t);
+        const bool pay=t.second_result_write_rsp_valid && t.second_result_write_rsp_ready;
+        t.clk=1; t.eval(); ++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        bool wrong_write=false;
+        if(phy_good) {
+            for(std::size_t lane=0;lane<pins.accepts.size();++lane) {
+                const auto& pin=pins.accepts[lane];
+                if(!pin || pin->op!=backend::PhyOp::write) continue;
+                // Checked from actual accepted lane/bank/row/column; never infer
+                // the address or payload from the public RTL command.
+                const auto local=(std::uint32_t(pin->row)*8u+pin->bank)*64u+pin->column;
+                const auto beat=local*std::uint32_t(pins.accepts.size())+std::uint32_t(lane);
+                if(!out.second_guarded_write_accepted || out.second_write_phy_codeword || beat!=address/beat_bytes)
+                    wrong_write=true;
+                else {
+                    out.second_write_phy_beat=beat;
+                    out.second_write_phy_codeword=pin->write_codeword;
+                }
+            }
+        }
+        out.accepted_commands+=unsigned(take);
+        out.sampled_report_payments+=unsigned(pay);
+        out.second_guarded_write_accepted|=take;
+        out.second_write_scope_probe|=probe;
+        out.adapter_fault|=invalid || !phy_good || !advanced || wrong_write;
+        if(pay && !out.adapter_fault) {
+            out.paid_second_guarded_write=report;
+            out.second_write_fault_retired=protocol || fault_after_booking;
+            if((fault_after_booking && !protocol && !healthy_terminal_already_visible) ||
+               (protocol && !fault_after_booking) ||
+               ((stored || device) && !out.second_write_phy_codeword))
+                out.adapter_fault=true;
+        } else if(report && !t.second_result_write_rsp_ready && !out.adapter_fault) {
+            held=report;
+            ++out.held_second_guarded_write_samples;
+        }
+    }
+    out.second_guarded_write_timed_out=!out.paid_second_guarded_write && out.cycles>=budget && !out.adapter_fault;
+    // A deliberately refused stale offer stays stable through the final sample;
+    // it was never booked and cannot become a second report obligation.
+    t.clk=0; t.second_result_readback_valid=out.second_write_scope_probe;
+    t.second_result_write_valid=0; t.second_result_write_rsp_ready=0; t.eval();
+    out.adapter_fault|=!out.paid_second_guarded_write || t.second_result_write_ready || t.second_result_write_rsp_valid
+        || t.dest_grant_live || t.host_result_valid || (t.protocol_fault && !out.second_write_fault_retired);
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -835,6 +942,15 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     // descriptor before constructing any simulated endpoint or clock.
     if(!selectable_frame_codec() && check.codec!=configured_frame_codec()) return out;
     const bool error_case=scenario==MediaScenario::fail_destination_write;
+    const bool second_error=scenario==MediaScenario::fail_second_destination_write;
+    const bool second_probe=scenario==MediaScenario::stale_readback_at_write_booking
+        || scenario==MediaScenario::stale_readback_after_write_phy;
+#ifndef AIGPU_DXA_SECOND_RESULT_WRITE
+    if(second_error || second_probe || (second && second->write_result)) return out;
+#else
+    if(((second_error || second_probe) && (!second || !second->write_result)) ||
+       (second && second->write_result && (!second->authorize_result || slot!=DestinationSlot::primary))) return out;
+#endif
 #ifndef AIGPU_DXA_SECOND_SLOT
     if(slot!=DestinationSlot::primary) return out;
 #endif
@@ -855,10 +971,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     cfg.lanes=2;cfg.latency=8;
     cfg.windows[0]={source_begin,source_end,false,true};
     cfg.windows[1]={destination,destination+std::uint32_t(beat_bytes),false,true};
-#ifdef AIGPU_DXA_SECOND_SLOT
+#if defined(AIGPU_DXA_SECOND_SLOT) || defined(AIGPU_DXA_SECOND_RESULT_WRITE)
     cfg.windows[2]={secondary_destination,secondary_destination+std::uint32_t(beat_bytes),false,true};
 #endif
     if(error_case) cfg.one_shot_write_error=backend::WriteError{result_address(slot)};
+    if(second_error) cfg.one_shot_write_error=backend::WriteError{secondary_destination};
     backend::PhyMedia media(cfg);
     if(!media.good()) return out;
     Tile t;
@@ -892,6 +1009,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_RESULT_AUTH
     t.second_auth_valid=0; t.second_auth_epoch=0; t.second_auth_prepare_id=0;
     t.second_auth_desc=0; t.second_auth_tag=0; t.second_auth_rsp_ready=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_RESULT_WRITE
+    t.second_result_write_valid=0; t.second_result_write_epoch=0; t.second_result_write_prepare_id=0;
+    t.second_result_write_desc=0; t.second_result_write_tag=0; t.second_result_write_rsp_ready=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -1173,6 +1294,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
        && out.paid_second_result_readback->status==0 && !out.adapter_fault)
         run_second_result_auth(t,media,out,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_RESULT_WRITE
+    if(second && second->write_result && out.paid_second_result_auth
+       && out.paid_second_result_auth->status==0 && !out.adapter_fault)
+        run_second_result_write(t,media,out,scenario,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -1185,7 +1311,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out || out.second_guarded_write_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
@@ -1211,6 +1337,12 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_RESULT_READBACK
     if(out.outcome==Outcome::complete && out.paid_second_result_readback && out.paid_second_result_readback->status!=0)
         out.outcome=out.second_result_readback_fault_retired ? Outcome::protocol_fault : Outcome::device_failure;
+#endif
+#ifdef AIGPU_DXA_SECOND_RESULT_WRITE
+    if(out.outcome==Outcome::complete && out.second_write_fault_retired)
+        out.outcome=Outcome::protocol_fault;
+    else if(out.outcome==Outcome::complete && out.paid_second_guarded_write && out.paid_second_guarded_write->status==1)
+        out.outcome=Outcome::device_failure;
 #endif
     t.final();
     return out;

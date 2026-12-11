@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False,second_result_readback=False,second_result_auth=False):
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False,second_result_readback=False,second_result_auth=False,second_result_write=False):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=123 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=124 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -123,6 +123,11 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             raise ValueError("second result authorization needs a paid result readback and fixed primary first destination")
         parameters.append("-GENABLE_SECOND_RESULT_AUTH=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_RESULT_AUTH=1")
+    if second_result_write:
+        if not second_result_auth:
+            raise ValueError("second result WRITE needs separate paid destination authorization")
+        parameters.append("-GENABLE_SECOND_RESULT_WRITE=1'b1")
+        host_definitions.append("-DAIGPU_DXA_SECOND_RESULT_WRITE=1")
     if second_slot:
         parameters.append("-GENABLE_SECOND_RESULT_SLOT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_SLOT=1")
@@ -223,6 +228,8 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         receipt["second_result_readback"]=True
     if second_result_auth:
         receipt["second_result_auth"]=True
+    if second_result_write:
+        receipt["second_result_write"]=True
     (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
     print(exe)
 
@@ -247,10 +254,11 @@ def main():
     p.add_argument("--second-writeback",action="store_true",help="enable second result writeback into stock TMEM")
     p.add_argument("--second-result-readback",action="store_true",help="read the paid second result row from stock TMEM")
     p.add_argument("--second-result-auth",action="store_true",help="authorize a bounded second stock result destination")
+    p.add_argument("--second-result-write",action="store_true",help="issue one distinct guarded second result beat")
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback,a.second_result_readback,a.second_result_auth)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback,a.second_result_readback,a.second_result_auth,a.second_result_write)
 
 
 if __name__=="__main__":
