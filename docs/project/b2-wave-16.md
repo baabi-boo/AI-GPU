@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P236 release tree has 136,920 verified
-production lines and 325,726 separate verification lines. The configured
-second import's stock readback proof ran at [`56f1636`](https://github.com/baabi-boo/AI-GPU/commit/56f1636d1c7e49bd6cd5c402b972b4181729da72). The earlier
+Wave 16 is **in progress**. This P237 release tree has 137,327 verified
+production lines and 325,937 separate verification lines. The configured
+second native compute and cancellation proof ran at [`4411287`](https://github.com/baabi-boo/AI-GPU/commit/4411287aca0f7062a0c0064a37f5f6ce49f0becb). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P237: Execute second native compute and retire exact queued aborts
+
+The [second native compute](evidence/b2-wave-16/w16-dxa-cold-second-native-compute.json) matched independent arithmetic for all 16 signed I32 values. An exact explicit abort paid one held local cancellation before native execution, with zero new native compute work. Earlier stock readback still paid. The only successful host output is the unchanged first 64-byte result. See [the exact replay guide](dxa-cold-second-native-compute.md).
 
 ## P236: Read the second imported rows from stock tensor memory
 
