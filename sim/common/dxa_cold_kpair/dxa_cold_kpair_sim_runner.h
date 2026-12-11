@@ -34,6 +34,7 @@ struct SecondImportCase {
     bool compute=false;
     bool abort_compute=false;
     bool writeback=false;
+    bool result_readback=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -74,6 +75,18 @@ inline constexpr SecondWritebackTerminal second_writeback_terminal(const SecondW
         return SecondWritebackTerminal::device_failure;
     return SecondWritebackTerminal::invalid;
 }
+struct SecondResultReadbackReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint8_t desc, tag, status, ld_status;
+    bool paid, corrected, uncorrectable;
+    std::array<std::uint8_t,64> bytes;
+
+    bool operator==(const SecondResultReadbackReceipt& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && desc==b.desc && tag==b.tag
+            && status==b.status && ld_status==b.ld_status && paid==b.paid && corrected==b.corrected
+            && uncorrectable==b.uncorrectable && bytes==b.bytes;
+    }
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -119,6 +132,10 @@ struct RunResult {
     std::optional<SecondWritebackReceipt> paid_second_writeback;
     unsigned held_second_writeback_samples=0;
     bool second_writeback_compute_accepted=false, second_writeback_timed_out=false;
+    std::optional<SecondResultReadbackReceipt> paid_second_result_readback;
+    unsigned held_second_result_readback_samples=0;
+    bool second_result_readback_accepted=false, second_result_readback_timed_out=false;
+    bool second_result_readback_fault_retired=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

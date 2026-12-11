@@ -4415,6 +4415,36 @@ wave16-dxa-second-result-writeback:
 	printf 'P238 second result stock writeback simulator: %s\n' "$$elf"; \
 	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_writeback.py" --binary "$$elf" --output "$$out/file-proof"
 
+.PHONY: wave16-dxa-second-result-readback wave16-dxa-second-result-readback-owner
+wave16-dxa-second-result-readback:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P239 second result stock readback simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_readback.py" --binary "$$elf" --output "$$out/file-proof"
+
+wave16-dxa-second-result-readback-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	top=tb_second_result_readback_owner; results="$(CURDIR)/$@"; \
+	mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	"$$i" -g2012 -s "$$top" -o "$$out/unit.vvp" \
+	  "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/tcu/v2/VX_tcu_v2_pkg.sv" \
+	  "$$rtl/dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv" "$$rtl/dxa/v2/VX_dxa_v2_second_result_readback_owner.sv" \
+	  "$$dv/$$top.sv" > "$$out/build.log" 2>&1; \
+	"$$vp" "$$out/unit.vvp" > "$$out/unit.log" 2>&1; \
+	grep -Fx 'P239_SECOND_RESULT_READBACK_BOUNDARY_PASS checks=118' "$$out/unit.log"
+
 .PHONY: wave16-dxa-second-writeback-terminal
 wave16-dxa-second-writeback-terminal:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"

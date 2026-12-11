@@ -34,12 +34,18 @@ int main(int argc,char** argv) {
     const char* second_input=nullptr;
     bool second_retired_tag=false;
     bool readback=false;
-    bool compute=false, abort_compute=false, writeback=false;
+    bool compute=false, abort_compute=false, writeback=false, result_readback=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_RESULT_READBACK
+        if(!result_readback && std::strcmp(token,"--second-result-readback")==0) {
+            result_readback=true; writeback=true; compute=true; readback=true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_WRITEBACK
         if(!writeback && std::strcmp(token,"--second-writeback")==0) {
             writeback=true; compute=true; readback=true;
@@ -159,7 +165,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -276,6 +282,18 @@ int main(int argc,char** argv) {
             unsigned(result.second_writeback_timed_out));
         if(result.paid_second_writeback)
             for(const auto b:proof.tile_data) std::fprintf(status_stream,"%02x",unsigned(b));
+        std::fprintf(status_stream,"\n");
+    }
+    if(second && second->result_readback) {
+        const auto proof=result.paid_second_result_readback.value_or(sim::SecondResultReadbackReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_RESULT_READBACK accepted=%u paid=%u held=%u "
+            "epoch=%u prepare_id=%u desc=%u tag=%u status=%u ld_paid=%u ld_status=%u ce=%u ue=%u timeout=%u row=",
+            unsigned(result.second_result_readback_accepted),unsigned(result.paid_second_result_readback.has_value()),
+            result.held_second_result_readback_samples,unsigned(proof.epoch),unsigned(proof.prepare_id),
+            unsigned(proof.desc),unsigned(proof.tag),unsigned(proof.status),unsigned(proof.paid),unsigned(proof.ld_status),
+            unsigned(proof.corrected),unsigned(proof.uncorrectable),unsigned(result.second_result_readback_timed_out));
+        if(result.paid_second_result_readback && proof.status==0)
+            for(const auto byte:proof.bytes) std::fprintf(status_stream,"%02x",unsigned(byte));
         std::fprintf(status_stream,"\n");
     }
     if(imported)

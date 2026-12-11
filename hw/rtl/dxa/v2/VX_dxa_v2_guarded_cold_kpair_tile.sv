@@ -20,6 +20,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_READBACK = 1'b0,
     parameter bit ENABLE_SECOND_COMPUTE = 1'b0,
     parameter bit ENABLE_SECOND_WRITEBACK = 1'b0,
+    parameter bit ENABLE_SECOND_RESULT_READBACK = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
@@ -126,6 +127,22 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire tmem_status_e second_write_rsp_st_status,
     output wire [7:0] second_write_rsp_write_mask,
     output wire [3:0][3:0][31:0] second_write_rsp_tile_data,
+
+    input wire second_result_readback_valid,
+    output wire second_result_readback_ready,
+    input wire [31:0] second_result_readback_epoch, second_result_readback_prepare_id,
+    input wire [TCU_V2_DESC_ID_W-1:0] second_result_readback_desc_id,
+    input wire [7:0] second_result_readback_tag,
+    output wire second_result_readback_rsp_valid,
+    input wire second_result_readback_rsp_ready,
+    output wire [31:0] second_result_readback_rsp_epoch, second_result_readback_rsp_prepare_id,
+    output wire [TCU_V2_DESC_ID_W-1:0] second_result_readback_rsp_desc_id,
+    output wire [7:0] second_result_readback_rsp_tag,
+    output wire [1:0] second_result_readback_rsp_status,
+    output wire second_result_readback_rsp_paid,
+    output tmem_status_e second_result_readback_rsp_ld_status,
+    output wire second_result_readback_rsp_ce, second_result_readback_rsp_ue,
+    output wire [511:0] second_result_readback_rsp_bytes,
 
     input  wire import_valid,
     output wire import_ready,
@@ -342,6 +359,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     assign prepare_ready = setup_scope_open ? stock_prepare_ready : second_stock_ready;
     wire second_import_fault, first_terminal_closed_observed, second_readback_fault;
     wire second_compute_fault, second_consumer_fault, second_writeback_fault;
+    wire result_row_scope, result_row_fault, result_row_ld_valid, result_row_ld_rsp_ready;
+    tile_load_t result_row_ld_req;
     logic [127:0] accepted_stock_store_classes_q, accepted_stock_load_classes_q;
     logic active_tag_error_q;
     wire second_result_tag_available;
@@ -360,7 +379,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [127:0] previous_load_tag_classes;
     wire second_compute_route_live;
     assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault
-        || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault || second_writeback_fault;
+        || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault
+        || second_writeback_fault || result_row_fault;
 
     if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
         if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
@@ -605,6 +625,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     localparam bit SECOND_COMPUTE_CONFIGURED = ENABLE_SECOND_COMPUTE && ENABLE_SECOND_READBACK
         && ENABLE_SECOND_IMPORT && SECOND_IMPORT_CONFIGURED;
     localparam bit SECOND_WRITEBACK_CONFIGURED = ENABLE_SECOND_WRITEBACK && SECOND_COMPUTE_CONFIGURED;
+    localparam bit SECOND_RESULT_READBACK_CONFIGURED = ENABLE_SECOND_RESULT_READBACK && SECOND_WRITEBACK_CONFIGURED;
+    if (ENABLE_SECOND_RESULT_READBACK && !SECOND_RESULT_READBACK_CONFIGURED) begin : g_bad_result_readback_options
+        initial $fatal(1, "the second result readback requires paid second native writeback");
+    end
     if (ENABLE_SECOND_WRITEBACK && !SECOND_WRITEBACK_CONFIGURED) begin : g_bad_writeback_options
         initial $fatal(1,"second writeback requires the confirmed second compute");
     end
@@ -990,14 +1014,14 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             end
         end
         assign previous_load_tag_classes = retired_load_tags_q;
-        assign ld_valid = second_compute_route_live ? second_compute_ld_valid
+        assign ld_valid = result_row_scope ? result_row_ld_valid : second_compute_route_live ? second_compute_ld_valid
             : physical_second_route ? readback_ld_valid : first_ld_valid;
-        assign ld_req = second_compute_route_live ? second_compute_ld_req
+        assign ld_req = result_row_scope ? result_row_ld_req : second_compute_route_live ? second_compute_ld_req
             : physical_second_route ? readback_ld_req : first_ld_req;
-        assign ld_rsp_ready = second_compute_route_live ? second_compute_ld_rsp_ready
+        assign ld_rsp_ready = result_row_scope ? result_row_ld_rsp_ready : second_compute_route_live ? second_compute_ld_rsp_ready
             : physical_second_route ? readback_ld_rsp_ready : first_ld_rsp_ready;
-        assign second_compute_ld_ready = second_compute_route_live && ld_ready;
-        assign second_compute_ld_rsp_valid = second_compute_route_live && ld_rsp_valid;
+        assign second_compute_ld_ready = !result_row_scope && second_compute_route_live && ld_ready;
+        assign second_compute_ld_rsp_valid = !result_row_scope && second_compute_route_live && ld_rsp_valid;
         assign second_compute_ld_rsp = second_compute_ld_rsp_valid ? ld_rsp : '0;
         assign first_ld_ready = !physical_second_route && ld_ready;
         assign first_ld_rsp_valid = !physical_second_route && ld_rsp_valid;
@@ -1028,7 +1052,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign {second_compute_ld_ready,second_compute_ld_rsp_valid,second_compute_ld_rsp,
                 previous_load_tag_classes} = '0;
         wire unused_readback_consumer = &{1'b0,second_compute_ld_valid,second_compute_ld_req,
-                 second_compute_ld_rsp_ready,second_compute_route_live};
+                 second_compute_ld_rsp_ready,second_compute_route_live,result_row_scope,
+                 result_row_ld_valid,result_row_ld_req,result_row_ld_rsp_ready};
         assign {ld_valid,ld_req,ld_rsp_ready} = {first_ld_valid,first_ld_req,first_ld_rsp_ready};
         assign {first_ld_ready,first_ld_rsp_valid,first_ld_rsp} = {ld_ready,ld_rsp_valid,ld_rsp};
         assign {second_readback_ready,second_readback_rsp_valid,second_readback_rsp_epoch,
@@ -1088,6 +1113,72 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             second_compute_abort_valid,second_compute_abort_epoch,second_compute_abort_desc_id,
             second_compute_desc_id,previous_load_tag_classes,gated_second_compute_ready,second_result_tag_available,
             compute_cancel_ready,compute_cancel_epoch,compute_cancel_desc_id};
+    end
+
+    if (SECOND_RESULT_READBACK_CONFIGURED) begin : g_second_result_readback
+        wire first_readback_accept;
+        logic write_paid_q, lower_quiet_q, result_row_route_q;
+        logic writer_fault_q;
+        wire owned_scope = second_stock_lease_confirmed && allocation_live && second_compute_route_live;
+        wire lower_quiet = (second_compute_ld_valid===1'b0) && (ld_rsp_valid===1'b0)
+            && (second_tile_valid===1'b0);
+        wire store_take = second_write_rsp_valid===1'b1 && second_write_rsp_ready===1'b1;
+        wire write_success = second_write_rsp_status===2'd0 && second_write_rsp_st_paid===1'b1
+            && second_write_rsp_st_status===TMEM_STATUS_OK && second_write_rsp_write_mask===8'hff;
+        // This selector changes only after the native compute and typed store
+        // terminal paid and the actual load boundary was observed quiet twice.
+        // It stays selected while an exposed LD request or return must drain.
+        always_ff @(posedge clk) begin
+            if (reset===1'b1) begin
+                {write_paid_q,lower_quiet_q,result_row_route_q,writer_fault_q}<='0;
+            end else if (reset===1'b0) begin
+                lower_quiet_q <= owned_scope && lower_quiet;
+                writer_fault_q <= writer_fault_q || second_writeback_fault;
+                if (store_take && write_success) write_paid_q<=1'b1;
+                if (owned_scope && write_paid_q && lower_quiet && lower_quiet_q && !writer_fault_q)
+                    result_row_route_q<=1'b1;
+            end
+        end
+        assign result_row_scope = reset===1'b0 && result_row_route_q;
+        assign second_result_readback_ready = first_readback_accept && result_row_scope;
+        // Independently veto fresh reads on any late raw store activity;
+        // the writer's diagnosis is sampled one cycle later.
+        wire late_store_activity = result_row_scope &&
+            (st_req_valid!==1'b0 || st_ack_valid!==1'b0 || full_write_commit.valid!=='0
+             || full_write_origin.valid!=='0 || full_write_origin.conflict!=='0);
+        VX_dxa_v2_second_result_readback_owner u_second_result_readback (
+            .clk, .reset,
+            .upstream_fault(memory_fabric_fault || tmem_path_fault || second_stock_fault || second_compute_fault
+                || second_consumer_fault || writer_fault_q || late_store_activity || (result_row_scope && second_compute_ld_valid!==1'b0)),
+            .allocation_live(owned_scope), .live_epoch(second_stock_lease_boot_id),
+            .live_prepare_id(second_stock_lease_prepare_id), .store_paid_take(store_take),
+            .store_epoch(second_write_rsp_epoch), .store_desc_id(second_write_rsp_desc_id),
+            .store_status(second_write_rsp_status), .store_st_paid(second_write_rsp_st_paid),
+            .store_st_status(second_write_rsp_st_status), .store_lane_evidence(second_write_rsp_write_mask),
+            .store_tile_data(second_write_rsp_tile_data),
+            .excluded_tag_classes(accepted_stock_store_classes_q | accepted_stock_load_classes_q),
+            .cmd_valid(second_result_readback_valid && result_row_scope), .cmd_ready(first_readback_accept),
+            .cmd_epoch(second_result_readback_epoch), .cmd_prepare_id(second_result_readback_prepare_id),
+            .cmd_desc_id(second_result_readback_desc_id), .cmd_read_tag(second_result_readback_tag),
+            .ld_valid(result_row_ld_valid), .ld_ready(result_row_scope && ld_ready), .ld(result_row_ld_req),
+            .ld_rsp_valid(result_row_scope && ld_rsp_valid), .ld_rsp_ready(result_row_ld_rsp_ready), .ld_rsp,
+            .rsp_valid(second_result_readback_rsp_valid), .rsp_ready(second_result_readback_rsp_ready),
+            .rsp_epoch(second_result_readback_rsp_epoch), .rsp_prepare_id(second_result_readback_rsp_prepare_id),
+            .rsp_desc_id(second_result_readback_rsp_desc_id), .rsp_read_tag(second_result_readback_rsp_tag),
+            .rsp_status(second_result_readback_rsp_status), .rsp_ld_paid(second_result_readback_rsp_paid),
+            .rsp_ld_status(second_result_readback_rsp_ld_status), .rsp_ld_ce(second_result_readback_rsp_ce),
+            .rsp_ld_ue(second_result_readback_rsp_ue), .rsp_payload(second_result_readback_rsp_bytes),
+            .protocol_fault(result_row_fault)
+        );
+    end else begin : g_no_second_result_readback
+        assign {result_row_scope,result_row_fault,result_row_ld_valid,result_row_ld_req,result_row_ld_rsp_ready,
+            second_result_readback_ready,second_result_readback_rsp_valid,second_result_readback_rsp_epoch,
+            second_result_readback_rsp_prepare_id,second_result_readback_rsp_desc_id,second_result_readback_rsp_tag,
+            second_result_readback_rsp_status,second_result_readback_rsp_paid,second_result_readback_rsp_ld_status,
+            second_result_readback_rsp_ce,second_result_readback_rsp_ue,second_result_readback_rsp_bytes}='0;
+        wire unused_row_read = &{1'b0,second_result_readback_valid,second_result_readback_epoch,
+            second_result_readback_prepare_id,second_result_readback_desc_id,second_result_readback_tag,
+            second_result_readback_rsp_ready};
     end
 
     VX_dxa_v2_guarded_kpair_export_service #(
