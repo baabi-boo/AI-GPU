@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **138,476 / 500,000 production lines** (27.70%) and **326,699 separate verification lines**.
-The configured second guarded write-only authorization proof ran at [`b81227b`](https://github.com/baabi-boo/AI-GPU/commit/b81227bccfa20c1617158fdcb03f70175474b875).
+This release tree counts **138,929 / 500,000 production lines** (27.79%) and **327,055 separate verification lines**.
+The configured second modeled guarded result WRITE proof ran at [`f172b38`](https://github.com/baabi-boo/AI-GPU/commit/f172b388067dc312e0cb8f5d75bb5013f613d04c).
+The [second guarded result WRITE](evidence/b2-wave-16/w16-dxa-cold-second-guarded-result-write.json) committed one modeled beat at byte address 0x340 after the exact P240 write-only grant. All 576 physical write bits matched a reference built from the independent signed I32 result. The separate modeled media error paid native status 5 without committing; two accepted scoped protocol probes drained without promoting their outcomes to success. Only the original 64-byte packet remained on stdout. This adds no second HBM readback, host result or revoke. See [the exact replay guide](dxa-cold-second-guarded-result-write.md).
+
 The [second guarded destination authorization](evidence/b2-wave-16/w16-dxa-cold-second-result-auth.json) paid one exact modeled stock configuration after the distinct P239 result-row load and the original destination's verified retirement. It installed only the second write permission for [0x340, 0x380); its data path remained disconnected. The canceled compute, retired-tag and bad-CRC cases installed nothing. The result remained in the model, and stdout still contained only the original 64-byte result. See [the replay and scope guide](dxa-cold-second-result-auth.md).
 
 The [second stock result-row readback](evidence/b2-wave-16/w16-dxa-cold-second-result-readback.json) paid one actual modeled stock load after P238's paid store. Its 64 bytes matched the prior stock-store data and independent arithmetic for all 16 signed I32 values. The explicit pre-native abort, retired tag and CRC rejection did not reach the second result-row load. Only the original 64-byte result was emitted to stdout. This did not add a second result destination, HBM transfer or host packet. See [the exact replay guide](dxa-cold-second-result-readback.md).

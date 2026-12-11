@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P240 release tree has 138,476 verified
-production lines and 326,699 separate verification lines. The configured
-second guarded write-only authorization proof ran at [`b81227b`](https://github.com/baabi-boo/AI-GPU/commit/b81227bccfa20c1617158fdcb03f70175474b875). The earlier
+Wave 16 is **in progress**. This P241 release tree has 138,929 verified
+production lines and 327,055 separate verification lines. The configured
+second modeled guarded result WRITE proof ran at [`f172b38`](https://github.com/baabi-boo/AI-GPU/commit/f172b388067dc312e0cb8f5d75bb5013f613d04c). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P241: Write the guarded second result beat
+
+The [second guarded result WRITE](evidence/b2-wave-16/w16-dxa-cold-second-guarded-result-write.json) committed one modeled beat at byte address 0x340 after the exact P240 write-only grant. All 576 physical write bits matched a reference built from the independent signed I32 result. The separate modeled media error paid native status 5 without committing; two accepted scoped protocol probes drained without promoting their outcomes to success. Only the original 64-byte packet remained on stdout. This adds no second HBM readback, host result or revoke. See [the exact replay guide](dxa-cold-second-guarded-result-write.md).
 
 ## P240: Authorize the second modeled result destination
 
