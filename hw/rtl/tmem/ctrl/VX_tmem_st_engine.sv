@@ -48,6 +48,7 @@ module VX_tmem_st_engine
     output tmem_swizzle_e                       bank_wr_swizzle,
     output logic [LANES-1:0][63:0]              bank_wr_data,
     output logic [LANES-1:0][7:0]               bank_wr_be,
+    output wire [TMEM_TAG_W+4:0] bank_wr_owner,
     // Store completion pulse & status output
     output logic                                st_ack_valid,
     input  logic                                st_ack_ready,
@@ -542,4 +543,5 @@ module VX_tmem_st_engine
     assign st_beats_out            = st_beats_q;
     assign st_oob_faults_out       = st_oob_faults_q;
 
+    assign bank_wr_owner = {active_beat_q.warp_id, active_beat_q.tag};
 endmodule

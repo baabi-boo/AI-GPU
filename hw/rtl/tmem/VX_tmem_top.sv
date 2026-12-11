@@ -7,7 +7,8 @@ module VX_tmem_top
     parameter int NUM_BANKS  = TMEM_NUM_BANKS,
     parameter int BANK_DEPTH = TMEM_BANK_DEPTH_WORDS,
     parameter int LANES      = 8,
-    parameter bit EXPORT_FULL_WRITE_COMMIT = 0
+    parameter bit EXPORT_FULL_WRITE_COMMIT = 0,
+    parameter bit EXPORT_FULL_WRITE_ORIGIN = 0
 ) (
     input  logic                                clk,
     input  logic                                reset,
@@ -136,7 +137,9 @@ module VX_tmem_top
     output logic [4:0]                          peak_granules_out,
     output logic [NUM_BANKS-1:0]                full_write_commit_valid,
     output logic [NUM_BANKS-1:0][TMEM_BANK_ADDR_W-1:0] full_write_commit_addr,
-    output logic [NUM_BANKS-1:0][63:0]           full_write_commit_data
+    output logic [NUM_BANKS-1:0][63:0]           full_write_commit_data,
+    output wire [NUM_BANKS-1:0] full_write_origin_valid, full_write_origin_conflict,
+    output wire [NUM_BANKS-1:0][TMEM_TAG_W+4:0] full_write_origin_token
 );
 
     // Live region table & granule bitmap
@@ -284,6 +287,9 @@ module VX_tmem_top
     logic [5:0]                                 wr_conflict_ways_w;
     logic [31:0]                                bank_ecc_ce_count_w;
     logic [31:0]                                bank_ecc_ue_count_w;
+
+    wire [TMEM_TAG_W+4:0] st_beat_owner, wr_grant_owner;
+    wire wr_grant_owner_valid;
 
     // Arbiter telemetry
     logic                                       grant_rda_is_mma_w;
@@ -676,6 +682,7 @@ module VX_tmem_top
         .bank_wr_swizzle     (st_arb_swizzle),
         .bank_wr_data        (st_arb_data),
         .bank_wr_be          (st_arb_be),
+        .bank_wr_owner       (st_beat_owner),
         .st_ack_valid        (st_ack_valid),
         .st_ack_ready        (st_ack_ready),
         .st_ack_tag          (st_ack_tag),
@@ -837,11 +844,25 @@ module VX_tmem_top
     // -------------------------------------------------------------------------
     // 9. 32-Bank ECC-Protected TMEM Storage Array
     // -------------------------------------------------------------------------
+    if (EXPORT_FULL_WRITE_ORIGIN) begin : g_write_grant_origin
+        wire slot_free = (~|bank_wr_valid) || (&(bank_wr_ready | ~bank_wr_valid));
+        VX_tmem_write_arbiter_origin #(.LANES(LANES), .TOKEN_WIDTH(TMEM_TAG_W+5)) u_origin (
+            .clk, .reset, .write_slot_free(slot_free), .store_valid(st_arb_valid),
+            .store_ready(st_arb_ready), .store_identity_valid(1'b1), .store_identity(st_beat_owner),
+            .registered_write_valid(bank_wr_valid), .registered_write_is_mma(grant_wr_is_mma_w),
+            .origin_valid(wr_grant_owner_valid), .origin_token(wr_grant_owner)
+        );
+    end else begin : g_no_write_grant_origin
+        wire unused_store_owner = &{1'b0, st_beat_owner};
+        assign {wr_grant_owner_valid, wr_grant_owner} = '0;
+    end
+
     VX_tmem_bank_array #(
         .NUM_BANKS  (NUM_BANKS),
         .BANK_DEPTH (BANK_DEPTH),
         .LANES      (LANES),
-        .EXPORT_FULL_WRITE_COMMIT (EXPORT_FULL_WRITE_COMMIT)
+        .EXPORT_FULL_WRITE_COMMIT (EXPORT_FULL_WRITE_COMMIT),
+        .EXPORT_FULL_WRITE_ORIGIN (EXPORT_FULL_WRITE_ORIGIN)
     ) u_bank_array (
         .clk                (clk),
         .reset              (reset),
@@ -881,7 +902,9 @@ module VX_tmem_top
         .ecc_ue_count       (bank_ecc_ue_count_w),
         .full_write_commit_valid (full_write_commit_valid),
         .full_write_commit_addr  (full_write_commit_addr),
-        .full_write_commit_data  (full_write_commit_data)
+        .full_write_commit_data  (full_write_commit_data),
+        .wr_origin_valid(wr_grant_owner_valid), .wr_origin_token(wr_grant_owner),
+        .full_write_origin_valid, .full_write_origin_token, .full_write_origin_conflict
     );
 
     // -------------------------------------------------------------------------

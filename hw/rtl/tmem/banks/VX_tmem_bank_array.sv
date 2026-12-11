@@ -5,7 +5,8 @@ module VX_tmem_bank_array #(
     parameter int NUM_BANKS       = VX_tmem_pkg::TMEM_NUM_BANKS,        // 32
     parameter int BANK_DEPTH      = VX_tmem_pkg::TMEM_BANK_DEPTH_WORDS, // 1024 (32*1024*8B = 256 KiB)
     parameter int LANES           = 8,                                  // concurrent request lanes per port
-    parameter bit EXPORT_FULL_WRITE_COMMIT = 0
+    parameter bit EXPORT_FULL_WRITE_COMMIT = 0,
+    parameter bit EXPORT_FULL_WRITE_ORIGIN = 0
 ) (
     input  logic                                clk,
     input  logic                                reset,
@@ -37,6 +38,8 @@ module VX_tmem_bank_array #(
     input  VX_tmem_pkg::tmem_swizzle_e          wr_swizzle,
     input  logic [LANES-1:0][63:0]              wr_data,
     input  logic [LANES-1:0][7:0]               wr_be,
+    input wire wr_origin_valid,
+    input wire [VX_tmem_pkg::TMEM_TAG_W+4:0] wr_origin_token,
     // ECC fault injection & scrub controls
     input  logic                                ecc_inj_en,
     input  logic [4:0]                          ecc_inj_bank,
@@ -52,7 +55,9 @@ module VX_tmem_bank_array #(
     output logic [NUM_BANKS-1:0]                full_write_commit_valid,
     output logic [NUM_BANKS-1:0][VX_tmem_pkg::TMEM_BANK_ADDR_W-1:0]
                                                 full_write_commit_addr,
-    output logic [NUM_BANKS-1:0][63:0]          full_write_commit_data
+    output logic [NUM_BANKS-1:0][63:0]          full_write_commit_data,
+    output wire [NUM_BANKS-1:0] full_write_origin_valid, full_write_origin_conflict,
+    output wire [NUM_BANKS-1:0][VX_tmem_pkg::TMEM_TAG_W+4:0] full_write_origin_token
 );
     import VX_tmem_pkg::*;
 
@@ -697,4 +702,23 @@ module VX_tmem_bank_array #(
     `UNUSED_VAR (scrub_wb_cnt)
     `UNUSED_VAR (ecc_status_struct)
 
+    if (EXPORT_FULL_WRITE_ORIGIN) begin : g_full_write_origin
+        if (!EXPORT_FULL_WRITE_COMMIT) begin : g_invalid_commit_mode
+            initial $fatal(1,"full write origin requires the stock commit export");
+        end
+        VX_tmem_full_write_origin #(
+            .BANKS(NUM_BANKS), .LANES(LANES), .TOKEN_WIDTH(TMEM_TAG_W+5)
+        ) u_origin (
+            .clk, .reset, .serializer_busy(wr_ser_busy),
+            .request_valid(swz_w_valid), .request_ready(wr_ready),
+            .request_owner_valid(wr_origin_valid), .request_owner_token(wr_origin_token),
+            .grant_valid(grant_w_valid), .crossbar_lane_accepted(wr_xbar_accepted),
+            .grant_bank(grant_w_bank_id), .grant_byte_enable(grant_w_be),
+            .full_write_commit_valid, .commit_owner_valid(full_write_origin_valid),
+            .commit_owner_token(full_write_origin_token), .commit_owner_conflict(full_write_origin_conflict)
+        );
+    end else begin : g_no_full_write_origin
+        wire unused_write_origin = &{1'b0, wr_origin_valid, wr_origin_token};
+        assign {full_write_origin_valid, full_write_origin_token, full_write_origin_conflict} = '0;
+    end
 endmodule

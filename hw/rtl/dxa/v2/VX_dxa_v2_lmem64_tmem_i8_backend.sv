@@ -202,7 +202,9 @@ module VX_dxa_v2_lmem64_tmem_i8_backend
         `UNUSED_PIN(ecc_ce_count_out), `UNUSED_PIN(ecc_ue_count_out),
         `UNUSED_PIN(occupied_granules_out), `UNUSED_PIN(peak_granules_out),
         .full_write_commit_valid(full_commit.valid), .full_write_commit_addr(full_commit_addr),
-        .full_write_commit_data(full_commit_data)
+        .full_write_commit_data(full_commit_data),
+        `UNUSED_PIN(full_write_origin_valid), `UNUSED_PIN(full_write_origin_token),
+        `UNUSED_PIN(full_write_origin_conflict)
     );
 
     wire uop_valid, uop_ready, array_valid, array_ready;

@@ -4244,3 +4244,10 @@ wave16-tmem-full-write-origin:
 	  bash "$(VORTEX_HOME)/hw/dv/hbm_de/run_p232_write_origin_proof.sh" \
 	    "$(W16_VERILATOR)" "$(W16_IVERILOG)" "$(W16_VVP)" "$(CURDIR)/hw" \
 	    "$(CURDIR)/wave16-tmem-full-write-origin"
+
+.PHONY: wave16-tmem-stock-write-origin
+wave16-tmem-stock-write-origin:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@bash "$(VORTEX_HOME)/hw/dv/hbm_de/run_p233_stock_origin_proof.sh" \
+	    "$(W16_VERILATOR)" "$(W16_IVERILOG)" "$(W16_VVP)" "$(CURDIR)"

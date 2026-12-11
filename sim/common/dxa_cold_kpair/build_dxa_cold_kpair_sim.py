@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=113 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=117 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")

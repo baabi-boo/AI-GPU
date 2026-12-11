@@ -711,7 +711,9 @@ module VX_tcu_tmem_cluster_slice
         .peak_granules_out        (tmem_peak_granules_out),
         `UNUSED_PIN(full_write_commit_valid),
         `UNUSED_PIN(full_write_commit_addr),
-        `UNUSED_PIN(full_write_commit_data)
+        `UNUSED_PIN(full_write_commit_data),
+        `UNUSED_PIN(full_write_origin_valid), `UNUSED_PIN(full_write_origin_token),
+        `UNUSED_PIN(full_write_origin_conflict)
     );
 
     // Silence unused slice diagnostic bits

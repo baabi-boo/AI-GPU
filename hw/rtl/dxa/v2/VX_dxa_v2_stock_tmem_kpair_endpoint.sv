@@ -203,6 +203,8 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
         `UNUSED_PIN(peak_granules_out),
         .full_write_commit_valid(full_write_commit.valid),
         .full_write_commit_addr(observed_addr),
-        .full_write_commit_data(observed_data)
+        .full_write_commit_data(observed_data),
+        `UNUSED_PIN(full_write_origin_valid), `UNUSED_PIN(full_write_origin_token),
+        `UNUSED_PIN(full_write_origin_conflict)
     );
 endmodule

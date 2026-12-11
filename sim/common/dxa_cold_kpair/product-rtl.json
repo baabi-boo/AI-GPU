@@ -52,8 +52,20 @@
     "73dcfa6da9e1598345f36179b438693887a1e0f40c153d65a7a8b763a09d4221"
   ],
   [
+    "hw/rtl/tmem/banks/VX_tmem_write_origin_serializer.sv",
+    "28e03bb9a89743992b9f51c46672bdd43c10058212d96d584d0d3b54f6935a6f"
+  ],
+  [
+    "hw/rtl/tmem/banks/VX_tmem_full_write_origin_reduce.sv",
+    "3491b502777c18f6c427342b7f1bbfe712039d9d83f6089face307328833a782"
+  ],
+  [
+    "hw/rtl/tmem/banks/VX_tmem_full_write_origin.sv",
+    "6624159fd1b394253283932c8f03dd799d4c55edd990c6594c468ea706fa74f3"
+  ],
+  [
     "hw/rtl/tmem/banks/VX_tmem_bank_array.sv",
-    "fdc20429e3dbd820ed7f7e3bce00afbda334570c3f0a06e79d3199eb5983196c"
+    "4f52c8ac33a9af4f4ae0492573d1056c17e7e8c7a3ab2029c8c08c75746c3351"
   ],
   [
     "hw/rtl/tmem/ctrl/VX_tmem_allocator.sv",
@@ -68,6 +80,10 @@
     "552ad0fed2f7ad6a2e2bd28e16da542730b8af64f8d338467315ee5af9f834f4"
   ],
   [
+    "hw/rtl/tmem/ctrl/VX_tmem_write_arbiter_origin.sv",
+    "06b2661204779ec5730bda6dd8c8b6be1c8b1374c73d52f77957f896c5fd301d"
+  ],
+  [
     "hw/rtl/tmem/ctrl/VX_tmem_arbiter.sv",
     "81e24586def39cdc07336b26be6f29258b728a86d0471690b9e5a23061a8acd0"
   ],
@@ -77,7 +93,7 @@
   ],
   [
     "hw/rtl/tmem/ctrl/VX_tmem_st_engine.sv",
-    "bbd29be63aea91e3444bda3593bfbecd2b2d9e1866219620c1ee7399695e2bfe"
+    "4720bde5a6edf74c9271eb09dbc5546b42a3512f0f7664ecc978a4183e026bbe"
   ],
   [
     "hw/rtl/tmem/ctrl/VX_tmem_mma_feeder.sv",
@@ -97,7 +113,7 @@
   ],
   [
     "hw/rtl/tmem/VX_tmem_top.sv",
-    "b6e706acfc06271d1ca46b11119653f26eab957fd7bdfbd244e9d0d265688686"
+    "e216950c9099db5521d244841d867afcb8576e559907d6e1a14336de759962d1"
   ],
   [
     "hw/rtl/hbm3e/VX_hbm3e_scheduler.sv",
@@ -357,7 +373,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_stock_tmem_kpair_endpoint.sv",
-    "d8b77e8bff03f19a819ce69889f5e882bead02e72f420ecb1fb4cbf17ad277a3"
+    "195f8c4d4bf6772c77576c7c967cfb6fbf075fae3eeae8702ebf6b11add2063b"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_hbm_result_write_grant_core.sv",
