@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P231 release tree has 135,714 verified
-production lines and 324,635 separate verification lines. The configured
-second stock tensor-memory lease proof ran at [`7c28e11`](https://github.com/baabi-boo/AI-GPU/commit/7c28e115bd2739dd2a0d7065f51b6af6b38c8e07). The earlier
+Wave 16 is **in progress**. This P232 release tree has 135,865 verified
+production lines and 324,951 separate verification lines. The configured
+full-write origin witness proof ran at [`4150e42`](https://github.com/baabi-boo/AI-GPU/commit/4150e42641948ec9d4c19f022ca1d1839527bfa3). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P232: Attribute modeled bank full writes without changing stock data
+
+The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not yet an importer credential. See [the replay guide](tmem-full-write-origin.md).
 
 ## P231: Pay a new tensor-memory lease after the second boot
 

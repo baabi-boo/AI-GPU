@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **135,714 / 500,000 production lines** (27.14%) and **324,635 separate verification lines**.
-The configured second stock tensor-memory lease proof used [`7c28e11`](https://github.com/baabi-boo/AI-GPU/commit/7c28e115bd2739dd2a0d7065f51b6af6b38c8e07).
+This release tree counts **135,865 / 500,000 production lines** (27.17%) and **324,951 separate verification lines**.
+The configured full-write origin witness proof used [`4150e42`](https://github.com/baabi-boo/AI-GPU/commit/4150e42641948ec9d4c19f022ca1d1839527bfa3).
+The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not yet an importer credential. See [the replay guide](tmem-full-write-origin.md).
+
 The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY complete before it confirms the lease. No second import, compute, or result is admitted. See [the replay guide](dxa-cold-second-stock-lease.md).
 
 The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorizes a second readback-verified image only after the first job's source-close receipt pays. No second job is admitted. See [the replay guide](dxa-cold-paid-boot-rearm.md).

@@ -1,0 +1,66 @@
+{
+  "cases": {
+    "four_state_actual_stock_serializer": {
+      "checks": 20,
+      "iverilog_bytecode_sha256": "4af7f0eaa80b16f04a673608d955f71dcbb02b1356418851d84f08a9120b3704",
+      "proof_sha256": "a2686f44c24e38b5c86821f57bc4bd28e1343ef02982fd202227ec71f36f53d4"
+    },
+    "four_state_reducer": {
+      "checks": 11,
+      "iverilog_bytecode_sha256": "cfbc87bc079ab14dd78b14612d5136536e630482df71c9b0454177e02dfe97ea",
+      "proof_sha256": "4041f509ef6e796abf71aaac256b5ff0ec81af7a54cb66a98ac24a07901d7811"
+    },
+    "tb_tmem_full_write_origin_crossbar": {
+      "actual_opens": 10,
+      "archive_sha256": "5b3b2b69689fa0fa91faa02062864baa9a958a8726c9c834157b0a774f150f1f",
+      "checks": 9,
+      "model_elf_sha256": "22c217a465a6c3d39a785a1026fac87e6f6e5608992f9eb135dae38c721d6d8b",
+      "opened_sources_log_sha256": "cbb3e7feadddd0900b88c8fd7da966c97beb9d442fd5f967d47f64199f432554",
+      "ordered_rtl": 4,
+      "proof_sha256": "6a6c6c5f6cc6816c09640770ce957d824d25fb219ef5923eb7145c1058c4f9ef"
+    },
+    "tb_tmem_full_write_origin_native": {
+      "actual_opens": 17,
+      "archive_sha256": "74be9209c94bf4debafdb40bf72822510c62ec818c91a23757ad6b3aca38e7e7",
+      "checks": 9,
+      "model_elf_sha256": "bad36a6941f31d2c9117f3f14f6f69a11a25d3e500748467ed81499bb77ee95c",
+      "opened_sources_log_sha256": "3f749d2e9f2c3f97ba05e0e2b61a743bc82ce799a5c7f9775894b373ff61e237",
+      "ordered_rtl": 11,
+      "proof_sha256": "8fcd0c4aa82c46f38d17ad8e6f909770749be9bf2fd41ae23a83d123f37791e0"
+    },
+    "tb_tmem_full_write_origin_reduce": {
+      "actual_opens": 6,
+      "archive_sha256": "d0415eec09610f9ee6e8415f3a197bb6d0a1225fedf0d14dcfcfa7bd3ef27aa4",
+      "checks": 8,
+      "model_elf_sha256": "ff6efbd1044bd68c026616a9017b56c2b3d7cb4a0f9c7412427a7dc805c2a950",
+      "opened_sources_log_sha256": "300017ccdf80ae70cc781fac272d5e890b77d37b00ab2aedf741a50e0de5fdc5",
+      "ordered_rtl": 2,
+      "proof_sha256": "a5974b70509f12c61ce2c60174ff33d70a85d87e1afe2ea196f76937db899374"
+    },
+    "tb_tmem_write_origin_serializer": {
+      "actual_opens": 10,
+      "archive_sha256": "8a1b45cc2b494275f776bb8b6e41d2013bbab8567dc1279a33628e5e98f1976b",
+      "checks": 8,
+      "model_elf_sha256": "12d206fb42fdaa0734976f751a3a8848fee857c54e8ce50c9b32a263712ccba9",
+      "opened_sources_log_sha256": "e66f3288674acd8929709f0780b1ef5af44b1f998dc22afe2ff20b454c73ac39",
+      "ordered_rtl": 4,
+      "proof_sha256": "14ae6a5db43bf95a6483c6c65e11910a2354ebf857b733c5c34d0cf67d346f41"
+    }
+  },
+  "direct_four_state_control": {
+    "corrected_passes_sha256": "a2686f44c24e38b5c86821f57bc4bd28e1343ef02982fd202227ec71f36f53d4",
+    "earlier_fails_sha256": "c697bacb282560ebd59ec35a9cd0546ae3ed674aa4b0498674856beb640b578b"
+  },
+  "evidence_replay_checkout_sha": "547b63ee2094ea6239ac5dbbc1ec5ebf930b747a",
+  "mounted_compatibility": "product sources and manifest unchanged; no new mounted replay",
+  "named_source_sha": "4150e42641948ec9d4c19f022ca1d1839527bfa3",
+  "named_source_tree": "ed32f3d17298963d61c631966c11d9a203691692",
+  "previous_release": "d8b736b2502268b7cfc6ff43732c6084d81631a5",
+  "production_tracker": {
+    "production_loc": 135865,
+    "production_remaining": 364135,
+    "rtl_loc": 120993,
+    "verification_loc": 324951
+  },
+  "scope": "modeled bank write/readback on stock logic with fixture token and commit predicate; no consumer authority"
+}
