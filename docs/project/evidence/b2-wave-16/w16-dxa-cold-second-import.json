@@ -1,0 +1,442 @@
+{
+  "manifest_sha256": "642e5c2bbc7d5034101d87b11c14850069ea3874106576a80f71044822c89e0c",
+  "mounted_compatibility": {
+    "boot": {
+      "actual_opens": 125,
+      "archive_sha256": "b02e771259e97bd27534e3b152cf799f4208cf182b05ec1862676b3c6adaea1c",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json",
+      "baseline_source_sha": "6ff3ea5c309f360c191fbbce7ea73bb18da879b2",
+      "build_receipt_sha256": "a985f7048601f414dd38354cc40f6169b7dbee85d48d4cc66615c7339a0848a9",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "5b9bc16b2e7e6c7f2c6e4a0841edb7ff8a60621de249f4ba80ddf4ad744c1937",
+      "opened_sources_log_sha256": "a8e17aed1bf7ef881ffad2712f917e71d0e05083a40a3367fbe1498c3803c273",
+      "ordered_rtl": 119,
+      "proof_receipt_sha256": "57164ab1881f2aa953f8b36deaefc3593991a62408b3152a644a1cb2cb515a45",
+      "run_log_sha256": "a74f76e4677491a9343cf66005f281358a81944f22a7f3629bd98f650f9c38aa"
+    },
+    "default": {
+      "actual_opens": 125,
+      "archive_sha256": "729dd45b6ef774ae1b3a5592f9914d5238b356ec13b11208c6e278f9d8aaade3",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json",
+      "baseline_source_sha": "f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c",
+      "build_receipt_sha256": "77b8200c746a48b5589ed90019bfe560fdc1fe03d898b069b5b47f18f34076a5",
+      "case_records_equal_to_baseline": true,
+      "cases": 2,
+      "elf_sha256": "c921c5716785b62b20e0446ab21c98a0e4335635cad4b73053421cad519f12d4",
+      "opened_sources_log_sha256": "8dc3a5cd5278d8fb68ace08ab4e176a13f4358f447a1df9444752d2e87ca20ad",
+      "ordered_rtl": 119,
+      "proof_receipt_sha256": "ab971204e574a99b1a6ea80d6f225ae2eacc29f75e55adafcfdc16ed666ae24a",
+      "run_log_sha256": "0ebd64a2fe059661f89f7acc8f79d7e16c7c0561ef6df29ac1ffb247d0d816af"
+    },
+    "lease": {
+      "actual_opens": 125,
+      "archive_sha256": "454d208456bd2e7b1313f49a6ee92426c316cf2971c6180c5722479eeb3cdddc",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json",
+      "baseline_source_sha": "371f736bfd818bad414bd30460c494c7c29a0d05",
+      "budget_control": {
+        "elf_sha256": "77376aa6efbc77a029af8404e7e3350d26593758e2dd7d5b9883bf3d1d9acef6",
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "log_sha256": "79f75e0e99628d8810c1b262bcb6585a16009ecb267e1810623ef81448e18255",
+        "marker": "P227_LEASE_CLOSE_BUDGET_PASS cycles=968 original_paid=1 close_paid=0 timeout=1"
+      },
+      "build_receipt_sha256": "6fbf311b1bef66ff00ac43cceaedc3ee1aab9a728a588f31060ab580a6624d25",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "564cd0b1c0148829548c7eaef8011aab89037957a49df9fc4b988f2a3e28fdf1",
+      "opened_sources_log_sha256": "ae6e4940a9ca4f40489e55cb6472ca94e33a9c8af9efe9a681ce235c3e45510b",
+      "ordered_rtl": 119,
+      "proof_receipt_sha256": "9d79289a024303f8f103bcfa1b52e79cdf4f0418d997bb86321dd7ce924ec4b0",
+      "run_log_sha256": "30e85155c258505034e56ff53a3498d9aec09effbb87cfce25dc92744b5cfa3e"
+    },
+    "second": {
+      "actual_opens": 125,
+      "archive_sha256": "4e65389661f4fcda4b2b86426deb312178b89b398026c1d234319078d12d9a71",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json",
+      "baseline_source_sha": "7c28e115bd2739dd2a0d7065f51b6af6b38c8e07",
+      "build_receipt_sha256": "82ffb38f167ea3ee1dfec089c23715a6152e45491e74217182adfe72163f145b",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "751bb795a6b445535dd1e36487aa7ec909525681758d638ae8d9e555d9d1f95e",
+      "opened_sources_log_sha256": "9af0e7667c90645cdebd04b3a9e3d2a6f49b0fc52a676ea10846b54e49717ce5",
+      "ordered_rtl": 119,
+      "proof_receipt_sha256": "82126a127e873093ec74a95ce6d6e1e49d7a8da8d498a374b1d226c58eef89c6",
+      "run_log_sha256": "bb358cd01d0081e3d5e9f63ccb11463aabb8c224e05c69c07c67a069c31ed251"
+    },
+    "selectable": {
+      "actual_opens": 125,
+      "archive_sha256": "efcaf2add04acd5bc78e0aac53ed984765d0c6932d53de5d26a34c5a5b2bb550",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json",
+      "baseline_source_sha": "c2c6614f2eccfe200de23f2af2700eb936315e11",
+      "build_receipt_sha256": "acd9d46bc3563f1bde3578b6b25dab8dcc3172fcee20e8386fc89875253f9fe5",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "e3dc0fe5fde1e6078d18dca29e00a7ec3263fc3b41c1ce7ad4a23e1c2f2e48bb",
+      "invalid_cli_records_equal_to_baseline": 4,
+      "opened_sources_log_sha256": "7e052ec44b04a20e2f0c45ab74c5e82fe1887a8415e2957c09bf4b28dacfd79f",
+      "ordered_rtl": 119,
+      "proof_receipt_sha256": "ff854c99b81b52ed2190263b21d5f3714dabe453de179b26b81b92e33eefca50",
+      "run_log_sha256": "c001b22bdf623c80341bc5251963450a9e6e77f7481de8a798789dd02ecd8b58"
+    },
+    "source": {
+      "actual_opens": 125,
+      "archive_sha256": "c256f417f965026794d76ab71871075cddd710cfd7d571b42dc15fb296fa32b2",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-source-retirement.json",
+      "baseline_source_sha": "a6ca0e77a4cb36f0f7efafb487f90c98369ae0f9",
+      "budget_control": {
+        "elf_sha256": "240e36d24bb10e07c54d1149b936353bf1997330f7d892adfd9f6d7145fb7465",
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "log_sha256": "9dba1bc2842b5a0bd7a0e9209e679ba8194016cfaed1ae1dbefc0e631aa89eef",
+        "marker": "P228_SOURCE_RETIRE_BUDGET_PASS cycles=987 lease_paid=1 source_paid=0 timeout=1"
+      },
+      "build_receipt_sha256": "10585d8c4055c10d82b50d19b9cc1a1448cbba92f9fa4080a2613c826d85ea50",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "9f4963f960bdd798a50098c9f7012c6482a1b3ad28128a214d72a9e07f105469",
+      "opened_sources_log_sha256": "dad29beac2b120e612c28e2de755c4f779ebc26c6f5eed9bcc7b7abc0867548b",
+      "ordered_rtl": 119,
+      "proof_receipt_sha256": "5c1ffae1b4ee5c7cf07091ace63097b4b4217d0ac9a259186a4c4c00177ac23a",
+      "run_log_sha256": "30be2252cc7d578b893a4bbd0761f3f5f7ee326bc59bcde6e76be3d7e64b3cce"
+    }
+  },
+  "named_second_import": {
+    "actual_opens": 125,
+    "archive_sha256": "d3ada6d271fc88d86d1d6af46c8ef7ef15a4f4ae5a71f8beee18898b37cc99d9",
+    "build_receipt_sha256": "45abefc8fe3db2e2206b8dea0994e6df2a14f264394947e68eae77efb44c7fcd",
+    "cases": {
+      "bad_crc": {
+        "counts": {
+          "boot_held": "11",
+          "commands": "17",
+          "cycles": "1686",
+          "host_paid": "10",
+          "media_idle": "1",
+          "outcome": "device_failure",
+          "phy_paid": "41",
+          "phy_reads": "34",
+          "phy_writes": "7",
+          "prepare_held": "11",
+          "timed_out": "0",
+          "undrained": "0",
+          "verified_bytes": "0",
+          "verify_held": "11",
+          "write_closed": "1"
+        },
+        "exit_code": 2,
+        "first_close": {
+          "boundary_live": "1",
+          "close_timeout": "0",
+          "descriptor": "114",
+          "early_departure": "0",
+          "epoch": "367038513",
+          "held": "11",
+          "live_payload_samples": "12",
+          "paid": "1",
+          "prepare_id": "506072042",
+          "status": "0",
+          "stock_seen": "3"
+        },
+        "first_import": {
+          "de_status": "0",
+          "gzip_status": "0",
+          "rows": "3",
+          "status": "0",
+          "tmem_paid": "3"
+        },
+        "first_payload": {
+          "descriptor": "114",
+          "dst": "768",
+          "epoch": "367038513",
+          "export_tag": "155",
+          "held": "11",
+          "paid": "1",
+          "verify_tag": "135"
+        },
+        "input_sha256": "2661e4d83768b9ab8ac007b9c18fe462bcf0d2ebaf82f913a5e2aedc9c828033",
+        "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "second_boot": {
+          "accepted": "1",
+          "boot_id": "367038514",
+          "committed": "3",
+          "early_blocked": "12",
+          "held": "11",
+          "paid": "1",
+          "raw_boot_id": "367038514",
+          "raw_paid": "1",
+          "timeout": "0",
+          "verified": "3"
+        },
+        "second_import": {
+          "accepted": "1",
+          "epoch": "367038514",
+          "held": "11",
+          "lease_live": "1",
+          "paid": "1",
+          "status": "1",
+          "tag": "163",
+          "timeout": "0",
+          "tmem_paid": "0",
+          "write_mask": "0"
+        },
+        "second_lease": {
+          "alloc": "0",
+          "held": "11",
+          "live": "1",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "query": "0",
+          "raw_paid": "1",
+          "raw_prepare_id": "506072043",
+          "status": "0",
+          "stock_seen": "3",
+          "timeout": "0"
+        },
+        "source_close": {
+          "boot_id": "367038513",
+          "early_departure": "0",
+          "epoch": "367038513",
+          "held": "11",
+          "lease_boundary_live": "1",
+          "paid": "1",
+          "timeout": "0"
+        },
+        "status_sha256": "15612e802731b036ab4ab6a21e7e9d3ac6bc55bea964cbac401863f46f83a93d"
+      },
+      "fresh": {
+        "counts": {
+          "boot_held": "11",
+          "commands": "17",
+          "cycles": "1698",
+          "host_paid": "10",
+          "media_idle": "1",
+          "outcome": "complete",
+          "phy_paid": "41",
+          "phy_reads": "34",
+          "phy_writes": "7",
+          "prepare_held": "11",
+          "timed_out": "0",
+          "undrained": "0",
+          "verified_bytes": "64",
+          "verify_held": "11",
+          "write_closed": "1"
+        },
+        "exit_code": 0,
+        "first_close": {
+          "boundary_live": "1",
+          "close_timeout": "0",
+          "descriptor": "114",
+          "early_departure": "0",
+          "epoch": "367038513",
+          "held": "11",
+          "live_payload_samples": "12",
+          "paid": "1",
+          "prepare_id": "506072042",
+          "status": "0",
+          "stock_seen": "3"
+        },
+        "first_import": {
+          "de_status": "0",
+          "gzip_status": "0",
+          "rows": "3",
+          "status": "0",
+          "tmem_paid": "3"
+        },
+        "first_payload": {
+          "descriptor": "114",
+          "dst": "768",
+          "epoch": "367038513",
+          "export_tag": "155",
+          "held": "11",
+          "paid": "1",
+          "verify_tag": "135"
+        },
+        "input_sha256": "6c41ed3a13ac9b653e76ddc9df4c44706d3beaccc6d821df88d87601365046ee",
+        "payload_sha256": "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a",
+        "second_boot": {
+          "accepted": "1",
+          "boot_id": "367038514",
+          "committed": "3",
+          "early_blocked": "12",
+          "held": "11",
+          "paid": "1",
+          "raw_boot_id": "367038514",
+          "raw_paid": "1",
+          "timeout": "0",
+          "verified": "3"
+        },
+        "second_import": {
+          "accepted": "1",
+          "epoch": "367038514",
+          "held": "11",
+          "lease_live": "1",
+          "paid": "1",
+          "status": "0",
+          "tag": "163",
+          "timeout": "0",
+          "tmem_paid": "3",
+          "write_mask": "65535"
+        },
+        "second_lease": {
+          "alloc": "0",
+          "held": "11",
+          "live": "1",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "query": "0",
+          "raw_paid": "1",
+          "raw_prepare_id": "506072043",
+          "status": "0",
+          "stock_seen": "3",
+          "timeout": "0"
+        },
+        "source_close": {
+          "boot_id": "367038513",
+          "early_departure": "0",
+          "epoch": "367038513",
+          "held": "11",
+          "lease_boundary_live": "1",
+          "paid": "1",
+          "timeout": "0"
+        },
+        "status_sha256": "02b0a462811fcad5af84e6761b23dd73e971cca55bae77b7d96d1be24ab9f5b6"
+      },
+      "retired_tag": {
+        "counts": {
+          "boot_held": "11",
+          "commands": "16",
+          "cycles": "1150",
+          "host_paid": "9",
+          "media_idle": "1",
+          "outcome": "protocol_fault",
+          "phy_paid": "20",
+          "phy_reads": "13",
+          "phy_writes": "7",
+          "prepare_held": "11",
+          "timed_out": "0",
+          "undrained": "1",
+          "verified_bytes": "0",
+          "verify_held": "11",
+          "write_closed": "1"
+        },
+        "exit_code": 1,
+        "first_close": {
+          "boundary_live": "1",
+          "close_timeout": "0",
+          "descriptor": "114",
+          "early_departure": "0",
+          "epoch": "367038513",
+          "held": "11",
+          "live_payload_samples": "12",
+          "paid": "1",
+          "prepare_id": "506072042",
+          "status": "0",
+          "stock_seen": "3"
+        },
+        "first_import": {
+          "de_status": "0",
+          "gzip_status": "0",
+          "rows": "3",
+          "status": "0",
+          "tmem_paid": "3"
+        },
+        "first_payload": {
+          "descriptor": "114",
+          "dst": "768",
+          "epoch": "367038513",
+          "export_tag": "155",
+          "held": "11",
+          "paid": "1",
+          "verify_tag": "135"
+        },
+        "input_sha256": "6c41ed3a13ac9b653e76ddc9df4c44706d3beaccc6d821df88d87601365046ee",
+        "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "second_boot": {
+          "accepted": "1",
+          "boot_id": "367038514",
+          "committed": "3",
+          "early_blocked": "12",
+          "held": "11",
+          "paid": "1",
+          "raw_boot_id": "367038514",
+          "raw_paid": "1",
+          "timeout": "0",
+          "verified": "3"
+        },
+        "second_import": {
+          "accepted": "0",
+          "epoch": "0",
+          "held": "0",
+          "lease_live": "1",
+          "paid": "0",
+          "status": "0",
+          "tag": "0",
+          "timeout": "0",
+          "tmem_paid": "0",
+          "write_mask": "0"
+        },
+        "second_lease": {
+          "alloc": "0",
+          "held": "11",
+          "live": "1",
+          "paid": "1",
+          "prepare_id": "506072043",
+          "query": "0",
+          "raw_paid": "1",
+          "raw_prepare_id": "506072043",
+          "status": "0",
+          "stock_seen": "3",
+          "timeout": "0"
+        },
+        "source_close": {
+          "boot_id": "367038513",
+          "early_departure": "0",
+          "epoch": "367038513",
+          "held": "11",
+          "lease_boundary_live": "1",
+          "paid": "1",
+          "timeout": "0"
+        },
+        "status_sha256": "95cf1f0cf800f247f96f11b9417ff85bfc2aa4768e34ca2250ef513a4b961b9b"
+      }
+    },
+    "elf_sha256": "4f654920828f0c963917ef7f31369efbbfd0a21700fda130c24e030cbe3ca2b6",
+    "opened_sources_log_sha256": "dd74db2068e57d903b6a95de22956eb6aef8ccc6a189cba3dd040d245dc1d9af",
+    "ordered_rtl": 119,
+    "original_input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+    "proof_receipt_sha256": "e0195bdda700a867d6161e1a43672b4490426d3f73bac9c6ff32112fb084db91"
+  },
+  "named_source_sha": "54bd6c280c84adc50514c9cb83950fd8c56c1b08",
+  "named_source_tree": "ca09b503247dd832a18a8ca6040bad8113a43fb1",
+  "named_units": {
+    "admission": {
+      "marker": "P235_SECOND_IMPORT_ADMISSION_PASS checks=86",
+      "proof_sha256": "81316fb8c0b26d8a15c2b791b27e79a80d95b5d04467067824fe56a9d189111b",
+      "vvp_sha256": "c7d4dd2e11298a135cacbbe6581e4f14e5d204227dc1aeecdd1211888c98ca59"
+    },
+    "route": {
+      "archive_sha256": "afce9b35f3ebdc486fd5ffb848a7015010d0014e750d2f3c2eae9dd4febbca1d",
+      "elf_sha256": "21fb9f0dd57d9f7c0793e16a34947ccbf0c2c061e2d719158c7e0a5e63559895",
+      "marker": "P235_SECOND_IMPORT_ROUTE_PASS checks=14",
+      "opened_sources_log_sha256": "3b2359f0ca116fbf82f7ffde71417818918b0a7f5d2542709cb2b5b29350d056",
+      "proof_sha256": "1f57886168a691c84ce5929201fcd403f52a4d7a5f5d269e6d7f28232483e070"
+    }
+  },
+  "previous_release": "402a81e05b3986e6a39f411cca5f00f7b86c6904",
+  "production_tracker": {
+    "production_loc": 136583,
+    "production_remaining": 363417,
+    "rtl_loc": 121554,
+    "verification_loc": 325525
+  },
+  "release_fixture_format_only": {
+    "named_file_sha256": "5f1a2442a41f361f38a99579aa64634dd3b337fd8c13bcc5d8f96a91b9aae398",
+    "one_terminal_blank_line_removed": true,
+    "path": "sim/common/dxa_cold_kpair/test_dxa_cold_kpair_second_import.py",
+    "python_ast_equal": true,
+    "release_file_sha256": "5440aa236538f63a271bc05e7f3f92b2fc0db043703ab36180b344dd717ed11b",
+    "replayed_receipt_matches_named_bytes": true,
+    "replayed_receipt_sha256": "e0195bdda700a867d6161e1a43672b4490426d3f73bac9c6ff32112fb084db91",
+    "replayed_terminal_log_sha256": "ee1c0786637b432dcdbc24b5294fe138aa1739ca157afd6743c3f9b8a4d07c30"
+  },
+  "scope": "actual second modeled bank write debt requalified by a separate epoch/lease, no second stock TMEM load/readback or second compute/export/host result and no hardware qualification"
+}

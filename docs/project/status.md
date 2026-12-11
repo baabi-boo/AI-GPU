@@ -5,17 +5,19 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **136,012 / 500,000 production lines** (27.20%) and **325,167 separate verification lines**.
-The configured origin-qualified import proof used [`3222050`](https://github.com/baabi-boo/AI-GPU/commit/322205018eefb80893e538c25bf3ab5040f453bb).
-The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. The opt-in mounted proof preserves the first job and the second lease; it does not admit a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).
+This release tree counts **136,583 / 500,000 production lines** (27.32%) and **325,525 separate verification lines**.
+The configured second guarded import proof used [`54bd6c2`](https://github.com/baabi-boo/AI-GPU/commit/54bd6c280c84adc50514c9cb83950fd8c56c1b08).
+The [second guarded import](evidence/b2-wave-16/w16-dxa-cold-second-import.json) pays after the second stock lease, for a different decoded image and fresh store identity. Both matching stock store ACKs and all 16 modeled bank commit bits qualify. The second lease remains live; this proof does not admit a second compute or second host result. See [the replay guide](dxa-cold-second-import.md).
+
+The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. That earlier opt-in mounted proof preserved the first job and the second lease without admitting a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).
 
 The optional [stock store origin proof](evidence/b2-wave-16/w16-tmem-stock-store-origin.json) matched both real stock store tags to 16 bank commits and checked stock load readback. The stores used the same warp, addresses and data, with different tags. That proof did not authorize a mounted import. See [the replay guide](tmem-stock-store-origin.md).
 
 The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not an importer credential. See [the replay guide](tmem-full-write-origin.md).
 
-The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY complete before it confirms the lease. No second import, compute, or result is admitted. See [the replay guide](dxa-cold-second-stock-lease.md).
+The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY completed before the lease was confirmed; that proof did not admit a second import, compute, or result. See [the replay guide](dxa-cold-second-stock-lease.md).
 
-The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorizes a second readback-verified image only after the first job's source-close receipt pays. No second job is admitted. See [the replay guide](dxa-cold-paid-boot-rearm.md).
+The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorized a second readback-verified image only after the first job's source-close receipt paid. That proof did not admit a second job. See [the replay guide](dxa-cold-paid-boot-rearm.md).
 
 The [two-image guarded boot wrapper](evidence/b2-wave-16/w16-hbm3e-guarded-second-boot-image.json) verifies a new image after an exact retirement and lower-idle witness. It never recycles the first tag bank for the second image. See [the replay guide](hbm3e-guarded-second-boot-image.md).
 

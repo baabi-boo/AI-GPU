@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P234 release tree has 136,012 verified
-production lines and 325,167 separate verification lines. The configured
-origin-qualified import proof ran at [`3222050`](https://github.com/baabi-boo/AI-GPU/commit/322205018eefb80893e538c25bf3ab5040f453bb). The earlier
+Wave 16 is **in progress**. This P235 release tree has 136,583 verified
+production lines and 325,525 separate verification lines. The configured
+second guarded import proof ran at [`54bd6c2`](https://github.com/baabi-boo/AI-GPU/commit/54bd6c280c84adc50514c9cb83950fd8c56c1b08). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -12,9 +12,13 @@ The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
 
+## P235: Admit a separate second guarded import
+
+The [second guarded import](evidence/b2-wave-16/w16-dxa-cold-second-import.json) pays after the second stock lease, for a different decoded image and fresh store identity. Both matching stock store ACKs and all 16 modeled bank commit bits qualify. The second lease remains live; this proof does not admit a second compute or second host result. See [the replay guide](dxa-cold-second-import.md).
+
 ## P234: Require stock writer origin for the guarded import
 
-The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. The opt-in mounted proof preserves the first job and the second lease; it does not admit a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).
+The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. That earlier opt-in mounted proof preserved the first job and the second lease without admitting a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).
 
 ## P233: Carry stock store identity into real bank writeback
 
@@ -26,11 +30,11 @@ The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-
 
 ## P231: Pay a new tensor-memory lease after the second boot
 
-The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY complete before it confirms the lease. No second import, compute, or result is admitted. See [the replay guide](dxa-cold-second-stock-lease.md).
+The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY completed before the lease was confirmed; that proof did not admit a second import, compute, or result. See [the replay guide](dxa-cold-second-stock-lease.md).
 
 ## P230: Authorize a fresh boot image after the paid source close
 
-The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorizes a second readback-verified image only after the first job's source-close receipt pays. No second job is admitted. See [the replay guide](dxa-cold-paid-boot-rearm.md).
+The [paid source boot rearm](evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json) authorized a second readback-verified image only after the first job's source-close receipt paid. That proof did not admit a second job. See [the replay guide](dxa-cold-paid-boot-rearm.md).
 
 ## P229: Verify a second guarded boot image with disjoint tags
 
