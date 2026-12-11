@@ -175,7 +175,7 @@ module tb_p159_guarded_gzip128_tmem_kpair
         .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error, .guard_protocol_fault,
         .source_protocol_fault,
         .st_req_valid, .st_req_ready, .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
-        .full_write_commit, .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp,
+        .full_write_commit, .full_write_origin('0), .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp,
         .compute_valid, .compute_ready, .compute_epoch, .compute_desc_id, .ld_terminal_allow, .array_terminal_allow,
         .tile_valid, .tile_ready, .tile_epoch, .tile_desc_id, .tile_status, .tile_data(tile_packed), .tile_flags(tile_flags_t),
         .tile_ld_paid, .tile_ld_ecc_ce, .tile_ld_ecc_ue, .tile_uop_paid, .tile_ld_status(tile_ld_status_t),

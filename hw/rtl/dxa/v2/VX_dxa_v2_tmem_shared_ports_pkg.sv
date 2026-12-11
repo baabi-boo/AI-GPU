@@ -47,4 +47,12 @@ package VX_dxa_v2_tmem_shared_ports_pkg;
         logic [7:0][TMEM_BANK_ADDR_W-1:0] addr;
         logic [7:0][63:0] data;
     } tile_full_commit_t;
+
+    // Parallel passive provenance; never replace the raw commit-valid bus.
+    // As with tile_full_commit_t, keep all banks' flags to reject events
+    // outside the fixed low-eight-bank import geometry.
+    typedef struct packed {
+        logic [TMEM_NUM_BANKS-1:0] valid, conflict;
+        logic [7:0][TMEM_TAG_W+4:0] token;
+    } tile_commit_origin_t;
 endpackage

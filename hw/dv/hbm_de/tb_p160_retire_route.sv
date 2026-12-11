@@ -16,6 +16,8 @@ module tb_p160_retire_route
     tile_store_t owner_st[2], st;
     tile_store_ack_t owner_ack[2], ack;
     tile_full_commit_t owner_commit[2], commit;
+    tile_commit_origin_t commit_origin;
+    tile_commit_origin_t import_commit_origin;
     tile_load_t owner_ld[2], ld;
     tile_load_rsp_t owner_ld_rsp[2], ld_rsp;
     wire st_valid, ack_ready, ld_valid, ld_rsp_ready;
@@ -38,11 +40,12 @@ module tb_p160_retire_route
         reset=1; independent_fault=0; import_paid_ok=0; import_published=0; write_retired=0;
         import_paid_tag=8'hd7; import_paid_epoch=32'h251; import_published_epoch=32'h251;
         owner_st_valid=0; owner_ack_ready=0; owner_st='{default:'0}; ack='0; commit='0;
+        commit_origin='0;
         st_ready=0; ack_valid=0; owner_ld_valid=0; owner_ld_rsp_ready=0; owner_ld='{default:'0};
         ld_rsp='0; ld_rsp_valid=0; ld_ready=0;
         step();
         require({st_valid,ack_ready,ld_valid,ld_rsp_ready,result_store_route,result_load_route,
-                 route_protocol_fault,bound_import_tag,bound_import_epoch}=='0,"reset isolate");
+                 route_protocol_fault,bound_import_tag,bound_import_epoch,import_commit_origin}=='0,"reset isolate");
         reset=0;
         step();
     endtask
@@ -84,21 +87,24 @@ module tb_p160_retire_route
         owner_st_valid=2'b10;
         ack_valid=1; ack.tag=8'hd7; ack.warp_id=2; ack.status=TMEM_STATUS_OK; owner_ack_ready=2'b01;
         commit.valid=1; commit.addr[0]=TMEM_BANK_ADDR_W'(24); commit.data[0]=64'h3132_3334_aabb_ccdd;
+        commit_origin.valid=1; commit_origin.token[0]={5'd2, 8'hd7};
         #1;
-        require(owner_ack_valid==2'b01 && ack_ready && owner_commit[0]==commit && owner_commit[1]=='0,
-                "original lower ACK and mirror isolated");
+        require(owner_ack_valid==2'b01 && ack_ready && owner_commit[0]==commit && owner_commit[1]=='0
+                && import_commit_origin === commit_origin, "original lower ACK and origin isolated");
         step();
-        ack_valid=0; commit='0;
+        ack_valid=0; commit='0; commit_origin='0;
         owner_st[0].tag=8'h57; owner_st[0].row_base=TMEM_ROW_W'(6);
         owner_st_valid=2'b11;
         see_store(0); step();
         owner_st_valid=2'b10;
         ack_valid=1; ack.tag=8'h57;
         commit.valid=2; commit.addr[1]=TMEM_BANK_ADDR_W'(48); commit.data[1]=64'he55;
+        commit_origin.valid=2; commit_origin.token[1]={5'd2, 8'h57};
         #1;
-        require(owner_ack_valid==2'b01 && ack_ready && owner_commit[0]==commit && owner_commit[1]=='0,
-                "original upper ACK and mirror isolated");
+        require(owner_ack_valid==2'b01 && ack_ready && owner_commit[0]==commit && owner_commit[1]=='0
+                && import_commit_origin === commit_origin, "original upper ACK and origin isolated");
         step();
+        commit_origin='0;
         commit='0; // Keep an old raw ACK head while testing the quiet-edge grant predicate.
         import_paid_ok=1; step(); import_paid_ok=0; import_published=1;
         step();
@@ -114,11 +120,12 @@ module tb_p160_retire_route
         owner_st_valid=0;
         ack_valid=1; ack.tag=8'h97; owner_ack_ready=2'b10;
         commit.valid=4; commit.addr[2]=TMEM_BANK_ADDR_W'(32); commit.data[2]=64'hb00;
+        commit_origin.valid=4; commit_origin.token[2]={5'd2, 8'h97};
         #1;
-        require(owner_ack_valid==2'b10 && ack_ready && owner_commit[0]=='0 && owner_commit[1]==commit,
-                "original result ACK and mirror isolated");
+        require(owner_ack_valid==2'b10 && ack_ready && owner_commit[0]=='0 && owner_commit[1]==commit
+                && import_commit_origin === '0, "result owner raw commit is not import provenance");
         step();
-        ack_valid=0; commit='0;
+        ack_valid=0; commit='0; commit_origin='0;
         owner_ld[0].tag=8'hb2; owner_ld[0].row=TMEM_ROW_W'(3);
         owner_ld[1].tag=8'h32; owner_ld[1].row=TMEM_ROW_W'(4);
         owner_ld_valid=2'b11; ld_ready=1;

@@ -14,6 +14,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [GUARD_TAG_BITS-1:0] READ_TAG = GUARD_TAG_BITS'(8'hd0),
+    parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
@@ -70,6 +71,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
     output wire st_ack_ready,
     input  tile_store_ack_t st_ack,
     input  tile_full_commit_t full_write_commit,
+    input  tile_commit_origin_t full_write_origin,
 
     output wire ld_valid,
     input  wire ld_ready,
@@ -244,7 +246,8 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
 
     VX_de_gzip128_tmem_import_owner #(
         .USE_VERIFIED_RAW_RECORD(RAW_RECORD_PROFILE == 1 || RAW_RECORD_PROFILE == 2),
-        .DYNAMIC_RECORD_CODEC(RAW_RECORD_PROFILE == 3)
+        .DYNAMIC_RECORD_CODEC(RAW_RECORD_PROFILE == 3),
+        .REQUIRE_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
     ) u_import (
         .clk, .reset, .allocation_live, .terminal_take, .terminal_epoch, .terminal_ready,
         .begin_ready(owner_begin_ready), .begin_fire(launch),
@@ -269,6 +272,8 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
         .st_ack_valid, .st_ack_ready, .st_ack_tag(st_ack.tag), .st_ack_warp_id(st_ack.warp_id),
         .st_ack_status(st_ack.status), .full_write_commit_valid(full_write_commit.valid),
         .full_write_commit_addr(full_write_commit.addr), .full_write_commit_data(full_write_commit.data),
+        .full_write_origin_valid(full_write_origin.valid), .full_write_origin_conflict(full_write_origin.conflict),
+        .full_write_origin_token(full_write_origin.token),
         .result_valid, .result_ready, .result_tag, .result_epoch, .result_status, .result_de_status, .result_de_paid,
         .result_gzip_status, .result_raw_error, .result_source_prefix_corrected,
         .result_verified_raw_codec_paid, .result_verified_raw_codec_status,

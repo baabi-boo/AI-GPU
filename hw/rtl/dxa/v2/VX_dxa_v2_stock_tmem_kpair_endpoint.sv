@@ -6,7 +6,10 @@
 module VX_dxa_v2_stock_tmem_kpair_endpoint
     import VX_tmem_pkg::*;
     import VX_dxa_v2_tmem_shared_ports_pkg::*;
-#(parameter bit ENABLE_LEASE_RELEASE = 1'b0) (
+#(
+    parameter bit ENABLE_LEASE_RELEASE = 1'b0,
+    parameter bit EXPORT_WRITE_ORIGIN = 1'b0
+) (
     input  wire clk, reset,
     input  wire prepare_valid,
     output wire prepare_ready,
@@ -32,6 +35,7 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     input  wire ld_rsp_ready,
     output tile_load_rsp_t ld_rsp,
     output tile_full_commit_t full_write_commit,
+    output tile_commit_origin_t full_write_origin,
 
     input wire retire_valid,
     output wire retire_ready,
@@ -58,6 +62,10 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
 
     wire [TMEM_NUM_BANKS-1:0][TMEM_BANK_ADDR_W-1:0] observed_addr;
     wire [TMEM_NUM_BANKS-1:0][63:0] observed_data;
+    wire [TMEM_NUM_BANKS-1:0][TMEM_TAG_W+4:0] observed_origin_token;
+    assign full_write_origin.token = observed_origin_token[7:0];
+    wire [(TMEM_NUM_BANKS-8)*(TMEM_TAG_W+5)-1:0] unused_off_scope_origin =
+        observed_origin_token[TMEM_NUM_BANKS-1:8];
     assign full_write_commit.addr = observed_addr[7:0];
     assign full_write_commit.data = observed_data[7:0];
     // Preserve every commit-valid bit: a high-bank event is not a valid
@@ -80,7 +88,8 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     );
 
     VX_tmem_top #(
-        .EXPORT_FULL_WRITE_COMMIT(1'b1)
+        .EXPORT_FULL_WRITE_COMMIT(1'b1),
+        .EXPORT_FULL_WRITE_ORIGIN(EXPORT_WRITE_ORIGIN)
     ) u_tmem (
         .clk(clk),
         .reset(reset),
@@ -204,7 +213,8 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
         .full_write_commit_valid(full_write_commit.valid),
         .full_write_commit_addr(observed_addr),
         .full_write_commit_data(observed_data),
-        `UNUSED_PIN(full_write_origin_valid), `UNUSED_PIN(full_write_origin_token),
-        `UNUSED_PIN(full_write_origin_conflict)
+        .full_write_origin_valid(full_write_origin.valid),
+        .full_write_origin_token(observed_origin_token),
+        .full_write_origin_conflict(full_write_origin.conflict)
     );
 endmodule

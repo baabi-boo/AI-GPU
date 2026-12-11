@@ -17,6 +17,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_PAID_BOOT_REARM = 1'b0,
     parameter bit ENABLE_SECOND_STOCK_LEASE = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
+    parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer ADDR_WIDTH = 48
 ) (
@@ -213,6 +214,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     tile_load_t ld_req;
     tile_load_rsp_t ld_rsp;
     tile_full_commit_t full_write_commit;
+    tile_commit_origin_t full_write_origin;
     wire bounds_fault, deadlock_fault, lease_protocol_fault, cold_protocol_fault, cold_import_identity_fault;
     wire route_fault, import_protocol_fault, compute_protocol_fault, retirement_protocol_fault;
     wire grant_protocol_fault, export_protocol_fault, close_identity_fault, verify_protocol_fault;
@@ -309,7 +311,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         wire unused_boot_mount = &{1'b0,stock_boot_mount_fire};
     end
 
-    VX_dxa_v2_stock_tmem_kpair_endpoint #(.ENABLE_LEASE_RELEASE(ENABLE_PAID_LEASE_RETIRE)) u_stock (
+    VX_dxa_v2_stock_tmem_kpair_endpoint #(
+        .ENABLE_LEASE_RELEASE(ENABLE_PAID_LEASE_RETIRE),
+        .EXPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
+    ) u_stock (
         .clk, .reset, .prepare_valid((prepare_valid && setup_scope_open) || second_stock_valid), .prepare_ready(stock_prepare_ready), .prepare_id,
         .retire_valid, .retire_ready, .retire_id, .retire_drained, .retire_rsp_valid, .retire_rsp_ready,
         .retire_rsp_id, .retire_rsp_status, .retire_rsp_stock_seen,
@@ -317,7 +322,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .prepare_rsp_status, .prepare_rsp_stock_seen, .prepare_rsp_alloc_status, .prepare_rsp_query_status,
         .allocation_live, .lease_protocol_fault, .deadlock_fault, .bounds_fault,
         .st_req_valid, .st_req_ready, .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
-        .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .full_write_commit
+        .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .full_write_commit, .full_write_origin
     );
 
     wire import_job_valid, import_job_ready;
@@ -492,7 +497,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     VX_dxa_v2_guarded_kpair_export_service #(
         .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
         .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE),
-        .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
+        .ENABLE_HOST_RESULT(ENABLE_HOST_RESULT), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE),
+        .REQUIRE_IMPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
     ) u_export_service (
         .clk, .reset, .allocation_live, .tmem_protocol_fault(tmem_path_fault),
         .terminal_take, .terminal_epoch, .terminal_ready,
@@ -517,7 +523,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .guard_rsp_corrected(guard_rsp_corrected[3:0]), .guard_rsp_error(guard_rsp_error[3:0]),
         .guard_protocol_fault, .source_protocol_fault, `UNUSED_PIN(write_destination_route),
         `UNUSED_PIN(readback_destination_route), .route_fault, .st_req_valid, .st_req_ready, .st_req,
-        .st_ack_valid, .st_ack_ready, .st_ack, .full_write_commit, .ld_valid, .ld_ready, .ld_req,
+        .st_ack_valid, .st_ack_ready, .st_ack, .full_write_commit, .full_write_origin, .ld_valid, .ld_ready, .ld_req,
         .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .compute_valid, .compute_ready, .tile_terminal_allow(1'b1),
         .write_store_terminal_allow(1'b1), .readback_terminal_allow(1'b1), .compute_epoch, .compute_desc_id,
         .ld_terminal_allow(1'b1), .array_terminal_allow(1'b1), .write_rsp_valid, .write_rsp_ready,

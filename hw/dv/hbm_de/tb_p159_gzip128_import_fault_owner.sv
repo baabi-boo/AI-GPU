@@ -2,7 +2,9 @@
 
 // Isolated digital boundary oracle: the fixture supplies codec/stock-shaped
 // pins. It does not instantiate gzip, a TMEM bank, or a tensor array.
-module tb_p159_gzip128_import_fault_owner;
+module tb_p159_gzip128_import_fault_owner #(
+    parameter bit REQUIRE_WRITE_ORIGIN = 1'b0
+);
     import VX_tmem_pkg::*;
 
     logic clk, reset, allocation_live, begin_fire, de_protocol_fault;
@@ -20,6 +22,8 @@ module tb_p159_gzip128_import_fault_owner;
     logic [TMEM_NUM_BANKS-1:0] full_write_commit_valid;
     logic [7:0][TMEM_BANK_ADDR_W-1:0] full_write_commit_addr;
     logic [7:0][63:0] full_write_commit_data;
+    logic [TMEM_NUM_BANKS-1:0] full_write_origin_valid, full_write_origin_conflict;
+    logic [7:0][TMEM_TAG_W+4:0] full_write_origin_token;
 
     wire begin_ready, de_rsp_ready, st_req_valid, st_ack_ready;
     wire st_req_col_major, st_req_cell32_mode, st_req_last;
@@ -53,7 +57,18 @@ module tb_p159_gzip128_import_fault_owner;
     wire [31:0] terminal_epoch=32'b0;
     wire terminal_ready;
     wire unused_terminal_ready=&{1'b0,terminal_ready};
-    VX_de_gzip128_tmem_import_owner dut (.*);
+    wire unused_codec_paid, unused_decoder_paid;
+    wire [2:0] unused_codec_status, unused_decoder_status;
+    wire [1:0] unused_record_codec;
+    VX_de_gzip128_tmem_import_owner #(.REQUIRE_WRITE_ORIGIN(REQUIRE_WRITE_ORIGIN)) dut (
+        .begin_expected_crc32('0), .verified_raw_epoch('0),
+        .verified_raw_codec_paid(1'b0), .verified_raw_codec_status('0),
+        .verified_raw_decoder_paid(1'b0), .verified_raw_decoder_status('0), .verified_raw_crc32('0),
+        .result_verified_raw_codec_paid(unused_codec_paid), .result_verified_raw_codec_status(unused_codec_status),
+        .result_verified_raw_decoder_paid(unused_decoder_paid), .result_verified_raw_decoder_status(unused_decoder_status),
+        .begin_record_codec('0), .de_rsp_record_codec('0), .de_rsp_local_rejected(1'b0),
+        .result_record_codec(unused_record_codec), .*
+    );
 
     // Count only sampled handshakes, independently of any DUT phase.
     always_ff @(posedge clk) begin
@@ -124,6 +139,9 @@ module tb_p159_gzip128_import_fault_owner;
         full_write_commit_valid = '0;
         full_write_commit_addr = '0;
         full_write_commit_data = '0;
+        full_write_origin_valid = '0;
+        full_write_origin_conflict = '0;
+        full_write_origin_token = '0;
         result_ready = 0;
         tick();
         ck(!begin_ready && !st_req_valid && !result_valid && !protocol_fault
@@ -217,11 +235,16 @@ module tb_p159_gzip128_import_fault_owner;
         full_write_commit_valid = {24'd0, mask};
         full_write_commit_addr = {8{word}};
         full_write_commit_data = row_pattern(upper);
+        full_write_origin_valid = REQUIRE_WRITE_ORIGIN ? {24'd0, mask} : '0;
+        full_write_origin_token = REQUIRE_WRITE_ORIGIN ? {8{{WARP, upper ? UPPER_TAG : TAG}}} : '0;
     endtask
 
     task automatic sample_mirrors;
         tick();
         full_write_commit_valid = 0;
+        full_write_origin_valid = 0;
+        full_write_origin_conflict = 0;
+        full_write_origin_token = 0;
         #1;
     endtask
 
@@ -510,6 +533,33 @@ module tb_p159_gzip128_import_fault_owner;
         finish_report(1'b0);
     endtask
 
+    task automatic wrong_origin(input int mode);
+        reset_all("same address and data with invalid origin");
+        start_good(1'b0);
+        lower_complete();
+        take_store(1'b1);
+        // A paid upper ACK plus seven genuine banks cannot make the eighth
+        // commit attributable, even when its address and data are exact.
+        offer_ack(UPPER_TAG, WARP, TMEM_STATUS_OK);
+        pay_ack();
+        drive_mirrors(8'h01, UPPER_WORD, 1'b1);
+        case (mode)
+            0: full_write_origin_token[0] = {WARP, TAG}; // stale lower row
+            1: full_write_origin_token[0] = {(WARP ^ 5'd1), UPPER_TAG};
+            2: full_write_origin_valid[0] = 1'b0;
+            3: full_write_origin_conflict[0] = 1'b1;
+            default: full_write_commit_valid[0] = 1'b0; // orphan sideband
+        endcase
+        #1;
+        ck(protocol_fault, "invalid origin did not quarantine the operation");
+        sample_mirrors();
+        mirrors(1'b1, 8'hfe);
+        quiet_debt(2, 2);
+        mirrors(1'b1, 8'h01);
+        check_report(3, 0, 0, 2'b11, TMEM_STATUS_OK, 16'hffff, 2'b01);
+        finish_report(1'b0);
+    endtask
+
     initial begin
         clk = 0;
         checks = 0;
@@ -527,7 +577,10 @@ module tb_p159_gzip128_import_fault_owner;
         early_ack();
         orphan_mirrors();
         bad_mirrors();
-        ck(scenarios == 14, "scenario roster changed");
+        if (REQUIRE_WRITE_ORIGIN)
+            for (int mode = 0; mode < 5; ++mode)
+                wrong_origin(mode);
+        ck(scenarios == (REQUIRE_WRITE_ORIGIN ? 19 : 14), "scenario roster changed");
         $display("PASS p159_gzip128_import_fault_owner checks=%0d scenarios=%0d", checks, scenarios);
         $finish;
     end

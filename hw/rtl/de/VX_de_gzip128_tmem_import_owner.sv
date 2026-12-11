@@ -11,7 +11,8 @@ module VX_de_gzip128_tmem_import_owner
     import VX_tmem_pkg::*;
 #(
     parameter bit USE_VERIFIED_RAW_RECORD = 1'b0,
-    parameter bit DYNAMIC_RECORD_CODEC = 1'b0
+    parameter bit DYNAMIC_RECORD_CODEC = 1'b0,
+    parameter bit REQUIRE_WRITE_ORIGIN = 1'b0
 )
 (
     input  wire                                  clk,
@@ -63,6 +64,9 @@ module VX_de_gzip128_tmem_import_owner
     input  wire [TMEM_NUM_BANKS-1:0]             full_write_commit_valid,
     input  wire [7:0][TMEM_BANK_ADDR_W-1:0]       full_write_commit_addr,
     input  wire [7:0][63:0]                      full_write_commit_data,
+    input  wire [TMEM_NUM_BANKS-1:0]             full_write_origin_valid,
+    input  wire [TMEM_NUM_BANKS-1:0]             full_write_origin_conflict,
+    input  wire [7:0][TMEM_TAG_W+4:0]            full_write_origin_token,
 
     output wire                                  result_valid,
     input  wire                                  result_ready,
@@ -240,8 +244,10 @@ module VX_de_gzip128_tmem_import_owner
     assign st_req_last = 1'b1;
 
     // Debt begins only after a prior stock ST acceptance. The actual bank
-    // pulses have no tag; the exclusive route and different words disambiguate
-    // rows. Raw ACK and mirror order is not assumed to be the same.
+    // pulses have no epoch. The optional stock token must additionally
+    // identify this accepted row's ST warp and distinct per-row tag.
+    // The captured import epoch owns the offer, not the SRAM pulse.
+    // Raw ACK and mirror order is not assumed to be the same.
     wire st_owned = phase_q == WAIT_ST;
     wire st_ack_offered = st_ack_valid === 1'b1;
     wire ack_owned = st_owned && !ack_paid_q[upper_q] && !ack_refused_q
@@ -254,15 +260,22 @@ module VX_de_gzip128_tmem_import_owner
     wire tmem_status_e ack_status_after = ack_take ? st_ack_status : ack_status_q[upper_q];
 
     wire [TMEM_BANK_ADDR_W-1:0] word_addr = upper_q ? UPPER_WORD : LOWER_WORD;
-    wire [7:0] write_take, bad_write;
+    wire [7:0] write_take, bad_write, orphan_origin;
     for (genvar b = 0; b < 8; ++b) begin : g_commit
+        wire owned_origin = !REQUIRE_WRITE_ORIGIN ||
+            ((full_write_origin_valid[b] === 1'b1) && (full_write_origin_conflict[b] === 1'b0)
+             && (full_write_origin_token[b] === {WARP, st_req_tag}));
+        assign orphan_origin[b] = REQUIRE_WRITE_ORIGIN && (full_write_commit_valid[b] !== 1'b1)
+            && ((full_write_origin_valid[b] !== 1'b0) || (full_write_origin_conflict[b] !== 1'b0));
         assign write_take[b] = live && st_owned && (full_write_commit_valid[b] === 1'b1)
             && !write_mask_q[upper_q][b] && (full_write_commit_addr[b] === word_addr)
-            && (full_write_commit_data[b] === st_req_data[b]);
+            && (full_write_commit_data[b] === st_req_data[b]) && owned_origin;
         assign bad_write[b] = (full_write_commit_valid[b] !== 1'b0) && !write_take[b];
     end
     wire [7:0] write_mask_after = write_mask_q[upper_q] | write_take;
-    wire bad_write_observer = (|bad_write) || (full_write_commit_valid[31:8] !== 24'd0);
+    wire bad_write_observer = (|bad_write) || (full_write_commit_valid[31:8] !== 24'd0)
+        || (|orphan_origin) || (REQUIRE_WRITE_ORIGIN
+             && ({full_write_origin_valid[31:8],full_write_origin_conflict[31:8]} !== 48'd0));
     wire bad_store_failure = st_ack_offered && ack_owned && (st_ack_status == TMEM_STATUS_NOT_ALLOCED)
         && (write_mask_after != 8'd0);
 

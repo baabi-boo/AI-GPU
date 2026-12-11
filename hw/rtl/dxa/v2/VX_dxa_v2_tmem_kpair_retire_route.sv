@@ -11,6 +11,8 @@ module VX_dxa_v2_tmem_kpair_retire_route
     input wire clk,
     input wire reset,
     input wire independent_fault,
+    input tile_commit_origin_t commit_origin,
+    output tile_commit_origin_t import_commit_origin,
 
     // Actual accepted clean import receipt, independently validated from
     // the full original write proof. Publication becomes live only later.
@@ -125,6 +127,10 @@ module VX_dxa_v2_tmem_kpair_retire_route
             if (grant_ld) result_load_q <= 1'b1;
         end
     end
+
+    // Provenance follows exactly the same registered grant as the raw
+    // import commit. It cannot grant the route itself.
+    assign import_commit_origin = live && !retired_q && !result_store_q ? commit_origin : '0;
 
     // True raw terminals and bank observations only reach their selected
     // owner. Later faults may close its new commands, not a booked route.

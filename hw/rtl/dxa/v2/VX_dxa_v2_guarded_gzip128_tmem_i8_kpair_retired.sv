@@ -13,6 +13,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [GUARD_TAG_BITS-1:0] READ_TAG = GUARD_TAG_BITS'(8'hd0),
+    parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
 ) (
@@ -70,6 +71,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
     output wire st_ack_ready,
     input  tile_store_ack_t st_ack,
     input  tile_full_commit_t full_write_commit,
+    input  tile_commit_origin_t full_write_origin,
 
     output wire ld_valid,
     input  wire ld_ready,
@@ -138,6 +140,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
     tile_store_t owner_st[2];
     tile_store_ack_t owner_ack[2];
     tile_full_commit_t owner_commit[2];
+    tile_commit_origin_t import_commit_origin;
     tile_load_t owner_ld[2];
     tile_load_rsp_t owner_ld_rsp[2];
     wire [TMEM_TAG_W-1:0] paid_import_tag;
@@ -180,13 +183,15 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
         .owner_st_valid, .owner_st_ready, .owner_st, .owner_ack_valid, .owner_ack_ready, .owner_ack,
         .owner_commit, .st_valid(st_req_valid), .st_ready(st_req_ready), .st(st_req),
         .ack_valid(st_ack_valid), .ack_ready(st_ack_ready), .ack(st_ack), .commit(full_write_commit),
+        .commit_origin(full_write_origin), .import_commit_origin,
         .owner_ld_valid, .owner_ld_ready, .owner_ld, .owner_ld_rsp_valid, .owner_ld_rsp_ready,
         .owner_ld_rsp, .ld_valid, .ld_ready, .ld(ld_req), .ld_rsp_valid, .ld_rsp_ready, .ld_rsp
     );
 
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair #(
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH),
-        .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
+        .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE),
+        .REQUIRE_IMPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
     ) u_import_compute (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
         .terminal_take(joint_terminal), .terminal_epoch, .terminal_ready(terminal_import_ready),
@@ -206,7 +211,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
         .source_protocol_fault,
         .st_req_valid(owner_st_valid[0]), .st_req_ready(owner_st_ready[0]), .st_req(owner_st[0]),
         .st_ack_valid(owner_ack_valid[0]), .st_ack_ready(owner_ack_ready[0]), .st_ack(owner_ack[0]),
-        .full_write_commit(owner_commit[0]),
+        .full_write_commit(owner_commit[0]), .full_write_origin(import_commit_origin),
         .ld_valid(owner_ld_valid[0]), .ld_ready(owner_ld_ready[0]), .ld_req(owner_ld[0]),
         .ld_rsp_valid(owner_ld_rsp_valid[0]), .ld_rsp_ready(owner_ld_rsp_ready[0]), .ld_rsp(owner_ld_rsp[0]),
         .compute_valid(compute_valid && can_offer_compute), .compute_ready(compute_ready_native),

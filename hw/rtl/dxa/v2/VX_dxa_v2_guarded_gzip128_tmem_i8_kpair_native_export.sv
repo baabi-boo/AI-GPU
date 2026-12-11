@@ -170,7 +170,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export
         .guard_rsp_error, .guard_protocol_fault, .source_protocol_fault, .write_destination_route,
         .readback_destination_route, .route_fault, .st_req_valid, .st_req_ready,
         .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
-        .full_write_commit, .ld_valid, .ld_ready, .ld_req,
+        .full_write_commit, .full_write_origin('0), .ld_valid, .ld_ready, .ld_req,
         .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .compute_valid,
         .compute_ready, .tile_terminal_allow, .write_store_terminal_allow, .readback_terminal_allow,
         .compute_epoch, .compute_desc_id, .ld_terminal_allow, .array_terminal_allow,

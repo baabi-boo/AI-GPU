@@ -4211,6 +4211,53 @@ wave16-dxa-guarded-cold-second-stock-lease:
 	printf 'P231 second stock lease simulator: %s\n' "$$binary"; \
 	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_stock_lease.py" --binary "$$binary" --output "$$out/file-proof"
 
+# Positive mounted proof at the exact stock origin-qualified import setting.
+.PHONY: wave16-dxa-guarded-cold-import-write-origin
+wave16-dxa-guarded-cold-import-write-origin:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	    --require-import-write-origin --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
+	    --output "$$out" --verilator "$$v"); \
+	printf 'P234 stock origin-qualified import simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_stock_lease.py" --binary "$$binary" --output "$$out/file-proof"
+
+# Focused owner protection and unchanged baseline, distinct from the mounted proof.
+.PHONY: wave16-tmem-import-write-origin-owner
+wave16-tmem-import-write-origin-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	outroot="$(CURDIR)/$@"; mkdir -p "$$outroot"; \
+	out=$$(mktemp -d "$$outroot/run.XXXXXX"); \
+	"$$v" --version >"$$out/verilator.log"; grep -Fq 'Verilator 5.050 ' "$$out/verilator.log"; \
+	top=tb_p159_gzip128_import_fault_owner; \
+	for mode in 0 1; do \
+	    mkdir "$$out/$$mode"; \
+	    OBJCACHE= "$$v" --binary --timing -j 1 -Wall --assert -DASSERTIONS --language 1800-2012 \
+	        "--top-module" "$$top" --Mdir "$$out/$$mode/obj" "-GREQUIRE_WRITE_ORIGIN=1'b$$mode" \
+	        "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/de/VX_de_gzip128_tmem_import_owner.sv" \
+	        "$$dv/$$top.sv" >"$$out/$$mode/build.log" 2>&1; \
+	    "$$out/$$mode/obj/V$$top" >"$$out/$$mode/native.log" 2>&1; \
+	done; \
+	grep -Fx 'PASS p159_gzip128_import_fault_owner checks=315 scenarios=14' "$$out/0/native.log"; \
+	grep -Fx 'PASS p159_gzip128_import_fault_owner checks=460 scenarios=19' "$$out/1/native.log"; \
+	top=tb_p160_retire_route; \
+	OBJCACHE= "$$v" --binary --timing -j 1 -Wall --assert -DASSERTIONS --language 1800-2012 \
+	    --top-module "$$top" --Mdir "$$out/route-obj" \
+	    "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv" "$$dv/$$top.sv" >"$$out/route-build.log" 2>&1; \
+	"$$out/route-obj/V$$top" >"$$out/route-native.log" 2>&1; \
+	grep -Fx 'PASS p160_retire_route checks=87' "$$out/route-native.log"; \
+	printf 'P234 stock origin-qualified import owner: %s\n' "$$out"
+
 wave16-dxa-second-stock-lease-authority:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"

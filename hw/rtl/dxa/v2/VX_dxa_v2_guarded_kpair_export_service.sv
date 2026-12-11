@@ -15,6 +15,7 @@ module VX_dxa_v2_guarded_kpair_export_service
     parameter bit ALLOW_VERIFIED_READ_ERROR_CLOSE = 1'b0,
     parameter bit ALLOW_EXPORT_WRITE_MEDIA_CLOSE = 1'b0,
     parameter bit ENABLE_HOST_RESULT = 1'b0,
+    parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer HBM_ADDR_WIDTH = 25,
     localparam integer GUARD_TAG_BITS = 8,
@@ -76,6 +77,7 @@ module VX_dxa_v2_guarded_kpair_export_service
     output wire st_ack_ready,
     input  tile_store_ack_t st_ack,
     input  tile_full_commit_t full_write_commit,
+    input  tile_commit_origin_t full_write_origin,
 
     output wire ld_valid,
     input  wire ld_ready,
@@ -215,7 +217,8 @@ module VX_dxa_v2_guarded_kpair_export_service
         retirement_protocol_fault || grant_protocol_fault || export_protocol_fault;
 
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_native_export_core #(
-        .ADDR_WIDTH(ADDR_WIDTH), .READ_TAG(READ_TAG), .ENABLE_WRITE_WINDOW_CLOSE(1'b1), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE)
+        .ADDR_WIDTH(ADDR_WIDTH), .READ_TAG(READ_TAG), .ENABLE_WRITE_WINDOW_CLOSE(1'b1), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE),
+        .REQUIRE_IMPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
     ) u_export (
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
         .terminal_take, .terminal_epoch, .terminal_ready,
@@ -234,7 +237,7 @@ module VX_dxa_v2_guarded_kpair_export_service
         .guard_rsp_tag(guard_rsp_tag[2:0]), .guard_rsp_data(guard_rsp_data[2:0]), .guard_rsp_corrected(guard_rsp_corrected[2:0]), .guard_rsp_error(guard_rsp_error[2:0]), .guard_protocol_fault(guard_protocol_fault[2:0]),
         .source_protocol_fault,
         .st_req_valid, .st_req_ready, .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
-        .full_write_commit, .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp,
+        .full_write_commit, .full_write_origin, .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp,
         .compute_valid, .compute_ready, .compute_epoch, .compute_desc_id, .ld_terminal_allow, .array_terminal_allow,
         .tile_terminal_allow, .write_store_terminal_allow, .readback_terminal_allow,
         .write_destination_route, .readback_destination_route, .route_fault,
