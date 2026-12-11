@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P238 release tree has 137,674 verified
-production lines and 326,120 separate verification lines. The configured
-second stock result writeback and cancellation proof ran at [`00ce716`](https://github.com/baabi-boo/AI-GPU/commit/00ce716a4fcc541ce04a60c8ec4d8e2293c0df1b). The earlier
+Wave 16 is **in progress**. This P239 release tree has 138,041 verified
+production lines and 326,347 separate verification lines. The configured
+second stock result-row readback proof ran at [`ea2db63`](https://github.com/baabi-boo/AI-GPU/commit/ea2db63a6c11da9cc3f153a805434715b22a1093). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P239: Read back the second computed row from stock tensor memory
+
+The [second stock result-row readback](evidence/b2-wave-16/w16-dxa-cold-second-result-readback.json) paid one actual modeled stock load after P238's paid store. Its 64 bytes matched the prior stock-store data and independent arithmetic for all 16 signed I32 values. The explicit pre-native abort, retired tag and CRC rejection did not reach the second result-row load. Only the original 64-byte result was emitted to stdout. This did not add a second result destination, HBM transfer or host packet. See [the exact replay guide](dxa-cold-second-result-readback.md).
 
 ## P238: Store the second computed result in stock tensor memory
 

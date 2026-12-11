@@ -5,8 +5,10 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **137,674 / 500,000 production lines** (27.53%) and **326,120 separate verification lines**.
-The configured second stock result writeback and cancellation proof ran at [`00ce716`](https://github.com/baabi-boo/AI-GPU/commit/00ce716a4fcc541ce04a60c8ec4d8e2293c0df1b).
+This release tree counts **138,041 / 500,000 production lines** (27.61%) and **326,347 separate verification lines**.
+The configured second stock result-row readback proof ran at [`ea2db63`](https://github.com/baabi-boo/AI-GPU/commit/ea2db63a6c11da9cc3f153a805434715b22a1093).
+The [second stock result-row readback](evidence/b2-wave-16/w16-dxa-cold-second-result-readback.json) paid one actual modeled stock load after P238's paid store. Its 64 bytes matched the prior stock-store data and independent arithmetic for all 16 signed I32 values. The explicit pre-native abort, retired tag and CRC rejection did not reach the second result-row load. Only the original 64-byte result was emitted to stdout. This did not add a second result destination, HBM transfer or host packet. See [the exact replay guide](dxa-cold-second-result-readback.md).
+
 The [second stock result writeback](evidence/b2-wave-16/w16-dxa-cold-second-result-writeback.json) paid a stock store acknowledgement and all eight origin-qualified bank bits for the 64-byte second result. All 16 signed I32 values matched independent arithmetic. The exact pre-native abort paid once without a new compute or store; the only successful stdout payload remains the original first result. No second-result HBM transfer or second host output was tested. See [the exact replay guide](dxa-cold-second-result-writeback.md).
 
 The [second native compute](evidence/b2-wave-16/w16-dxa-cold-second-native-compute.json) matched independent arithmetic for all 16 signed I32 values. An exact explicit abort paid one held local cancellation before native execution, with zero new native compute work. Earlier stock readback still paid. The only successful host output is the unchanged first 64-byte result. See [the exact replay guide](dxa-cold-second-native-compute.md).
