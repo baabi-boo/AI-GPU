@@ -16,6 +16,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_PAID_SOURCE_RETIRE = 1'b0,
     parameter bit ENABLE_PAID_BOOT_REARM = 1'b0,
     parameter bit ENABLE_SECOND_STOCK_LEASE = 1'b0,
+    parameter bit ENABLE_SECOND_IMPORT = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
@@ -60,6 +61,24 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire [1:0] prepare_rsp_status, prepare_rsp_stock_seen,
     output wire tmem_status_e prepare_rsp_alloc_status, prepare_rsp_query_status,
 
+
+    // A distinct import-only context; neither first-job publication nor
+    // its result slot may observe this second descriptor or receipt.
+    input wire second_import_valid,
+    output wire second_import_ready,
+    input wire [7:0] second_import_tag,
+    input wire [31:0] second_import_epoch, second_import_bytes,
+    input wire [ADDR_WIDTH-1:0] second_import_base,
+    input wire [1:0] second_import_codec,
+    input wire second_import_crc_present,
+    input wire [31:0] second_import_crc32,
+    output wire second_import_rsp_valid,
+    input wire second_import_rsp_ready,
+    output wire [7:0] second_import_rsp_tag,
+    output wire [31:0] second_import_rsp_epoch,
+    output wire [1:0] second_import_rsp_status, second_import_tmem_paid,
+    output wire [1:0][7:0] second_import_write_mask,
+    output wire second_import_published,
 
     input  wire import_valid,
     output wire import_ready,
@@ -274,7 +293,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire retire_fault, stock_boot_mount_fire;
     wire second_stock_valid, second_stock_ready, second_stock_fault;
     assign prepare_ready = setup_scope_open ? stock_prepare_ready : second_stock_ready;
-    assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault;
+    wire second_import_fault, first_terminal_closed_observed;
+    assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault || second_import_fault;
 
     if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
         if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
@@ -435,6 +455,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
 
     if (ENABLE_PAID_LEASE_RETIRE && ENABLE_HOST_RESULT) begin : g_paid_retire
         logic terminal_closed_q, physical_quiet_q, base_fault_q, stock_retire_offer_q;
+        assign first_terminal_closed_observed = terminal_closed_q;
         logic [31:0] stock_retire_id_q;
         wire lower_offer, lower_drained;
         wire [31:0] observer_lower_id;
@@ -487,11 +508,190 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             initial $fatal(1,"paid lease retirement requires the host result");
         end
         assign setup_scope_open = !ENABLE_PAID_LEASE_RETIRE;
+        assign first_terminal_closed_observed = 1'b0;
         assign {terminal_take,terminal_epoch,retire_valid,retire_drained,retire_id,retire_rsp_ready,
                 lease_retire_rsp_valid,lease_retire_rsp_id,lease_retire_rsp_epoch,lease_retire_rsp_desc,
                 lease_retire_rsp_status,lease_retire_rsp_stock_seen,retire_fault} = '0;
         wire unused_retire = &{1'b0,terminal_ready,retire_ready,retire_rsp_valid,retire_rsp_id,
                                  retire_rsp_status,retire_rsp_stock_seen,lease_retire_rsp_ready};
+    end
+
+    wire [1:0] first_guard_req_valid, first_guard_req_ready;
+    wire [1:0][1:0] first_guard_req_op, first_guard_rsp_op;
+    wire [1:0][24:0] first_guard_req_beat;
+    wire [1:0][7:0] first_guard_req_tag, first_guard_rsp_tag;
+    wire [1:0][511:0] first_guard_req_data, first_guard_rsp_data;
+    wire [1:0][63:0] first_guard_req_strobe;
+    wire [1:0] first_guard_rsp_valid, first_guard_rsp_ready, first_guard_rsp_corrected, first_guard_rsp_error;
+    wire first_st_req_valid, first_st_req_ready, first_st_ack_valid, first_st_ack_ready;
+    tile_store_t first_st_req;
+    tile_store_ack_t first_st_ack;
+    tile_full_commit_t first_full_commit;
+    tile_commit_origin_t first_full_origin;
+
+    localparam bit SECOND_IMPORT_CONFIGURED = ENABLE_SECOND_STOCK_LEASE
+        && ENABLE_PAID_BOOT_REARM && ENABLE_PAID_SOURCE_RETIRE && ENABLE_PAID_LEASE_RETIRE
+        && ENABLE_HOST_RESULT && REQUIRE_IMPORT_WRITE_ORIGIN && RAW_RECORD_PROFILE == 3;
+    if (ENABLE_SECOND_IMPORT && !SECOND_IMPORT_CONFIGURED) begin : g_bad_second_import_options
+        initial $fatal(1,"second import requires the paid lifecycle, stock origin and selectable codec");
+    end
+    // Invalid combinations remain electrically inactive even if a
+    // downstream synthesis tool ignores the simulation diagnostic.
+    if (ENABLE_SECOND_IMPORT && SECOND_IMPORT_CONFIGURED) begin : g_second_import
+        wire route_live, route_fault_local, admission_fault, second_job_valid, second_job_ready;
+        wire owner_fault, reader_fault, unused_owner_state;
+        wire [1:0] second_guard_fault;
+        wire [31:0] second_job_epoch, second_job_bytes, second_job_crc, unused_prepare_id;
+        wire [47:0] second_job_base;
+        wire [7:0] second_job_tag;
+        wire [1:0] second_job_codec;
+        wire second_job_crc_present;
+        wire path_input_fault = memory_fabric_fault || tmem_path_fault || retire_fault || second_stock_fault;
+        assign second_import_fault = route_fault_local || admission_fault || owner_fault
+            || reader_fault || (|second_guard_fault);
+
+        VX_dxa_v2_second_cold_import_admission u_admission (
+            .clk, .reset, .independent_fault(path_input_fault || route_fault_local),
+            .first_import_take(import_job_valid && import_job_ready),
+            .first_epoch(import_job_epoch), .first_tag(import_job_tag), .second_boot_lifetime,
+            .second_lease_confirmed(second_stock_lease_confirmed),
+            .confirmed_boot_id(second_stock_lease_boot_id), .confirmed_prepare_id(second_stock_lease_prepare_id),
+            .allocation_live, .import_route_idle(route_live),
+            .desc_valid(second_import_valid), .desc_ready(second_import_ready),
+            .desc_epoch(second_import_epoch), .desc_bytes(second_import_bytes), .desc_tag(second_import_tag),
+            .desc_base(second_import_base), .desc_codec(second_import_codec),
+            .desc_crc_present(second_import_crc_present), .desc_crc(second_import_crc32),
+            .job_ready(second_job_ready), .job_valid(second_job_valid), .job_epoch(second_job_epoch),
+            .job_bytes(second_job_bytes), .job_prepare_id(unused_prepare_id), .job_crc(second_job_crc),
+            .job_tag(second_job_tag), .job_base(second_job_base), .job_codec(second_job_codec),
+            .job_crc_present(second_job_crc_present), .protocol_fault(admission_fault)
+        );
+
+        wire [1:0] owner_st_valid, owner_st_ready, owner_ack_valid, owner_ack_ready;
+        tile_store_t owner_store[2];
+        tile_store_ack_t owner_ack[2];
+        tile_full_commit_t owner_commit[2];
+        tile_commit_origin_t owner_origin[2];
+        wire [1:0][1:0] owner_guard_req_valid, owner_guard_req_ready, owner_guard_rsp_valid, owner_guard_rsp_ready;
+        wire [1:0][1:0][1:0] owner_guard_req_op, owner_guard_rsp_op;
+        wire [1:0][1:0][24:0] owner_guard_req_beat;
+        wire [1:0][1:0][7:0] owner_guard_req_tag, owner_guard_rsp_tag;
+        wire [1:0][1:0][511:0] owner_guard_req_data, owner_guard_rsp_data;
+        wire [1:0][1:0][63:0] owner_guard_req_strobe;
+        wire [1:0][1:0] owner_guard_rsp_corrected, owner_guard_rsp_error;
+
+        assign owner_st_valid[0] = first_st_req_valid;
+        assign first_st_req_ready = owner_st_ready[0];
+        assign owner_store[0] = first_st_req;
+        assign first_st_ack_valid = owner_ack_valid[0];
+        assign owner_ack_ready[0] = first_st_ack_ready;
+        assign first_st_ack = owner_ack[0];
+        assign first_full_commit = owner_commit[0];
+        assign first_full_origin = owner_origin[0];
+        assign owner_guard_req_valid[0] = first_guard_req_valid;
+        assign first_guard_req_ready = owner_guard_req_ready[0];
+        assign owner_guard_req_op[0] = first_guard_req_op;
+        assign owner_guard_req_beat[0] = first_guard_req_beat;
+        assign owner_guard_req_tag[0] = first_guard_req_tag;
+        assign owner_guard_req_data[0] = first_guard_req_data;
+        assign owner_guard_req_strobe[0] = first_guard_req_strobe;
+        assign first_guard_rsp_valid = owner_guard_rsp_valid[0];
+        assign owner_guard_rsp_ready[0] = first_guard_rsp_ready;
+        assign first_guard_rsp_op = owner_guard_rsp_op[0];
+        assign first_guard_rsp_tag = owner_guard_rsp_tag[0];
+        assign first_guard_rsp_data = owner_guard_rsp_data[0];
+        assign first_guard_rsp_corrected = owner_guard_rsp_corrected[0];
+        assign first_guard_rsp_error = owner_guard_rsp_error[0];
+
+        VX_dxa_v2_second_cold_import_route u_route (
+            .clk, .reset, .first_terminal_closed(first_terminal_closed_observed),
+            .second_lease_confirmed(second_stock_lease_confirmed), .independent_fault(path_input_fault),
+            .first_load_valid(ld_valid), .stock_load_rsp_valid(ld_rsp_valid),
+            .second_route_live(route_live), .protocol_fault(route_fault_local),
+            .owner_st_valid, .owner_ack_ready, .owner_st_ready, .owner_ack_valid, .owner_store,
+            .owner_ack, .owner_commit, .owner_origin, .stock_st_valid(st_req_valid),
+            .stock_st_ready(st_req_ready), .stock_store(st_req), .stock_ack_valid(st_ack_valid),
+            .stock_ack_ready(st_ack_ready), .stock_ack(st_ack), .stock_commit(full_write_commit),
+            .stock_origin(full_write_origin), .owner_guard_req_valid, .owner_guard_rsp_ready,
+            .owner_guard_req_ready, .owner_guard_rsp_valid, .owner_guard_req_op, .owner_guard_req_beat,
+            .owner_guard_req_tag, .owner_guard_req_data, .owner_guard_req_strobe, .owner_guard_rsp_op,
+            .owner_guard_rsp_tag, .owner_guard_rsp_data, .owner_guard_rsp_corrected, .owner_guard_rsp_error,
+            .guard_req_valid(guard_req_valid[1:0]), .guard_rsp_ready(guard_rsp_ready[1:0]),
+            .guard_req_ready(guard_req_ready[1:0]), .guard_rsp_valid(guard_rsp_valid[1:0]),
+            .guard_req_op(guard_req_op[1:0]), .guard_req_beat(guard_req_beat[1:0]), .guard_req_tag(guard_req_tag[1:0]),
+            .guard_req_data(guard_req_data[1:0]), .guard_req_strobe(guard_req_strobe[1:0]),
+            .guard_rsp_op(guard_rsp_op[1:0]), .guard_rsp_tag(guard_rsp_tag[1:0]), .guard_rsp_data(guard_rsp_data[1:0]),
+            .guard_rsp_corrected(guard_rsp_corrected[1:0]), .guard_rsp_error(guard_rsp_error[1:0])
+        );
+
+        VX_dxa_v2_guarded_gzip128_tmem_i8_kpair #(
+            .READ_TAG(8'hc0), .RAW_RECORD_PROFILE(3), .REQUIRE_IMPORT_WRITE_ORIGIN(1'b1), .ENABLE_COMPUTE(1'b0)
+        ) u_owner (
+            .clk, .reset, .allocation_live(allocation_live && route_live),
+            .tmem_protocol_fault(path_input_fault || route_fault_local || admission_fault),
+            .import_valid(second_job_valid), .import_ready(second_job_ready),
+            .import_tag(second_job_tag), .import_epoch(second_job_epoch),
+            .import_base(second_job_base), .import_bytes(second_job_bytes),
+            .import_window_base(32'h240), .import_window_end(32'h300),
+            .source_terminal_allow(1'b1), .gzip_terminal_allow(1'b1),
+            .record_terminal_allow(1'b1), .store_terminal_allow(1'b1),
+            .result_valid(second_import_rsp_valid), .result_ready(second_import_rsp_ready),
+            .result_tag(second_import_rsp_tag), .result_epoch(second_import_rsp_epoch),
+            .result_status(second_import_rsp_status), .result_tmem_paid(second_import_tmem_paid),
+            .result_write_mask(second_import_write_mask), .published(second_import_published),
+            `UNUSED_PIN(result_de_status), `UNUSED_PIN(result_de_paid), `UNUSED_PIN(result_gzip_status),
+            `UNUSED_PIN(result_raw_error), `UNUSED_PIN(result_source_prefix_corrected),
+            `UNUSED_PIN(result_row_qualified), `UNUSED_PIN(result_tmem_status), `UNUSED_PIN(published_epoch),
+            `UNUSED_PIN(import_busy), `UNUSED_PIN(import_parked), .import_protocol_fault(owner_fault),
+            .guard_req_valid(owner_guard_req_valid[1]), .guard_req_ready(owner_guard_req_ready[1]),
+            .guard_req_op(owner_guard_req_op[1]), .guard_req_beat(owner_guard_req_beat[1]),
+            .guard_req_tag(owner_guard_req_tag[1]), .guard_req_data(owner_guard_req_data[1]),
+            .guard_req_strobe(owner_guard_req_strobe[1]), .guard_rsp_valid(owner_guard_rsp_valid[1]),
+            .guard_rsp_ready(owner_guard_rsp_ready[1]), .guard_rsp_op(owner_guard_rsp_op[1]),
+            .guard_rsp_tag(owner_guard_rsp_tag[1]), .guard_rsp_data(owner_guard_rsp_data[1]),
+            .guard_rsp_corrected(owner_guard_rsp_corrected[1]), .guard_rsp_error(owner_guard_rsp_error[1]),
+            .guard_protocol_fault(second_guard_fault), .source_protocol_fault(reader_fault),
+            .st_req_valid(owner_st_valid[1]), .st_req_ready(owner_st_ready[1]), .st_req(owner_store[1]),
+            .st_ack_valid(owner_ack_valid[1]), .st_ack_ready(owner_ack_ready[1]), .st_ack(owner_ack[1]),
+            .full_write_commit(owner_commit[1]), .full_write_origin(owner_origin[1]),
+            `UNUSED_PIN(ld_valid), .ld_ready(1'b0), `UNUSED_PIN(ld_req),
+            .ld_rsp_valid(1'b0), `UNUSED_PIN(ld_rsp_ready), .ld_rsp('0),
+            .compute_valid(1'b0), `UNUSED_PIN(compute_ready), .compute_epoch('0), .compute_desc_id('0),
+            .ld_terminal_allow(1'b0), .array_terminal_allow(1'b0), `UNUSED_PIN(tile_valid), .tile_ready(1'b0),
+            `UNUSED_PIN(tile_epoch), `UNUSED_PIN(tile_desc_id), `UNUSED_PIN(tile_status), `UNUSED_PIN(tile_data),
+            `UNUSED_PIN(tile_flags), `UNUSED_PIN(tile_ld_paid), `UNUSED_PIN(tile_ld_ecc_ce), `UNUSED_PIN(tile_ld_ecc_ue),
+            `UNUSED_PIN(tile_uop_paid), `UNUSED_PIN(tile_ld_status), `UNUSED_PIN(tile_array_paid),
+            `UNUSED_PIN(compute_busy), `UNUSED_PIN(compute_parked), .compute_protocol_fault(unused_owner_state),
+            .import_expected_crc32(second_job_crc), `UNUSED_PIN(result_verified_raw_codec_paid),
+            `UNUSED_PIN(result_verified_raw_codec_status), `UNUSED_PIN(result_verified_raw_decoder_paid),
+            `UNUSED_PIN(result_verified_raw_decoder_status), .import_codec(second_job_codec),
+            .import_crc_present(second_job_crc_present), `UNUSED_PIN(result_record_codec),
+            .terminal_take(1'b0), .terminal_epoch('0), `UNUSED_PIN(terminal_ready)
+        );
+    end else begin : g_no_second_import
+        assign {second_import_ready,second_import_rsp_valid,second_import_rsp_tag,second_import_rsp_epoch,
+            second_import_rsp_status,second_import_tmem_paid,second_import_write_mask,
+            second_import_published,second_import_fault} = '0;
+        wire unused_secondary = &{1'b0, second_import_valid, second_import_tag, second_import_epoch,
+            second_import_bytes, second_import_base, second_import_codec, second_import_crc_present,
+            second_import_crc32, second_import_rsp_ready, first_terminal_closed_observed};
+        assign {st_req_valid,st_req,st_ack_ready} = {first_st_req_valid,first_st_req,first_st_ack_ready};
+        assign {first_st_req_ready,first_st_ack_valid,first_st_ack} = {st_req_ready,st_ack_valid,st_ack};
+        assign {first_full_commit,first_full_origin} = {full_write_commit,full_write_origin};
+        assign guard_req_valid[1:0] = first_guard_req_valid;
+        assign first_guard_req_ready = guard_req_ready[1:0];
+        assign guard_req_op[1:0] = first_guard_req_op;
+        assign guard_req_beat[1:0] = first_guard_req_beat;
+        assign guard_req_tag[1:0] = first_guard_req_tag;
+        assign guard_req_data[1:0] = first_guard_req_data;
+        assign guard_req_strobe[1:0] = first_guard_req_strobe;
+        assign first_guard_rsp_valid = guard_rsp_valid[1:0];
+        assign guard_rsp_ready[1:0] = first_guard_rsp_ready;
+        assign first_guard_rsp_op = guard_rsp_op[1:0];
+        assign first_guard_rsp_tag = guard_rsp_tag[1:0];
+        assign first_guard_rsp_data = guard_rsp_data[1:0];
+        assign first_guard_rsp_corrected = guard_rsp_corrected[1:0];
+        assign first_guard_rsp_error = guard_rsp_error[1:0];
     end
 
     VX_dxa_v2_guarded_kpair_export_service #(
@@ -514,16 +714,16 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .result_de_status, .result_de_paid, .result_gzip_status, .result_raw_error,
         .result_source_prefix_corrected, .result_tmem_paid, .result_row_qualified, .result_tmem_status,
         .result_write_mask, .published, .published_epoch, `UNUSED_PIN(import_busy), `UNUSED_PIN(import_parked),
-        .import_protocol_fault, .guard_req_valid(guard_req_valid[3:0]), .guard_req_ready(guard_req_ready[3:0]),
-        .guard_req_op(guard_req_op[3:0]), .guard_req_beat(guard_req_beat[3:0]),
-        .guard_req_tag(guard_req_tag[3:0]), .guard_req_data(guard_req_data[3:0]),
-        .guard_req_strobe(guard_req_strobe[3:0]), .guard_rsp_valid(guard_rsp_valid[3:0]),
-        .guard_rsp_ready(guard_rsp_ready[3:0]), .guard_rsp_op(guard_rsp_op[3:0]),
-        .guard_rsp_tag(guard_rsp_tag[3:0]), .guard_rsp_data(guard_rsp_data[3:0]),
-        .guard_rsp_corrected(guard_rsp_corrected[3:0]), .guard_rsp_error(guard_rsp_error[3:0]),
+        .import_protocol_fault, .guard_req_valid({guard_req_valid[3:2],first_guard_req_valid}), .guard_req_ready({guard_req_ready[3:2],first_guard_req_ready}),
+        .guard_req_op({guard_req_op[3:2],first_guard_req_op}), .guard_req_beat({guard_req_beat[3:2],first_guard_req_beat}),
+        .guard_req_tag({guard_req_tag[3:2],first_guard_req_tag}), .guard_req_data({guard_req_data[3:2],first_guard_req_data}),
+        .guard_req_strobe({guard_req_strobe[3:2],first_guard_req_strobe}), .guard_rsp_valid({guard_rsp_valid[3:2],first_guard_rsp_valid}),
+        .guard_rsp_ready({guard_rsp_ready[3:2],first_guard_rsp_ready}), .guard_rsp_op({guard_rsp_op[3:2],first_guard_rsp_op}),
+        .guard_rsp_tag({guard_rsp_tag[3:2],first_guard_rsp_tag}), .guard_rsp_data({guard_rsp_data[3:2],first_guard_rsp_data}),
+        .guard_rsp_corrected({guard_rsp_corrected[3:2],first_guard_rsp_corrected}), .guard_rsp_error({guard_rsp_error[3:2],first_guard_rsp_error}),
         .guard_protocol_fault, .source_protocol_fault, `UNUSED_PIN(write_destination_route),
-        `UNUSED_PIN(readback_destination_route), .route_fault, .st_req_valid, .st_req_ready, .st_req,
-        .st_ack_valid, .st_ack_ready, .st_ack, .full_write_commit, .full_write_origin, .ld_valid, .ld_ready, .ld_req,
+        `UNUSED_PIN(readback_destination_route), .route_fault, .st_req_valid(first_st_req_valid), .st_req_ready(first_st_req_ready), .st_req(first_st_req),
+        .st_ack_valid(first_st_ack_valid), .st_ack_ready(first_st_ack_ready), .st_ack(first_st_ack), .full_write_commit(first_full_commit), .full_write_origin(first_full_origin), .ld_valid, .ld_ready, .ld_req,
         .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .compute_valid, .compute_ready, .tile_terminal_allow(1'b1),
         .write_store_terminal_allow(1'b1), .readback_terminal_allow(1'b1), .compute_epoch, .compute_desc_id,
         .ld_terminal_allow(1'b1), .array_terminal_allow(1'b1), .write_rsp_valid, .write_rsp_ready,

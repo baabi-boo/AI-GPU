@@ -30,9 +30,23 @@ int main(int argc,char** argv) {
     FrameCheck frame_check;
     frame_check.codec=sim::configured_frame_codec();
     bool explicitly_selected=false;
+#ifdef AIGPU_DXA_SECOND_IMPORT
+    const char* second_input=nullptr;
+    bool second_retired_tag=false;
+#endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
+#ifdef AIGPU_DXA_SECOND_IMPORT
+        if(!second_input && i+1<argc-1 && std::strcmp(token,"--second-gzip-input")==0) {
+            second_input=argv[++i];
+            continue;
+        }
+        if(!second_retired_tag && std::strcmp(token,"--second-retired-tag-control")==0) {
+            second_retired_tag=true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_STOCK_WRITE_ERROR_CLOSE
         if(!inject && std::strcmp(token,"--fail-destination-write")==0) {
             inject=true;
@@ -110,7 +124,24 @@ int main(int argc,char** argv) {
     }
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
     const auto scenario=inject ? sim::MediaScenario::fail_destination_write : sim::MediaScenario::clean;
-    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario,slot,frame_check);
+    std::optional<sim::SecondImportCase> second;
+#ifdef AIGPU_DXA_SECOND_IMPORT
+    std::array<std::uint8_t,max_frame_bytes+1> next_frame{};
+    if(second_input) {
+        std::ifstream next(second_input,std::ios::binary);
+        next.read(reinterpret_cast<char*>(next_frame.data()),static_cast<std::streamsize>(next_frame.size()));
+        const auto count=next.gcount();
+        if(!next.is_open() || next.bad() || count<1 || std::size_t(count)>max_frame_bytes) {
+            std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
+            return 1;
+        }
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag};
+    } else if(second_retired_tag) {
+        std::fprintf(stderr,"second retired tag control requires --second-gzip-input\n");
+        return 1;
+    }
+#endif
+    const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario,slot,frame_check,second);
     const ImportReport* imported=result.paid_reports[2] ? std::get_if<ImportReport>(&*result.paid_reports[2]) : nullptr;
     const VerifyReport* verified=result.paid_reports[6] ? std::get_if<VerifyReport>(&*result.paid_reports[6]) : nullptr;
     auto* status_stream=want_payload ? stderr : stdout;
@@ -165,6 +196,15 @@ int main(int argc,char** argv) {
                      result.held_second_stock_lease_samples,unsigned(proof.id),unsigned(proof.status),
                      unsigned(proof.stock_seen),unsigned(proof.alloc_status),unsigned(proof.query_status),
                      unsigned(result.second_stock_lease_timed_out));
+    }
+    if(second) {
+        const auto proof=result.paid_second_import.value_or(sim::SecondImportReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_IMPORT accepted=%u paid=%u held=%u "
+                    "epoch=%u tag=%u status=%u tmem_paid=%u write_mask=%u timeout=%u lease_live=%u\n",
+                     unsigned(result.second_import_accepted),unsigned(result.paid_second_import.has_value()),
+                     result.held_second_import_samples,unsigned(proof.epoch),unsigned(proof.tag),
+                     unsigned(proof.status),unsigned(proof.paid),unsigned(proof.write_mask),
+                     unsigned(result.second_import_timed_out),unsigned(result.second_import_lease_live));
     }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",

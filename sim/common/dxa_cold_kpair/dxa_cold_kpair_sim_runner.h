@@ -25,6 +25,18 @@ struct LeaseRetireReceipt {
     std::uint8_t descriptor, status, stock_seen;
 };
 
+struct SecondImportCase {
+    const std::uint8_t* bytes=nullptr;
+    std::size_t length=0;
+    FrameCheck check{};
+    bool use_retired_tag=false;
+};
+struct SecondImportReceipt {
+    std::uint32_t epoch;
+    std::uint8_t tag, status, paid;
+    std::uint16_t write_mask;
+};
+
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -55,6 +67,11 @@ struct RunResult {
     unsigned held_second_stock_lease_samples=0;
     bool second_stock_lease_live=false;
     bool second_stock_lease_timed_out=false;
+    std::optional<SecondImportReceipt> paid_second_import;
+    unsigned held_second_import_samples=0;
+    bool second_import_accepted=false;
+    bool second_import_timed_out=false;
+    bool second_import_lease_live=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;
@@ -70,7 +87,8 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles=11,
                          std::uint32_t cycle_budget=20'000,
                          MediaScenario=MediaScenario::clean,
-                         DestinationSlot=DestinationSlot::primary,FrameCheck={});
+                         DestinationSlot=DestinationSlot::primary,FrameCheck={},
+                         std::optional<SecondImportCase> second={});
 
 } // namespace vortex::dxa::cold_kpair::sim
 #endif

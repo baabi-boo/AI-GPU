@@ -14,6 +14,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
     parameter integer HBM_ADDR_WIDTH = 25,
     parameter integer GUARD_TAG_BITS = 8,
     parameter logic [GUARD_TAG_BITS-1:0] READ_TAG = GUARD_TAG_BITS'(8'hd0),
+    parameter bit ENABLE_COMPUTE = 1'b1,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
     localparam integer WINDOW_BITS = HBM_ADDR_WIDTH + 7
@@ -283,43 +284,57 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
         .protocol_fault(import_protocol_fault)
     );
 
-    wire uop_valid, uop_ready, out_valid, out_ready;
-    wire tcu_v2_uop_t uop;
-    wire [3:0][255:0] a_tile, b_tile;
-    wire [3:0][7:0] scale_a, scale_b;
-    wire [3:0][3:0][31:0] c_tile, d_tile;
-    wire [3:0][31:0] bias;
-    wire [TCU_V2_DESC_ID_W-1:0] array_desc_id;
-    wire tcu_v2_fp_flags_t array_flags;
-    // The exclusive port contract is warp 2. A malformed returned warp
-    // taints the live consumer, but never permits new work.
-    wire wrong_load_warp = ld_rsp_valid && ld_rsp.warp_id !== 5'd2;
-    wire consumer_fault = path_fault || import_protocol_fault || wrong_load_warp;
+    if (ENABLE_COMPUTE) begin : g_compute
+        wire uop_valid, uop_ready, out_valid, out_ready;
+        wire tcu_v2_uop_t uop;
+        wire [3:0][255:0] a_tile, b_tile;
+        wire [3:0][7:0] scale_a, scale_b;
+        wire [3:0][3:0][31:0] c_tile, d_tile;
+        wire [3:0][31:0] bias;
+        wire [TCU_V2_DESC_ID_W-1:0] array_desc_id;
+        wire tcu_v2_fp_flags_t array_flags;
+        // The exclusive port contract is warp 2. A malformed returned warp
+        // taints the live consumer, but never permits new work.
+        wire wrong_load_warp = ld_rsp_valid && ld_rsp.warp_id !== 5'd2;
+        wire consumer_fault = path_fault || import_protocol_fault || wrong_load_warp;
 
-    VX_dxa_v2_tmem_i8_kpair_consumer u_compute (
-        .clk, .reset, .published, .published_epoch, .source_protocol_fault(consumer_fault),
-        .cmd_valid(compute_valid), .cmd_ready(compute_ready), .cmd_epoch(compute_epoch),
-        .cmd_desc_id(compute_desc_id), .rsp_valid(tile_valid), .rsp_ready(tile_ready), .rsp_epoch(tile_epoch),
-        .rsp_desc_id(tile_desc_id), .rsp_status(tile_status), .rsp_d_tile(tile_data), .rsp_flags(tile_flags),
-        .rsp_ld_paid(tile_ld_paid), .rsp_ld_status(tile_ld_status), .rsp_ld_ecc_ce(tile_ld_ecc_ce),
-        .rsp_ld_ecc_ue(tile_ld_ecc_ue), .rsp_uop_paid(tile_uop_paid), .rsp_array_paid(tile_array_paid),
-        .busy(compute_busy), .parked(compute_parked), .protocol_fault(compute_protocol_fault),
-        .ld_terminal_allow, .array_terminal_allow,
-        .ld_valid, .ld_ready, .ld_tag(ld_req.tag), .ld_row(ld_req.row), .ld_col(ld_req.col),
-        .ld_rsp_valid, .ld_rsp_ready, .ld_rsp_tag(ld_rsp.tag), .ld_rsp_status(ld_rsp.status),
-        .ld_rsp_data(ld_rsp.data), .ld_rsp_lane_mask(ld_rsp.lane_mask), .ld_rsp_last(ld_rsp.last),
-        .ld_rsp_ecc_ce(ld_rsp.ecc_ce), .ld_rsp_ecc_ue(ld_rsp.ecc_ue),
-        .uop_valid, .uop_ready, .uop_in(uop), .a_tile_in(a_tile), .b_tile_in(b_tile),
-        .scale_a_in(scale_a), .scale_b_in(scale_b), .c_tile_in(c_tile), .bias_in(bias),
-        .out_valid, .out_ready, .d_tile_out(d_tile), .out_desc_id(array_desc_id), .flags_out(array_flags)
-    );
+        VX_dxa_v2_tmem_i8_kpair_consumer u_compute (
+            .clk, .reset, .published, .published_epoch, .source_protocol_fault(consumer_fault),
+            .cmd_valid(compute_valid), .cmd_ready(compute_ready), .cmd_epoch(compute_epoch),
+            .cmd_desc_id(compute_desc_id), .rsp_valid(tile_valid), .rsp_ready(tile_ready), .rsp_epoch(tile_epoch),
+            .rsp_desc_id(tile_desc_id), .rsp_status(tile_status), .rsp_d_tile(tile_data), .rsp_flags(tile_flags),
+            .rsp_ld_paid(tile_ld_paid), .rsp_ld_status(tile_ld_status), .rsp_ld_ecc_ce(tile_ld_ecc_ce),
+            .rsp_ld_ecc_ue(tile_ld_ecc_ue), .rsp_uop_paid(tile_uop_paid), .rsp_array_paid(tile_array_paid),
+            .busy(compute_busy), .parked(compute_parked), .protocol_fault(compute_protocol_fault),
+            .ld_terminal_allow, .array_terminal_allow,
+            .ld_valid, .ld_ready, .ld_tag(ld_req.tag), .ld_row(ld_req.row), .ld_col(ld_req.col),
+            .ld_rsp_valid, .ld_rsp_ready, .ld_rsp_tag(ld_rsp.tag), .ld_rsp_status(ld_rsp.status),
+            .ld_rsp_data(ld_rsp.data), .ld_rsp_lane_mask(ld_rsp.lane_mask), .ld_rsp_last(ld_rsp.last),
+            .ld_rsp_ecc_ce(ld_rsp.ecc_ce), .ld_rsp_ecc_ue(ld_rsp.ecc_ue),
+            .uop_valid, .uop_ready, .uop_in(uop), .a_tile_in(a_tile), .b_tile_in(b_tile),
+            .scale_a_in(scale_a), .scale_b_in(scale_b), .c_tile_in(c_tile), .bias_in(bias),
+            .out_valid, .out_ready, .d_tile_out(d_tile), .out_desc_id(array_desc_id), .flags_out(array_flags)
+        );
 
-    VX_tcu_v2_systolic_top #(.ARRAY_M(4), .ARRAY_N(4), .ARRAY_K(8)) u_array (
-        .clk, .reset, .uop_valid, .uop_ready, .uop_in(uop), .a_tile_in(a_tile), .b_tile_in(b_tile),
-        .scale_a_in(scale_a), .scale_b_in(scale_b), .c_tile_in(c_tile), .bias_in(bias),
-        .out_valid, .out_ready, .d_tile_out(d_tile), .out_desc_id(array_desc_id), .flags_out(array_flags),
-        `UNUSED_PIN(busy), `UNUSED_PIN(active_cycles_out)
-    );
+        VX_tcu_v2_systolic_top #(.ARRAY_M(4), .ARRAY_N(4), .ARRAY_K(8)) u_array (
+            .clk, .reset, .uop_valid, .uop_ready, .uop_in(uop), .a_tile_in(a_tile), .b_tile_in(b_tile),
+            .scale_a_in(scale_a), .scale_b_in(scale_b), .c_tile_in(c_tile), .bias_in(bias),
+            .out_valid, .out_ready, .d_tile_out(d_tile), .out_desc_id(array_desc_id), .flags_out(array_flags),
+            `UNUSED_PIN(busy), `UNUSED_PIN(active_cycles_out)
+        );
+    end else begin : g_import_only
+        // A second import-only context cannot consume stock LD responses
+        // or mint a compute event. Any unsolicited load response goes
+        // to the diagnostic output, never to an import receipt.
+        assign {compute_ready, tile_valid, tile_epoch, tile_desc_id, tile_status,
+                tile_data, tile_flags, tile_ld_paid, tile_ld_ecc_ce, tile_ld_ecc_ue,
+                tile_uop_paid, tile_ld_status, tile_array_paid, compute_busy,
+                compute_parked, ld_valid, ld_req, ld_rsp_ready} = '0;
+        assign compute_protocol_fault = (reset === 1'b0)
+            && ((compute_valid !== 1'b0) || (ld_rsp_valid !== 1'b0));
+        wire unused_compute_inputs = &{1'b0, compute_epoch, compute_desc_id,
+            tile_ready, ld_terminal_allow, array_terminal_allow, ld_ready, ld_rsp};
+    end
 
 `ifdef ASSERTIONS
     assert property (@(posedge clk) disable iff (reset) launch |-> allocation_live);

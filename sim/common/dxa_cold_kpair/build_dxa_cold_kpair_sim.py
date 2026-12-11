@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False):
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=117 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=119 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -93,6 +93,11 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         host_definitions.append("-DAIGPU_DXA_SECOND_STOCK_LEASE=1")
     if require_import_write_origin:
         parameters.append("-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+    if second_import:
+        if not (second_stock_lease and require_import_write_origin and raw_profile==3):
+            raise ValueError("second import needs the confirmed stock lease, store origin and selectable codec")
+        parameters.append("-GENABLE_SECOND_IMPORT=1'b1")
+        host_definitions.append("-DAIGPU_DXA_SECOND_IMPORT=1")
     if second_slot:
         parameters.append("-GENABLE_SECOND_RESULT_SLOT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_SLOT=1")
@@ -181,6 +186,8 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
                  model_members=members,header_sha256=h(obj/(MODEL+".h")),elf_sha256=h(exe),commands=commands)
     if require_import_write_origin:
         receipt["require_import_write_origin"]=True
+    if second_import:
+        receipt["second_import"]=True
     (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
     print(exe)
 
@@ -199,10 +206,11 @@ def main():
     p.add_argument("--paid-lease-retire",action="store_true",help="pay the stock lease close after the original result")
     p.add_argument("--require-import-write-origin",action="store_true",
                    help="qualify guarded import with the real stock store origin sideband")
+    p.add_argument("--second-import",action="store_true",help="enable one second guarded import")
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import)
 
 
 if __name__=="__main__":

@@ -4298,3 +4298,41 @@ wave16-tmem-stock-write-origin:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@bash "$(VORTEX_HOME)/hw/dv/hbm_de/run_p233_stock_origin_proof.sh" \
 	    "$(W16_VERILATOR)" "$(W16_IVERILOG)" "$(W16_VVP)" "$(CURDIR)"
+
+# The second import is a separate receipt on the paid second boot and lease.
+.PHONY: wave16-dxa-guarded-cold-second-import wave16-dxa-second-import-boundary
+wave16-dxa-guarded-cold-second-import:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	    --require-import-write-origin --second-import --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
+	    --output "$$out" --verilator "$$v"); \
+	printf 'P235 second guarded import simulator: %s\n' "$$binary"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_import.py" --binary "$$binary" --output "$$out/file-proof"
+
+wave16-dxa-second-import-boundary:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	top=tb_second_cold_import_admission; \
+	"$$v" --version > "$$out/tool.log"; grep -Fq 'Verilator 5.050 ' "$$out/tool.log"; \
+	"$$i" -g2012 -s "$$top" -o "$$out/admission.vvp" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_cold_import_admission.sv" "$$dv/$$top.sv" > "$$out/admission-build.log" 2>&1; \
+	"$$vp" "$$out/admission.vvp" > "$$out/admission.log" 2>&1; \
+	grep -Fx 'P235_SECOND_IMPORT_ADMISSION_PASS checks=86' "$$out/admission.log"; \
+	top=tb_second_cold_import_route; \
+	OBJCACHE= "$$v" --binary --timing -j 1 -Wall --assert -DASSERTIONS --top-module "$$top" \
+	    --Mdir "$$out/obj" "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_cold_import_route.sv" "$$dv/$$top.sv" > "$$out/route-build.log" 2>&1; \
+	"$$out/obj/V$$top" > "$$out/route.log" 2>&1; \
+	grep -Fx 'P235_SECOND_IMPORT_ROUTE_PASS checks=14' "$$out/route.log"; \
+	printf 'P235 second import boundary evidence: %s\n' "$$out"
