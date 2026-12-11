@@ -701,6 +701,59 @@ void run_second_result_readback(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_RESULT_AUTH
+void run_second_result_auth(Tile& t,backend::PhyMedia& media,RunResult& out,
+                            unsigned hold_cycles,std::uint32_t budget) {
+    const auto& row=*out.paid_second_result_readback;
+    constexpr std::uint8_t auth_tag=0xb5;
+    constexpr std::uint64_t base=0x340, end=0x380;
+    std::optional<SecondResultAuthorizationReceipt> held;
+    while(out.cycles<budget && !out.adapter_fault && !out.paid_second_result_auth) {
+        t.clk=0; drive_command(t,{}); drive_responses(t,{});
+        t.second_auth_valid=!out.second_result_auth_accepted;
+        t.second_auth_epoch=row.epoch; t.second_auth_prepare_id=row.prepare_id;
+        t.second_auth_desc=row.desc; t.second_auth_tag=auth_tag;
+        t.second_auth_rsp_ready=out.held_second_result_auth_samples>=hold_cycles;
+        drive_phy(t,media); t.eval();
+        const auto pins=sample_phy(t);
+        const bool take=t.second_auth_valid && t.second_auth_ready;
+        std::optional<SecondResultAuthorizationReceipt> report;
+        if(t.second_auth_rsp_valid)
+            report=SecondResultAuthorizationReceipt{t.second_auth_rsp_epoch,t.second_auth_rsp_prepare_id,
+                t.second_auth_rsp_desc,t.second_auth_rsp_tag,t.second_auth_rsp_status,t.second_auth_rsp_cfg_status,
+                bool(t.second_auth_rsp_cfg_paid)};
+        const bool pay=report && t.second_auth_rsp_ready;
+        const bool invalid=t.protocol_fault || t.dest_grant_live || t.second_dest_grant_live || !t.write_close_complete
+            || t.host_result_valid || !t.allocation_live || !t.second_stock_lease_confirmed
+            || t.second_stock_lease_boot_id!=row.epoch || t.second_stock_lease_prepare_id!=row.prepare_id
+            || t.second_result_readback_rsp_valid || t.second_write_rsp_valid || t.second_tile_valid
+            || (report && (!out.second_result_auth_accepted || report->epoch!=row.epoch
+                || report->prepare_id!=row.prepare_id || report->desc!=row.desc || report->tag!=auth_tag))
+            || (held && (!report || !(*report==*held)));
+        t.clk=1; t.eval(); ++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        out.accepted_commands+=unsigned(take);
+        out.sampled_report_payments+=unsigned(pay);
+        out.second_result_auth_accepted|=take;
+        out.adapter_fault|=invalid || !phy_good || !advanced;
+        if(pay && !out.adapter_fault)
+            out.paid_second_result_auth=report;
+        else if(report && !t.second_auth_rsp_ready) {
+            held=report;
+            ++out.held_second_result_auth_samples;
+        }
+    }
+    out.second_result_auth_timed_out=!out.paid_second_result_auth && out.cycles>=budget && !out.adapter_fault;
+    t.clk=0; t.second_auth_valid=0; t.second_auth_rsp_ready=0; t.eval();
+    const auto& grant=out.paid_second_result_auth;
+    out.adapter_fault|=!(grant && grant->status==0 && grant->cfg_paid && grant->cfg_status==0)
+        || !t.second_dest_grant_live || t.second_dest_grant_epoch!=row.epoch
+        || t.second_dest_grant_base!=base || t.second_dest_grant_end!=end
+        || t.second_auth_ready || t.second_auth_rsp_valid || t.dest_grant_live || t.host_result_valid || t.protocol_fault;
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -773,6 +826,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #else
     if(second && second->result_readback && !second->writeback) return out;
 #endif
+#ifndef AIGPU_DXA_SECOND_RESULT_AUTH
+    if(second && second->authorize_result) return out;
+#else
+    if(second && second->authorize_result && (!second->result_readback || slot!=DestinationSlot::primary)) return out;
+#endif
     // The selected HDL codec is fixed at build time. Reject a different
     // descriptor before constructing any simulated endpoint or clock.
     if(!selectable_frame_codec() && check.codec!=configured_frame_codec()) return out;
@@ -830,6 +888,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_RESULT_READBACK
     t.second_result_readback_valid=0; t.second_result_readback_epoch=0; t.second_result_readback_prepare_id=0;
     t.second_result_readback_desc_id=0; t.second_result_readback_tag=0; t.second_result_readback_rsp_ready=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_RESULT_AUTH
+    t.second_auth_valid=0; t.second_auth_epoch=0; t.second_auth_prepare_id=0;
+    t.second_auth_desc=0; t.second_auth_tag=0; t.second_auth_rsp_ready=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -1106,6 +1168,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
        && !out.adapter_fault)
         run_second_result_readback(t,media,out,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_RESULT_AUTH
+    if(second && second->authorize_result && out.paid_second_result_readback
+       && out.paid_second_result_readback->status==0 && !out.adapter_fault)
+        run_second_result_auth(t,media,out,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -1118,7 +1185,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||

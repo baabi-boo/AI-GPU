@@ -211,7 +211,8 @@ module VX_dxa_v2_hbm_result_write_grant_core #(
                     auth_end_q <= auth_end;
                     auth_tag_q <= auth_tag;
                     auth_status_q <= auth_geometry ? OK : BAD_AUTH;
-                    state_q <= auth_geometry ? OFFER_CFG : HOLD;
+                    if (auth_geometry) state_q <= OFFER_CFG;
+                    else state_q <= HOLD;
                 end else if (fault) begin
                     state_q <= PARK;
                 end

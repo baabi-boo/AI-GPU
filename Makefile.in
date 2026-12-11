@@ -4454,3 +4454,48 @@ wave16-dxa-second-writeback-terminal:
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic -I"$(VORTEX_HOME)/sw/runtime/include" \
 	  "$$src/test_second_writeback_terminal.cpp" -o "$$out/terminal"; \
 	"$$out/terminal"
+
+.PHONY: wave16-dxa-second-result-auth wave16-dxa-second-result-auth-owner
+wave16-dxa-second-result-auth:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
+	  --output "$$out" --verilator "$$v"); \
+	printf 'P240 second guarded result authorization simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_auth.py" --binary "$$elf" --output "$$out/file-proof"
+
+wave16-dxa-second-result-auth-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl/dxa/v2"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	top=tb_second_result_write_authority; results="$(CURDIR)/$@"; \
+	mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	"$$i" -g2012 -s "$$top" -o "$$out/unit.vvp" "$$rtl/VX_dxa_v2_hbm_result_write_grant_core.sv" \
+	   "$$rtl/VX_dxa_v2_hbm_result_write_grant.sv" "$$rtl/VX_dxa_v2_second_result_write_authority.sv" \
+	   "$$dv/$$top.sv" > "$$out/build.log" 2>&1; \
+	"$$vp" "$$out/unit.vvp" > "$$out/unit.log" 2>&1; \
+	grep -Fx 'P240_SECOND_RESULT_WRITE_AUTHORITY_PASS checks=77' "$$out/unit.log"
+
+.PHONY: wave16-dxa-second-result-auth-window
+wave16-dxa-second-result-auth-window:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	top=tb_second_result_actual_window; results="$(CURDIR)/$@"; \
+	mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	"$$i" -g2012 -s "$$top" -o "$$out/window.vvp" "$$rtl/dxa/v2/VX_dxa_v2_hbm_result_write_grant_core.sv" \
+	   "$$rtl/dxa/v2/VX_dxa_v2_hbm_result_write_grant.sv" "$$rtl/dxa/v2/VX_dxa_v2_second_result_write_authority.sv" \
+	   "$$rtl/hbm3e/VX_hbm3e_guarded_window_port.sv" "$$dv/$$top.sv" >"$$out/build.log" 2>&1; \
+	"$$vp" "$$out/window.vvp" >"$$out/window.log" 2>&1; \
+	grep -Fx 'P240_ACTUAL_SECOND_RESULT_WINDOW_PASS checks=25' "$$out/window.log"

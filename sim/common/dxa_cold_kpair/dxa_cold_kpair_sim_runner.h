@@ -35,6 +35,7 @@ struct SecondImportCase {
     bool abort_compute=false;
     bool writeback=false;
     bool result_readback=false;
+    bool authorize_result=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -87,6 +88,16 @@ struct SecondResultReadbackReceipt {
             && uncorrectable==b.uncorrectable && bytes==b.bytes;
     }
 };
+struct SecondResultAuthorizationReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint8_t desc, tag, status, cfg_status;
+    bool cfg_paid;
+
+    bool operator==(const SecondResultAuthorizationReceipt& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && desc==b.desc && tag==b.tag
+            && status==b.status && cfg_status==b.cfg_status && cfg_paid==b.cfg_paid;
+    }
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -136,6 +147,9 @@ struct RunResult {
     unsigned held_second_result_readback_samples=0;
     bool second_result_readback_accepted=false, second_result_readback_timed_out=false;
     bool second_result_readback_fault_retired=false;
+    std::optional<SecondResultAuthorizationReceipt> paid_second_result_auth;
+    unsigned held_second_result_auth_samples=0;
+    bool second_result_auth_accepted=false, second_result_auth_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

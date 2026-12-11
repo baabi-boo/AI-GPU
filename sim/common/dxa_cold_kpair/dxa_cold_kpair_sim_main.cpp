@@ -34,12 +34,18 @@ int main(int argc,char** argv) {
     const char* second_input=nullptr;
     bool second_retired_tag=false;
     bool readback=false;
-    bool compute=false, abort_compute=false, writeback=false, result_readback=false;
+    bool compute=false, abort_compute=false, writeback=false, result_readback=false, authorize_result=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_RESULT_AUTH
+        if(!authorize_result && std::strcmp(token,"--second-result-auth")==0) {
+            authorize_result=true; result_readback=true; writeback=true; compute=true; readback=true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_RESULT_READBACK
         if(!result_readback && std::strcmp(token,"--second-result-readback")==0) {
             result_readback=true; writeback=true; compute=true; readback=true;
@@ -165,7 +171,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -295,6 +301,15 @@ int main(int argc,char** argv) {
         if(result.paid_second_result_readback && proof.status==0)
             for(const auto byte:proof.bytes) std::fprintf(status_stream,"%02x",unsigned(byte));
         std::fprintf(status_stream,"\n");
+    }
+    if(second && second->authorize_result) {
+        const auto proof=result.paid_second_result_auth.value_or(sim::SecondResultAuthorizationReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_RESULT_AUTH accepted=%u paid=%u held=%u "
+            "epoch=%u prepare_id=%u desc=%u tag=%u status=%u cfg_paid=%u cfg_status=%u timeout=%u\n",
+            unsigned(result.second_result_auth_accepted),unsigned(result.paid_second_result_auth.has_value()),
+            result.held_second_result_auth_samples,unsigned(proof.epoch),unsigned(proof.prepare_id),
+            unsigned(proof.desc),unsigned(proof.tag),unsigned(proof.status),unsigned(proof.cfg_paid),
+            unsigned(proof.cfg_status),unsigned(result.second_result_auth_timed_out));
     }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",

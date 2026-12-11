@@ -21,6 +21,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_COMPUTE = 1'b0,
     parameter bit ENABLE_SECOND_WRITEBACK = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_READBACK = 1'b0,
+    parameter bit ENABLE_SECOND_RESULT_AUTH = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
@@ -143,6 +144,20 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output tmem_status_e second_result_readback_rsp_ld_status,
     output wire second_result_readback_rsp_ce, second_result_readback_rsp_ue,
     output wire [511:0] second_result_readback_rsp_bytes,
+
+    input wire second_auth_valid,
+    output wire second_auth_ready,
+    input wire [31:0] second_auth_epoch, second_auth_prepare_id,
+    input wire [7:0] second_auth_desc, second_auth_tag,
+    output wire second_auth_rsp_valid,
+    input wire second_auth_rsp_ready,
+    output wire [31:0] second_auth_rsp_epoch, second_auth_rsp_prepare_id,
+    output wire [7:0] second_auth_rsp_desc, second_auth_rsp_tag,
+    output wire [1:0] second_auth_rsp_status, second_auth_rsp_cfg_status,
+    output wire second_auth_rsp_cfg_paid,
+    output wire second_dest_grant_live,
+    output wire [31:0] second_dest_grant_epoch,
+    output wire [63:0] second_dest_grant_base, second_dest_grant_end,
 
     input  wire import_valid,
     output wire import_ready,
@@ -309,6 +324,17 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [4:0][511:0] guard_req_data, guard_rsp_data;
     wire [4:0][63:0] guard_req_strobe;
     wire [4:0] guard_rsp_corrected, guard_rsp_error;
+    wire old_write_req_valid, old_write_req_ready, old_write_rsp_valid, old_write_rsp_ready;
+    wire [1:0] old_write_req_op, old_write_rsp_op;
+    wire [24:0] old_write_req_beat;
+    wire [7:0] old_write_req_tag, old_write_rsp_tag;
+    wire [511:0] old_write_req_data, old_write_rsp_data;
+    wire [63:0] old_write_req_strobe;
+    wire old_write_rsp_corrected, old_write_rsp_error;
+    wire old_destination_revoke_paid;
+    wire [31:0] old_destination_revoke_epoch;
+    wire [63:0] old_destination_revoke_base, old_destination_revoke_end;
+    wire second_auth_fault;
     wire [2:0] guard_protocol_fault;
     wire [1:0] phy_protocol_fault, refresh_overdue;
     wire backend_fault, source_protocol_fault;
@@ -380,7 +406,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire second_compute_route_live;
     assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault
         || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault
-        || second_writeback_fault || result_row_fault;
+        || second_writeback_fault || result_row_fault || second_auth_fault;
 
     if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
         if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
@@ -626,6 +652,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         && ENABLE_SECOND_IMPORT && SECOND_IMPORT_CONFIGURED;
     localparam bit SECOND_WRITEBACK_CONFIGURED = ENABLE_SECOND_WRITEBACK && SECOND_COMPUTE_CONFIGURED;
     localparam bit SECOND_RESULT_READBACK_CONFIGURED = ENABLE_SECOND_RESULT_READBACK && SECOND_WRITEBACK_CONFIGURED;
+    localparam bit SECOND_RESULT_AUTH_CONFIGURED = ENABLE_SECOND_RESULT_AUTH && SECOND_RESULT_READBACK_CONFIGURED
+        && !ENABLE_SECOND_RESULT_SLOT;
+    if (ENABLE_SECOND_RESULT_AUTH && !SECOND_RESULT_AUTH_CONFIGURED) begin : g_bad_second_result_auth_options
+        initial $fatal(1, "second authorization needs paid second result readback and a fixed primary first destination");
+    end
     if (ENABLE_SECOND_RESULT_READBACK && !SECOND_RESULT_READBACK_CONFIGURED) begin : g_bad_result_readback_options
         initial $fatal(1, "the second result readback requires paid second native writeback");
     end
@@ -1181,6 +1212,154 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             second_result_readback_rsp_ready};
     end
 
+    if (SECOND_RESULT_AUTH_CONFIGURED) begin : g_second_result_auth
+        logic host_seen_q, verified_seen_q, install_seen_q, revoke_seen_q, first_paid_q;
+        logic old_quiet_q, second_window_q, route_fault_q;
+        logic [31:0] host_epoch_q, verified_epoch_q, install_epoch_q, revoke_epoch_q;
+        logic [63:0] host_dst_q, revoke_base_q, revoke_end_q;
+        logic [7:0] install_tag_q;
+        logic [6:0] verified_bytes_q;
+
+        wire old_quiet = first_terminal_closed_observed && write_close_complete
+            && (dest_grant_live===1'b0) && (old_write_req_valid===1'b0)
+            && (guard_rsp_valid[2]===1'b0) && (guard_req_valid[3]===1'b0)
+            && (guard_rsp_valid[3]===1'b0);
+        wire first_close_qualified;
+        wire first_candidate = !first_paid_q && host_seen_q && verified_seen_q
+            && install_seen_q && revoke_seen_q && host_epoch_q===install_epoch_q
+            && host_epoch_q===verified_epoch_q && host_epoch_q===revoke_epoch_q
+            && host_dst_q===64'h300 && revoke_base_q===64'h300 && revoke_end_q===64'h340
+            && verified_bytes_q===7'd64 && old_quiet && old_quiet_q
+            && {base_protocol_fault,host_result_protocol_fault,retire_fault,second_stock_fault,result_row_fault}==='0;
+        wire window_selected = reset===1'b0 && second_window_q;
+        wire second_window_req_valid, second_window_rsp_ready;
+        wire [1:0] second_window_req_op;
+        wire [24:0] second_window_req_beat;
+        wire [7:0] second_window_req_tag;
+        wire [511:0] second_window_req_data;
+        wire [63:0] second_window_req_strobe;
+        wire cfg_valid, cfg_ready, cfg_enable, cfg_allow_read, cfg_allow_write;
+        wire [31:0] cfg_base, cfg_end;
+        wire [7:0] cfg_tag,cfg_rsp_tag;
+        wire cfg_rsp_valid,cfg_rsp_ready;
+        wire [1:0] cfg_rsp_status;
+        wire authority_fault, window_fault, auth_scoped_ready;
+
+        // Old and new window adapters never overlap on the physical lane.
+        // Once switched, an unsolicited old write can only report a fault.
+        assign guard_req_valid[2] = window_selected ? second_window_req_valid : old_write_req_valid;
+        assign guard_req_op[2] = window_selected ? second_window_req_op : old_write_req_op;
+        assign guard_req_beat[2] = window_selected ? second_window_req_beat : old_write_req_beat;
+        assign guard_req_tag[2] = window_selected ? second_window_req_tag : old_write_req_tag;
+        assign guard_req_data[2] = window_selected ? second_window_req_data : old_write_req_data;
+        assign guard_req_strobe[2] = window_selected ? second_window_req_strobe : old_write_req_strobe;
+        assign guard_rsp_ready[2] = window_selected ? second_window_rsp_ready : old_write_rsp_ready;
+        assign old_write_req_ready = !window_selected && guard_req_ready[2];
+        assign old_write_rsp_valid = !window_selected && guard_rsp_valid[2];
+        assign {old_write_rsp_op,old_write_rsp_tag,old_write_rsp_data,old_write_rsp_corrected,old_write_rsp_error} =
+            old_write_rsp_valid ? {guard_rsp_op[2],guard_rsp_tag[2],guard_rsp_data[2],guard_rsp_corrected[2],guard_rsp_error[2]} : '0;
+        assign second_auth_ready = window_selected && auth_scoped_ready;
+        assign second_auth_fault = authority_fault || window_fault || route_fault_q;
+        always_ff @(posedge clk) begin
+            if (reset===1'b1) begin
+                {host_seen_q,verified_seen_q,install_seen_q,revoke_seen_q,first_paid_q,
+                 old_quiet_q,second_window_q,route_fault_q,host_epoch_q,verified_epoch_q,install_epoch_q,
+                 revoke_epoch_q,host_dst_q,revoke_base_q,revoke_end_q,install_tag_q,verified_bytes_q}<='0;
+            end else if (reset===1'b0) begin
+                old_quiet_q<=old_quiet;
+                if (auth_rsp_valid===1'b1 && auth_rsp_ready===1'b1 && auth_rsp_status===2'd0
+                    && auth_rsp_cfg_paid===1'b1 && auth_rsp_cfg_status===2'd0) begin
+                    install_seen_q<=1'b1;
+                    {install_epoch_q,install_tag_q}<={auth_rsp_epoch,auth_rsp_tag};
+                end
+                if (verify_rsp_valid===1'b1 && verify_rsp_ready===1'b1 && verify_rsp_status===3'd0
+                    && verify_rsp_read_paid===1'b1 && {verify_rsp_read_error,verify_rsp_read_corrected}===2'b00) begin
+                    verified_seen_q<=1'b1;
+                    {verified_epoch_q,verified_bytes_q}<={verify_rsp_epoch,verify_rsp_verified_bytes};
+                end
+                if (host_result_valid===1'b1 && host_result_ready===1'b1) begin
+                    host_seen_q<=1'b1;
+                    {host_epoch_q,host_dst_q}<={host_result_epoch,host_result_dst};
+                end
+                if (old_destination_revoke_paid===1'b1) begin
+                    revoke_seen_q<=1'b1;
+                    {revoke_epoch_q,revoke_base_q,revoke_end_q}
+                        <={old_destination_revoke_epoch,old_destination_revoke_base,old_destination_revoke_end};
+                end
+                if (first_close_qualified) begin
+                    first_paid_q<=1'b1;
+                    second_window_q<=1'b1;
+                end
+                if (window_selected && old_write_req_valid!==1'b0) route_fault_q<=1'b1;
+            end
+        end
+
+        VX_dxa_v2_second_result_write_authority u_auth (
+            .clk, .reset, .independent_fault(memory_fabric_fault || tmem_path_fault || second_stock_fault
+                || result_row_fault || route_fault_q || window_fault),
+            .first_close_take(first_candidate), .first_close_qualified, .first_host_paid(host_seen_q),
+            .first_host_epoch(host_epoch_q), .first_close_epoch(revoke_epoch_q),
+            .first_closed_base(revoke_base_q), .first_closed_end(revoke_end_q), .first_verified_bytes(verified_bytes_q),
+            // The consumed native revoke above is exact-match-checked on
+            // the first grant's captured install tag XOR 0x3d by its owner.
+            .first_install_tag(install_tag_q), .first_revoke_tag(install_tag_q ^ 8'h3d),
+            .cfg_window_idle(window_selected && guard_rsp_valid[2]===1'b0 && second_window_req_valid===1'b0),
+            .lease_live(second_stock_lease_confirmed && allocation_live),
+            .lease_epoch(second_stock_lease_boot_id), .lease_prepare_id(second_stock_lease_prepare_id),
+            .row_take(second_result_readback_rsp_valid && second_result_readback_rsp_ready),
+            .row_epoch(second_result_readback_rsp_epoch), .row_prepare_id(second_result_readback_rsp_prepare_id),
+            .row_desc(second_result_readback_rsp_desc_id), .row_tag(second_result_readback_rsp_tag),
+            .row_status(second_result_readback_rsp_status), .row_ld_paid(second_result_readback_rsp_paid),
+            .row_ecc_ce(second_result_readback_rsp_ce), .row_ecc_ue(second_result_readback_rsp_ue),
+            .row_ld_status(second_result_readback_rsp_ld_status), .row_bytes(second_result_readback_rsp_bytes),
+            .auth_valid(window_selected && second_auth_valid), .auth_ready(auth_scoped_ready),
+            .auth_epoch(second_auth_epoch), .auth_prepare_id(second_auth_prepare_id),
+            .auth_desc(second_auth_desc), .auth_tag(second_auth_tag),
+            .cfg_terminal_allow(1'b1), .cfg_valid, .cfg_ready, .cfg_enable, .cfg_allow_read, .cfg_allow_write,
+            .cfg_window_base(cfg_base), .cfg_window_end(cfg_end), .cfg_tag, .cfg_rsp_valid, .cfg_rsp_ready, .cfg_rsp_tag,
+            .cfg_rsp_status, .auth_rsp_valid(second_auth_rsp_valid), .auth_rsp_ready(second_auth_rsp_ready),
+            .auth_rsp_epoch(second_auth_rsp_epoch), .auth_rsp_prepare_id(second_auth_rsp_prepare_id),
+            .auth_rsp_desc(second_auth_rsp_desc), .auth_rsp_tag(second_auth_rsp_tag),
+            .auth_rsp_status(second_auth_rsp_status), .auth_rsp_cfg_status(second_auth_rsp_cfg_status),
+            .auth_rsp_cfg_paid(second_auth_rsp_cfg_paid), .dest_grant_live(second_dest_grant_live),
+            .dest_grant_epoch(second_dest_grant_epoch), .dest_grant_base(second_dest_grant_base),
+            .dest_grant_end(second_dest_grant_end), .protocol_fault(authority_fault)
+        );
+
+        VX_hbm3e_guarded_window_port #(.ADDR_BITS(25), .CLIENT_TAG_BITS(8)) u_window (
+            .clk, .reset, .cfg_valid, .cfg_ready, .cfg_enable, .cfg_allow_read, .cfg_allow_write,
+            .cfg_window_base(cfg_base), .cfg_window_end(cfg_end), .cfg_tag, .cfg_rsp_valid, .cfg_rsp_ready,
+            .cfg_rsp_tag, .cfg_rsp_status,
+            // The result data path is not part of this authorization.
+            .client_req_valid(1'b0), `UNUSED_PIN(client_req_ready), .client_req_op('0), .client_req_beat('0),
+            .client_req_tag('0), .client_req_data('0), .client_req_strobe('0), `UNUSED_PIN(client_rsp_valid),
+            .client_rsp_ready(1'b0), `UNUSED_PIN(client_rsp_op), `UNUSED_PIN(client_rsp_tag), `UNUSED_PIN(client_rsp_data),
+            `UNUSED_PIN(client_rsp_corrected), `UNUSED_PIN(client_rsp_error), `UNUSED_PIN(client_rsp_status),
+            .guard_req_valid(second_window_req_valid), .guard_req_ready(window_selected && guard_req_ready[2]),
+            .guard_req_op(second_window_req_op), .guard_req_beat(second_window_req_beat),
+            .guard_req_tag(second_window_req_tag), .guard_req_data(second_window_req_data),
+            .guard_req_strobe(second_window_req_strobe),
+            .guard_rsp_valid(window_selected && guard_rsp_valid[2]), .guard_rsp_ready(second_window_rsp_ready),
+            .guard_rsp_op(guard_rsp_op[2]), .guard_rsp_tag(guard_rsp_tag[2]), .guard_rsp_data(guard_rsp_data[2]),
+            .guard_rsp_corrected(guard_rsp_corrected[2]), .guard_rsp_error(guard_rsp_error[2]), .protocol_fault(window_fault)
+        );
+    end else begin : g_no_second_result_auth
+        assign {guard_req_valid[2],guard_req_op[2],guard_req_beat[2],guard_req_tag[2],guard_req_data[2],
+             guard_req_strobe[2],guard_rsp_ready[2]} =
+            {old_write_req_valid,old_write_req_op,old_write_req_beat,old_write_req_tag,old_write_req_data,old_write_req_strobe,old_write_rsp_ready};
+        assign {old_write_req_ready,old_write_rsp_valid,old_write_rsp_op,old_write_rsp_tag,old_write_rsp_data,
+             old_write_rsp_corrected,old_write_rsp_error} =
+            {guard_req_ready[2],guard_rsp_valid[2],guard_rsp_op[2],guard_rsp_tag[2],guard_rsp_data[2],
+             guard_rsp_corrected[2],guard_rsp_error[2]};
+        assign {second_auth_fault,second_auth_ready,second_auth_rsp_valid,second_auth_rsp_epoch,
+             second_auth_rsp_prepare_id,second_auth_rsp_desc,second_auth_rsp_tag,second_auth_rsp_status,
+             second_auth_rsp_cfg_paid,second_auth_rsp_cfg_status,second_dest_grant_live,
+             second_dest_grant_epoch,second_dest_grant_base,second_dest_grant_end}='0;
+        wire unused_second_auth = &{1'b0,second_auth_valid,second_auth_epoch,second_auth_prepare_id,
+            second_auth_desc,second_auth_tag,second_auth_rsp_ready,old_destination_revoke_paid,
+            old_destination_revoke_epoch,old_destination_revoke_base,old_destination_revoke_end};
+    end
+
     VX_dxa_v2_guarded_kpair_export_service #(
         .ALLOW_VERIFIED_READ_ERROR_CLOSE(ALLOW_VERIFIED_READ_ERROR_CLOSE),
         .ALLOW_EXPORT_WRITE_MEDIA_CLOSE(ALLOW_EXPORT_WRITE_MEDIA_CLOSE),
@@ -1201,13 +1380,13 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .result_de_status, .result_de_paid, .result_gzip_status, .result_raw_error,
         .result_source_prefix_corrected, .result_tmem_paid, .result_row_qualified, .result_tmem_status,
         .result_write_mask, .published, .published_epoch, `UNUSED_PIN(import_busy), `UNUSED_PIN(import_parked),
-        .import_protocol_fault, .guard_req_valid({guard_req_valid[3:2],first_guard_req_valid}), .guard_req_ready({guard_req_ready[3:2],first_guard_req_ready}),
-        .guard_req_op({guard_req_op[3:2],first_guard_req_op}), .guard_req_beat({guard_req_beat[3:2],first_guard_req_beat}),
-        .guard_req_tag({guard_req_tag[3:2],first_guard_req_tag}), .guard_req_data({guard_req_data[3:2],first_guard_req_data}),
-        .guard_req_strobe({guard_req_strobe[3:2],first_guard_req_strobe}), .guard_rsp_valid({guard_rsp_valid[3:2],first_guard_rsp_valid}),
-        .guard_rsp_ready({guard_rsp_ready[3:2],first_guard_rsp_ready}), .guard_rsp_op({guard_rsp_op[3:2],first_guard_rsp_op}),
-        .guard_rsp_tag({guard_rsp_tag[3:2],first_guard_rsp_tag}), .guard_rsp_data({guard_rsp_data[3:2],first_guard_rsp_data}),
-        .guard_rsp_corrected({guard_rsp_corrected[3:2],first_guard_rsp_corrected}), .guard_rsp_error({guard_rsp_error[3:2],first_guard_rsp_error}),
+        .import_protocol_fault, .guard_req_valid({guard_req_valid[3],old_write_req_valid,first_guard_req_valid}), .guard_req_ready({guard_req_ready[3],old_write_req_ready,first_guard_req_ready}),
+        .guard_req_op({guard_req_op[3],old_write_req_op,first_guard_req_op}), .guard_req_beat({guard_req_beat[3],old_write_req_beat,first_guard_req_beat}),
+        .guard_req_tag({guard_req_tag[3],old_write_req_tag,first_guard_req_tag}), .guard_req_data({guard_req_data[3],old_write_req_data,first_guard_req_data}),
+        .guard_req_strobe({guard_req_strobe[3],old_write_req_strobe,first_guard_req_strobe}), .guard_rsp_valid({guard_rsp_valid[3],old_write_rsp_valid,first_guard_rsp_valid}),
+        .guard_rsp_ready({guard_rsp_ready[3],old_write_rsp_ready,first_guard_rsp_ready}), .guard_rsp_op({guard_rsp_op[3],old_write_rsp_op,first_guard_rsp_op}),
+        .guard_rsp_tag({guard_rsp_tag[3],old_write_rsp_tag,first_guard_rsp_tag}), .guard_rsp_data({guard_rsp_data[3],old_write_rsp_data,first_guard_rsp_data}),
+        .guard_rsp_corrected({guard_rsp_corrected[3],old_write_rsp_corrected,first_guard_rsp_corrected}), .guard_rsp_error({guard_rsp_error[3],old_write_rsp_error,first_guard_rsp_error}),
         .guard_protocol_fault, .source_protocol_fault, `UNUSED_PIN(write_destination_route),
         `UNUSED_PIN(readback_destination_route), .route_fault, .st_req_valid(first_st_req_valid), .st_req_ready(first_st_req_ready), .st_req(first_st_req),
         .st_ack_valid(first_st_ack_valid), .st_ack_ready(first_st_ack_ready), .st_ack(first_st_ack), .full_write_commit(first_full_commit), .full_write_origin(first_full_origin), .ld_valid(first_ld_valid), .ld_ready(first_ld_ready), .ld_req(first_ld_req),
@@ -1231,7 +1410,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .export_rsp_write_paid, .export_rsp_write_status, .export_rsp_write_error, .export_rsp_write_corrected,
         `UNUSED_PIN(export_busy), `UNUSED_PIN(export_parked), .export_protocol_fault,
         .write_close_terminal_allow(1'b1), `UNUSED_PIN(write_close_busy), .write_close_complete,
-        .close_identity_fault, .verify_cmd_valid, .verify_cmd_ready, .verify_cmd_epoch, .verify_cmd_desc_id,
+        .close_identity_fault, .actual_destination_revoke_paid(old_destination_revoke_paid),
+        .actual_destination_revoke_epoch(old_destination_revoke_epoch),
+        .actual_destination_revoke_base(old_destination_revoke_base),
+        .actual_destination_revoke_end(old_destination_revoke_end), .verify_cmd_valid, .verify_cmd_ready, .verify_cmd_epoch, .verify_cmd_desc_id,
         .verify_cmd_export_tag, .verify_cmd_tag, .verify_cmd_dst(booked_destination), .verify_cfg_terminal_allow(1'b1),
         .verify_read_terminal_allow(1'b1), .verify_rsp_valid, .verify_rsp_ready, .verify_rsp_epoch,
         .verify_rsp_desc_id, .verify_rsp_export_tag, .verify_rsp_tag, .verify_rsp_dst, .verify_rsp_status,

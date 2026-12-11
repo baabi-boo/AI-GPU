@@ -156,6 +156,9 @@ module VX_dxa_v2_guarded_kpair_export_service
 
     input  wire write_close_terminal_allow,
     output wire write_close_busy, write_close_complete, close_identity_fault,
+    output wire actual_destination_revoke_paid,
+    output wire [31:0] actual_destination_revoke_epoch,
+    output wire [63:0] actual_destination_revoke_base, actual_destination_revoke_end,
     input  wire verify_cmd_valid,
     output wire verify_cmd_ready,
     input  wire [31:0] verify_cmd_epoch,
@@ -208,6 +211,10 @@ module VX_dxa_v2_guarded_kpair_export_service
     wire [63:0] close_source_base, close_source_end, close_dest_base, close_dest_end;
     wire [63:0] p212_source_base, p212_source_end, p212_dest_base, p212_dest_end;
     wire [63:0] close_paid_dest_base, close_paid_dest_end;
+    assign actual_destination_revoke_paid = write_close_cfg_pay;
+    assign actual_destination_revoke_epoch = close_paid_epoch;
+    assign actual_destination_revoke_base = close_paid_dest_base;
+    assign actual_destination_revoke_end = close_paid_dest_end;
 
     // The external memory fault must not depend on outputs of this service.
     // The passive binder and verifier only observe the old transport. Neither
