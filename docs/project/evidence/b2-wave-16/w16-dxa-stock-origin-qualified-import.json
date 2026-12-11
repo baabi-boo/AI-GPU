@@ -1,0 +1,174 @@
+{
+  "manifest_sha256": "abe2984446b0313824f037fd42c4fddd56802090bec8dcc47a664c9aea14fdb2",
+  "mounted_compatibility": {
+    "boot": {
+      "actual_opens": 123,
+      "archive_sha256": "5f8a3e0694d3eb9ac3ba432e2c01e75bfc6fd25ba9abca7d347ecb8fedbd97f3",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-boot-rearm.json",
+      "baseline_source_sha": "6ff3ea5c309f360c191fbbce7ea73bb18da879b2",
+      "build_receipt_sha256": "8ade72b2daa00892fca3c914ba09bd969f0fc38343dce57fd85813141adecec7",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "8068b07ac9ed6899645c4065e64a225bb73e96caf55d2fc64d00e59c73422f0b",
+      "opened_sources_log_sha256": "4af934ac3030e07d4604fadd5d342594089233788422384ab026e8b7952fc1f7",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "5303a056da47e4e34492e85456ad134a3df3a49a2a451d1dbe649f283336ada5",
+      "run_log_sha256": "c9dba63d1b4105efdfeff3f429f849524886f82a3a5f2d111539857fbea36968"
+    },
+    "default": {
+      "actual_opens": 123,
+      "archive_sha256": "96138f1670da54c92b582fc1726087a6fca86041e7eee1d35575e2cce642c565",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-kpair-host-sim.json",
+      "baseline_source_sha": "f3562e6b8e82654b1c6230ee71b4ca5d259a1d9c",
+      "build_receipt_sha256": "5e1b6da75d71f593330d6ccd7a91e78dbd5d8c7278e5ff48f0abbd7864d7fba3",
+      "case_records_equal_to_baseline": true,
+      "cases": 2,
+      "elf_sha256": "1bd5520dab3fd540f026b25b87f081b354cf351da0b2bd1ea3e26ceedc89c8d7",
+      "opened_sources_log_sha256": "421803a19c18f3de74a499ed480d817426b5583cf76814fce6d2b49dbddc8781",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "16725743ca48493cdd399346729d5fa18e17023f77f9d7b07a2abdd3289e3066",
+      "run_log_sha256": "24ba95f13808fdc14f11276d42be2319c67a00d6ce0678502dc008a2af9cb992"
+    },
+    "lease": {
+      "actual_opens": 123,
+      "archive_sha256": "35a22b93c3ce432781b4ff54ccb9526b5f9d4d8123bb8dc3702002aaf588d4a7",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-result-lease-retire.json",
+      "baseline_source_sha": "371f736bfd818bad414bd30460c494c7c29a0d05",
+      "budget_control": {
+        "elf_sha256": "3ae7eed1768b20555c8f76073cd6bcbe22f549cbede5665a2431ab937e0e8c90",
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "log_sha256": "79f75e0e99628d8810c1b262bcb6585a16009ecb267e1810623ef81448e18255",
+        "marker": "P227_LEASE_CLOSE_BUDGET_PASS cycles=968 original_paid=1 close_paid=0 timeout=1"
+      },
+      "build_receipt_sha256": "de17b0f140e2946b207d6b78bc3387ad5eeda532e941bbb14d76ecc3964e5b41",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "afd3ada6549b30e1e4523031a739fc958683022cc0b813b6ab00c901ecb05fd5",
+      "opened_sources_log_sha256": "03b8032f85447fd71f3b88380c6a88760e2a7da10f8744803936bca2f9f969d1",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "fd7b519427cd4846c72e9dfb9e7b4b1782416a0285194c9d59d118a80e4c8ea0",
+      "run_log_sha256": "dfcdc46daa0611f7e256e822ce47daceb487644d8914276c4bf0e30cf839d9dd"
+    },
+    "second": {
+      "actual_opens": 123,
+      "archive_sha256": "8d72577e76481a9070622a018a7c67f1fdc00870f75ca623e68a6300e9e54d9b",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json",
+      "baseline_source_sha": "7c28e115bd2739dd2a0d7065f51b6af6b38c8e07",
+      "build_receipt_sha256": "f871f89f0abf4b70d6e9ece9f6115173e7efbe50944facbd6104b94c61d32cca",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "82df94b7f9a76914d116a34c797521b9727fd042812455836a652763af23741f",
+      "opened_sources_log_sha256": "1b38dbd970f0b757cc0b4847a5107ec1d49d37a92541190f488758282aff72db",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "cb1f2e40a63206202d2f52351909e6c4b1f098eab51f8ab26139bffbf64e95b1",
+      "run_log_sha256": "5eba868af5b14e51ab6e50fc209fa6c908af4b33f7b493dca8a311c22a09b078"
+    },
+    "selectable": {
+      "actual_opens": 123,
+      "archive_sha256": "da36013205c0f723b996868b85eb7fadb58fe9a03067ddfc2406ec60e308f67f",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-selectable-cold-codec-record.json",
+      "baseline_source_sha": "c2c6614f2eccfe200de23f2af2700eb936315e11",
+      "build_receipt_sha256": "fecbb9f1b5c5665cf6ac9abb94faaa9543a945d8a74126e4fc90c064d68a018a",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "49c63fc17565cffe1bb0b7cd8dec93dc4324779560cb05bebe8b65ec9b177336",
+      "invalid_cli_records_equal_to_baseline": 4,
+      "opened_sources_log_sha256": "f671a710aad4201be0db103cdcb63084c06cecdae18021a492beca503faf98ed",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "92421f1fc60331f9254ba00b4e7ce78a63d40fd44b9cef9959b5acbbdf8e221c",
+      "run_log_sha256": "eaf4bcb0eafe62bd690d23c42d1c43c87d836a6853dac91bd0832d225918ae63"
+    },
+    "source": {
+      "actual_opens": 123,
+      "archive_sha256": "20862458b3c5a09783b353123a9c4b689773d0613b02bdf97a9a08d5fe8ec38b",
+      "baseline_evidence": "docs/project/evidence/b2-wave-16/w16-dxa-cold-paid-source-retirement.json",
+      "baseline_source_sha": "a6ca0e77a4cb36f0f7efafb487f90c98369ae0f9",
+      "budget_control": {
+        "elf_sha256": "40f295565dcf929eacef9b1ea6b07edbdba0621162f33e7287c88c4822999aa0",
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "log_sha256": "9dba1bc2842b5a0bd7a0e9209e679ba8194016cfaed1ae1dbefc0e631aa89eef",
+        "marker": "P228_SOURCE_RETIRE_BUDGET_PASS cycles=987 lease_paid=1 source_paid=0 timeout=1"
+      },
+      "build_receipt_sha256": "9bf918762cc935937e0e731750a9d79e93bab27388291ebfafb4ef48d0a84c5c",
+      "case_records_equal_to_baseline": true,
+      "cases": 6,
+      "elf_sha256": "51f107aad824b6ca98124de8a13cbfc666d5b0f2d0215b682566d95007bc251e",
+      "opened_sources_log_sha256": "83f52f095516cf8630a881c51cc7e31b07d2aa291d43dfc481f251348f9cc071",
+      "ordered_rtl": 117,
+      "proof_receipt_sha256": "a79073cce67ad028cc54a02b9435cfcd71be6969bc587594659f2dbd5936be53",
+      "run_log_sha256": "7aa40926f75db06d6292caabefa62e1f25cca9ef7d2cb66cdbb0400add32f998"
+    }
+  },
+  "mounted_enabled": {
+    "actual_opens": 123,
+    "archive_sha256": "6ec285c049b8bbc6ca5a50a7cdfce564b8b38ccb5805303de393b46aa8dcea17",
+    "build_receipt_sha256": "4cd5a0e32acb60d294f674625c9f7bfdcd6ef21aaf5ac930420f11f219103d90",
+    "cases": 6,
+    "elf_sha256": "4d12e1c502c69a124d7bb879efe5ae8dbfec7ef786b893c1c0b555c6ac3efeca",
+    "matches_second_profile_with_feature_disabled": true,
+    "opened_sources_log_sha256": "d0fbea808fd91858f3fb596db8ef0f8fd1355b5731c231f931f19f3f37a3a4ba",
+    "ordered_rtl": 117,
+    "proof_receipt_sha256": "bd9d1b3309ee8b47f7251757940d1d27810f860a803c2c106cb5a16a314938f6"
+  },
+  "named_source_sha": "322205018eefb80893e538c25bf3ab5040f453bb",
+  "named_source_tree": "af5e000807adcb86e194604676b3ea4e6b9ba1d3",
+  "named_units": {
+    "default": {
+      "archive_sha256": "598ea3a8d13ec1c6368313506c8140f62d68cc64de176212448565ce4a883a95",
+      "elf_sha256": "cb84d16844b30f577ca5f274f295febb6b39b6474e2b2612a8ee5d1d615bbbb8",
+      "marker": "PASS p159_gzip128_import_fault_owner checks=315 scenarios=14",
+      "opened_sources_log_sha256": "ba69cd177b0e92e2feef4d44400e8fac23dbc4d1a64e8905bd87373d858f3334",
+      "proof_sha256": "58ee8ffa617236e518ebeb59771654cd9d4dba08854ddac6a235fc9b6d16072e"
+    },
+    "enabled": {
+      "archive_sha256": "cd81d406cd91f5e018f6565ff4f6bcc5cfbb5501674820a387b5f05c8eb588d1",
+      "elf_sha256": "3a88c5152c5042f9ef8e2f03252b362b07ab52525edd349d6371999c9af35642",
+      "marker": "PASS p159_gzip128_import_fault_owner checks=460 scenarios=19",
+      "opened_sources_log_sha256": "a19fe4947ed4c08e005c8c50f8c3ade01a82d3de4d38c8addd957dcc67510434",
+      "proof_sha256": "6b06b8a570a19b9999b2f3412c99fae3cef9a935ea3e65fb59989275c1dfc35c"
+    },
+    "route": {
+      "archive_sha256": "7bb8748183f4f897c9b9da9e79c5edfd2abf8af4a3fbe2aac5ec0985af572e15",
+      "elf_sha256": "8186d2d7d7af578a19967624e797266538def48c1b92a8975ece3c36eb53fc94",
+      "marker": "PASS p160_retire_route checks=87",
+      "opened_sources_log_sha256": "1ead23ecd5de10f70c6a72200f7e1f03e73c264dfb97b64d355dbed80d5a17f3",
+      "proof_sha256": "39318345b3147c315bae3fbf65d3630225df895b1548eb3f4f12c553c716b215"
+    }
+  },
+  "previous_release": "6422f4f8a4c1f2a2937d2b81608e36a19e7d23ee",
+  "production_tracker": {
+    "production_loc": 136012,
+    "production_remaining": 363988,
+    "rtl_loc": 121134,
+    "verification_loc": 325167
+  },
+  "scope": "opt-in first-job guarded import needs real modeled stock per-row origin in addition to paid ACK, address and data; the origin is not an epoch; no second import, retry, cleanup or hardware validation",
+  "test_only_local_contrast": {
+    "archive_sha256": "ab2f536d59d80b4585b1594fe122355c727a3beacca8f8240280e2f6b8465c2f",
+    "elf_sha256": "5815ef889c052b1bcbe3f3b1fdfc582ce9ae38fd4b50345a4ed1855a9c04f95e",
+    "input_and_argv_receipt_sha256": "5510c624eb990db59eff48ccdde7ade978bf50709d02c6a3f0cff0af402eca81",
+    "outcome": "protocol fault; 20,000-cycle timeout with undrained debt and zero host payload; not rollback",
+    "setup": "stock export disabled, consumer requirement enabled",
+    "source_sha": "47262ec366acdc1e16712ad49a080adc498ae6fa",
+    "vectors": {
+      "gzip": {
+        "exit_code": 1,
+        "input_sha256": "968feb8fc577fdd57a9be4a9736948ad9276d73776816f1e0d47ecec56924719",
+        "stderr_sha256": "9d4ab3379ad32e5ac5694c36199b39005fb7afc6e435f427266b97c0b8cacc2c",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "lz4": {
+        "exit_code": 1,
+        "input_sha256": "93f7641aa89346ee13c28d6516eff57ee029bc0508efe15c96dcca43564050f0",
+        "stderr_sha256": "7f272a6ef3bba0c630dd004c3a7d0bb994c1a683054753e4b4aec92d3ceacb24",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "snappy": {
+        "exit_code": 1,
+        "input_sha256": "e076c31605c16b99bf471ffa5918709ddef3ec5ff2bd093394013570dd809afc",
+        "stderr_sha256": "66c2a28fc6b9efd660fde25221c3648ec1e7f01c0a8b265c36dfae566ef8654c",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  }
+}

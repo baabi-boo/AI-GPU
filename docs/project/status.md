@@ -5,11 +5,13 @@
 
 **[Wave 16](b2-wave-16.md) is in progress.** The standalone HBM scheduler and SECDED
 checkpoint passed [92,826 checks](evidence/b2-wave-16/w16-a.json) and independent leaf review.
-This release tree counts **135,956 / 500,000 production lines** (27.19%) and **325,109 separate verification lines**.
-The configured stock store origin proof used [`5edeffb`](https://github.com/baabi-boo/AI-GPU/commit/5edeffb09862f95830720687ad412b59244dc650).
-The optional [stock store origin proof](evidence/b2-wave-16/w16-tmem-stock-store-origin.json) matched both real stock store tags to 16 bank commits and checked stock load readback. The stores used the same warp, addresses and data, with different tags. This is not yet mounted import authority. See [the replay guide](tmem-stock-store-origin.md).
+This release tree counts **136,012 / 500,000 production lines** (27.20%) and **325,167 separate verification lines**.
+The configured origin-qualified import proof used [`3222050`](https://github.com/baabi-boo/AI-GPU/commit/322205018eefb80893e538c25bf3ab5040f453bb).
+The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. The opt-in mounted proof preserves the first job and the second lease; it does not admit a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).
 
-The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not yet an importer credential. See [the replay guide](tmem-full-write-origin.md).
+The optional [stock store origin proof](evidence/b2-wave-16/w16-tmem-stock-store-origin.json) matched both real stock store tags to 16 bank commits and checked stock load readback. The stores used the same warp, addresses and data, with different tags. That proof did not authorize a mounted import. See [the replay guide](tmem-stock-store-origin.md).
+
+The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not an importer credential. See [the replay guide](tmem-full-write-origin.md).
 
 The [second stock tensor-memory lease](evidence/b2-wave-16/w16-dxa-cold-second-stock-lease.json) admits one distinct prepare cookie after the second boot proof is paid. The real stock ALLOC and QUERY complete before it confirms the lease. No second import, compute, or result is admitted. See [the replay guide](dxa-cold-second-stock-lease.md).
 

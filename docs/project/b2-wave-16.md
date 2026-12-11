@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P233 release tree has 135,956 verified
-production lines and 325,109 separate verification lines. The configured
-stock store origin proof ran at [`5edeffb`](https://github.com/baabi-boo/AI-GPU/commit/5edeffb09862f95830720687ad412b59244dc650). The earlier
+Wave 16 is **in progress**. This P234 release tree has 136,012 verified
+production lines and 325,167 separate verification lines. The configured
+origin-qualified import proof ran at [`3222050`](https://github.com/baabi-boo/AI-GPU/commit/322205018eefb80893e538c25bf3ab5040f453bb). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -12,13 +12,17 @@ The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
 
+## P234: Require stock writer origin for the guarded import
+
+The [origin-qualified guarded import](evidence/b2-wave-16/w16-dxa-stock-origin-qualified-import.json) requires the actual stock writer tag in addition to the existing paid ACK, address and data. The opt-in mounted proof preserves the first job and the second lease; it does not admit a second import. See [the replay guide](dxa-stock-origin-qualified-import.md).
+
 ## P233: Carry stock store identity into real bank writeback
 
-The optional [stock store origin proof](evidence/b2-wave-16/w16-tmem-stock-store-origin.json) matched both real stock store tags to 16 bank commits and checked stock load readback. The stores used the same warp, addresses and data, with different tags. This is not yet mounted import authority. See [the replay guide](tmem-stock-store-origin.md).
+The optional [stock store origin proof](evidence/b2-wave-16/w16-tmem-stock-store-origin.json) matched both real stock store tags to 16 bank commits and checked stock load readback. The stores used the same warp, addresses and data, with different tags. That proof did not authorize a mounted import. See [the replay guide](tmem-stock-store-origin.md).
 
 ## P232: Attribute modeled bank full writes without changing stock data
 
-The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not yet an importer credential. See [the replay guide](tmem-full-write-origin.md).
+The [passive full-write origin witness](evidence/b2-wave-16/w16-tmem-full-write-origin.json) follows accepted nonzero-mask lanes through the real stock serializer, crossbar and ECC SRAM without affecting writes. The test fixture supplies the writer identity; it is not an importer credential. See [the replay guide](tmem-full-write-origin.md).
 
 ## P231: Pay a new tensor-memory lease after the second boot
 
