@@ -8,7 +8,9 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     import VX_tmem_pkg::*;
     import VX_tcu_v2_pkg::*;
     import VX_dxa_v2_tmem_shared_ports_pkg::*;
-(
+#(
+    parameter bit REQUIRE_RESULT_WRITE_ORIGIN = 1'b0
+) (
     input  wire                                  clk,
     input  wire                                  reset,
     input  wire                                  published,
@@ -20,6 +22,8 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     input  wire [31:0]                           begin_epoch,
     input  wire [TCU_V2_DESC_ID_W-1:0]            begin_desc_id,
     input  wire [TMEM_TAG_W-1:0]                  begin_import_tag,
+    input  wire [TMEM_TAG_W-1:0]                  begin_result_store_tag,
+    input  wire [127:0]                          begin_used_store_classes, begin_used_load_classes,
 
     input  wire                                  tile_terminal_allow,
     input  wire                                  tile_valid,
@@ -43,6 +47,7 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     output wire                                  st_ack_ready,
     input  tile_store_ack_t                      st_ack,
     input  tile_full_commit_t                    full_write_commit,
+    input  tile_commit_origin_t                  full_write_origin,
 
     output wire                                  write_rsp_valid,
     input  wire                                  write_rsp_ready,
@@ -213,16 +218,24 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     wire ack_after = st_paid_q || ack_take;
     wire tmem_status_e st_status_after = ack_take ? st_ack.status : st_status_q;
 
-    wire [7:0] write_take, bad_bank;
+    wire [7:0] write_take, bad_bank, orphan_origin;
     for (genvar b = 0; b < 8; ++b) begin : g_bank
         // No ACK or current request can substitute for these actual bank edges.
+        wire owned_origin = !REQUIRE_RESULT_WRITE_ORIGIN
+            || ((full_write_origin.valid[b] === 1'b1) && (full_write_origin.conflict[b] === 1'b0)
+                && (full_write_origin.token[b] === {WARP,store_tag_q}));
+        assign orphan_origin[b] = REQUIRE_RESULT_WRITE_ORIGIN
+            && (full_write_commit.valid[b] !== 1'b1)
+            && ((full_write_origin.valid[b] !== 1'b0) || (full_write_origin.conflict[b] !== 1'b0));
         assign write_take[b] = live && st_owned && (full_write_commit.valid[b] === 1'b1)
             && !write_mask_q[b] && (full_write_commit.addr[b] === WORD)
-            && (full_write_commit.data[b] === row_q[b]);
+            && (full_write_commit.data[b] === row_q[b]) && owned_origin;
         assign bad_bank[b] = (full_write_commit.valid[b] !== 1'b0) && !write_take[b];
     end
     wire [7:0] write_after = write_mask_q | write_take;
-    wire bad_write = (|bad_bank) || (full_write_commit.valid[31:8] !== 24'd0);
+    wire bad_write = (|bad_bank) || (full_write_commit.valid[31:8] !== 24'd0)
+        || (|orphan_origin) || (REQUIRE_RESULT_WRITE_ORIGIN
+             && ({full_write_origin.valid[31:8],full_write_origin.conflict[31:8]} !== 48'd0));
     wire bad_failed_st = ack_offer && ack_owned && (st_ack.status == TMEM_STATUS_NOT_ALLOCED)
         && (write_after != 8'd0);
 
@@ -245,11 +258,20 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
 
     wire bad_route = bad_tile_head || bad_tile_payload || bad_ack_head || bad_write
         || bad_failed_st || bad_ld_head || bad_ld_payload;
+    // The second writer cannot recycle either input row's tag or an
+    // earlier real ST. Its later separate result LD must not alias an
+    // existing stock LD tag class. Untagged legacy configurations retain
+    // their original fixed derivative and do not consult these inputs.
+    wire fresh_result_tags = !REQUIRE_RESULT_WRITE_ORIGIN
+        || (known_bit(^{begin_result_store_tag,begin_used_store_classes,begin_used_load_classes})
+            && begin_result_store_tag[6:0] != begin_import_tag[6:0]
+            && (begin_used_store_classes[begin_result_store_tag[6:0]] === 1'b0)
+            && (begin_used_load_classes[begin_desc_id[6:0] ^ 7'h40] === 1'b0));
     // This is local capacity in the actual joint compute handshake. Neither
     // begin_fire nor the consumer's VALID-derived diagnostic feeds it.
     assign begin_ready = live && phase_q == IDLE && publication_ok && !fault_q && !route_fault
         && !bad_route && known_bit(^{begin_epoch, begin_desc_id, begin_import_tag})
-        && (begin_epoch === published_epoch);
+        && (begin_epoch === published_epoch) && fresh_result_tags;
     wire begin_take = (begin_fire === 1'b1) && begin_ready;
     wire bad_begin = (begin_fire !== 1'b0) && !begin_take;
     wire read_cmd_known = known_bit(^{read_cmd_epoch, read_cmd_desc_id});
@@ -345,7 +367,7 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
                     epoch_q <= begin_epoch;
                     desc_id_q <= begin_desc_id;
                     // P159's two original stores use import tag and import tag XOR 80.
-                    store_tag_q <= begin_import_tag ^ 8'h40;
+                    store_tag_q <= REQUIRE_RESULT_WRITE_ORIGIN ? begin_result_store_tag : (begin_import_tag ^ 8'h40);
                     phase_q <= WAIT_TILE;
                 end else if (fault_active) begin
                     phase_q <= PARK;

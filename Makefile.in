@@ -4398,3 +4398,29 @@ wave16-dxa-second-compute-admission:
 	  "$(VORTEX_HOME)/hw/dv/hbm_de/$$top.sv" > "$$out/build.log" 2>&1; \
 	"$$vp" "$$out/admission.vvp" > "$$out/admission.log" 2>&1; \
 	grep -Fx 'P237_SECOND_COMPUTE_ADMISSION_PASS checks=62' "$$out/admission.log"
+
+.PHONY: wave16-dxa-second-result-writeback
+# Actual stock result row and fresh ST/commit origin. No second HBM output.
+wave16-dxa-second-result-writeback:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P238 second result stock writeback simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_writeback.py" --binary "$$elf" --output "$$out/file-proof"
+
+.PHONY: wave16-dxa-second-writeback-terminal
+wave16-dxa-second-writeback-terminal:
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic -I"$(VORTEX_HOME)/sw/runtime/include" \
+	  "$$src/test_second_writeback_terminal.cpp" -o "$$out/terminal"; \
+	"$$out/terminal"

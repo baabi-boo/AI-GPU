@@ -353,7 +353,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_tmem_i32_kpair_retire_owner.sv",
-    "0127c30f3dc1ae378e865508d8a18c384aa6591373ef0771e79848746f6aecbd"
+    "e2eec3282224368c1f7b9350ef7f31ed90b33b7bf49f4ecebf77c2851a61df25"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_tmem_kpair_retire_route.sv",
@@ -361,7 +361,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired.sv",
-    "373e5ca196913d7dc1b9205935fd8628f5274abfb74a4763932c118a6048cf7a"
+    "06239e832c4d81820aaad9b82c1438d4eb94479b86d87c5342684e07bb7b57eb"
   ],
   [
     "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv",
@@ -481,6 +481,6 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "9e1d1f097d0069b847182f64ca659e1ea5c764b922d05699ded01ee254cd48f2"
+    "55369f1f603b1778b464facab78a348f18543a80d46f0424e755ef51dc74c214"
   ]
 ]

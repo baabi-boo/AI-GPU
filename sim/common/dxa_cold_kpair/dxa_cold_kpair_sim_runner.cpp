@@ -541,6 +541,96 @@ void run_second_compute(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_WRITEBACK
+void run_second_writeback(Tile& t,backend::PhyMedia& media,RunResult& out,
+                          unsigned hold_cycles,std::uint32_t budget,bool request_abort) {
+    const auto epoch=out.paid_second_readback->epoch;
+    constexpr std::uint8_t desc=0x24;
+    constexpr std::uint8_t store_tag=0x36;
+    std::optional<SecondWritebackReceipt> held;
+    std::optional<SecondComputeReceipt> cancel_held;
+    while(out.cycles<budget && !out.adapter_fault && !out.paid_second_writeback && !out.paid_second_compute) {
+        t.clk=0; drive_command(t,{}); drive_responses(t,{});
+        t.second_compute_valid=!out.second_writeback_compute_accepted;
+        t.second_compute_epoch=epoch; t.second_compute_desc_id=desc;
+        t.second_result_store_tag=store_tag;
+        t.second_compute_abort_valid=request_abort && out.second_writeback_compute_accepted
+            && !out.second_compute_abort_accepted;
+        t.second_compute_abort_epoch=epoch; t.second_compute_abort_desc_id=desc;
+        t.second_tile_ready=out.held_second_compute_samples>=hold_cycles;
+        t.second_write_rsp_ready=out.held_second_writeback_samples>=hold_cycles;
+        drive_phy(t,media); t.eval();
+        const auto pins=sample_phy(t);
+        const bool take=t.second_compute_valid && t.second_compute_ready;
+        std::optional<SecondWritebackReceipt> report;
+        if(t.second_write_rsp_valid)
+            report=SecondWritebackReceipt{t.second_write_rsp_epoch,t.second_write_rsp_desc_id,
+                t.second_write_rsp_status,t.second_write_rsp_st_status,t.second_write_rsp_write_mask,
+                bool(t.second_write_rsp_st_paid),
+                from_wire<std::array<std::uint8_t,64>>(t.second_write_rsp_tile_data)};
+        const bool pay=report && t.second_write_rsp_ready;
+        const bool abort_take=t.second_compute_abort_valid && t.second_compute_abort_ready;
+        const bool native_commit=t.second_compute_native_commit;
+        std::optional<SecondComputeReceipt> cancel;
+        if(t.second_tile_valid && t.second_tile_canceled)
+            cancel=SecondComputeReceipt{t.second_tile_epoch,t.second_tile_desc_id,t.second_tile_status,
+                t.second_tile_ld_paid,t.second_tile_uop_paid,bool(t.second_tile_array_paid),true,
+                from_wire<std::array<std::uint8_t,64>>(t.second_tile_data)};
+        const bool exact_cancel=cancel && out.second_writeback_compute_accepted
+            && cancel->epoch==epoch && cancel->desc==desc && cancel->status==2
+            && !cancel->ld_paid && !cancel->uop_paid && !cancel->array_paid
+            && !t.second_tile_ld_status && !t.second_tile_ld_ecc_ce && !t.second_tile_ld_ecc_ue
+            && cancel->data==std::array<std::uint8_t,64>{};
+        const bool cancel_debt=out.second_writeback_compute_accepted
+            && (t.second_compute_cancel_pending || exact_cancel);
+        const bool cancel_pay=exact_cancel && t.second_tile_ready;
+        const bool invalid=(!cancel_debt && (t.protocol_fault || !t.second_import_published
+            || !t.allocation_live || !t.second_stock_lease_confirmed || t.second_stock_lease_boot_id!=epoch))
+            || (t.second_tile_valid && !exact_cancel) || (cancel_held && !exact_cancel)
+            || (cancel_debt && (report || native_commit || out.native_second_compute_commits))
+            || t.host_result_valid || t.published || t.dest_grant_live || t.source_open
+            || t.second_import_rsp_valid || t.second_readback_rsp_valid
+            || (report && (!out.second_writeback_compute_accepted || report->epoch!=epoch || report->desc!=desc))
+            || (held && (!report || report->status!=held->status || report->st_status!=held->st_status
+                || report->mask!=held->mask || report->st_paid!=held->st_paid || report->tile_data!=held->tile_data));
+        t.clk=1; t.eval(); ++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        out.accepted_commands+=unsigned(take);
+        out.sampled_report_payments+=unsigned(pay)+unsigned(cancel_pay);
+        out.second_writeback_compute_accepted|=take;
+        out.second_compute_abort_accepted|=abort_take;
+        out.native_second_compute_commits+=unsigned(native_commit);
+        out.second_compute_fault_canceled|=cancel_debt && t.protocol_fault;
+        out.adapter_fault|=invalid || !phy_good || !advanced;
+        if(cancel_pay && !out.adapter_fault)
+            out.paid_second_compute=cancel;
+        else if(exact_cancel && !t.second_tile_ready) {
+            cancel_held=cancel;
+            ++out.held_second_compute_samples;
+        }
+        if(pay && !out.adapter_fault)
+            out.paid_second_writeback=report;
+        else if(report && !t.second_write_rsp_ready) {
+            held=report;
+            ++out.held_second_writeback_samples;
+        }
+    }
+    const bool canceled=out.paid_second_compute && out.paid_second_compute->canceled;
+    out.second_writeback_timed_out=!out.paid_second_writeback && !canceled && out.cycles>=budget && !out.adapter_fault;
+    t.clk=0; t.second_compute_valid=0; t.second_compute_abort_valid=0;
+    t.second_tile_ready=0; t.second_write_rsp_ready=0; t.eval();
+    const auto terminal=out.paid_second_writeback ? second_writeback_terminal(*out.paid_second_writeback)
+        : SecondWritebackTerminal::invalid;
+    const bool paid_native=terminal!=SecondWritebackTerminal::invalid;
+    out.adapter_fault|=!(canceled || paid_native) || out.native_second_compute_commits!=unsigned(paid_native)
+        || t.second_write_rsp_valid || t.second_tile_valid || t.second_compute_ready
+        || t.second_compute_abort_ready || t.second_compute_cancel_pending
+        || t.host_result_valid || (!canceled && t.protocol_fault)
+        || (request_abort && (!canceled || !out.second_compute_abort_accepted));
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -602,6 +692,12 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(second && ((second->compute && !second->readback) || (second->abort_compute && !second->compute)))
         return out;
 #endif
+#ifndef AIGPU_DXA_SECOND_WRITEBACK
+    if(second && second->writeback) return out;
+#else
+    if(second && (second->writeback!=second->compute || (second->writeback && !second->readback)))
+        return out;
+#endif
     // The selected HDL codec is fixed at build time. Reject a different
     // descriptor before constructing any simulated endpoint or clock.
     if(!selectable_frame_codec() && check.codec!=configured_frame_codec()) return out;
@@ -652,6 +748,9 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.second_compute_valid=0; t.second_tile_ready=0;
     t.second_compute_epoch=0; t.second_compute_desc_id=0;
     t.second_compute_abort_valid=0; t.second_compute_abort_epoch=0; t.second_compute_abort_desc_id=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_WRITEBACK
+    t.second_result_store_tag=0; t.second_write_rsp_ready=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -915,8 +1014,13 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         run_second_readback(t,media,out,hold_cycles,budget);
 #endif
 #ifdef AIGPU_DXA_SECOND_COMPUTE
-    if(second && second->compute && out.paid_second_readback && out.paid_second_readback->status==0 && !out.adapter_fault)
+    if(second && second->compute && !second->writeback && out.paid_second_readback
+       && out.paid_second_readback->status==0 && !out.adapter_fault)
         run_second_compute(t,media,out,hold_cycles,budget,second->abort_compute);
+#endif
+#ifdef AIGPU_DXA_SECOND_WRITEBACK
+    if(second && second->writeback && out.paid_second_readback && out.paid_second_readback->status==0 && !out.adapter_fault)
+        run_second_writeback(t,media,out,hold_cycles,budget,second->abort_compute);
 #endif
     out.media=media.stats();
     out.media_idle=media.idle();
@@ -930,7 +1034,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
@@ -947,6 +1051,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_COMPUTE
     if(out.outcome==Outcome::complete && out.paid_second_compute && out.paid_second_compute->canceled)
         out.outcome=out.second_compute_fault_canceled ? Outcome::protocol_fault : Outcome::device_failure;
+#endif
+#ifdef AIGPU_DXA_SECOND_WRITEBACK
+    if(out.outcome==Outcome::complete && out.paid_second_writeback &&
+       second_writeback_terminal(*out.paid_second_writeback)==SecondWritebackTerminal::device_failure)
+        out.outcome=Outcome::device_failure;
 #endif
     t.final();
     return out;

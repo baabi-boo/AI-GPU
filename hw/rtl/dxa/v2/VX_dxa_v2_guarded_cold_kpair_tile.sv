@@ -19,6 +19,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_IMPORT = 1'b0,
     parameter bit ENABLE_SECOND_READBACK = 1'b0,
     parameter bit ENABLE_SECOND_COMPUTE = 1'b0,
+    parameter bit ENABLE_SECOND_WRITEBACK = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_SLOT = 1'b0,
     parameter bit REQUIRE_IMPORT_WRITE_ORIGIN = 1'b0,
     parameter integer RAW_RECORD_PROFILE = 0,
@@ -114,6 +115,17 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire [1:0] second_tile_ld_paid, second_tile_ld_ecc_ce, second_tile_ld_ecc_ue, second_tile_uop_paid,
     output wire tmem_status_e [1:0] second_tile_ld_status,
     output wire second_tile_array_paid,
+
+    input wire [7:0] second_result_store_tag,
+    output wire second_write_rsp_valid,
+    input wire second_write_rsp_ready,
+    output wire [31:0] second_write_rsp_epoch,
+    output wire [TCU_V2_DESC_ID_W-1:0] second_write_rsp_desc_id,
+    output wire [1:0] second_write_rsp_status,
+    output wire second_write_rsp_st_paid,
+    output wire tmem_status_e second_write_rsp_st_status,
+    output wire [7:0] second_write_rsp_write_mask,
+    output wire [3:0][3:0][31:0] second_write_rsp_tile_data,
 
     input  wire import_valid,
     output wire import_ready,
@@ -329,7 +341,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire second_stock_valid, second_stock_ready, second_stock_fault;
     assign prepare_ready = setup_scope_open ? stock_prepare_ready : second_stock_ready;
     wire second_import_fault, first_terminal_closed_observed, second_readback_fault;
-    wire second_compute_fault, second_consumer_fault;
+    wire second_compute_fault, second_consumer_fault, second_writeback_fault;
+    logic [127:0] accepted_stock_store_classes_q, accepted_stock_load_classes_q;
+    logic active_tag_error_q;
+    wire second_result_tag_available;
     wire second_compute_ld_valid, second_compute_ld_ready, second_compute_ld_rsp_valid, second_compute_ld_rsp_ready;
     tile_load_t second_compute_ld_req;
     tile_load_rsp_t second_compute_ld_rsp;
@@ -345,7 +360,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [127:0] previous_load_tag_classes;
     wire second_compute_route_live;
     assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault
-        || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault;
+        || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault || second_writeback_fault;
 
     if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
         if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
@@ -589,6 +604,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         && ENABLE_HOST_RESULT && REQUIRE_IMPORT_WRITE_ORIGIN && RAW_RECORD_PROFILE == 3;
     localparam bit SECOND_COMPUTE_CONFIGURED = ENABLE_SECOND_COMPUTE && ENABLE_SECOND_READBACK
         && ENABLE_SECOND_IMPORT && SECOND_IMPORT_CONFIGURED;
+    localparam bit SECOND_WRITEBACK_CONFIGURED = ENABLE_SECOND_WRITEBACK && SECOND_COMPUTE_CONFIGURED;
+    if (ENABLE_SECOND_WRITEBACK && !SECOND_WRITEBACK_CONFIGURED) begin : g_bad_writeback_options
+        initial $fatal(1,"second writeback requires the confirmed second compute");
+    end
     if (ENABLE_SECOND_COMPUTE && !SECOND_COMPUTE_CONFIGURED) begin : g_bad_second_compute_options
         initial $fatal(1,"second compute needs the proved second import and readback");
     end
@@ -597,6 +616,34 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     end
     // Invalid combinations remain electrically inactive even if a
     // downstream synthesis tool ignores the simulation diagnostic.
+    if (SECOND_WRITEBACK_CONFIGURED) begin : g_record_native_tag_classes
+        always_ff @(posedge clk) begin
+            if (reset===1'b1) begin
+                accepted_stock_store_classes_q<='0;
+                accepted_stock_load_classes_q<='0;
+                active_tag_error_q<=1'b0;
+            end else if (reset===1'b0) begin
+                if (st_req_valid===1'b1 && st_req_ready===1'b1) begin
+                    if ((^st_req.tag)!==1'bx)
+                        accepted_stock_store_classes_q[st_req.tag[6:0]]<=1'b1;
+                    else
+                        active_tag_error_q<=1'b1;
+                end
+                if (ld_valid===1'b1 && ld_ready===1'b1) begin
+                    if ((^ld_req.tag)!==1'bx)
+                        accepted_stock_load_classes_q[ld_req.tag[6:0]]<=1'b1;
+                    else
+                        active_tag_error_q<=1'b1;
+                end
+            end
+        end
+    end else begin : g_no_native_tag_tracking
+        assign {accepted_stock_store_classes_q,accepted_stock_load_classes_q,active_tag_error_q}='0;
+    end
+    wire second_writer_begin_ready;
+    wire second_writer_compute_valid = gated_second_compute_valid && second_writer_begin_ready;
+    wire second_writer_compute_take = second_writer_compute_valid && gated_second_compute_ready;
+
     if (ENABLE_SECOND_IMPORT && SECOND_IMPORT_CONFIGURED) begin : g_second_import
         wire route_live, route_fault_local, admission_fault, second_job_valid, second_job_ready;
         assign physical_second_route = route_live;
@@ -641,6 +688,13 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         wire [1:0][1:0][63:0] owner_guard_req_strobe;
         wire [1:0][1:0] owner_guard_rsp_corrected, owner_guard_rsp_error;
 
+        wire import_st_valid, import_st_ready, import_ack_valid, import_ack_ready;
+        tile_store_t import_st;
+        tile_store_ack_t import_ack;
+        tile_full_commit_t import_commit;
+        tile_commit_origin_t import_origin;
+        wire raw_tile_ready;
+        wire public_native_tile = !SECOND_WRITEBACK_CONFIGURED;
         assign owner_st_valid[0] = first_st_req_valid;
         assign first_st_req_ready = owner_st_ready[0];
         assign owner_store[0] = first_st_req;
@@ -695,20 +749,20 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                    native_second_tile_uop_paid;
         tmem_status_e [1:0] native_second_tile_ld_status;
         wire native_second_tile_array_paid;
-        assign second_tile_valid = compute_cancel_valid ? 1'b1 : native_second_tile_valid;
-        assign second_tile_epoch = compute_cancel_valid ? compute_cancel_epoch : native_second_tile_epoch;
-        assign second_tile_desc_id = compute_cancel_valid ? compute_cancel_desc_id : native_second_tile_desc_id;
-        assign second_tile_status = compute_cancel_valid ? 2'd2 : native_second_tile_status;
-        assign second_tile_data = compute_cancel_valid ? '0 : native_second_tile_data;
-        assign second_tile_flags = compute_cancel_valid ? '0 : native_second_tile_flags;
-        assign second_tile_ld_paid = compute_cancel_valid ? '0 : native_second_tile_ld_paid;
-        assign second_tile_ld_ecc_ce = compute_cancel_valid ? '0 : native_second_tile_ld_ecc_ce;
-        assign second_tile_ld_ecc_ue = compute_cancel_valid ? '0 : native_second_tile_ld_ecc_ue;
-        assign second_tile_uop_paid = compute_cancel_valid ? '0 : native_second_tile_uop_paid;
+        assign second_tile_valid = compute_cancel_valid || (public_native_tile && native_second_tile_valid);
+        assign second_tile_epoch = compute_cancel_valid ? compute_cancel_epoch : (public_native_tile ? native_second_tile_epoch : '0);
+        assign second_tile_desc_id = compute_cancel_valid ? compute_cancel_desc_id : (public_native_tile ? native_second_tile_desc_id : '0);
+        assign second_tile_status = compute_cancel_valid ? 2'd2 : (public_native_tile ? native_second_tile_status : '0);
+        assign second_tile_data = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_data : '0);
+        assign second_tile_flags = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_flags : '0);
+        assign second_tile_ld_paid = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_ld_paid : '0);
+        assign second_tile_ld_ecc_ce = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_ld_ecc_ce : '0);
+        assign second_tile_ld_ecc_ue = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_ld_ecc_ue : '0);
+        assign second_tile_uop_paid = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_uop_paid : '0);
         for (genvar lane=0; lane<2; lane++) begin : g_second_tile_ld_status
-            assign second_tile_ld_status[lane] = compute_cancel_valid ? TMEM_STATUS_OK : native_second_tile_ld_status[lane];
+            assign second_tile_ld_status[lane] = compute_cancel_valid ? TMEM_STATUS_OK : (public_native_tile ? native_second_tile_ld_status[lane] : TMEM_STATUS_OK);
         end
-        assign second_tile_array_paid = compute_cancel_valid ? '0 : native_second_tile_array_paid;
+        assign second_tile_array_paid = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_array_paid : '0);
 
         VX_dxa_v2_guarded_gzip128_tmem_i8_kpair #(
             .READ_TAG(8'hc0), .RAW_RECORD_PROFILE(3), .REQUIRE_IMPORT_WRITE_ORIGIN(1'b1),
@@ -739,16 +793,16 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .guard_rsp_tag(owner_guard_rsp_tag[1]), .guard_rsp_data(owner_guard_rsp_data[1]),
             .guard_rsp_corrected(owner_guard_rsp_corrected[1]), .guard_rsp_error(owner_guard_rsp_error[1]),
             .guard_protocol_fault(second_guard_fault), .source_protocol_fault(reader_fault),
-            .st_req_valid(owner_st_valid[1]), .st_req_ready(owner_st_ready[1]), .st_req(owner_store[1]),
-            .st_ack_valid(owner_ack_valid[1]), .st_ack_ready(owner_ack_ready[1]), .st_ack(owner_ack[1]),
-            .full_write_commit(owner_commit[1]), .full_write_origin(owner_origin[1]),
+            .st_req_valid(import_st_valid), .st_req_ready(import_st_ready), .st_req(import_st),
+            .st_ack_valid(import_ack_valid), .st_ack_ready(import_ack_ready), .st_ack(import_ack),
+            .full_write_commit(import_commit), .full_write_origin(import_origin),
             .ld_valid(second_compute_ld_valid), .ld_ready(second_compute_ld_ready), .ld_req(second_compute_ld_req),
             .ld_rsp_valid(second_compute_ld_rsp_valid), .ld_rsp_ready(second_compute_ld_rsp_ready),
-            .ld_rsp(second_compute_ld_rsp), .compute_valid(gated_second_compute_valid),
+            .ld_rsp(second_compute_ld_rsp), .compute_valid(second_writer_compute_valid),
             .compute_ready(gated_second_compute_ready), .compute_epoch(gated_second_compute_epoch),
             .compute_desc_id(gated_second_compute_desc_id),
             .ld_terminal_allow(1'b1), .array_terminal_allow(1'b1),
-            .tile_valid(native_second_tile_valid), .tile_ready(second_tile_ready && !compute_cancel_valid),
+            .tile_valid(native_second_tile_valid), .tile_ready(raw_tile_ready),
             .tile_epoch(native_second_tile_epoch), .tile_desc_id(native_second_tile_desc_id),
             .tile_status(native_second_tile_status), .tile_data(native_second_tile_data), .tile_flags(native_second_tile_flags),
             .tile_ld_paid(native_second_tile_ld_paid), .tile_ld_ecc_ce(native_second_tile_ld_ecc_ce),
@@ -761,7 +815,122 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .import_crc_present(second_job_crc_present), `UNUSED_PIN(result_record_codec),
             .terminal_take(1'b0), .terminal_epoch('0), `UNUSED_PIN(terminal_ready)
         );
+        if (SECOND_WRITEBACK_CONFIGURED) begin : g_second_writeback
+            logic writer_route_q, writer_tag_booked_q, writer_tag_fault_q;
+            logic [7:0] result_store_tag_q, second_import_rsp_tag_at_pay;
+            logic [3:0][3:0][31:0] writer_tile_q;
+            assign second_write_rsp_tile_data = second_write_rsp_valid && second_write_rsp_status===2'd0
+                ? writer_tile_q : '0;
+            wire wb_st_valid, wb_ack_ready, wb_capacity, native_writer_fault;
+            wire initial_tag_eligible = ((^{second_result_store_tag,second_compute_desc_id})!==1'bx)
+                && second_result_store_tag[6:0]!=second_import_rsp_tag_at_pay[6:0]
+                && (accepted_stock_store_classes_q[second_result_store_tag[6:0]]===1'b0)
+                && (accepted_stock_load_classes_q[second_compute_desc_id[6:0]^7'h40]===1'b0);
+            assign second_result_tag_available = !active_tag_error_q && !writer_tag_fault_q
+                && (writer_tag_booked_q || initial_tag_eligible);
+            assign second_writeback_fault = native_writer_fault || active_tag_error_q || writer_tag_fault_q;
+            wire unused_legacy_tile_ready = &{1'b0,second_tile_ready};
+            tile_store_t wb_st;
+            wire second_port_quiet = (import_st_valid===1'b0) && (owner_ack_valid[1]===1'b0)
+                && (owner_commit[1].valid==='0) && (owner_origin[1].valid==='0)
+                && (owner_origin[1].conflict==='0);
+            assign second_writer_begin_ready = wb_capacity && second_port_quiet && writer_tag_booked_q
+                && !writer_tag_fault_q && !active_tag_error_q;
+            // Capture the associated store tag on the *external* buffered
+            // compute command edge, not from live pins at native intake.
+            // The writer and native compute are booked only together.
+            always_ff @(posedge clk) begin
+                if (reset===1'b1) begin
+                    {writer_route_q,writer_tag_booked_q,writer_tag_fault_q,result_store_tag_q,
+                        second_import_rsp_tag_at_pay,writer_tile_q}<='0;
+                end else if (reset===1'b0) begin
+                    if (second_import_rsp_valid && second_import_rsp_ready && second_import_rsp_status===0)
+                        second_import_rsp_tag_at_pay<=second_import_rsp_tag;
+                    if (second_compute_valid===1'b1 && second_compute_ready===1'b1) begin
+                        result_store_tag_q<=second_result_store_tag;
+                        writer_tag_booked_q<=1'b1;
+                    end
+                    if (second_compute_route_live && second_import_published && !writer_tag_booked_q
+                        && (second_compute_valid!==1'b0) && (!initial_tag_eligible || second_compute_valid!==1'b1))
+                        writer_tag_fault_q<=1'b1;
+                    if (native_second_tile_valid===1'b1 && raw_tile_ready===1'b1)
+                        writer_tile_q<=native_second_tile_data;
+                    if (second_writer_compute_take)
+                        writer_route_q<=1'b1;
+                end
+            end
+            assign owner_st_valid[1] = writer_route_q ? wb_st_valid : import_st_valid;
+            assign owner_store[1] = writer_route_q ? wb_st : import_st;
+            assign owner_ack_ready[1] = writer_route_q ? wb_ack_ready : import_ack_ready;
+            assign import_st_ready = !writer_route_q && owner_st_ready[1];
+            assign import_ack_valid = !writer_route_q && owner_ack_valid[1];
+            assign import_ack = import_ack_valid ? owner_ack[1] : '0;
+            assign import_commit = writer_route_q ? '0 : owner_commit[1];
+            assign import_origin = writer_route_q ? '0 : owner_origin[1];
+
+            VX_dxa_v2_tmem_i32_kpair_retire_owner #(.REQUIRE_RESULT_WRITE_ORIGIN(1'b1)) u_writer (
+                .clk, .reset, .published(second_import_published), .published_epoch(second_stock_lease_boot_id),
+                .route_protocol_fault(route_fault_local || second_compute_fault || active_tag_error_q || writer_tag_fault_q
+                    || (writer_route_q && import_st_valid!==1'b0)),
+                .tile_protocol_fault(second_consumer_fault), .begin_ready(wb_capacity),
+                .begin_fire(second_writer_compute_take), .begin_epoch(gated_second_compute_epoch),
+                .begin_desc_id(gated_second_compute_desc_id), .begin_import_tag(second_import_rsp_tag_at_pay),
+                .begin_result_store_tag(result_store_tag_q),
+                .begin_used_store_classes(accepted_stock_store_classes_q),
+                .begin_used_load_classes(accepted_stock_load_classes_q),
+                .tile_terminal_allow(1'b1), .tile_valid(native_second_tile_valid), .tile_ready(raw_tile_ready),
+                .tile_epoch(native_second_tile_epoch), .tile_desc_id(native_second_tile_desc_id),
+                .tile_status(native_second_tile_status), .tile_data(native_second_tile_data), .tile_flags(native_second_tile_flags),
+                .tile_ld_paid(native_second_tile_ld_paid), .tile_ld_status(native_second_tile_ld_status),
+                .tile_ld_ecc_ce(native_second_tile_ld_ecc_ce), .tile_ld_ecc_ue(native_second_tile_ld_ecc_ue),
+                .tile_uop_paid(native_second_tile_uop_paid), .tile_array_paid(native_second_tile_array_paid),
+                .st_req_valid(wb_st_valid), .st_req_ready(writer_route_q && owner_st_ready[1]), .st_req(wb_st),
+                .st_terminal_allow(1'b1), .st_ack_valid(writer_route_q && owner_ack_valid[1]),
+                .st_ack_ready(wb_ack_ready), .st_ack(owner_ack[1]),
+                .full_write_commit(writer_route_q ? owner_commit[1] : '0),
+                .full_write_origin(writer_route_q ? owner_origin[1] : '0),
+                .write_rsp_valid(second_write_rsp_valid), .write_rsp_ready(second_write_rsp_ready),
+                .write_rsp_epoch(second_write_rsp_epoch), .write_rsp_desc_id(second_write_rsp_desc_id),
+                .write_rsp_status(second_write_rsp_status), .write_rsp_st_paid(second_write_rsp_st_paid),
+                .write_rsp_st_status(second_write_rsp_st_status), .write_rsp_write_mask(second_write_rsp_write_mask),
+                `UNUSED_PIN(write_rsp_tile_paid), `UNUSED_PIN(write_rsp_tile_status), `UNUSED_PIN(write_rsp_tile_flags),
+                `UNUSED_PIN(write_rsp_tile_ld_paid), `UNUSED_PIN(write_rsp_tile_ld_status),
+                `UNUSED_PIN(write_rsp_tile_ld_ecc_ce), `UNUSED_PIN(write_rsp_tile_ld_ecc_ue),
+                `UNUSED_PIN(write_rsp_tile_uop_paid), `UNUSED_PIN(write_rsp_tile_array_paid),
+                `UNUSED_PIN(write_retired), `UNUSED_PIN(result_access), .read_cmd_valid(1'b0),
+                `UNUSED_PIN(read_cmd_ready), .read_cmd_epoch('0), .read_cmd_desc_id('0),
+                `UNUSED_PIN(ld_valid), .ld_ready(1'b0), `UNUSED_PIN(ld_req),
+                .ld_terminal_allow(1'b0), .ld_rsp_valid(1'b0), `UNUSED_PIN(ld_rsp_ready), .ld_rsp('0),
+                `UNUSED_PIN(read_rsp_valid), .read_rsp_ready(1'b0), `UNUSED_PIN(read_rsp_epoch),
+                `UNUSED_PIN(read_rsp_desc_id), `UNUSED_PIN(read_rsp_status), `UNUSED_PIN(read_rsp_data),
+                `UNUSED_PIN(read_rsp_ld_paid), `UNUSED_PIN(read_rsp_ld_status), `UNUSED_PIN(read_rsp_ld_lane_mask),
+                `UNUSED_PIN(read_rsp_ld_ecc_ce), `UNUSED_PIN(read_rsp_ld_ecc_ue),
+                `UNUSED_PIN(busy), `UNUSED_PIN(parked), .protocol_fault(native_writer_fault),
+                .terminal_take(1'b0), .terminal_epoch('0), `UNUSED_PIN(terminal_ready)
+            );
+        end else begin : g_no_second_writeback
+            assign raw_tile_ready = second_tile_ready && !compute_cancel_valid;
+            assign owner_st_valid[1] = import_st_valid;
+            assign import_st_ready = owner_st_ready[1];
+            assign owner_store[1] = import_st;
+            assign import_ack_valid = owner_ack_valid[1];
+            assign owner_ack_ready[1] = import_ack_ready;
+            assign import_ack = owner_ack[1];
+            assign import_commit = owner_commit[1];
+            assign import_origin = owner_origin[1];
+            assign {second_write_rsp_valid,second_write_rsp_epoch,second_write_rsp_desc_id,second_write_rsp_status,
+                second_write_rsp_st_paid,second_write_rsp_st_status,second_write_rsp_write_mask,second_write_rsp_tile_data,
+                second_writeback_fault}='0;
+            assign {second_writer_begin_ready,second_result_tag_available}=2'b11;
+            wire unused_writer_inputs = &{1'b0,second_result_store_tag,second_write_rsp_ready,
+                accepted_stock_store_classes_q,accepted_stock_load_classes_q,second_writer_compute_take,active_tag_error_q};
+        end
     end else begin : g_no_second_import
+        assign {second_write_rsp_valid,second_write_rsp_epoch,second_write_rsp_desc_id,second_write_rsp_status,
+            second_write_rsp_st_paid,second_write_rsp_st_status,second_write_rsp_write_mask,second_write_rsp_tile_data,second_writeback_fault}='0;
+        assign {second_writer_begin_ready,second_result_tag_available}=2'b11;
+        wire unused_writer_inputs = &{1'b0,second_result_store_tag,second_write_rsp_ready,
+            accepted_stock_store_classes_q,accepted_stock_load_classes_q,active_tag_error_q};
         assign physical_second_route = 1'b0;
         assign {second_compute_ld_valid,second_compute_ld_req,second_compute_ld_rsp_ready,
                 gated_second_compute_ready,second_tile_valid,second_tile_epoch,second_tile_desc_id,
@@ -769,7 +938,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 second_tile_ld_ecc_ce,second_tile_ld_ecc_ue,second_tile_uop_paid,second_tile_ld_status,
                 second_tile_array_paid,second_consumer_fault} = '0;
         wire unused_second_consumer = &{1'b0,gated_second_compute_valid,gated_second_compute_epoch,
-            gated_second_compute_desc_id,second_compute_ld_ready,second_compute_ld_rsp_valid,
+            gated_second_compute_desc_id,second_compute_ld_ready,second_compute_ld_rsp_valid,second_writer_compute_take,
             second_compute_ld_rsp,second_tile_ready};
         assign {second_import_ready,second_import_rsp_valid,second_import_rsp_tag,second_import_rsp_epoch,
             second_import_rsp_status,second_import_tmem_paid,second_import_write_mask,
@@ -899,7 +1068,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .readback_stock_paid(second_readback_rsp_paid), .retired_read_tag_classes(previous_load_tag_classes),
             .cmd_valid(second_compute_valid), .cmd_ready(second_compute_ready),
             .cmd_epoch(second_compute_epoch), .cmd_desc_id(second_compute_desc_id),
-            .stock_load_route_ready(second_compute_route_live), .compute_ready(gated_second_compute_ready),
+            .stock_load_route_ready(second_compute_route_live && second_result_tag_available),
+            .compute_ready(gated_second_compute_ready && second_writer_begin_ready),
             .compute_valid(gated_second_compute_valid), .compute_epoch(gated_second_compute_epoch),
             .compute_desc_id(gated_second_compute_desc_id), .abort_valid(second_compute_abort_valid),
             .abort_ready(second_compute_abort_ready), .abort_epoch(second_compute_abort_epoch),
@@ -916,7 +1086,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 second_compute_cancel_pending} = '0;
         wire unused_compute_options = &{1'b0,second_compute_valid,second_compute_epoch,
             second_compute_abort_valid,second_compute_abort_epoch,second_compute_abort_desc_id,
-            second_compute_desc_id,previous_load_tag_classes,gated_second_compute_ready,
+            second_compute_desc_id,previous_load_tag_classes,gated_second_compute_ready,second_result_tag_available,
             compute_cancel_ready,compute_cancel_epoch,compute_cancel_desc_id};
     end
 

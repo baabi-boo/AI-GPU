@@ -34,12 +34,18 @@ int main(int argc,char** argv) {
     const char* second_input=nullptr;
     bool second_retired_tag=false;
     bool readback=false;
-    bool compute=false, abort_compute=false;
+    bool compute=false, abort_compute=false, writeback=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_WRITEBACK
+        if(!writeback && std::strcmp(token,"--second-writeback")==0) {
+            writeback=true; compute=true; readback=true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_COMPUTE
         if(!abort_compute && std::strcmp(token,"--second-compute-abort-control")==0) {
             abort_compute=true; continue;
@@ -153,7 +159,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -236,7 +242,7 @@ int main(int argc,char** argv) {
             for(const auto b:proof.rows) std::fprintf(status_stream,"%02x",unsigned(b));
         std::fprintf(status_stream,"\n");
     }
-    if(second && second->compute) {
+    if(second && second->compute && !second->writeback) {
         const auto proof=result.paid_second_compute.value_or(sim::SecondComputeReceipt{});
         std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_COMPUTE accepted=%u paid=%u held=%u "
             "epoch=%u desc=%u status=%u ld_paid=%u uop_paid=%u array_paid=%u timeout=%u tile=",
@@ -250,6 +256,26 @@ int main(int argc,char** argv) {
             std::fprintf(status_stream," canceled=1 abort_accepted=%u fault_canceled=%u native_commits=%u",
                 unsigned(result.second_compute_abort_accepted),unsigned(result.second_compute_fault_canceled),
                 result.native_second_compute_commits);
+        std::fprintf(status_stream,"\n");
+    }
+    if(second && second->writeback && result.paid_second_compute && result.paid_second_compute->canceled) {
+        const auto& cancellation=*result.paid_second_compute;
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_WRITEBACK_CANCEL epoch=%u desc=%u status=%u "
+            "held=%u abort_accepted=%u fault_canceled=%u native_commits=%u\n",
+            unsigned(cancellation.epoch),unsigned(cancellation.desc),unsigned(cancellation.status),
+            result.held_second_compute_samples,unsigned(result.second_compute_abort_accepted),
+            unsigned(result.second_compute_fault_canceled),result.native_second_compute_commits);
+    }
+    if(second && second->writeback) {
+        const auto proof=result.paid_second_writeback.value_or(sim::SecondWritebackReceipt{});
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_WRITEBACK accepted=%u paid=%u held=%u "
+            "epoch=%u desc=%u status=%u st_paid=%u st_status=%u mask=%u timeout=%u tile=",
+            unsigned(result.second_writeback_compute_accepted),unsigned(result.paid_second_writeback.has_value()),
+            result.held_second_writeback_samples,unsigned(proof.epoch),unsigned(proof.desc),
+            unsigned(proof.status),unsigned(proof.st_paid),unsigned(proof.st_status),unsigned(proof.mask),
+            unsigned(result.second_writeback_timed_out));
+        if(result.paid_second_writeback)
+            for(const auto b:proof.tile_data) std::fprintf(status_stream,"%02x",unsigned(b));
         std::fprintf(status_stream,"\n");
     }
     if(imported)

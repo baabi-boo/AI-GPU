@@ -33,6 +33,7 @@ struct SecondImportCase {
     bool readback=false;
     bool compute=false;
     bool abort_compute=false;
+    bool writeback=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -52,6 +53,27 @@ struct SecondComputeReceipt {
     bool canceled;
     std::array<std::uint8_t,64> data;
 };
+struct SecondWritebackReceipt {
+    std::uint32_t epoch;
+    std::uint8_t desc, status, st_status, mask;
+    bool st_paid;
+    std::array<std::uint8_t,64> tile_data;
+};
+enum class SecondWritebackTerminal { stored, device_failure, invalid };
+
+inline constexpr SecondWritebackTerminal second_writeback_terminal(const SecondWritebackReceipt& r) {
+    // The status values are the typed native result-row writer ABI:
+    // OK=0, LD_FAIL=1, STORE_FAIL=2, PROTOCOL_FAIL=3. TMEM NOT_ALLOCED=5.
+    if(r.status==0 && r.st_paid && r.st_status==0 && r.mask==0xff)
+        return SecondWritebackTerminal::stored;
+    if(r.mask!=0) return SecondWritebackTerminal::invalid;
+    for(const auto byte:r.tile_data)
+        if(byte!=0) return SecondWritebackTerminal::invalid;
+    if((r.status==1 && !r.st_paid && r.st_status==0)
+        || (r.status==2 && r.st_paid && r.st_status==5))
+        return SecondWritebackTerminal::device_failure;
+    return SecondWritebackTerminal::invalid;
+}
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -94,6 +116,9 @@ struct RunResult {
     unsigned held_second_compute_samples=0, native_second_compute_commits=0;
     bool second_compute_accepted=false, second_compute_timed_out=false;
     bool second_compute_abort_accepted=false, second_compute_fault_canceled=false;
+    std::optional<SecondWritebackReceipt> paid_second_writeback;
+    unsigned held_second_writeback_samples=0;
+    bool second_writeback_compute_accepted=false, second_writeback_timed_out=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

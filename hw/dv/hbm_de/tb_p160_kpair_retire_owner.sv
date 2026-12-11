@@ -2,7 +2,9 @@
 
 // Pin-level ownership oracle. The Kpair, ACK, mirror, and LD pins below
 // are modeled inputs; this fixture does not instantiate stock storage/TCU.
-module tb_p160_kpair_retire_owner;
+module tb_p160_kpair_retire_owner #(
+    parameter bit REQUIRE_RESULT_WRITE_ORIGIN = 1'b0
+);
     import VX_tmem_pkg::*;
     import VX_tcu_v2_pkg::*;
     import VX_dxa_v2_tmem_shared_ports_pkg::*;
@@ -18,6 +20,9 @@ module tb_p160_kpair_retire_owner;
     logic st_req_ready, st_terminal_allow, st_ack_valid, write_rsp_ready;
     tile_store_ack_t st_ack;
     tile_full_commit_t full_write_commit;
+    tile_commit_origin_t full_write_origin;
+    logic [7:0] begin_result_store_tag;
+    logic [127:0] begin_used_store_classes, begin_used_load_classes;
     logic read_cmd_valid, ld_ready, ld_terminal_allow, ld_rsp_valid, read_rsp_ready;
     tile_load_rsp_t ld_rsp;
 
@@ -59,7 +64,9 @@ module tb_p160_kpair_retire_owner;
     wire [31:0] terminal_epoch=32'b0;
     wire terminal_ready;
     wire unused_terminal_ready=&{1'b0,terminal_ready};
-    VX_dxa_v2_tmem_i32_kpair_retire_owner dut (.*);
+    VX_dxa_v2_tmem_i32_kpair_retire_owner #(
+        .REQUIRE_RESULT_WRITE_ORIGIN(REQUIRE_RESULT_WRITE_ORIGIN)
+    ) dut (.*);
 
     always_ff @(posedge clk) begin
         if (reset) begin
@@ -100,7 +107,11 @@ module tb_p160_kpair_retire_owner;
         tile_ld_ecc_ce = 0; tile_ld_ecc_ue = 0; tile_uop_paid = 2'b11; tile_array_paid = 1;
         st_req_ready = 0; st_terminal_allow = 1; st_ack_valid = 0;
         st_ack = '{tag: ST_TAG, warp_id: WARP, status: TMEM_STATUS_OK};
-        full_write_commit = '0; write_rsp_ready = 0;
+        full_write_commit = '0; full_write_origin = '0; write_rsp_ready = 0;
+        begin_result_store_tag = ST_TAG;
+        begin_used_store_classes = '0;
+        begin_used_load_classes = '0;
+        begin_used_store_classes[IMPORT_TAG[6:0]] = 1'b1;
         read_cmd_valid = 0; read_cmd_epoch = EPOCH; read_cmd_desc_id = DESC;
         ld_ready = 0; ld_terminal_allow = 1; ld_rsp_valid = 0;
         ld_rsp = '{tag: LD_TAG, warp_id: WARP, status: TMEM_STATUS_OK, data: WORDS,
@@ -169,8 +180,13 @@ module tb_p160_kpair_retire_owner;
     endtask
     task automatic mirror(input logic [7:0] mask);
         full_write_commit = '{valid: {24'd0, mask}, addr: {8{10'd32}}, data: WORDS};
+        if (REQUIRE_RESULT_WRITE_ORIGIN) begin
+            full_write_origin.valid = {24'd0,mask};
+            full_write_origin.token = {8{{WARP,ST_TAG}}};
+        end
         tick();
         full_write_commit.valid = '0;
+        full_write_origin = '0;
         #1;
     endtask
     task automatic take_ack;
@@ -426,6 +442,47 @@ module tb_p160_kpair_retire_owner;
         end
     endtask
 
+    task automatic stale_result_origin(input int kind);
+        init("fresh tile with otherwise exact retired or unowned bank evidence");
+        good_tile(1'b0);
+        take_store();
+        st_ack_valid=1; #1; take_ack();
+        full_write_commit = '{valid:32'h1, addr:{8{10'd32}}, data:WORDS};
+        full_write_origin.valid[0]=1;
+        full_write_origin.token[0]={WARP,ST_TAG};
+        case(kind)
+            0: full_write_origin.token[0]={WARP,IMPORT_TAG};
+            1: full_write_origin.valid[0]=0;
+            2: full_write_origin.conflict[0]=1;
+            default: full_write_commit.valid[0]=0;
+        endcase
+        #1;
+        ck(protocol_fault && !write_rsp_valid && !result_access,
+           "wrong/missing/conflicting/orphan provenance cannot credit an actual result");
+        tick();
+        full_write_commit='0;full_write_origin='0;
+        mirror(8'hfe);
+        ck(!write_rsp_valid && protocol_fault && !result_access,
+           "foreign bank pulse never fills the genuine bank mask");
+        mirror(8'h01);
+        write_wait(2'd3,1'b1,TMEM_STATUS_OK,8'hff);
+        pay_write(1'b0);
+    endtask
+
+    task automatic bad_tag_class(input int which);
+        init("reject new job with old or live read/write tag class");
+        published=1;
+        if(which==0) begin_used_store_classes[ST_TAG[6:0]]=1;
+        else if(which==1) begin_result_store_tag=IMPORT_TAG ^ 8'h80;
+        else begin_used_load_classes[LD_TAG[6:0]]=1;
+        #1;
+        ck(!begin_ready && !busy && !protocol_fault && !st_req_valid,
+           "known aliased request is not eligible");
+        begin_fire=1;tick();begin_fire=0;
+        ck(protocol_fault && begins==0 && !tile_ready && !st_req_valid,
+           "fabricated acknowledgement cannot book stale tag debt");
+    endtask
+
     initial begin
         clk = 0;
         checks = 0;
@@ -438,7 +495,11 @@ module tb_p160_kpair_retire_owner;
         foreign_ack();
         late_store();
         for (int i = 0; i < 6; ++i) read_cases(i);
-        ck(cases == 18, "scenario roster changed");
+        if (REQUIRE_RESULT_WRITE_ORIGIN) begin
+            for (int i=0;i<4;++i) stale_result_origin(i);
+            for (int i=0;i<3;++i) bad_tag_class(i);
+        end
+        ck(cases == (REQUIRE_RESULT_WRITE_ORIGIN ? 25 : 18), "scenario roster changed");
         $display("PASS p160_kpair_retire_owner checks=%0d scenarios=%0d", checks, cases);
         $finish;
     end

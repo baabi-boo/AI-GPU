@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False):
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -108,6 +108,11 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             raise ValueError("second compute needs the paid independent readback")
         parameters.append("-GENABLE_SECOND_COMPUTE=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_COMPUTE=1")
+    if second_writeback:
+        if not second_compute:
+            raise ValueError("second writeback needs paid compute")
+        parameters.append("-GENABLE_SECOND_WRITEBACK=1'b1")
+        host_definitions.append("-DAIGPU_DXA_SECOND_WRITEBACK=1")
     if second_slot:
         parameters.append("-GENABLE_SECOND_RESULT_SLOT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_SLOT=1")
@@ -202,6 +207,8 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         receipt["second_readback"]=True
     if second_compute:
         receipt["second_compute"]=True
+    if second_writeback:
+        receipt["second_writeback"]=True
     (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
     print(exe)
 
@@ -223,10 +230,11 @@ def main():
     p.add_argument("--second-import",action="store_true",help="enable one second guarded import")
     p.add_argument("--second-readback",action="store_true",help="read the second imported tensor rows")
     p.add_argument("--second-compute",action="store_true",help="enable one second stock-operand tile computation")
+    p.add_argument("--second-writeback",action="store_true",help="enable second result writeback into stock TMEM")
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback)
 
 
 if __name__=="__main__":
