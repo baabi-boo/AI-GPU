@@ -201,7 +201,13 @@ module VX_dxa_v2_guarded_kpair_export_service
     output wire [1:0] result_record_codec,
     input wire terminal_take,
     input wire [31:0] terminal_epoch,
-    output wire terminal_ready
+    output wire terminal_ready,
+    // Passive native read-window CONFIG payments; never drive a grant.
+    output wire actual_verify_cfg_pay,
+    output wire [1:0] actual_verify_cfg_status,
+    output wire [7:0] actual_verify_cfg_tag,
+    output wire [31:0] actual_verify_cfg_epoch,
+    output wire [63:0] actual_verify_cfg_base, actual_verify_cfg_end
 );
     wire close_valid, close_ready, p212_source_booked;
     wire write_close_cfg_pay, write_close_seen;
@@ -317,6 +323,8 @@ module VX_dxa_v2_guarded_kpair_export_service
         .p161_auth_rsp_epoch(auth_rsp_epoch), .p161_auth_rsp_tag(auth_rsp_tag), .p161_auth_rsp_status(auth_rsp_status),
         .p161_auth_rsp_cfg_paid(auth_rsp_cfg_paid), .p161_auth_rsp_cfg_status(auth_rsp_cfg_status),
         .p161_dest_grant_live(dest_grant_live),
+        .actual_verify_cfg_pay, .actual_verify_cfg_status, .actual_verify_cfg_tag,
+        .actual_verify_cfg_epoch, .actual_verify_cfg_base, .actual_verify_cfg_end,
         .actual_write_close_cfg_pay(write_close_cfg_pay), .actual_write_close_epoch(close_paid_epoch),
         .actual_write_close_base(close_paid_dest_base), .actual_write_close_end(close_paid_dest_end),
         .write_close_seen(write_close_seen),

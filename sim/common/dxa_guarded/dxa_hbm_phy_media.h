@@ -42,6 +42,10 @@ struct MediaConfig {
     std::optional<CodewordUpset> one_shot_codeword_upset = std::nullopt;
     // Optional aligned absolute address in a writable non-preload window.
     std::optional<WriteError> one_shot_write_error{};
+    // Optional fault on the first populated READ of a writable, non-preload
+    // slot. It follows a real committed WRITE and doesn't affect that WRITE.
+    // Mutually exclusive with other injection scenarios.
+    std::optional<std::uint32_t> one_shot_read_error_after_commit{};
 };
 struct PhyCommand {
     PhyOp op;

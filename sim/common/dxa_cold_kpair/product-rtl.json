@@ -413,11 +413,11 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_result_verify_core.sv",
-    "2365847da06bfb19caf61a85d0845f817741a924086ae647f52a5f30e7e14aa1"
+    "b7b7e628bc7cb081b28bb418d7e4643ec6c547c60f101200e6f21a004ffea772"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_result_verify.sv",
-    "60f89486ba7768d47bf748f0a15b15c45fd745aa32e49b53d0893843461b98f6"
+    "3450f817a4a4a752bbc98539c69d892d5790b12960621fb95f09056eec54c00f"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_verified_export_close_bind.sv",
@@ -425,7 +425,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_kpair_export_service.sv",
-    "7125edc76001f4ac726f190658f42b53b066f1adf4609bfc2a3bad3960a9c55e"
+    "20c72bd9964b583a849830d2075a781a8dd3ec4ad7526af43eb28ab84ac52138"
   ],
   [
     "hw/rtl/hbm3e/VX_hbm3e_guarded_boot_provisioner.sv",
@@ -492,7 +492,15 @@
     "8adfbb6cf8acb893873bd08fbacf0d5ba59b36c0475ba0b8f670f7cb41047797"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_second_verify_lane_handoff.sv",
+    "da06b13631e63b6b8cae08c0776d36eb581b1a71287f13a026e75fc6312c44cf"
+  ],
+  [
+    "hw/rtl/dxa/v2/VX_dxa_v2_second_guarded_result_verify_owner.sv",
+    "e0f58140f31a8c8c92ff70eafbad23fb6c3aa480ad879f8ac8a8e921348109da"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "a9990ad9cb7497a9fdffc685ad6b9d6e572a979c4f3ed6eb84b3f8c2ef9250fd"
+    "766136521aea9ce6cc4266578df7c28d62becaf945f8425530cf78728fa678ec"
   ]
 ]

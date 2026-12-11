@@ -13,7 +13,8 @@
 namespace vortex::dxa::cold_kpair::sim {
 
 enum class MediaScenario { clean, fail_destination_write, fail_second_destination_write,
-                           stale_readback_at_write_booking, stale_readback_after_write_phy };
+                           stale_readback_at_write_booking, stale_readback_after_write_phy,
+                           fail_second_destination_read, stale_second_verify_tag };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
@@ -38,6 +39,7 @@ struct SecondImportCase {
     bool result_readback=false;
     bool authorize_result=false;
     bool write_result=false;
+    bool verify_result=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -111,6 +113,31 @@ struct SecondGuardedWriteReceipt {
             && status==b.status && write_status==b.write_status && write_paid==b.write_paid;
     }
 };
+struct SecondGuardedVerifyReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint64_t destination;
+    std::uint8_t desc, write_tag, read_tag, status, read_status, verified_bytes;
+    bool install_paid, read_paid, revoke_paid, corrected;
+    std::array<std::uint8_t,64> payload;
+
+    bool operator==(const SecondGuardedVerifyReceipt& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && destination==b.destination
+            && desc==b.desc && write_tag==b.write_tag && read_tag==b.read_tag
+            && status==b.status && read_status==b.read_status && verified_bytes==b.verified_bytes
+            && install_paid==b.install_paid && read_paid==b.read_paid && revoke_paid==b.revoke_paid
+            && corrected==b.corrected && payload==b.payload;
+    }
+};
+struct SecondVerifyCfgPayment {
+    std::uint32_t base, end;
+    std::uint8_t status, tag;
+    bool enable, allow_read, allow_write;
+};
+struct SecondVerifyPhyRequest {
+    std::uint32_t beat;
+    std::uint8_t lane, bank, column, token;
+    std::uint16_t row;
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -171,6 +198,13 @@ struct RunResult {
     std::uint32_t second_write_phy_beat=0;
     bool second_write_fault_retired=false;
     bool second_write_scope_probe=false;
+    std::optional<SecondGuardedVerifyReceipt> paid_second_guarded_verify;
+    unsigned held_second_guarded_verify_samples=0;
+    bool second_guarded_verify_accepted=false, second_guarded_verify_timed_out=false;
+    bool second_verify_fault_retired=false, second_verify_alias_denied=false;
+    std::optional<SecondVerifyCfgPayment> second_verify_cfg_install, second_verify_cfg_revoke;
+    std::optional<SecondVerifyPhyRequest> second_verify_phy_request;
+    std::optional<vortex::dxa::sim::PhyCompletion> second_verify_phy_return;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

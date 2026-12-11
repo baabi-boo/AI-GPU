@@ -4528,3 +4528,42 @@ wave16-dxa-second-guarded-result-write-owner:
 	  "$$src/../../hbm3e/VX_hbm3e_guarded_window_port.sv" "$$src/VX_dxa_v2_second_guarded_result_write_owner.sv" "$$dv/$$top.sv" > "$$out/build.log" 2>&1; \
 	"$$vp" "$$out/unit.vvp" > "$$out/unit.log" 2>&1; \
 	grep -Fx 'P241_SECOND_GUARDED_RESULT_WRITE_PASS checks=133' "$$out/unit.log"
+
+.PHONY: wave16-dxa-second-guarded-result-verify wave16-dxa-second-guarded-result-verify-owner
+# An actual second read (after a distinct guarded WRITE) and paid read-only revoke.
+# No second host payload. The existing binary stdout remains the first 64 bytes.
+wave16-dxa-second-guarded-result-verify:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P242 second guarded result read-only verifier simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_verify.py" --binary "$$elf" \
+	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof"
+
+wave16-dxa-second-guarded-result-verify-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	for role in second_guarded_result_verify_owner second_verify_lane_handoff second_verify_stock_window; do \
+	  "$$i" -g2012 -s "tb_$$role" -o "$$out/$$role.vvp" "$$rtl/hbm3e/VX_hbm3e_guarded_window_port.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_guarded_result_verify_owner.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_verify_lane_handoff.sv" "$$dv/tb_$$role.sv" >"$$out/$$role.build.log" 2>&1; \
+	  "$$vp" "$$out/$$role.vvp" >"$$out/$$role.log" 2>&1; \
+	done; \
+	grep -Fx 'P242_SECOND_GUARDED_RESULT_VERIFY_PASS checks=98' "$$out/second_guarded_result_verify_owner.log"; \
+	grep -Fx 'P242_SECOND_VERIFY_HANDOFF_PASS checks=90' "$$out/second_verify_lane_handoff.log"; \
+	grep -Fx 'P242_SECOND_VERIFY_STOCK_WINDOW_PASS checks=102' "$$out/second_verify_stock_window.log"; \
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic "$$dv/test_dxa_sim_phy_media_second_verify.cpp" \
+	  "$(VORTEX_HOME)/sim/common/dxa_guarded/dxa_hbm_phy_media.cpp" -o "$$out/media"; \
+	"$$out/media" | grep -E '^P242_SECOND_VERIFY_MODEL_MEDIA_PASS checks=[0-9]+$$'

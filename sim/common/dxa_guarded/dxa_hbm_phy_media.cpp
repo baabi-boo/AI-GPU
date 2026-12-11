@@ -90,6 +90,15 @@ PhyMedia::PhyMedia(const MediaConfig& config) noexcept
             return;
         armed_read_target_ = target;
     }
+    if (const auto& after_commit = config_.one_shot_read_error_after_commit) {
+        const auto target = location(*after_commit);
+        if (fault_address || config_.one_shot_write_error || *after_commit % beat_bytes != 0
+            || !target || !store_[*target].writable || store_[*target].preloadable)
+            return;
+        // A fresh writable slot can only become populated via pay() of a
+        // matching successful WRITE. An early empty read never burns this arm.
+        armed_read_target_ = target;
+    }
     if (const auto& failure = config_.one_shot_write_error) {
         const auto target = location(failure->address);
         if (failure->address % beat_bytes != 0 || !target ||

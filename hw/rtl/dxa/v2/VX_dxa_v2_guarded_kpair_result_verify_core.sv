@@ -109,7 +109,13 @@ module VX_dxa_v2_guarded_kpair_result_verify_core
     output wire [7:0] host_result_export_tag, host_result_verify_tag,
     output wire [63:0] host_result_dst,
     output wire [511:0] host_result_payload,
-    output wire host_result_protocol_fault
+    output wire host_result_protocol_fault,
+    // Passive native read-window CONFIG payments; never drive a grant.
+    output wire actual_verify_cfg_pay,
+    output wire [1:0] actual_verify_cfg_status,
+    output wire [7:0] actual_verify_cfg_tag,
+    output wire [31:0] actual_verify_cfg_epoch,
+    output wire [63:0] actual_verify_cfg_base, actual_verify_cfg_end
 );
     if (ENABLE_HOST_RESULT && !TRACK_VERIFIED_WRITE_CLOSE) begin : g_bad_host_result_scope
         initial $fatal(1, "host result requires the exact stock write authorization close");
@@ -130,6 +136,16 @@ module VX_dxa_v2_guarded_kpair_result_verify_core
     wire [63:0] client_req_strobe;
     wire [2:0] client_rsp_status;
     wire client_rsp_error, client_rsp_corrected, window_fault;
+
+    // The first verifier owns both sides of this exact matching native
+    // receipt. Its write-grant witness supplies the identity that covered the
+    // installed read window; the primary write grant remains live at its read revoke.
+    assign actual_verify_cfg_pay = reset===1'b0 && cfg_rsp_valid===1'b1 && cfg_rsp_ready===1'b1;
+    assign actual_verify_cfg_status = actual_verify_cfg_pay ? cfg_rsp_status : '0;
+    assign actual_verify_cfg_tag = actual_verify_cfg_pay ? cfg_rsp_tag : '0;
+    assign actual_verify_cfg_epoch = actual_verify_cfg_pay ? dest_grant_epoch : '0;
+    assign actual_verify_cfg_base = actual_verify_cfg_pay ? dest_grant_base : '0;
+    assign actual_verify_cfg_end = actual_verify_cfg_pay ? dest_grant_end : '0;
 
     VX_dxa_v2_p161_write_authority_witness_core #(.HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .ALLOW_VERIFIED_CLOSE(TRACK_VERIFIED_WRITE_CLOSE)) u_witness (
         .clk, .reset, .independent_fault(old_transport_fault),

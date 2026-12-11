@@ -95,6 +95,11 @@ module VX_dxa_v2_guarded_kpair_result_verify
     input  wire [511:0] guard_rsp_data,
     input  wire guard_rsp_corrected, guard_rsp_error
 );
+    wire unused_read_cfg_pay;
+    wire [1:0] unused_read_cfg_status;
+    wire [7:0] unused_read_cfg_tag;
+    wire [31:0] unused_read_cfg_epoch;
+    wire [63:0] unused_read_cfg_base, unused_read_cfg_end;
     wire unused_write_close_seen;
     wire unused_host_valid, unused_host_fault;
     wire [31:0] unused_host_epoch;
@@ -128,6 +133,9 @@ module VX_dxa_v2_guarded_kpair_result_verify
         .guard_req_strobe, .guard_rsp_valid, .guard_rsp_ready, .guard_rsp_op,
         .guard_rsp_tag, .guard_rsp_data, .guard_rsp_corrected, .guard_rsp_error,
         .actual_write_close_cfg_pay(1'b0), .actual_write_close_epoch(32'b0), .actual_write_close_base(64'b0), .actual_write_close_end(64'b0),
+        .actual_verify_cfg_pay(unused_read_cfg_pay), .actual_verify_cfg_status(unused_read_cfg_status),
+        .actual_verify_cfg_tag(unused_read_cfg_tag), .actual_verify_cfg_epoch(unused_read_cfg_epoch),
+        .actual_verify_cfg_base(unused_read_cfg_base), .actual_verify_cfg_end(unused_read_cfg_end),
         .write_close_seen(unused_write_close_seen),
         .host_result_valid(unused_host_valid), .host_result_ready(1'b0),
         .host_result_epoch(unused_host_epoch), .host_result_desc_id(unused_host_desc),

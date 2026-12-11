@@ -861,6 +861,202 @@ void run_second_result_write(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_RESULT_VERIFY
+constexpr std::uint8_t second_verify_tag=0x55;
+constexpr std::uint64_t second_verify_addr=secondary_destination;
+constexpr std::uint32_t second_verify_beat=secondary_destination/beat_bytes;
+
+void drive_second_verify(Tile& t,const SecondGuardedWriteReceipt& write,
+                         std::uint8_t tag,bool valid) {
+    t.clk=0; drive_command(t,{}); drive_responses(t,{});
+    t.host_result_ready=0;
+    t.second_result_verify_valid=valid;
+    t.second_result_verify_epoch=write.epoch;
+    t.second_result_verify_prepare_id=write.prepare_id;
+    t.second_result_verify_desc=write.desc;
+    t.second_result_verify_write_tag=write.tag;
+    t.second_result_verify_read_tag=tag;
+    t.second_result_verify_rsp_ready=0;
+}
+
+bool second_verify_scope(const Tile& t,const SecondGuardedWriteReceipt& write) {
+    return t.allocation_live && t.second_stock_lease_confirmed
+        && t.second_stock_lease_boot_id==write.epoch && t.second_stock_lease_prepare_id==write.prepare_id
+        && t.second_dest_grant_live && t.second_dest_grant_epoch==write.epoch
+        && t.second_dest_grant_base==second_verify_addr && t.second_dest_grant_end==second_verify_addr+beat_bytes;
+}
+
+bool second_verify_prior_quiet(const Tile& t) {
+    return t.write_close_complete && !t.dest_grant_live && !t.host_result_valid
+        && !t.second_auth_rsp_valid && !t.second_result_write_ready && !t.second_result_write_rsp_valid
+        && !t.second_result_readback_rsp_valid && !t.second_write_rsp_valid && !t.second_tile_valid;
+}
+
+void run_second_verify_alias(Tile& t,backend::PhyMedia& media,RunResult& out,std::uint32_t budget) {
+    const auto& write=*out.paid_second_guarded_write;
+    const auto tag=std::uint8_t(out.paid_second_result_readback->tag^0x80u);
+    // Establish a healthy prior state: its own failure must not be mistaken
+    // for the actually refused old TMEM read tag class on the verify pins.
+    drive_second_verify(t,write,tag,false);
+    drive_phy(t,media); t.eval();
+    out.adapter_fault|=t.protocol_fault || t.second_result_verify_ready || !second_verify_scope(t,write)
+        || !second_verify_prior_quiet(t) || out.paid_result_packets!=1 || !media.idle();
+    for(unsigned sample=0;sample<4 && out.cycles<budget && !out.adapter_fault;++sample) {
+        drive_second_verify(t,write,tag,true);
+        drive_phy(t,media); t.eval();
+        const auto pins=sample_phy(t);
+        bool stray_data=false;
+        for(const auto& cmd:pins.accepts)
+            stray_data|=cmd && (cmd->op==backend::PhyOp::read || cmd->op==backend::PhyOp::write);
+        for(const auto& payment:pins.payments)
+            stray_data|=payment.has_value();
+        out.adapter_fault|=t.second_result_verify_ready || t.second_result_verify_rsp_valid
+            || t.second_result_verify_cfg_paid || !second_verify_prior_quiet(t) || stray_data;
+        t.clk=1; t.eval(); ++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        out.adapter_fault|=!phy_good || !advanced;
+        if(t.protocol_fault && !out.adapter_fault) out.second_verify_alias_denied=true;
+    }
+    t.clk=0; t.eval();
+    out.adapter_fault|=!out.second_verify_alias_denied || !t.protocol_fault || !media.idle()
+        || t.second_result_verify_ready || t.second_result_verify_rsp_valid || t.second_result_verify_cfg_paid;
+}
+
+void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
+                              bool inject_read,unsigned hold_cycles,std::uint32_t budget) {
+    const auto& write=*out.paid_second_guarded_write;
+    const auto& row=*out.paid_second_result_readback;
+    const auto before=media.stats();
+    constexpr std::uint8_t window_ok=0, window_media_error=5;
+    std::optional<SecondGuardedVerifyReceipt> held;
+    bool saw_fault=false, clean_terminal_already_visible=false;
+    out.adapter_fault|=before.window_traffic[2].committed_writes!=1 ||
+        before.window_traffic[2].accepted_reads!=0 || before.window_traffic[2].paid_reads!=0 ||
+        !out.second_write_phy_codeword || out.second_write_phy_beat!=second_verify_beat ||
+        out.paid_result_packets!=1 || !media.idle();
+
+    while(out.cycles<budget && !out.adapter_fault && !out.paid_second_guarded_verify) {
+        drive_second_verify(t,write,second_verify_tag,!out.second_guarded_verify_accepted);
+        drive_phy(t,media); t.eval();
+        const bool take=t.second_result_verify_valid && t.second_result_verify_ready;
+        const bool fault=t.protocol_fault || !second_verify_scope(t,write);
+        saw_fault|=fault && out.second_guarded_verify_accepted;
+        bool invalid=(fault && !out.second_guarded_verify_accepted) || !second_verify_prior_quiet(t);
+        if(t.second_result_verify_cfg_paid) {
+            const SecondVerifyCfgPayment cfg{t.second_result_verify_cfg_base,t.second_result_verify_cfg_end,
+                t.second_result_verify_cfg_status,t.second_result_verify_cfg_tag,bool(t.second_result_verify_cfg_enable),
+                bool(t.second_result_verify_cfg_allow_read),bool(t.second_result_verify_cfg_allow_write)};
+            if(!out.second_guarded_verify_accepted || t.second_result_verify_rsp_valid || cfg.allow_write)
+                invalid=true;
+            else if(cfg.status==0 && cfg.tag==(second_verify_tag^0x40u) && cfg.enable && cfg.allow_read
+                    && cfg.base==second_verify_addr && cfg.end==second_verify_addr+beat_bytes
+                    && !out.second_verify_cfg_install && !out.second_verify_phy_request && !out.second_verify_cfg_revoke)
+                out.second_verify_cfg_install=cfg;
+            else if(cfg.status==1 && cfg.tag==(second_verify_tag^0x20u) && !cfg.enable && !cfg.allow_read
+                    && cfg.base==0 && cfg.end==0 && out.second_verify_cfg_install && !out.second_verify_cfg_revoke
+                    && (out.second_verify_phy_return || (saw_fault && !out.second_verify_phy_request)))
+                out.second_verify_cfg_revoke=cfg;
+            else
+                invalid=true;
+        }
+
+        std::optional<SecondGuardedVerifyReceipt> report;
+        if(t.second_result_verify_rsp_valid)
+            report=SecondGuardedVerifyReceipt{t.second_result_verify_rsp_epoch,t.second_result_verify_rsp_prepare_id,
+                t.second_result_verify_rsp_destination,t.second_result_verify_rsp_desc,t.second_result_verify_rsp_write_tag,
+                t.second_result_verify_rsp_read_tag,t.second_result_verify_rsp_status,t.second_result_verify_rsp_read_status,
+                t.second_result_verify_rsp_verified_bytes,bool(t.second_result_verify_rsp_install_paid),
+                bool(t.second_result_verify_rsp_read_paid),bool(t.second_result_verify_rsp_revoke_paid),
+                bool(t.second_result_verify_rsp_read_corrected),from_wire<Beat>(t.second_result_verify_rsp_verified_payload)};
+        const bool all_native=out.second_verify_cfg_install && out.second_verify_cfg_revoke
+            && out.second_verify_phy_request && out.second_verify_phy_return;
+        const bool exact=report && out.second_guarded_verify_accepted && report->epoch==write.epoch
+            && report->prepare_id==write.prepare_id && report->desc==write.desc
+            && report->write_tag==write.tag && report->read_tag==second_verify_tag && report->destination==second_verify_addr
+            && report->install_paid==bool(out.second_verify_cfg_install) && report->read_paid==bool(out.second_verify_phy_return)
+            && report->revoke_paid==bool(out.second_verify_cfg_revoke) && report->install_paid==report->revoke_paid
+            && (!report->read_paid ? !report->corrected && report->read_status==0 : report->read_status<=7);
+        const bool published=exact && all_native && report->status==0 && report->read_status==window_ok && !report->corrected
+            && report->verified_bytes==beat_bytes && report->payload==row.bytes && !out.second_verify_phy_return->media_error
+            && out.second_verify_phy_return->read_codeword==*out.second_write_phy_codeword;
+        const bool no_bytes=exact && report->verified_bytes==0 && report->payload==Beat{};
+        const bool device=no_bytes && all_native && report->status==1 &&
+            ((report->read_status==window_media_error && !report->corrected && out.second_verify_phy_return->media_error
+                && out.second_verify_phy_return->read_codeword==backend::Codeword{}) ||
+             (report->read_status==window_ok && report->corrected && !out.second_verify_phy_return->media_error));
+        const bool mismatch=no_bytes && all_native && report->status==2 && report->read_status==window_ok
+            && !report->corrected && !out.second_verify_phy_return->media_error;
+        const bool protocol=no_bytes && report->status==3 && saw_fault;
+        clean_terminal_already_visible|=(published || device || mismatch) && !saw_fault;
+        const bool owned=protocol || ((published || device || mismatch) && clean_terminal_already_visible);
+        invalid|=(report && !owned) || (held && (!report || !(*held==*report)));
+        t.second_result_verify_rsp_ready=!invalid && owned && out.held_second_guarded_verify_samples>=hold_cycles;
+        t.eval();
+        const auto pins=sample_phy(t);
+        const bool pay=t.second_result_verify_rsp_valid && t.second_result_verify_rsp_ready;
+
+        // Bind the modeled return to the exact already accepted physical
+        // READ's lane/token. Capture what was really present on the tile pins.
+        for(std::size_t lane=0;lane<pins.payments.size();++lane) {
+            if(!pins.payments[lane]) continue;
+            const auto mask=1u<<lane;
+            if(!out.second_verify_phy_request || out.second_verify_phy_return
+                || lane!=out.second_verify_phy_request->lane || *pins.payments[lane]!=out.second_verify_phy_request->token)
+                invalid=true;
+            else
+                out.second_verify_phy_return=backend::PhyCompletion{t.phy_cpl_token[lane],
+                    from_wire(t.phy_cpl_rcode[lane]),bool(t.phy_cpl_error&mask)};
+        }
+        for(std::size_t lane=0;lane<pins.accepts.size();++lane) {
+            const auto& c=pins.accepts[lane];
+            if(!c) continue;
+            if(c->op==backend::PhyOp::write) { invalid=true; continue; }
+            if(c->op!=backend::PhyOp::read) continue;
+            const auto local=(std::uint32_t(c->row)*8u+c->bank)*64u+c->column;
+            const auto beat=local*std::uint32_t(pins.accepts.size())+std::uint32_t(lane);
+            if(!out.second_guarded_verify_accepted || !out.second_verify_cfg_install
+                || out.second_verify_cfg_revoke || out.second_verify_phy_request || beat!=second_verify_beat)
+                invalid=true;
+            else
+                out.second_verify_phy_request=SecondVerifyPhyRequest{beat,std::uint8_t(lane),c->bank,c->column,c->token,c->row};
+        }
+
+        t.clk=1; t.eval(); ++out.cycles;
+        const bool phy_good=commit_phy(pins,media);
+        const bool advanced=media.advance();
+        out.accepted_commands+=unsigned(take);
+        out.sampled_report_payments+=unsigned(pay);
+        out.second_guarded_verify_accepted|=take;
+        out.adapter_fault|=invalid || !phy_good || !advanced;
+        if(pay && !out.adapter_fault) {
+            out.paid_second_guarded_verify=report;
+            out.second_verify_fault_retired=protocol || saw_fault;
+        } else if(report && !out.adapter_fault) {
+            held=report;
+            ++out.held_second_guarded_verify_samples;
+        }
+    }
+    out.second_guarded_verify_timed_out=!out.paid_second_guarded_verify && out.cycles>=budget && !out.adapter_fault;
+    drive_second_verify(t,write,second_verify_tag,false);
+    t.eval();
+    const auto& after=media.stats();
+    const auto issued=unsigned(out.second_verify_phy_request.has_value()), paid=unsigned(out.second_verify_phy_return.has_value());
+    const auto& slot=after.window_traffic[2];
+    const bool paid_read_error=out.second_verify_phy_return && out.second_verify_phy_return->media_error;
+    out.adapter_fault|=!out.paid_second_guarded_verify || t.second_result_verify_ready || t.second_result_verify_rsp_valid
+        || t.second_result_verify_cfg_paid || !second_verify_prior_quiet(t) || !media.idle() || issued!=paid
+        || (t.protocol_fault && !out.second_verify_fault_retired) || (!out.second_verify_fault_retired && !second_verify_scope(t,write))
+        || after.read_commands!=before.read_commands+issued || after.write_commands!=before.write_commands
+        || after.paid_completions!=before.paid_completions+paid || after.committed_writes!=before.committed_writes
+        || slot.accepted_reads!=issued || slot.paid_reads!=paid || slot.committed_writes!=1
+        || slot.paid_errors!=unsigned(paid_read_error)
+        || after.paid_injected_read_errors!=before.paid_injected_read_errors+unsigned(inject_read)
+        || (inject_read && (!out.paid_second_guarded_verify || !paid_read_error
+            || out.paid_second_guarded_verify->status!=1 || out.paid_second_guarded_verify->read_status!=window_media_error));
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -951,6 +1147,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(((second_error || second_probe) && (!second || !second->write_result)) ||
        (second && second->write_result && (!second->authorize_result || slot!=DestinationSlot::primary))) return out;
 #endif
+    const bool second_read_error=scenario==MediaScenario::fail_second_destination_read;
+    const bool second_verify_alias=scenario==MediaScenario::stale_second_verify_tag;
+#ifndef AIGPU_DXA_SECOND_RESULT_VERIFY
+    if(second_read_error || second_verify_alias || (second && second->verify_result)) return out;
+#else
+    if(((second_read_error || second_verify_alias) && (!second || !second->verify_result)) ||
+       (second && second->verify_result && (!second->write_result || slot!=DestinationSlot::primary))) return out;
+#endif
 #ifndef AIGPU_DXA_SECOND_SLOT
     if(slot!=DestinationSlot::primary) return out;
 #endif
@@ -976,6 +1180,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #endif
     if(error_case) cfg.one_shot_write_error=backend::WriteError{result_address(slot)};
     if(second_error) cfg.one_shot_write_error=backend::WriteError{secondary_destination};
+    if(second_read_error) cfg.one_shot_read_error_after_commit=secondary_destination;
     backend::PhyMedia media(cfg);
     if(!media.good()) return out;
     Tile t;
@@ -1013,6 +1218,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_RESULT_WRITE
     t.second_result_write_valid=0; t.second_result_write_epoch=0; t.second_result_write_prepare_id=0;
     t.second_result_write_desc=0; t.second_result_write_tag=0; t.second_result_write_rsp_ready=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_RESULT_VERIFY
+    t.second_result_verify_valid=0; t.second_result_verify_epoch=0; t.second_result_verify_prepare_id=0;
+    t.second_result_verify_desc=0; t.second_result_verify_write_tag=0; t.second_result_verify_read_tag=0;
+    t.second_result_verify_rsp_ready=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -1299,6 +1509,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
        && out.paid_second_result_auth->status==0 && !out.adapter_fault)
         run_second_result_write(t,media,out,scenario,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_RESULT_VERIFY
+    if(second && second->verify_result && out.paid_second_guarded_write
+       && out.paid_second_guarded_write->status==0 && out.paid_second_guarded_write->write_paid
+       && out.paid_second_guarded_write->write_status==0 && !out.second_write_fault_retired && !out.adapter_fault) {
+        if(second_verify_alias) run_second_verify_alias(t,media,out,budget);
+        else run_second_result_verify(t,media,out,second_read_error,hold_cycles,budget);
+    }
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -1311,7 +1529,8 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained=client->response_ready().has_value() || client->result_ready() || held_payload ||
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
-    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out || out.second_guarded_write_timed_out;
+    out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out || out.second_guarded_write_timed_out
+        || out.second_guarded_verify_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
@@ -1342,6 +1561,12 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(out.outcome==Outcome::complete && out.second_write_fault_retired)
         out.outcome=Outcome::protocol_fault;
     else if(out.outcome==Outcome::complete && out.paid_second_guarded_write && out.paid_second_guarded_write->status==1)
+        out.outcome=Outcome::device_failure;
+#endif
+#ifdef AIGPU_DXA_SECOND_RESULT_VERIFY
+    if(out.outcome==Outcome::complete && (out.second_verify_fault_retired || out.second_verify_alias_denied))
+        out.outcome=Outcome::protocol_fault;
+    else if(out.outcome==Outcome::complete && out.paid_second_guarded_verify && out.paid_second_guarded_verify->status!=0)
         out.outcome=Outcome::device_failure;
 #endif
     t.final();
