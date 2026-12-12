@@ -4567,3 +4567,44 @@ wave16-dxa-second-guarded-result-verify-owner:
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic "$$dv/test_dxa_sim_phy_media_second_verify.cpp" \
 	  "$(VORTEX_HOME)/sim/common/dxa_guarded/dxa_hbm_phy_media.cpp" -o "$$out/media"; \
 	"$$out/media" | grep -E '^P242_SECOND_VERIFY_MODEL_MEDIA_PASS checks=[0-9]+$$'
+
+.PHONY: wave16-dxa-second-guarded-result-write-close wave16-dxa-second-guarded-result-write-close-owner
+# Independently build the P242-only sibling profile for the paired replay
+# with wave16-dxa-second-guarded-result-verify, on this exact source.
+wave16-dxa-second-guarded-result-write-close:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --second-result-write-close --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P243 second guarded WRITE-window close simulator: %s\n' "$$elf"; \
+	set --; \
+	if test -n "$(W16_P243_CLOSE_OFF_BINARY)$(W16_P243_CLOSE_OFF_RECEIPT)"; then \
+	  test -n "$(W16_P243_CLOSE_OFF_BINARY)" && test -n "$(W16_P243_CLOSE_OFF_RECEIPT)"; \
+	  set -- --close-off-binary "$(W16_P243_CLOSE_OFF_BINARY)" --close-off-build-receipt "$(W16_P243_CLOSE_OFF_RECEIPT)"; \
+	fi; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_write_close.py" --binary "$$elf" \
+	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" "$$@"
+
+wave16-dxa-second-guarded-result-write-close-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	for top in tb_second_guarded_result_write_close_owner tb_second_write_close_after_verify; do \
+	  "$$i" -g2012 -s "$$top" -o "$$out/$$top.vvp" \
+	    "$$rtl/hbm3e/VX_hbm3e_guarded_window_port.sv" "$$rtl/dxa/v2/VX_dxa_v2_second_guarded_result_write_owner.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_guarded_result_verify_owner.sv" \
+	    "$$rtl/dxa/v2/VX_dxa_v2_second_guarded_result_write_close_owner.sv" "$$dv/$$top.sv" >"$$out/$$top.build.log" 2>&1; \
+	  "$$vp" "$$out/$$top.vvp" >"$$out/$$top.log" 2>&1; \
+	done; \
+	grep -Fx 'P243_SECOND_WRITE_CLOSE_OWNER_PASS checks=422 stock=real held_fault=paid wrong_route=unpaid after_close_data=denied' "$$out/tb_second_guarded_result_write_close_owner.log"; \
+	grep -Fx 'P243_AFTER_REAL_P242_VERIFY_PASS checks=111 written_beat=13 good_close=1 failed_verify_blocked=3' "$$out/tb_second_write_close_after_verify.log"

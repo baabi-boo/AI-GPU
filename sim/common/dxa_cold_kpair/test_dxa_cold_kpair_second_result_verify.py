@@ -70,11 +70,14 @@ def main():
     stages = {"verilator-version", "product-translate", "compile-dxa_cold_kpair_client",
               "compile-dxa_cold_kpair_sim_runner", "compile-dxa_cold_kpair_sim_main",
               "compile-dxa_hbm_phy_media", "compile-product-rtl", "model-members", "runtime-members", "link"}
-    need(build.get("second_result_verify") is True and build.get("second_result_write") is True
-         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126
+    # A later optional write-close role remains inert in the P242 profile.
+    close_roles = [role for role in roles if role.endswith("/VX_dxa_v2_second_guarded_result_write_close_owner.sv")]
+    need(len(close_roles) <= 1 and not build.get("second_result_write_close")
+         and build.get("second_result_verify") is True and build.get("second_result_write") is True
+         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles)
          and any(x.endswith("/VX_dxa_v2_second_verify_lane_handoff.sv") for x in roles)
          and any(x.endswith("/VX_dxa_v2_second_guarded_result_verify_owner.sv") for x in roles)
-         and len(build["actual_opens"]) == 132 and len(build["source_head"]) == len(build["source_tree"]) == 40
+         and len(build["actual_opens"]) == 132 + len(close_roles) and len(build["source_head"]) == len(build["source_tree"]) == 40
          and set(build["commands"]) == stages and all(stage["exit_code"] == 0 for stage in build["commands"].values()),
          "build receipt does not bind this exact verification model and executable")
     with exe.open("rb") as stream:

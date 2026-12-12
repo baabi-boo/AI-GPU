@@ -14,7 +14,7 @@ namespace vortex::dxa::cold_kpair::sim {
 
 enum class MediaScenario { clean, fail_destination_write, fail_second_destination_write,
                            stale_readback_at_write_booking, stale_readback_after_write_phy,
-                           fail_second_destination_read, stale_second_verify_tag };
+                           fail_second_destination_read, stale_second_verify_tag, stale_readback_at_write_close };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
@@ -40,6 +40,7 @@ struct SecondImportCase {
     bool authorize_result=false;
     bool write_result=false;
     bool verify_result=false;
+    bool close_result_write=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -133,6 +134,22 @@ struct SecondVerifyCfgPayment {
     std::uint8_t status, tag;
     bool enable, allow_read, allow_write;
 };
+struct SecondGuardedWriteCloseReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint64_t base, end;
+    std::uint8_t desc, install_tag, write_tag, read_tag, close_tag, status, cfg_status;
+    bool cfg_paid;
+    bool operator==(const SecondGuardedWriteCloseReceipt& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && base==b.base && end==b.end && desc==b.desc
+            && install_tag==b.install_tag && write_tag==b.write_tag && read_tag==b.read_tag && close_tag==b.close_tag
+            && status==b.status && cfg_status==b.cfg_status && cfg_paid==b.cfg_paid;
+    }
+};
+struct SecondWriteCloseAudit {
+    std::uint64_t phy_reads=0, phy_writes=0, phy_paid=0, maintenance=0;
+    unsigned host_packets=0;
+    bool fenced=false, closed=false, allocation_live=false;
+};
 struct SecondVerifyPhyRequest {
     std::uint32_t beat;
     std::uint8_t lane, bank, column, token;
@@ -205,6 +222,12 @@ struct RunResult {
     std::optional<SecondVerifyCfgPayment> second_verify_cfg_install, second_verify_cfg_revoke;
     std::optional<SecondVerifyPhyRequest> second_verify_phy_request;
     std::optional<vortex::dxa::sim::PhyCompletion> second_verify_phy_return;
+    std::optional<SecondVerifyCfgPayment> second_write_cfg_install, second_write_cfg_revoke;
+    std::optional<SecondGuardedWriteCloseReceipt> paid_second_write_close;
+    SecondWriteCloseAudit second_write_close_audit{};
+    unsigned held_second_write_close_samples=0;
+    bool second_write_close_accepted=false, second_write_close_timed_out=false;
+    bool second_write_close_probe=false, second_write_close_fault_retired=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

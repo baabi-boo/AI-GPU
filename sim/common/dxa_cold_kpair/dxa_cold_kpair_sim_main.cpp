@@ -27,6 +27,7 @@ int main(int argc,char** argv) {
     bool inject=false, inject_second=false, want_payload=false, unknown_option=false;
     bool probe_before_write=false, probe_after_write=false, audit_write_pins=false;
     bool inject_second_read=false, stale_verify_tag=false, audit_verify_pins=false;
+    bool probe_write_close=false;
     bool slot_audit=false;
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
@@ -37,12 +38,22 @@ int main(int argc,char** argv) {
     bool second_retired_tag=false;
     bool readback=false;
     bool compute=false, abort_compute=false, writeback=false, result_readback=false;
-    bool authorize_result=false, write_result=false, verify_result=false;
+    bool authorize_result=false, write_result=false, verify_result=false, close_result_write=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_RESULT_WRITE_CLOSE
+        if(!close_result_write && std::strcmp(token,"--second-result-write-close")==0) {
+            close_result_write=true; verify_result=true; write_result=true; authorize_result=true; result_readback=true;
+            writeback=true; compute=true; readback=true;
+            continue;
+        }
+        if(!probe_write_close && std::strcmp(token,"--second-write-close-probe-control")==0) {
+            probe_write_close=true; continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_RESULT_VERIFY
         if(!verify_result && std::strcmp(token,"--second-result-verify")==0) {
             verify_result=true; write_result=true; authorize_result=true; result_readback=true;
@@ -196,8 +207,9 @@ int main(int argc,char** argv) {
     }
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
     if(unsigned(inject)+unsigned(inject_second)+unsigned(probe_before_write)+unsigned(probe_after_write)
-       +unsigned(inject_second_read)+unsigned(stale_verify_tag)>1u) return 1;
-    const auto scenario=inject_second_read ? sim::MediaScenario::fail_second_destination_read
+       +unsigned(inject_second_read)+unsigned(stale_verify_tag)+unsigned(probe_write_close)>1u) return 1;
+    const auto scenario=probe_write_close ? sim::MediaScenario::stale_readback_at_write_close
+        : inject_second_read ? sim::MediaScenario::fail_second_destination_read
         : stale_verify_tag ? sim::MediaScenario::stale_second_verify_tag
         : inject_second ? sim::MediaScenario::fail_second_destination_write
         : probe_before_write ? sim::MediaScenario::stale_readback_at_write_booking
@@ -207,7 +219,8 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_SECOND_IMPORT
     if((abort_compute && (!compute || !second_input)) ||
        ((audit_write_pins || inject_second || probe_after_write || probe_before_write) && !write_result)
-       || ((audit_verify_pins || inject_second_read || stale_verify_tag) && !verify_result)) return 1;
+       || ((audit_verify_pins || inject_second_read || stale_verify_tag) && !verify_result)
+       || (probe_write_close && !close_result_write)) return 1;
     std::array<std::uint8_t,max_frame_bytes+1> next_frame{};
     if(second_input) {
         std::ifstream next(second_input,std::ios::binary);
@@ -217,7 +230,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -426,6 +439,31 @@ int main(int argc,char** argv) {
                 for(const auto byte:returned.read_codeword) std::fprintf(status_stream,"%02x",unsigned(byte));
             std::fputc('\n',status_stream);
         }
+    }
+    if(second && second->close_result_write) {
+        const auto report=result.paid_second_write_close.value_or(sim::SecondGuardedWriteCloseReceipt{});
+        const auto& audit=result.second_write_close_audit;
+        const auto emit_cfg=[&](const char* name,const std::optional<sim::SecondVerifyCfgPayment>& payment) {
+            const auto cfg=payment.value_or(sim::SecondVerifyCfgPayment{});
+            std::fprintf(status_stream,"DXA_COLD_KPAIR_%s paid=%u status=%u tag=%u enable=%u read=%u write=%u base=%u end=%u\n",
+                name,unsigned(payment.has_value()),unsigned(cfg.status),unsigned(cfg.tag),unsigned(cfg.enable),
+                unsigned(cfg.allow_read),unsigned(cfg.allow_write),unsigned(cfg.base),unsigned(cfg.end));
+        };
+        emit_cfg("SECOND_WRITE_CLOSE_INSTALL",result.second_write_cfg_install);
+        emit_cfg("SECOND_WRITE_CLOSE_REVOKE",result.second_write_cfg_revoke);
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_RESULT_WRITE_CLOSE accepted=%u paid=%u held=%u "
+            "epoch=%u prepare_id=%u desc=%u install_tag=%u write_tag=%u read_tag=%u close_tag=%u base=%llu end=%llu "
+            "status=%u cfg_paid=%u cfg_status=%u fenced=%u closed=%u allocation_live=%u fault_retired=%u probe=%u timeout=%u "
+            "phy_reads=%llu phy_writes=%llu phy_paid=%llu maintenance=%llu host_packets=%u\n",
+            unsigned(result.second_write_close_accepted),unsigned(result.paid_second_write_close.has_value()),
+            result.held_second_write_close_samples,unsigned(report.epoch),unsigned(report.prepare_id),
+            unsigned(report.desc),unsigned(report.install_tag),unsigned(report.write_tag),unsigned(report.read_tag),
+            unsigned(report.close_tag),static_cast<unsigned long long>(report.base),static_cast<unsigned long long>(report.end),
+            unsigned(report.status),unsigned(report.cfg_paid),unsigned(report.cfg_status),unsigned(audit.fenced),
+            unsigned(audit.closed),unsigned(audit.allocation_live),unsigned(result.second_write_close_fault_retired),
+            unsigned(result.second_write_close_probe),unsigned(result.second_write_close_timed_out),
+            static_cast<unsigned long long>(audit.phy_reads),static_cast<unsigned long long>(audit.phy_writes),
+            static_cast<unsigned long long>(audit.phy_paid),static_cast<unsigned long long>(audit.maintenance),audit.host_packets);
     }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",

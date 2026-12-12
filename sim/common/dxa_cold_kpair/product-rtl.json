@@ -500,7 +500,11 @@
     "e0f58140f31a8c8c92ff70eafbad23fb6c3aa480ad879f8ac8a8e921348109da"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_second_guarded_result_write_close_owner.sv",
+    "ea00f22d85a32b377beaf9236da9ad0d80d8d6ab06fb3b55dc1285f2119fdfe1"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "766136521aea9ce6cc4266578df7c28d62becaf945f8425530cf78728fa678ec"
+    "3e50ec3030622ff7030ac78971b3e414f70066d1be4bfe4581df000873980252"
   ]
 ]
