@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P241 release tree has 138,929 verified
-production lines and 327,055 separate verification lines. The configured
-second modeled guarded result WRITE proof ran at [`f172b38`](https://github.com/baabi-boo/AI-GPU/commit/f172b388067dc312e0cb8f5d75bb5013f613d04c). The earlier
+Wave 16 is **in progress**. This P242 release tree has 139,848 verified
+production lines and 327,695 separate verification lines. The configured
+second modeled read-only result verification proof ran at [`28351f0`](https://github.com/baabi-boo/AI-GPU/commit/28351f0a365a67365af34b20340e0bf7ee63de3c). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P242: Read and verify the second modeled result
+
+The [second guarded result verification](evidence/b2-wave-16/w16-dxa-cold-second-guarded-result-verify.json) paid one modeled read of beat 13 at 0x340 after the exact P241 write and a distinct read-only native permission install. It verified 64 internal bytes against independent signed I32 and all 576 returned physical bits, then paid a read-only revoke. A separate actual modeled read error paid native status 5, verified no bytes, and paid the same scoped revoke. The successful binary still emitted only the original 64-byte packet. This does not revoke the distinct second write grant or deliver a second host result. See [the exact replay guide](dxa-cold-second-guarded-result-verify.md).
 
 ## P241: Write the guarded second result beat
 
