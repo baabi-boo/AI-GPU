@@ -238,10 +238,12 @@ module VX_de_gzip_readahead_store #(
     assign rsp_committed_bytes = rsp_valid ? acknowledged_prefix : '0;
     wire rsp_fire = rsp_valid && rsp_ready;
 
+    wire [55:0] unused_source_feed_audit;
     VX_de_gzip_readahead_record #(
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .JOB_TAG_BITS(JOB_TAG_BITS),
         .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RECORD_BYTES(RECORD_BYTES)
     ) u_verify (
+        .source_feed_audit(unused_source_feed_audit),
         .clk, .reset,
         .cmd_valid(verify_cmd_valid), .cmd_ready(verify_cmd_ready), .cmd_tag(rsp_tag),
         .cmd_base(base_q), .cmd_bytes(input_bytes_q), .cmd_window_base(source_window_base_q),

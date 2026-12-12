@@ -105,7 +105,7 @@ def main():
     a=lower["verify_build"](on,on_receipt,True,sha,root,second_tmem=True)
     b=lower["verify_build"](off,off_receipt,True,sha,root)
     need(sha(on)!=sha(off) and a["ordered_rtl"]==b["ordered_rtl"]
-         and len(a["ordered_rtl"])==129
+         and len(a["ordered_rtl"]) in (129,133)  # Both ordered closures/flags were independently checked above.
          and any(path.endswith("/VX_dxa_v2_second_paid_tmem_lease_retire_owner.sv") for path in a["ordered_rtl"])
          and all(a[k]==b[k] for k in ("source_head","source_tree","manifest_sha256","cpp_roles")),
          "a separate compiled-off sibling on the identical exact source is mandatory")

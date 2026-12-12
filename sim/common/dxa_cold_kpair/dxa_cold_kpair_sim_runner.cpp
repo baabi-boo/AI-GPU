@@ -10,6 +10,10 @@
 #include <tuple>
 #include <utility>
 
+#if defined(AIGPU_DXA_SECOND_SOURCE_WINDOWS) && !defined(AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE)
+#error "second source windows require the exact paid second retirement chain"
+#endif
+
 #ifndef AIGPU_DXA_RAW_PROFILE
 #define AIGPU_DXA_RAW_PROFILE 0
 #endif
@@ -159,14 +163,172 @@ void drive_phy(Tile& t,const backend::PhyMedia& media) {
     }
 }
 
+
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+struct SourcePins {
+    SourceTagLedgers retired{},current{};
+    std::uint64_t feed=0,cfg_base=0,cfg_end=0,guard_beat=0;
+    std::uint16_t cfg_tag=0,cfg_rsp_tag=0,guard_tag=0,guard_rsp_tag=0;
+    std::uint8_t cfg_take=0,cfg_pay=0,cfg_status=0,cfg_enable=0,cfg_read=0,cfg_write=0;
+    std::uint8_t install=0,rollback=0,revoke=0,guard_take=0,guard_pay=0,foreign=0;
+    bool install_take=false,install_pay=false,consume=false,handoff=false,close_take=false,close_pay=false;
+    bool ack=false,closed=false,fault=false,active=false;
+};
+
+SourcePins source_pins(const Tile& t) {
+    SourcePins p;
+    for(unsigned lane=0;lane<2;++lane)
+        for(unsigned i=0;i<8;++i) {
+            p.retired[lane][i]=t.second_source_retired_guard_full[lane*8+i];
+            p.current[lane][i]=t.second_source_current_guard_full[lane*8+i];
+        }
+    p.feed=t.second_source_feed_audit;
+    p.cfg_base=t.second_source_cfg_base;p.cfg_end=t.second_source_cfg_end;
+    p.guard_beat=t.second_source_guard_req_beat;
+    p.cfg_tag=t.second_source_cfg_tag;p.cfg_rsp_tag=t.second_source_cfg_rsp_tag;
+    p.guard_tag=t.second_source_guard_req_tag;p.guard_rsp_tag=t.second_source_guard_rsp_tag;
+    p.cfg_take=t.second_source_cfg_req_take;p.cfg_pay=t.second_source_cfg_rsp_take;
+    p.cfg_status=t.second_source_cfg_rsp_status;p.cfg_enable=t.second_source_cfg_enable;
+    p.cfg_read=t.second_source_cfg_read;p.cfg_write=t.second_source_cfg_write;
+    p.install=t.second_source_actual_install;p.rollback=t.second_source_actual_rollback;p.revoke=t.second_source_actual_revoke;
+    p.guard_take=t.second_source_guard_req_take;p.guard_pay=t.second_source_guard_rsp_take;
+    p.foreign=t.second_source_foreign_head;
+    p.install_take=t.second_source_install_cmd_valid && t.second_source_install_cmd_ready;
+    p.install_pay=t.second_source_install_rsp_valid && t.second_source_install_rsp_ready;
+    p.consume=t.second_source_consumed;p.handoff=t.second_source_cfg_close_selected;
+    p.close_take=t.second_source_close_cmd_valid && t.second_source_close_cmd_ready;
+    p.close_pay=t.second_source_close_rsp_valid && t.second_source_close_rsp_ready;
+    p.ack=t.second_source_close_ack;p.closed=t.second_source_closed;
+    p.fault=t.second_source_protocol_fault;p.active=t.second_source_data_active;
+    return p;
+}
+
+void save_source_edge(const SourcePins& p,RunResult& out) {
+    auto& a=out.second_source;
+    const auto cycle=out.cycles;
+    const auto once=[&](bool take,std::uint32_t& record) {
+        if(!take) return;
+        if(record) a.invalid=true;
+        else record=cycle;
+    };
+    once(p.install_take,a.install_cmd);once(p.install_pay,a.install_paid);
+    once(p.consume,a.consume);once(p.close_take,a.close_cmd);
+    once(p.close_pay,a.close_paid);once(p.ack,a.ack);
+    if(p.handoff && !a.handoff) a.handoff=cycle;
+    a.closed=p.closed;a.fault|=p.fault;
+    a.invalid|=(bool(a.handoff) && !p.handoff) ||
+        (p.consume && (!a.install_paid || a.install_paid>=cycle || p.cfg_take || p.cfg_pay)) ||
+        (p.handoff && (p.active || !a.terminal_cycle || p.guard_take)) ||
+        (p.close_take && (!a.handoff || !out.second_tmem_retire_audit.reuse_cycle)) ||
+        (p.ack && (!a.close_paid || a.close_paid>=cycle || a.raw_revoked!=3 || !p.closed));
+    if(a.consume && a.consume<cycle && a.retired!=p.retired) a.invalid=true;
+    a.retired=p.retired;a.current=p.current;
+
+    constexpr std::uint64_t byte_pay=std::uint64_t{1}<<53,byte_last=std::uint64_t{1}<<52;
+    constexpr std::uint64_t terminal=std::uint64_t{1}<<43;
+    if(p.feed&byte_pay) {
+        if(!a.consume || a.terminal_cycle || a.byte_count>=a.bytes.size() ||
+           a.byte_count>=a.expected_bytes || ((p.feed&byte_last)!=0)!=(a.byte_count+1==a.expected_bytes))
+            a.invalid=true;
+        else {
+            a.bytes[a.byte_count++]=std::uint8_t((p.feed>>44)&0xffu);
+            if(p.feed&byte_last) a.last_cycle=cycle;
+        }
+    }
+    if(p.feed&terminal) {
+        if(a.terminal_cycle || !a.consume || (p.feed>>54)!=0) a.invalid=true;
+        else {
+            a.terminal_cycle=cycle;a.terminal_tag=std::uint8_t((p.feed>>35)&0xffu);
+            a.terminal_status=std::uint8_t((p.feed>>33)&3u);
+            a.terminal_bytes=std::uint32_t((p.feed>>1)&0xffffffffu);
+            a.terminal_corrected=(p.feed&1u)!=0;
+            a.invalid|=a.terminal_tag!=a.source_tag || a.terminal_bytes!=a.byte_count ||
+                (a.terminal_status==0 && (a.byte_count!=a.expected_bytes || !a.last_cycle ||
+                                         a.last_cycle>=cycle || a.terminal_corrected));
+        }
+    }
+
+    const auto add_cfg=[&](const SourceCfgEvent& event) {
+        if(a.cfg_count==a.cfg.size()) a.invalid=true;
+        else a.cfg[a.cfg_count++]=event;
+    };
+    const auto add_guard=[&](const SourceGuardEvent& event) {
+        if(a.guard_count==a.guard.size()) a.invalid=true;
+        else a.guard[a.guard_count++]=event;
+    };
+    for(unsigned lane=0;lane<2;++lane) {
+        const auto bit=std::uint8_t(1u<<lane);
+        const auto wanted=std::uint8_t(a.install_tags>>(8*lane));
+        if(p.cfg_take&bit) {
+            const SourceCfgEvent x{cycle,std::uint32_t(p.cfg_base>>(32*lane)),
+                std::uint32_t(p.cfg_end>>(32*lane)),std::uint8_t(lane),0,
+                std::uint8_t(p.cfg_tag>>(8*lane)),0,0,
+                bool(p.cfg_enable&bit),bool(p.cfg_read&bit),bool(p.cfg_write&bit)};
+            const bool installing=x.enable && x.read && !x.write && x.base==source_begin && x.end==source_end
+                && x.tag==wanted && a.install_cmd && !a.install_paid && !(a.raw_installed&bit);
+            const bool removing=!x.enable && !x.read && !x.write && !x.base && !x.end &&
+                x.tag==source_disable_tag(wanted) && ((a.close_cmd && a.handoff && !(a.raw_revoked&bit)) ||
+                (!a.consume && (a.raw_installed&bit) && !(a.raw_rollback&bit)));
+            if((a.cfg_pending&bit) || (!installing && !removing)) a.invalid=true;
+            a.cfg_pending_commands[lane]=x;a.cfg_pending|=bit;
+            add_cfg(x);
+        }
+        const auto proof=std::uint8_t(((p.install&bit)?1u:0u)|((p.rollback&bit)?2u:0u)|((p.revoke&bit)?4u:0u));
+        if(p.cfg_pay&bit) {
+            const SourceCfgEvent x{cycle,0,0,std::uint8_t(lane),1,std::uint8_t(p.cfg_rsp_tag>>(8*lane)),
+                std::uint8_t((p.cfg_status>>(2*lane))&3u),proof,false,false,false};
+            const auto& prior=a.cfg_pending_commands[lane];
+            if(!(a.cfg_pending&bit) || prior.cycle>=cycle || prior.tag!=x.tag ||
+                (prior.enable ? (x.status!=0 || proof!=1 || (a.raw_installed&bit))
+                              : (x.status!=1 || proof!=(a.close_cmd?4:2) ||
+                                    ((a.close_cmd?a.raw_revoked:a.raw_rollback)&bit))))
+                a.invalid=true;
+            if(proof==1) a.raw_installed|=bit;
+            if(proof==2) a.raw_rollback|=bit;
+            if(proof==4) a.raw_revoked|=bit;
+            a.cfg_pending=std::uint8_t(a.cfg_pending&~bit);
+            add_cfg(x);
+        } else if(proof) a.invalid=true;
+
+        if(p.guard_take&bit) {
+            const auto tag=std::uint8_t(p.guard_tag>>(lane*8));
+            const auto beat=std::uint32_t((p.guard_beat>>(lane*25))&0x1ffffffu);
+            const auto begin=std::uint64_t(beat)*beat_bytes;
+            if(!a.consume || a.terminal_cycle || !p.active || (a.guard_pending&bit) || (tag&1u)!=lane
+                || tag_class_seen(a.retired,lane,tag) || tag_class_seen(a.tracked,lane,tag) ||
+                begin<source_begin || begin>=source_begin+a.expected_bytes)
+                a.invalid=true;
+            record_tag(a.tracked,lane,tag);a.guard_pending_tags[lane]=tag;a.guard_pending|=bit;
+            add_guard({cycle,beat,std::uint8_t(lane),0,tag});
+        }
+        if(p.guard_pay&bit) {
+            const auto tag=std::uint8_t(p.guard_rsp_tag>>(lane*8));
+            const bool exact=(a.guard_pending&bit) && a.guard_pending_tags[lane]==tag &&
+                !(p.foreign&bit) && !(p.guard_take&bit);
+            if(!exact) a.invalid=true;
+            else a.guard_pending=std::uint8_t(a.guard_pending&~bit);
+            add_guard({cycle,0,std::uint8_t(lane),1,tag});
+        }
+    }
+    a.invalid|=p.foreign!=0 || (p.closed && (p.guard_take || p.guard_pay || p.cfg_take || p.cfg_pay));
+}
+
+#endif
+
 struct PhyEdge {
     std::array<std::optional<std::uint32_t>,2> payments{};
     std::array<std::optional<backend::PhyCommand>,2> accepts{};
     bool bad_opcode=false;
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    std::optional<SourcePins> source;
+#endif
 };
 
-PhyEdge sample_phy(const Tile& t) {
+PhyEdge sample_phy(const Tile& t,[[maybe_unused]] const RunResult& out) {
     PhyEdge sample;
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(out.second_source.enabled) sample.source=source_pins(t);
+#endif
     for(std::size_t lane=0;lane<2;++lane) {
         const unsigned bit=1u<<lane;
         if(t.phy_cpl_valid&t.phy_cpl_ready&bit) sample.payments[lane]=t.phy_cpl_token[lane];
@@ -184,7 +346,7 @@ PhyEdge sample_phy(const Tile& t) {
     return sample;
 }
 
-bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
+bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media,[[maybe_unused]] RunResult& out) {
     // Rejected model events latch a diagnostic. Keep it local so a
     // separate lane's valid event on this same clock still takes effect.
     bool good=!edge.bad_opcode;
@@ -200,6 +362,12 @@ bool commit_phy(const PhyEdge& edge,backend::PhyMedia& media) {
         if(staged.accept(lane,*edge.accepts[lane])) media=std::move(staged);
         else good=false;
     }
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(edge.source) {
+        save_source_edge(*edge.source,out);
+        good&=!out.second_source.invalid;
+    }
+#endif
     return good;
 }
 #ifdef AIGPU_DXA_PAID_BOOT_REARM
@@ -238,7 +406,7 @@ void run_rearm(Tile& t,backend::PhyMedia& media,RunResult& out,
         }
         t.boot_rsp_ready=phase==Phase::report && out.held_rearmed_boot_samples>=hold_cycles;
         drive_phy(t,media);t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool rearm=t.rearm_request_valid && t.rearm_request_ready;
         const bool boot=t.boot_start_valid && t.boot_start_ready;
         const bool data=t.boot_data_valid && t.boot_data_ready;
@@ -255,7 +423,7 @@ void run_rearm(Tile& t,backend::PhyMedia& media,RunResult& out,
                        proof->committed!=3 || proof->verified!=3 || proof->fault_address_valid || proof->fault_address)) ||
             (out.held_rearmed_boot_samples && phase==Phase::report && !proof);
         t.clk=1;t.eval();++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         // Count the actual handshakes even if this same clock also
         // exposed a protocol or modeled transport fault.
@@ -316,7 +484,7 @@ void run_second_stock_lease(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.prepare_valid=phase==Phase::setup;t.prepare_id=phase==Phase::setup ? new_id : 0u;
         t.prepare_rsp_ready=phase==Phase::report && out.held_second_stock_lease_samples>=hold_cycles;
         drive_phy(t,media);t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.prepare_valid && t.prepare_ready;
         const bool pay=t.prepare_rsp_valid && t.prepare_rsp_ready;
         std::optional<PrepareReport> offered;
@@ -353,7 +521,7 @@ void run_second_stock_lease(Tile& t,backend::PhyMedia& media,RunResult& out,
             (confirm && (phase!=Phase::confirm || t.second_stock_lease_prepare_id!=new_id ||
                          t.second_stock_lease_boot_id!=boot_id || !out.sampled_second_stock_lease));
         t.clk=1;t.eval();++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -381,6 +549,196 @@ void run_second_stock_lease(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+bool source_no_new_data(const Tile& t) {
+    return !t.second_source_guard_req_take && !t.second_source_guard_rsp_take &&
+        !t.second_import_ready && !t.second_import_rsp_valid && !t.second_import_published &&
+        !t.second_host_result_valid && !t.host_result_valid;
+}
+
+template<class Report> bool same_held_report(const std::optional<Report>& held,const std::optional<Report>& visible) {
+    return !held || (visible && *held==*visible);
+}
+
+bool offer_source_tags(Tile& t,SecondSourceAudit& a) {
+    // Reserve the C++ transaction identifiers this exact replay will use
+    // later. Hardware separately rejects collisions with actual older
+    // traffic; a READY-only look does not issue any CFG or retire a token.
+    constexpr std::array<std::uint8_t,7> future{0x35,0x08,0x62,0x55,0x15,0x75,0x52};
+    const auto safe=[&](std::uint8_t tag) {
+        for(auto x:future)
+            if(x==(tag&0x7fu) || x==(source_disable_tag(tag)&0x7fu)) return false;
+        return (tag&0x7fu)!=0u && (source_disable_tag(tag)&0x7fu)!=0u;
+    };
+    for(unsigned i=0;i<32;++i) {
+        const auto x=std::uint8_t(0xa0u+i),y=std::uint8_t(0xc0u+i);
+        if(!safe(x) || !safe(y) || (x&0x7fu)==(y&0x7fu) || source_disable_tag(x)==y) continue;
+        const auto tags=std::uint16_t(x|(std::uint16_t(y)<<8));
+        t.second_source_install_cmd_tag=tags;t.eval();
+        if(t.second_source_install_cmd_ready) {
+            a.install_tags=tags;
+            return true;
+        }
+    }
+    return false;
+}
+
+void run_second_source_install(Tile& t,backend::PhyMedia& media,RunResult& out,
+                               const SecondImportCase& request,std::uint8_t old_tag,
+                               unsigned hold,std::uint32_t budget) {
+    auto& a=out.second_source;
+    a.epoch=out.paid_rearmed_boot->id;a.prepare=out.paid_second_stock_lease->id;
+    a.source_tag=std::uint8_t(old_tag^0x40u);
+    a.expected_bytes=std::uint32_t(request.length);
+    const auto before=media.stats();
+    std::optional<SourceInstallReport> held;
+    unsigned both_held=0,one_held=0;
+    while(out.cycles<budget && !out.adapter_fault && !a.install_paid) {
+        t.clk=0;drive_command(t,{});drive_responses(t,{});
+        t.second_source_install_cmd_valid=0;t.second_source_install_rsp_ready=0;
+        t.second_source_install_cmd_epoch=a.epoch;t.second_source_install_cmd_prepare=a.prepare;
+        t.second_source_cfg_terminal_allow=0;
+        drive_phy(t,media);t.eval();
+        if(!a.install_cmd && offer_source_tags(t,a)) {
+            t.second_source_install_cmd_valid=1;t.eval();
+        }
+        // Both stock heads must first be seen held before either pays;
+        // preserve an additional witnessed lane-1 head after lane 0 pays.
+        if(t.second_source_cfg_rsp_valid==3 && a.raw_installed==0) {
+            if(both_held>=2) t.second_source_cfg_terminal_allow=1;
+            else ++both_held;
+        } else if(t.second_source_cfg_rsp_valid==2 && a.raw_installed==1) {
+            if(one_held>=2) t.second_source_cfg_terminal_allow=2;
+            else ++one_held;
+        }
+        std::optional<SourceInstallReport> report;
+        if(t.second_source_install_rsp_valid)
+            report=SourceInstallReport{t.second_source_install_rsp_epoch,t.second_source_install_rsp_prepare,
+                t.second_source_install_rsp_install_tag,t.second_source_install_rsp_status,
+                t.second_source_install_rsp_install_seen,t.second_source_install_rsp_rolled_back};
+        const bool booked=bool(a.install_cmd);
+        const bool exact=report && booked && report->epoch==a.epoch && report->prepare==a.prepare &&
+            report->tags==a.install_tags && report->status==0 && report->seen==3 && !report->rollback
+            && a.raw_installed==3 && !a.cfg_pending;
+        const bool invalid=t.protocol_fault || !t.allocation_live || !t.second_stock_lease_confirmed ||
+            t.second_stock_lease_boot_id!=a.epoch || t.second_stock_lease_prepare_id!=a.prepare ||
+            !source_no_new_data(t) || t.second_source_data_active || t.second_source_consumed ||
+            t.second_source_feed_audit>>43 || t.second_source_cfg_close_selected ||
+            t.second_source_close_cmd_ready || t.second_source_close_rsp_valid ||
+            (report && !exact) || !same_held_report(held,report);
+        t.second_source_install_rsp_ready=exact && !invalid && a.install_held>=hold;
+        t.eval();
+        const auto edge=sample_phy(t,out);
+        t.clk=1;t.eval();++out.cycles;
+        const bool good=commit_phy(edge,media,out),advanced=media.advance();
+        out.adapter_fault|=invalid || !good || !advanced;
+        if(report && !t.second_source_install_rsp_ready && !out.adapter_fault) {
+            held=report;++a.install_held;
+        }
+        out.accepted_commands+=unsigned(t.second_source_install_cmd_valid && !booked && bool(a.install_cmd));
+        out.sampled_report_payments+=unsigned(a.install_paid==out.cycles);
+    }
+    t.clk=0;t.second_source_install_cmd_valid=0;t.second_source_install_rsp_ready=0;
+    t.second_source_cfg_terminal_allow=0;drive_phy(t,media);t.eval();
+    const auto& after=media.stats();
+    a.timeout|=!a.install_paid && out.cycles>=budget;
+    out.adapter_fault|=!a.install_paid || a.raw_installed!=3 || a.raw_rollback || a.cfg_pending ||
+        both_held!=2 || one_held!=2 || a.install_held!=hold ||
+        !media.idle() || after.read_commands!=before.read_commands || after.write_commands!=before.write_commands ||
+        after.paid_completions!=before.paid_completions || t.protocol_fault || !source_no_new_data(t);
+}
+
+void run_second_source_close(Tile& t,backend::PhyMedia& media,RunResult& out,
+                             unsigned hold,std::uint32_t budget) {
+    auto& a=out.second_source;
+    const auto& retiring=*out.paid_second_tmem_retire;
+    a.desc=retiring.desc;
+    const auto before=media.stats();
+    std::optional<SourceCloseReport> held;
+    unsigned both_held=0,one_held=0;
+    const auto drive=[&](bool close_valid) {
+        t.clk=0;drive_command(t,{});drive_responses(t,{});
+        t.second_source_close_cmd_valid=close_valid;t.second_source_close_rsp_ready=0;
+        t.second_source_close_cmd_epoch=a.epoch;t.second_source_close_cmd_prepare=a.prepare;
+        t.second_source_close_cmd_tag=a.source_tag;t.second_source_cfg_terminal_allow=0;
+        t.second_import_valid=0;t.second_import_rsp_ready=0;
+        drive_phy(t,media);t.eval();
+    };
+    const auto scope=[&]() {
+        return t.second_source_cfg_close_selected && !t.second_source_data_active
+            && t.second_source_data_quiet && t.second_source_phy_quiet && source_no_new_data(t)
+            && !t.allocation_live && !t.second_stock_lease_confirmed && t.second_tmem_retire_fenced
+            && t.second_tmem_retire_stock_empty && t.second_tmem_retire_reuse_witness
+            && !t.second_tmem_native_take && !t.second_tmem_native_rsp && !t.second_tmem_native_query_valid
+            && !t.second_tmem_lower_cmd_take && !t.second_tmem_lower_rsp_take
+            && !t.second_dest_grant_live && t.second_result_write_close_complete && !t.protocol_fault;
+    };
+    if(retiring.epoch!=a.epoch || retiring.prepare_id!=a.prepare || retiring.status
+       || !retiring.lower_paid || retiring.stock_seen!=3 || !a.install_paid || !a.terminal_cycle ||
+       a.terminal_status || a.terminal_corrected || a.guard_pending || a.raw_installed!=3 ||
+       a.cfg_pending || !a.handoff || a.tracked!=a.current || a.fault || a.invalid)
+        out.adapter_fault=true;
+    while(out.cycles<budget && !out.adapter_fault && !a.close_paid) {
+        drive(!a.close_cmd);
+        // Reverse the observed terminal payout order from install.
+        if(t.second_source_cfg_rsp_valid==3 && a.raw_revoked==0) {
+            if(both_held>=2) t.second_source_cfg_terminal_allow=2;
+            else ++both_held;
+        } else if(t.second_source_cfg_rsp_valid==1 && a.raw_revoked==2) {
+            if(one_held>=2) t.second_source_cfg_terminal_allow=1;
+            else ++one_held;
+        }
+        std::optional<SourceCloseReport> report;
+        if(t.second_source_close_rsp_valid)
+            report=SourceCloseReport{t.second_source_close_rsp_epoch,t.second_source_close_rsp_prepare,
+                t.second_source_close_rsp_install_tag,t.second_source_close_rsp_revoke_tag,
+                t.second_source_close_rsp_source_tag,t.second_source_close_rsp_p245_desc,
+                t.second_source_close_rsp_status,t.second_source_close_rsp_native_revoked};
+        const bool booked=bool(a.close_cmd);
+        const bool exact=report && booked && report->epoch==a.epoch && report->prepare==a.prepare &&
+            report->source_tag==a.source_tag && report->p245_desc==a.desc && report->install_tags==a.install_tags &&
+            report->revoke_tags==std::uint16_t(a.install_tags^0x3d3du) && !report->status &&
+            report->revoked==3 && a.raw_revoked==3 && !a.cfg_pending;
+        const bool invalid=!scope() || t.second_source_closed || t.second_source_close_ack ||
+            (report && !exact) || !same_held_report(held,report);
+        t.second_source_close_rsp_ready=exact && !invalid && a.close_held>=hold;
+        t.eval();
+        const auto edge=sample_phy(t,out);
+        t.clk=1;t.eval();++out.cycles;
+        const bool good=commit_phy(edge,media,out),advanced=media.advance();
+        out.adapter_fault|=invalid || !good || !advanced;
+        if(report && !t.second_source_close_rsp_ready && !out.adapter_fault) {held=report;++a.close_held;}
+        out.accepted_commands+=unsigned(!booked && bool(a.close_cmd));
+        out.sampled_report_payments+=unsigned(a.close_paid==out.cycles);
+    }
+    // Observe a quiet tail with every actuator deasserted. The ACK is
+    // an actual separately sampled positive edge, not inferred from idle.
+    while(a.close_paid && out.cycles<budget && !out.adapter_fault && a.quiet_tail_samples<4) {
+        drive(false);
+        const bool already_acknowledged=bool(a.ack);
+        const bool quiet=scope() && !t.second_source_close_cmd_ready && !t.second_source_close_rsp_valid
+            && !t.second_source_cfg_req_take && !t.second_source_cfg_rsp_valid && !t.second_source_cfg_rsp_take &&
+            !t.second_source_feed_audit;
+        const auto edge=sample_phy(t,out);
+        t.clk=1;t.eval();++out.cycles;
+        const bool good=commit_phy(edge,media,out),advanced=media.advance();
+        out.adapter_fault|=!quiet || !good || !advanced;
+        if(quiet && already_acknowledged && t.second_source_closed) ++a.quiet_tail_samples;
+    }
+    drive(false);
+    const auto& after=media.stats();
+    a.close_phy_reads=after.read_commands-before.read_commands;
+    a.close_phy_writes=after.write_commands-before.write_commands;
+    a.close_phy_paid=after.paid_completions-before.paid_completions;
+    a.timeout|=(!a.close_paid || !a.ack) && out.cycles>=budget;
+    out.adapter_fault|=!a.close_paid || a.ack<=a.close_paid || a.quiet_tail_samples!=4 || a.raw_revoked!=3 ||
+        both_held!=2 || one_held!=2 || a.close_held!=hold || a.fault || a.invalid ||
+        !t.second_source_closed || !scope() || t.second_source_close_cmd_ready || t.second_source_close_rsp_valid ||
+        !media.idle() || a.close_phy_reads || a.close_phy_writes || a.close_phy_paid;
+}
+#endif
+
 #ifdef AIGPU_DXA_SECOND_IMPORT
 void run_second_import(Tile& t,backend::PhyMedia& media,RunResult& out,
                        const SecondImportCase& request,std::uint8_t old_tag,
@@ -388,6 +746,9 @@ void run_second_import(Tile& t,backend::PhyMedia& media,RunResult& out,
     const auto epoch=out.paid_rearmed_boot->id;
     const auto cookie=out.paid_second_stock_lease->id;
     const auto tag=std::uint8_t(old_tag^(request.use_retired_tag ? 0x80u : 0x40u));
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    const auto source_before=media.stats();
+#endif
     std::optional<SecondImportReceipt> held;
     while(out.cycles<budget && !out.adapter_fault && !out.paid_second_import) {
         t.clk=0; drive_command(t,{}); drive_responses(t,{});
@@ -401,7 +762,7 @@ void run_second_import(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.second_import_crc32=request.check.decoded_crc32.value_or(0);
         t.second_import_rsp_ready=out.held_second_import_samples>=hold_cycles;
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.second_import_valid && t.second_import_ready;
         std::optional<SecondImportReceipt> report;
         if(t.second_import_rsp_valid)
@@ -416,7 +777,7 @@ void run_second_import(Tile& t,backend::PhyMedia& media,RunResult& out,
             || (held && (!report || report->status!=held->status || report->paid!=held->paid
                 || report->write_mask!=held->write_mask));
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -443,6 +804,31 @@ void run_second_import(Tile& t,backend::PhyMedia& media,RunResult& out,
     out.adapter_fault|=(!qualified && !device_rejected) || bool(t.second_import_published)!=qualified
         || !out.second_import_lease_live || t.second_import_rsp_valid || t.second_import_ready
         || t.host_result_valid || t.protocol_fault || t.published;
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(request.source_windows) {
+        auto& a=out.second_source;
+        const auto& after=media.stats();
+        a.source_phy_reads=after.read_commands-source_before.read_commands;
+        a.source_phy_writes=after.write_commands-source_before.write_commands;
+        a.source_phy_paid=after.paid_completions-source_before.paid_completions;
+        bool prefix_matches=a.byte_count<=request.length;
+        for(std::size_t i=0;i<a.byte_count && prefix_matches;++i) prefix_matches=a.bytes[i]==request.bytes[i];
+        unsigned beat_mask=0;
+        for(std::size_t i=0;i<a.guard_count;++i) {
+            const auto& op=a.guard[i];
+            if(op.kind==0 && op.beat>=source_begin/beat_bytes && op.beat<source_end/beat_bytes)
+                beat_mask|=1u<<(op.beat-source_begin/beat_bytes);
+        }
+        const unsigned needed_mask=(1u<<((request.length+beat_bytes-1u)/beat_bytes))-1u;
+        if(qualified && (!a.consume || !a.terminal_cycle || a.terminal_status || a.terminal_corrected ||
+            a.terminal_tag!=tag || a.terminal_bytes!=request.length || a.byte_count!=request.length ||
+            !a.last_cycle || beat_mask!=needed_mask || !prefix_matches || !a.source_phy_reads ||
+            a.source_phy_reads!=a.guard_count/2 || a.source_phy_paid!=a.source_phy_reads ||
+            a.source_phy_writes || a.cfg_pending || a.guard_pending || a.fault || a.invalid ||
+            a.tracked!=a.current || !t.second_source_data_quiet || !t.second_source_phy_quiet || !media.idle()))
+            out.adapter_fault=true;
+    }
+#endif
 }
 #endif
 
@@ -459,7 +845,7 @@ void run_second_readback(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.second_readback_epoch=epoch; t.second_readback_prepare_id=cookie; t.second_readback_tag=tag;
         t.second_readback_rsp_ready=out.held_second_readback_samples>=hold_cycles;
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.second_readback_valid && t.second_readback_ready;
         std::optional<SecondReadbackReceipt> report;
         if(t.second_readback_rsp_valid)
@@ -477,7 +863,7 @@ void run_second_readback(Tile& t,backend::PhyMedia& media,RunResult& out,
             || (held && (!report || report->status!=held->status || report->paid!=held->paid
                 || report->corrected!=held->corrected || report->rows!=held->rows));
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -517,7 +903,7 @@ void run_second_compute(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.second_compute_abort_epoch=epoch; t.second_compute_abort_desc_id=desc;
         t.second_tile_ready=out.held_second_compute_samples>=hold_cycles;
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.second_compute_valid && t.second_compute_ready;
         const bool abort_take=t.second_compute_abort_valid && t.second_compute_abort_ready;
         const bool native_commit=t.second_compute_native_commit;
@@ -543,7 +929,7 @@ void run_second_compute(Tile& t,backend::PhyMedia& media,RunResult& out,
                 || report->uop_paid!=held->uop_paid || report->array_paid!=held->array_paid
                 || report->canceled!=held->canceled || report->data!=held->data));
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -591,7 +977,7 @@ void run_second_writeback(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.second_tile_ready=out.held_second_compute_samples>=hold_cycles;
         t.second_write_rsp_ready=out.held_second_writeback_samples>=hold_cycles;
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.second_compute_valid && t.second_compute_ready;
         std::optional<SecondWritebackReceipt> report;
         if(t.second_write_rsp_valid)
@@ -625,7 +1011,7 @@ void run_second_writeback(Tile& t,backend::PhyMedia& media,RunResult& out,
             || (held && (!report || report->status!=held->status || report->st_status!=held->st_status
                 || report->mask!=held->mask || report->st_paid!=held->st_paid || report->tile_data!=held->tile_data));
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay)+unsigned(cancel_pay);
@@ -680,7 +1066,7 @@ void run_second_result_readback(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.second_result_readback_desc_id=write.desc; t.second_result_readback_tag=tag;
         t.second_result_readback_rsp_ready=out.held_second_result_readback_samples>=hold_cycles;
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.second_result_readback_valid && t.second_result_readback_ready;
         std::optional<SecondResultReadbackReceipt> report;
         if(t.second_result_readback_rsp_valid)
@@ -703,7 +1089,7 @@ void run_second_result_readback(Tile& t,backend::PhyMedia& media,RunResult& out,
                 || report->prepare_id!=import_rows.prepare_id || report->desc!=write.desc || report->tag!=tag))
             || (held && (!report || !(*report==*held)));
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -755,7 +1141,7 @@ void run_second_result_auth(Tile& t,backend::PhyMedia& media,RunResult& out,
         t.second_auth_desc=row.desc; t.second_auth_tag=auth_tag;
         t.second_auth_rsp_ready=out.held_second_result_auth_samples>=hold_cycles;
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool take=t.second_auth_valid && t.second_auth_ready;
         std::optional<SecondResultAuthorizationReceipt> report;
         if(t.second_auth_rsp_valid)
@@ -783,7 +1169,7 @@ void run_second_result_auth(Tile& t,backend::PhyMedia& media,RunResult& out,
         }
 #endif
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -867,10 +1253,10 @@ void run_second_result_write(Tile& t,backend::PhyMedia& media,RunResult& out,
             || (report && !exact) || !restable;
         t.second_result_write_rsp_ready=!invalid && exact && out.held_second_guarded_write_samples>=hold_cycles;
         t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool pay=t.second_result_write_rsp_valid && t.second_result_write_rsp_ready;
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         bool wrong_write=false;
         if(phy_good) {
@@ -959,7 +1345,7 @@ void run_second_verify_alias(Tile& t,backend::PhyMedia& media,RunResult& out,std
     for(unsigned sample=0;sample<4 && out.cycles<budget && !out.adapter_fault;++sample) {
         drive_second_verify(t,write,tag,true);
         drive_phy(t,media); t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         bool stray_data=false;
         for(const auto& cmd:pins.accepts)
             stray_data|=cmd && (cmd->op==backend::PhyOp::read || cmd->op==backend::PhyOp::write);
@@ -968,7 +1354,7 @@ void run_second_verify_alias(Tile& t,backend::PhyMedia& media,RunResult& out,std
         out.adapter_fault|=t.second_result_verify_ready || t.second_result_verify_rsp_valid
             || t.second_result_verify_cfg_paid || !second_verify_prior_quiet(t) || stray_data;
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.adapter_fault|=!phy_good || !advanced;
         if(t.protocol_fault && !out.adapter_fault) out.second_verify_alias_denied=true;
@@ -1048,7 +1434,7 @@ void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
         invalid|=(report && !owned) || (held && (!report || !(*held==*report)));
         t.second_result_verify_rsp_ready=!invalid && owned && out.held_second_guarded_verify_samples>=hold_cycles;
         t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool pay=t.second_result_verify_rsp_valid && t.second_result_verify_rsp_ready;
 
         // Bind the modeled return to the exact already accepted physical
@@ -1078,7 +1464,7 @@ void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
         }
 
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -1210,7 +1596,7 @@ void run_second_result_write_close(Tile& t,backend::PhyMedia& media,RunResult& o
         invalid|=(report && !owned) || (held && (!report || !(*held==*report)));
         t.second_result_write_close_rsp_ready=owned && !invalid && out.held_second_write_close_samples>=hold_cycles;
         t.eval();
-        const auto pins=sample_phy(t);
+        const auto pins=sample_phy(t,out);
         const bool pay=t.second_result_write_close_rsp_valid && t.second_result_write_close_rsp_ready;
         for(std::size_t lane=0;lane<pins.accepts.size();++lane) {
             const auto& cmd=pins.accepts[lane];
@@ -1225,7 +1611,7 @@ void run_second_result_write_close(Tile& t,backend::PhyMedia& media,RunResult& o
         for(const auto& paid:pins.payments) invalid|=paid.has_value();
 
         t.clk=1; t.eval(); ++out.cycles;
-        const bool phy_good=commit_phy(pins,media);
+        const bool phy_good=commit_phy(pins,media,out);
         const bool advanced=media.advance();
         out.accepted_commands+=unsigned(take);
         out.sampled_report_payments+=unsigned(pay);
@@ -1301,7 +1687,7 @@ bool no_data_pins(const PhyEdge& edge) {
 
 void advance_host_edge(Tile& t,backend::PhyMedia& media,RunResult& out,const PhyEdge& edge) {
     t.clk=1; t.eval(); ++out.cycles;
-    const bool good=commit_phy(edge,media);
+    const bool good=commit_phy(edge,media,out);
     const bool advanced=media.advance();
     out.adapter_fault|=!good || !advanced || !no_data_pins(edge);
 }
@@ -1349,7 +1735,7 @@ void run_second_host(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenar
             drive_second_host(t,close,true,bad_tag);
             drive_phy(t,media);t.eval();
             out.adapter_fault|=t.second_host_cmd_ready || t.second_host_result_valid || !second_host_prior_quiet(t);
-            advance_host_edge(t,media,out,sample_phy(t));
+            advance_host_edge(t,media,out,sample_phy(t,out));
             if(t.second_host_result_protocol_fault && t.protocol_fault && !out.adapter_fault)
                 out.second_host_alias_denied=true;
         }
@@ -1383,7 +1769,7 @@ void run_second_host(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenar
                 && (!probe || (out.second_host_probe && observed_fault && t.second_host_result_protocol_fault));
             t.eval();
             const bool pay=t.second_host_result_valid && t.second_host_result_ready;
-            const auto edge=sample_phy(t);
+            const auto edge=sample_phy(t,out);
             out.adapter_fault|=invalid;
             advance_host_edge(t,media,out,edge);
             out.accepted_commands+=unsigned(take);
@@ -1410,7 +1796,7 @@ void run_second_host(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenar
             const bool quiet=!t.second_host_cmd_ready && !t.second_host_result_valid && second_host_prior_quiet(t)
                 && from_wire<Beat>(t.second_host_result_payload)==Beat{};
             out.adapter_fault|=!quiet;
-            advance_host_edge(t,media,out,sample_phy(t));
+            advance_host_edge(t,media,out,sample_phy(t,out));
             if(quiet && !out.adapter_fault) ++audit.replay_blocked;
         }
         out.adapter_fault|=audit.replay_blocked!=4;
@@ -1486,7 +1872,7 @@ void run_second_tmem_retire(Tile& t,backend::PhyMedia& media,RunResult& out,Medi
                 || t.second_tmem_retire_fenced || t.second_tmem_retire_stock_empty || t.second_tmem_retire_reuse_witness
                 || !t.allocation_live || !t.second_stock_lease_confirmed || !tmem_prior_quiet(t)
                 || native_second_stock_present(t) || t.second_tmem_lower_cmd_take || t.second_tmem_lower_rsp_take;
-            advance_host_edge(t,media,out,sample_phy(t));
+            advance_host_edge(t,media,out,sample_phy(t,out));
             if(denied && !out.adapter_fault) {
                 ++audit.stale_cookie_denied; audit.stale_cookie=t.second_tmem_retire_cmd_prepare_id;
                 if(t.protocol_fault) out.second_tmem_retire_alias_denied=true;
@@ -1569,7 +1955,7 @@ void run_second_tmem_retire(Tile& t,backend::PhyMedia& media,RunResult& out,Medi
             t.eval();
             const bool pay=t.second_tmem_retire_rsp_valid && t.second_tmem_retire_rsp_ready;
             out.adapter_fault|=invalid;
-            advance_host_edge(t,media,out,sample_phy(t));
+            advance_host_edge(t,media,out,sample_phy(t,out));
             out.accepted_commands+=unsigned(take); out.sampled_report_payments+=unsigned(pay);
             if(take) audit.cmd_cycle=cycle;
             out.second_tmem_retire_accepted|=take;
@@ -1604,7 +1990,7 @@ void run_second_tmem_retire(Tile& t,backend::PhyMedia& media,RunResult& out,Medi
             const bool no_close=!t.second_tmem_retire_cmd_ready && !t.second_tmem_retire_rsp_valid;
             out.adapter_fault|=!no_setup || !no_host || !no_close || !tmem_prior_quiet(t)
                 || native_second_stock_present(t) || t.second_tmem_lower_cmd_take || t.second_tmem_lower_rsp_take;
-            advance_host_edge(t,media,out,sample_phy(t));
+            advance_host_edge(t,media,out,sample_phy(t,out));
             if(!out.adapter_fault) {
                 ++audit.third_setup_blocked; ++audit.third_host_blocked; ++audit.repeat_retire_blocked;
             }
@@ -1686,6 +2072,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario,
                          DestinationSlot slot,FrameCheck check,std::optional<SecondImportCase> second) {
     RunResult out;
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(second && (!second->source_windows || !second->retire_tmem || second->use_retired_tag ||
+       second->abort_compute || (scenario!=MediaScenario::clean && scenario!=MediaScenario::fail_second_destination_read)))
+        return out;
+    out.second_source.enabled=second && second->source_windows;
+#else
+    if(second && second->source_windows) return out;
+#endif
 #ifndef AIGPU_DXA_SECOND_IMPORT
     if(second) return out;
 #else
@@ -1847,6 +2241,13 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.second_tmem_retire_cmd_desc=0; t.second_tmem_retire_cmd_region=0; t.second_tmem_retire_cmd_owner=0;
     t.second_tmem_retire_rsp_ready=0;
 #endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    t.second_source_install_cmd_valid=0;t.second_source_install_rsp_ready=0;
+    t.second_source_install_cmd_epoch=0;t.second_source_install_cmd_prepare=0;t.second_source_install_cmd_tag=0;
+    t.second_source_close_cmd_valid=0;t.second_source_close_rsp_ready=0;
+    t.second_source_close_cmd_epoch=0;t.second_source_close_cmd_prepare=0;t.second_source_close_cmd_tag=0;
+    t.second_source_cfg_terminal_allow=0;
+#endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
     t.reset=1;t.phy_platform_ready=0;
@@ -1894,7 +2295,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             bool(t.auth_secondary_slot)!=(slot==DestinationSlot::secondary);
         const auto next=taken && std::holds_alternative<BootData>(offer->command)
             ? std::optional<std::uint32_t>(t.boot_next_addr) : std::nullopt;
-        const auto phy=sample_phy(t);
+        const auto phy=sample_phy(t,out);
         const auto visible=visible_responses(t);
         const bool payload_take=t.host_result_valid && t.host_result_ready;
         std::optional<ResultPacket> payload;
@@ -1950,7 +2351,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         t.clk=1;t.eval();
         ++out.cycles;
         if(inactive_selector_changed) ++out.inactive_selector_changed_samples;
-        const bool phy_good=commit_phy(phy,media);
+        const bool phy_good=commit_phy(phy,media,out);
         const bool advanced=media.advance();
         observed.protocol_fault|=wrong_head || premature || premature_payload ||
             broken_payload || !phy_good || !advanced;
@@ -2019,7 +2420,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             t.lease_retire_rsp_ready=out.held_lease_retire_samples>=hold_cycles;
             drive_phy(t,media);
             t.eval();
-            const auto phy=sample_phy(t);
+            const auto phy=sample_phy(t,out);
             std::optional<LeaseRetireReceipt> offered;
             if(t.lease_retire_rsp_valid) {
                 offered=LeaseRetireReceipt{t.lease_retire_rsp_id,t.lease_retire_rsp_epoch,
@@ -2035,7 +2436,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                 !t.write_close_complete || (offered && (t.allocation_live || fields(*offered)!=fields(want))) ||
                 (held_retire && (!offered || fields(*offered)!=fields(*held_retire)));
             t.clk=1;t.eval();++out.cycles;
-            const bool phy_good=commit_phy(phy,media);
+            const bool phy_good=commit_phy(phy,media,out);
             const bool advanced=media.advance();
             out.adapter_fault|=incorrect || !phy_good || !advanced;
             if(taken && !out.adapter_fault)
@@ -2067,7 +2468,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
             t.rearm_request_valid=1;t.rearm_retired_id=boot->id;
 #endif
             drive_phy(t,media);t.eval();
-            const auto phy=sample_phy(t);
+            const auto phy=sample_phy(t,out);
             std::optional<SourceRetireReceipt> rsp;
             if(t.source_retire_rsp_valid)
                 rsp=SourceRetireReceipt{t.source_retire_rsp_boot_id,t.source_retire_rsp_epoch};
@@ -2082,7 +2483,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                 t.lease_retire_rsp_valid || (rsp && (t.source_open || rsp->boot_id!=boot->id || rsp->epoch!=id.epoch)) ||
                 (held && (!rsp || rsp->boot_id!=held->boot_id || rsp->epoch!=held->epoch));
             t.clk=1;t.eval();++out.cycles;
-            const bool phy_good=commit_phy(phy,media);
+            const bool phy_good=commit_phy(phy,media,out);
             const bool advanced=media.advance();
             out.adapter_fault|=invalid || !phy_good || !advanced;
             if(paid && !out.adapter_fault) out.paid_source_retire=rsp;
@@ -2100,6 +2501,10 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_STOCK_LEASE
     if(out.paid_rearmed_boot && out.paid_lease_retire && !out.adapter_fault)
         run_second_stock_lease(t,media,out,hold_cycles,budget,second && second->retire_tmem);
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(second && second->source_windows && out.paid_rearmed_boot && out.paid_second_stock_lease && !out.adapter_fault)
+        run_second_source_install(t,media,out,*second,id.import_tag,hold_cycles,budget);
 #endif
 #ifdef AIGPU_DXA_SECOND_IMPORT
     if(second && out.paid_second_stock_lease && !out.adapter_fault)
@@ -2160,6 +2565,18 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if(second && second->retire_tmem && out.paid_second_host && out.paid_lease_retire && out.paid_second_result_readback
        && !out.second_host_fault_retired && !out.adapter_fault)
         run_second_tmem_retire(t,media,out,scenario,hold_cycles,budget);
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(second && second->source_windows && out.paid_second_tmem_retire &&
+       !out.second_tmem_retire_fault_retired && !out.second_tmem_retire_alias_denied && !out.adapter_fault)
+        run_second_source_close(t,media,out,hold_cycles,budget);
+    if(out.second_source.enabled) {
+        out.adapter_fault|=out.second_source.invalid || bool(out.second_source.cfg_pending || out.second_source.guard_pending);
+        if(scenario==MediaScenario::fail_second_destination_read)
+            out.adapter_fault|=!out.paid_second_guarded_verify || out.paid_second_guarded_verify->status==0 ||
+                out.second_source.close_cmd || out.second_source.raw_revoked || out.second_source.closed ||
+                out.paid_second_tmem_retire.has_value() || t.second_tmem_retire_reuse_witness;
+    }
 #endif
     out.media=media.stats();
     out.media_idle=media.idle();
@@ -2225,6 +2642,12 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
     if(out.outcome==Outcome::complete && second && second->retire_tmem &&
        (!out.paid_second_tmem_retire || out.second_tmem_retire_alias_denied || out.second_tmem_retire_fault_retired))
+        out.outcome=Outcome::protocol_fault;
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    out.timed_out|=out.second_source.timeout;
+    if(out.outcome==Outcome::complete && out.second_source.enabled && (!out.second_source.closed ||
+        !out.second_source.ack || out.second_source.raw_revoked!=3 || out.second_source.fault))
         out.outcome=Outcome::protocol_fault;
 #endif
     t.final();

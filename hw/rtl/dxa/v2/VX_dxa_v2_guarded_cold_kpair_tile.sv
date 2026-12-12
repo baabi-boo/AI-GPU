@@ -30,6 +30,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_RESULT_WRITE_CLOSE = 1'b0,
     parameter bit ENABLE_SECOND_HOST_RESULT = 1'b0,
     parameter bit ENABLE_SECOND_TMEM_LEASE_RETIRE = 1'b0,
+    parameter bit ENABLE_SECOND_SOURCE_WINDOWS = 1'b0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -410,7 +411,44 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire tmem_region_entry_t second_tmem_native_query_entry,
     output wire second_tmem_lower_cmd_take, second_tmem_lower_rsp_take,
     output wire [31:0] second_tmem_lower_cmd_id, second_tmem_lower_rsp_id,
-    output wire [1:0] second_tmem_lower_rsp_status, second_tmem_lower_rsp_stock_seen
+    output wire [1:0] second_tmem_lower_rsp_status, second_tmem_lower_rsp_stock_seen,
+
+    // Optional one-shot paired stock SOURCE policy on Guard clients 0/1.
+    input wire second_source_install_cmd_valid, second_source_install_rsp_ready,
+    output wire second_source_install_cmd_ready, second_source_install_rsp_valid,
+    input wire [31:0] second_source_install_cmd_epoch, second_source_install_cmd_prepare,
+    input wire [1:0][7:0] second_source_install_cmd_tag,
+    output wire [31:0] second_source_install_rsp_epoch, second_source_install_rsp_prepare,
+    output wire [1:0][7:0] second_source_install_rsp_install_tag,
+    output wire [1:0] second_source_install_rsp_status, second_source_install_rsp_install_seen,
+    output wire [1:0] second_source_install_rsp_rolled_back,
+    input wire [1:0] second_source_cfg_terminal_allow,
+
+    input wire second_source_close_cmd_valid, second_source_close_rsp_ready,
+    output wire second_source_close_cmd_ready, second_source_close_rsp_valid,
+    input wire [31:0] second_source_close_cmd_epoch, second_source_close_cmd_prepare,
+    input wire [7:0] second_source_close_cmd_tag,
+    output wire [31:0] second_source_close_rsp_epoch, second_source_close_rsp_prepare,
+    output wire [7:0] second_source_close_rsp_source_tag, second_source_close_rsp_p245_desc,
+    output wire [1:0][7:0] second_source_close_rsp_install_tag, second_source_close_rsp_revoke_tag,
+    output wire [1:0] second_source_close_rsp_status, second_source_close_rsp_native_revoked,
+    output wire second_source_closed, second_source_close_ack, second_source_protocol_fault,
+    output wire [31:0] second_source_closed_epoch, second_source_closed_prepare,
+
+    // Direct transport audits; an observed command or held reply is not a pay.
+    output wire [1:0] second_source_cfg_req_take, second_source_cfg_rsp_valid, second_source_cfg_rsp_take,
+    output wire [1:0] second_source_cfg_enable, second_source_cfg_read, second_source_cfg_write,
+    output wire [1:0][31:0] second_source_cfg_base, second_source_cfg_end,
+    output wire [1:0][7:0] second_source_cfg_tag, second_source_cfg_rsp_tag,
+    output wire [1:0][1:0] second_source_cfg_rsp_status,
+    output wire [1:0] second_source_actual_install, second_source_actual_rollback, second_source_actual_revoke,
+    output wire second_source_cfg_close_selected, second_source_data_active, second_source_data_quiet,
+    output wire second_source_consumed, second_source_phy_quiet,
+    output wire [55:0] second_source_feed_audit,
+    output wire [1:0] second_source_guard_req_take, second_source_guard_rsp_take, second_source_foreign_head,
+    output wire [1:0][7:0] second_source_guard_req_tag, second_source_guard_rsp_tag,
+    output wire [1:0][24:0] second_source_guard_req_beat,
+    output wire [1:0][255:0] second_source_retired_guard_full, second_source_current_guard_full
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -498,6 +536,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
 
     wire second_close_fault;
     wire [127:0] second_close_previous_classes, second_close_reserved_classes;
+    wire [127:0] second_source_cfg_reservations;
+    wire second_source_retire_transport_ready, stock_native_phy_idle;
     wire stock_prepare_ready, setup_scope_open, terminal_take, terminal_ready;
     wire [31:0] terminal_epoch;
     wire retire_valid, retire_ready, retire_drained, retire_rsp_valid, retire_rsp_ready;
@@ -674,7 +714,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         .boot_next_addr, .boot_rsp_valid, .boot_rsp_ready, .boot_rsp_id, .boot_rsp_status,
         .boot_rsp_committed_beats, .boot_rsp_verified_beats, .boot_rsp_fault_addr_valid,
         .boot_rsp_fault_addr, .boot_mount_fire(stock_boot_mount_fire), `UNUSED_PIN(boot_mounted), `UNUSED_PIN(boot_quarantined),
-        `UNUSED_PIN(boot_protocol_fault), `UNUSED_PIN(boot_guard_active), `UNUSED_PIN(phy_witness_fault), `UNUSED_PIN(native_debt_clear),
+        `UNUSED_PIN(boot_protocol_fault), `UNUSED_PIN(boot_guard_active), `UNUSED_PIN(phy_witness_fault),  .native_debt_clear(stock_native_phy_idle),
         `UNUSED_PIN(source_prepared), .source_open, .protocol_fault(cold_protocol_fault),
         .guard_req_valid(guard_req_valid[4]),
         .guard_req_ready(guard_req_ready[4]),
@@ -806,6 +846,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     localparam bit SECOND_RESULT_WRITE_CLOSE_CONFIGURED = ENABLE_SECOND_RESULT_WRITE_CLOSE && SECOND_RESULT_VERIFY_CONFIGURED;
     localparam bit SECOND_HOST_RESULT_CONFIGURED = ENABLE_SECOND_HOST_RESULT && SECOND_RESULT_WRITE_CLOSE_CONFIGURED;
     localparam bit SECOND_TMEM_LEASE_RETIRE_CONFIGURED = ENABLE_SECOND_TMEM_LEASE_RETIRE && SECOND_HOST_RESULT_CONFIGURED;
+    localparam bit SECOND_SOURCE_WINDOWS_CONFIGURED = ENABLE_SECOND_SOURCE_WINDOWS && SECOND_TMEM_LEASE_RETIRE_CONFIGURED;
+    if (ENABLE_SECOND_SOURCE_WINDOWS && !SECOND_SOURCE_WINDOWS_CONFIGURED) begin : g_bad_second_source_windows
+        initial $fatal(1, "second source stock windows require the full paid second retirement chain");
+    end
     if (ENABLE_SECOND_TMEM_LEASE_RETIRE && !SECOND_TMEM_LEASE_RETIRE_CONFIGURED) begin : g_bad_second_tmem_retire
         initial $fatal(1, "second stock TMEM retirement requires the distinct paid second host result");
     end
@@ -836,6 +880,35 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     if (ENABLE_SECOND_IMPORT && !SECOND_IMPORT_CONFIGURED) begin : g_bad_second_import_options
         initial $fatal(1,"second import requires the paid lifecycle, stock origin and selectable codec");
     end
+    if (!SECOND_SOURCE_WINDOWS_CONFIGURED) begin : g_second_source_windows_off
+        assign {second_source_cfg_reservations,
+            second_source_install_cmd_ready,second_source_install_rsp_valid,second_source_install_rsp_epoch,
+            second_source_install_rsp_prepare,second_source_install_rsp_install_tag,
+            second_source_install_rsp_status,second_source_install_rsp_install_seen,
+            second_source_install_rsp_rolled_back,second_source_close_cmd_ready,second_source_close_rsp_valid,
+            second_source_close_rsp_epoch,second_source_close_rsp_prepare,second_source_close_rsp_source_tag,
+            second_source_close_rsp_p245_desc,second_source_close_rsp_install_tag,
+            second_source_close_rsp_revoke_tag,second_source_close_rsp_status,
+            second_source_close_rsp_native_revoked,second_source_closed,second_source_close_ack,
+            second_source_protocol_fault,second_source_closed_epoch,second_source_closed_prepare,
+            second_source_cfg_req_take,second_source_cfg_rsp_valid,second_source_cfg_rsp_take,
+            second_source_cfg_enable,second_source_cfg_read,second_source_cfg_write,second_source_cfg_base,
+            second_source_cfg_end,second_source_cfg_tag,second_source_cfg_rsp_tag,second_source_cfg_rsp_status,
+            second_source_actual_install,second_source_actual_rollback,second_source_actual_revoke,
+            second_source_cfg_close_selected,second_source_data_active,second_source_data_quiet,
+            second_source_consumed,second_source_phy_quiet,second_source_feed_audit,second_source_guard_req_take,
+            second_source_guard_rsp_take,second_source_foreign_head,second_source_guard_req_tag,
+            second_source_guard_rsp_tag,second_source_guard_req_beat,second_source_retired_guard_full,
+            second_source_current_guard_full} = '0;
+        assign second_source_retire_transport_ready = 1'b1;
+        wire unused_source_options = &{1'b0,stock_native_phy_idle,
+            second_source_cfg_reservations,second_source_retire_transport_ready,
+            second_source_install_cmd_valid,second_source_install_rsp_ready,second_source_install_cmd_epoch,
+            second_source_install_cmd_prepare,second_source_install_cmd_tag,second_source_cfg_terminal_allow,
+            second_source_close_cmd_valid,second_source_close_rsp_ready,second_source_close_cmd_epoch,
+            second_source_close_cmd_prepare,second_source_close_cmd_tag};
+    end
+
     // Invalid combinations remain electrically inactive even if a
     // downstream synthesis tool ignores the simulation diagnostic.
     if (SECOND_WRITEBACK_CONFIGURED) begin : g_record_native_tag_classes
@@ -871,14 +944,14 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign physical_second_route = route_live;
         wire owner_fault, reader_fault;
         wire [1:0] second_guard_fault;
-        wire [31:0] second_job_epoch, second_job_bytes, second_job_crc, unused_prepare_id;
+        wire [31:0] second_job_epoch, second_job_bytes, second_job_crc, second_job_prepare_id;
         wire [47:0] second_job_base;
         wire [7:0] second_job_tag;
         wire [1:0] second_job_codec;
         wire second_job_crc_present;
         wire path_input_fault = memory_fabric_fault || tmem_path_fault || retire_fault || second_stock_fault;
         assign second_import_fault = route_fault_local || admission_fault || owner_fault
-            || reader_fault || (|second_guard_fault);
+            || reader_fault || (|second_guard_fault) || second_source_protocol_fault;
 
         VX_dxa_v2_second_cold_import_admission u_admission (
             .clk, .reset, .independent_fault(path_input_fault || route_fault_local),
@@ -892,7 +965,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .desc_base(second_import_base), .desc_codec(second_import_codec),
             .desc_crc_present(second_import_crc_present), .desc_crc(second_import_crc32),
             .job_ready(second_job_ready), .job_valid(second_job_valid), .job_epoch(second_job_epoch),
-            .job_bytes(second_job_bytes), .job_prepare_id(unused_prepare_id), .job_crc(second_job_crc),
+            .job_bytes(second_job_bytes), .job_prepare_id(second_job_prepare_id), .job_crc(second_job_crc),
             .job_tag(second_job_tag), .job_base(second_job_base), .job_codec(second_job_codec),
             .job_crc_present(second_job_crc_present), .protocol_fault(admission_fault)
         );
@@ -986,14 +1059,282 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         end
         assign second_tile_array_paid = compute_cancel_valid ? '0 : (public_native_tile ? native_second_tile_array_paid : '0);
 
+        wire native_second_job_ready;
+        wire [1:0] source_req_valid, source_req_ready, source_rsp_valid, source_rsp_ready;
+        wire [1:0][1:0] source_req_op, source_rsp_op;
+        wire [1:0][24:0] source_req_beat;
+        wire [1:0][7:0] source_req_tag, source_rsp_tag;
+        wire [1:0][511:0] source_req_data, source_rsp_data;
+        wire [1:0][63:0] source_req_strobe;
+        wire [1:0] source_rsp_corrected, source_rsp_error;
+        wire [55:0] source_feed;
+        wire source_data_fault;
+
+        if (SECOND_SOURCE_WINDOWS_CONFIGURED) begin : g_second_source_windows
+            wire first_source_pay = source_retire_rsp_valid===1'b1 && source_retire_rsp_ready===1'b1;
+            wire first_stock_pay = lease_retire_rsp_valid===1'b1 && lease_retire_rsp_ready===1'b1;
+            wire second_boot_pay = second_boot_lifetime && boot_rsp_valid===1'b1 && boot_rsp_ready===1'b1;
+            wire second_mount = second_boot_lifetime && stock_boot_mount_fire;
+            wire second_prepare_pay = second_boot_lifetime && prepare_rsp_valid===1'b1 && prepare_rsp_ready===1'b1;
+            wire p245_pay = second_tmem_retire_rsp_valid===1'b1 && second_tmem_retire_rsp_ready===1'b1;
+            wire namespace_ready, budget_ok, ns_fault, pair_fault, install_fault, close_fault_local;
+            wire pair_start_ready, source_allow, close_handoff_allowed, pair_quiet, switch_ready;
+            wire [1:0] namespace_slot_idle, phy_no_offer;
+            wire [1:0][127:0] old_guard_classes;
+            logic [127:0] boot_classes_q, exclusion_q;
+            logic install_booked_q, external_fault_q;
+            wire [127:0] previous = 128'd1 | second_close_previous_classes | boot_classes_q
+                | old_guard_classes[0] | old_guard_classes[1];
+            wire [127:0] exclusions = install_booked_q ? exclusion_q : previous;
+            wire install_take = second_source_install_cmd_ready && second_source_install_cmd_valid===1'b1;
+            wire actual_source_take = second_job_valid===1'b1 && second_job_ready===1'b1;
+            always_ff @(posedge clk) begin
+                if (reset===1'b1) begin
+                    {boot_classes_q,exclusion_q,install_booked_q,external_fault_q}<='0;
+                end else if (reset===1'b0) begin
+                    if (guard_req_valid[4]===1'b1 && guard_req_ready[4]===1'b1 && (^guard_req_tag[4])!==1'bx)
+                        boot_classes_q[guard_req_tag[4][6:0]]<=1'b1;
+                    if (install_take) {install_booked_q,exclusion_q}<={1'b1,previous};
+                    // Do not make a new offer depend on the faults that
+                    // same offer can diagnose. Foreign returns have their
+                    // separate combinational reply-only gate below.
+                    external_fault_q<=external_fault_q || path_input_fault || route_fault_local;
+                end
+            end
+
+            for (genvar lane=0;lane<2;++lane) begin : g_source_phy
+                wire maintenance = phy_cmd_op[lane]===3'd0 || phy_cmd_op[lane]===3'd1 || phy_cmd_op[lane]===3'd4;
+                assign phy_no_offer[lane] = (phy_cmd_valid[lane]===1'b0 ||
+                    (phy_cmd_valid[lane]===1'b1 && maintenance)) && phy_cpl_valid[lane]===1'b0;
+            end
+            // The existing cold service independently accounts for real
+            // per-channel full native PHY token takes and payments. A
+            // pending or merely offered data command/response is not idle.
+            assign second_source_phy_quiet = stock_native_phy_idle===1'b1 && phy_no_offer===2'b11;
+            assign second_source_data_quiet = pair_quiet && namespace_slot_idle===2'b11
+                && source_feed[55:54]===2'b00;
+            assign second_source_retire_transport_ready = second_source_cfg_close_selected
+                && second_source_data_quiet && !second_source_data_active;
+            assign second_source_consumed = actual_source_take;
+            assign second_source_feed_audit = source_feed;
+            assign second_source_protocol_fault = install_fault || close_fault_local || pair_fault || ns_fault;
+            assign source_data_fault = pair_fault || ns_fault || external_fault_q;
+            assign second_job_ready = native_second_job_ready && pair_start_ready;
+
+            wire [1:0] i_valid,i_ready,i_enable,i_read,i_write,i_rsp_ready;
+            wire [1:0] c_valid,c_enable,c_read,c_write,c_rsp_ready;
+            wire [1:0][31:0] i_base,i_end,c_base,c_end;
+            wire [1:0][7:0] i_tag,c_tag;
+            wire [1:0][1:0] cfg_ready_by_owner;
+            wire [127:0] close_reservations,unused_close_guard_classes;
+            wire [1:0] unused_install_owed,unused_install_raw_grants,unused_close_owed;
+            wire unused_install_pinned,unused_source_used,unused_close_pinned;
+            assign i_ready = cfg_ready_by_owner[0];
+
+            VX_dxa_v2_second_source_window_install_owner #(.ENABLE_INSTALL(1'b1)) u_source_install (
+                .clk,.reset,.independent_fault(external_fault_q || ns_fault || pair_fault),
+                .first_retire_take(first_stock_pay),.first_close_take(first_source_pay),
+                .first_retire_epoch(lease_retire_rsp_epoch),.first_retire_prepare(lease_retire_rsp_id),
+                .first_retire_status(lease_retire_rsp_status),.first_retire_seen(lease_retire_rsp_stock_seen),
+                .first_close_epoch(source_retire_rsp_epoch),.first_close_boot(source_retire_rsp_boot_id),
+                .second_boot_take(second_boot_pay),.second_mount_fire(second_mount),.second_boot_epoch(boot_rsp_id),
+                .second_boot_status(boot_rsp_status),.second_boot_committed(boot_rsp_committed_beats),
+                .second_boot_verified(boot_rsp_verified_beats),.second_boot_fault_address(boot_rsp_fault_addr_valid),
+                .second_prepare_take(second_prepare_pay),.second_prepare_id(prepare_rsp_id),
+                .second_prepare_status(prepare_rsp_status),.second_prepare_seen(prepare_rsp_stock_seen),
+                .second_alloc_status({1'b0,prepare_rsp_alloc_status}),.second_query_status({1'b0,prepare_rsp_query_status}),
+                .second_lease_confirmed(second_stock_lease_confirmed),.second_lease_epoch(second_stock_lease_boot_id),
+                .second_lease_prepare(second_stock_lease_prepare_id),
+                .stock_route_owned(route_live && namespace_ready && !second_source_cfg_close_selected),
+                .source_path_quiet(second_source_data_quiet && second_source_phy_quiet),
+                .excluded_cfg_classes(exclusions),
+                .cmd_valid(second_source_install_cmd_valid),.cmd_ready(second_source_install_cmd_ready),
+                .cmd_epoch(second_source_install_cmd_epoch),.cmd_prepare(second_source_install_cmd_prepare),
+                .cmd_base(32'h240),.cmd_end(32'h300),.cmd_install_tag(second_source_install_cmd_tag),
+                .cfg_native_take(second_source_cfg_req_take),.cfg_native_rsp_valid(second_source_cfg_rsp_valid),
+                .cfg_native_rsp_take(second_source_cfg_rsp_take),
+                .cfg_native_enable(second_source_cfg_enable),.cfg_native_read(second_source_cfg_read),
+                .cfg_native_write(second_source_cfg_write),.cfg_native_base(second_source_cfg_base),
+                .cfg_native_end(second_source_cfg_end),.cfg_native_tag(second_source_cfg_tag),
+                .cfg_native_rsp_tag(second_source_cfg_rsp_tag),.cfg_native_rsp_status(second_source_cfg_rsp_status),
+                .cfg_req_ready(i_ready),.cfg_terminal_allow(second_source_cfg_terminal_allow),
+                .cfg_req_valid(i_valid),.cfg_rsp_ready(i_rsp_ready),
+                .cfg_req_enable(i_enable),.cfg_req_read(i_read),.cfg_req_write(i_write),
+                .cfg_req_base(i_base),.cfg_req_end(i_end),.cfg_req_tag(i_tag),
+                .cfg_pinned(unused_install_pinned),.cfg_owed(unused_install_owed),
+                .actual_install_paid(second_source_actual_install),.actual_rollback_paid(second_source_actual_rollback),
+                .native_installed(unused_install_raw_grants),.reserved_cfg_classes(second_source_cfg_reservations),
+                .rsp_valid(second_source_install_rsp_valid),.rsp_ready(second_source_install_rsp_ready),
+                .rsp_epoch(second_source_install_rsp_epoch),.rsp_prepare(second_source_install_rsp_prepare),
+                .rsp_install_tag(second_source_install_rsp_install_tag),.rsp_status(second_source_install_rsp_status),
+                .rsp_install_seen(second_source_install_rsp_install_seen),.rsp_rolled_back(second_source_install_rsp_rolled_back),
+                .source_take(actual_source_take),.source_epoch(second_job_epoch),.source_prepare(second_job_prepare_id),
+                .source_bytes(second_job_bytes),.source_base(second_job_base),.source_tag(second_job_tag),
+                .source_allow,.source_used(unused_source_used),.close_handoff_allowed,.protocol_fault(install_fault)
+            );
+
+            wire [1:0] adapter_req_valid,adapter_req_ready,adapter_rsp_valid,adapter_rsp_ready;
+            wire [1:0][1:0] adapter_req_op,adapter_rsp_op;
+            wire [1:0][24:0] adapter_req_beat;
+            wire [1:0][7:0] adapter_req_tag,adapter_rsp_tag;
+            wire [1:0][511:0] adapter_req_data,adapter_rsp_data;
+            wire [1:0][63:0] adapter_req_strobe;
+            wire [1:0] adapter_rsp_corrected,adapter_rsp_error;
+            wire feed_success = source_feed[34:33]===2'd0 && source_feed[0]===1'b0;
+            VX_dxa_v2_second_source_window_pair #(.ENABLE_WINDOWS(1'b1)) u_source_pair (
+                .clk,.reset,.start_take(actual_source_take),.start_ready(pair_start_ready),
+                .start_allowed(source_allow && budget_ok && second_source_phy_quiet),
+                .independent_data_fault(external_fault_q || ns_fault || (|second_source_foreign_head)),
+                .feed_terminal_take(source_feed[43]),.feed_terminal_success(feed_success),
+                .installer_release(close_handoff_allowed),
+                .close_switch_valid(second_source_phy_quiet && namespace_slot_idle===2'b11 && source_feed[55:54]===2'b00),
+                .close_switch_ready(switch_ready),.close_selected(second_source_cfg_close_selected),
+                .data_active(second_source_data_active),.data_quiet(pair_quiet),.protocol_fault(pair_fault),
+                .install_cfg_valid(i_valid),.closer_cfg_valid(c_valid),.owner_cfg_rsp_ready({c_rsp_ready,i_rsp_ready}),
+                .owner_cfg_ready(cfg_ready_by_owner),.owner_cfg_enable({c_enable,i_enable}),.owner_cfg_read({c_read,i_read}),
+                .owner_cfg_write({c_write,i_write}),.owner_cfg_base({c_base,i_base}),.owner_cfg_end({c_end,i_end}),
+                .owner_cfg_tag({c_tag,i_tag}),.cfg_native_take(second_source_cfg_req_take),
+                .cfg_native_rsp_valid(second_source_cfg_rsp_valid),.cfg_native_rsp_take(second_source_cfg_rsp_take),
+                .cfg_native_enable(second_source_cfg_enable),.cfg_native_read(second_source_cfg_read),
+                .cfg_native_write(second_source_cfg_write),.cfg_native_base(second_source_cfg_base),
+                .cfg_native_end(second_source_cfg_end),.cfg_native_tag(second_source_cfg_tag),
+                .cfg_native_rsp_tag(second_source_cfg_rsp_tag),.cfg_native_rsp_status(second_source_cfg_rsp_status),
+                .client_req_valid(source_req_valid),.client_rsp_ready(source_rsp_ready),.client_req_ready(source_req_ready),
+                .client_rsp_valid(source_rsp_valid),.client_req_op(source_req_op),.client_req_beat(source_req_beat),
+                .client_req_tag(source_req_tag),.client_req_data(source_req_data),.client_req_strobe(source_req_strobe),
+                .client_rsp_op(source_rsp_op),.client_rsp_tag(source_rsp_tag),.client_rsp_data(source_rsp_data),
+                .client_rsp_corrected(source_rsp_corrected),.client_rsp_error(source_rsp_error),
+                .guard_req_valid(adapter_req_valid),.guard_rsp_ready(adapter_rsp_ready),
+                .guard_req_ready(adapter_req_ready),.guard_rsp_valid(adapter_rsp_valid),.guard_req_op(adapter_req_op),
+                .guard_req_beat(adapter_req_beat),.guard_req_tag(adapter_req_tag),.guard_req_data(adapter_req_data),
+                .guard_req_strobe(adapter_req_strobe),.guard_rsp_op(adapter_rsp_op),.guard_rsp_tag(adapter_rsp_tag),
+                .guard_rsp_data(adapter_rsp_data),.guard_rsp_corrected(adapter_rsp_corrected),.guard_rsp_error(adapter_rsp_error)
+            );
+
+            VX_dxa_v2_second_source_guard_namespace u_source_namespace (
+                .clk,.reset,.first_close_take(first_source_pay),.second_route_live(route_live),
+                .first_req_valid(guard_req_valid[1:0]),.first_req_take(guard_req_valid[1:0] & guard_req_ready[1:0]),
+                .first_rsp_valid(guard_rsp_valid[1:0]),.first_rsp_take(guard_rsp_valid[1:0] & guard_rsp_ready[1:0]),
+                .first_req_op(guard_req_op[1:0]),.first_rsp_op(guard_rsp_op[1:0]),
+                .first_req_tag(guard_req_tag[1:0]),.first_rsp_tag(guard_rsp_tag[1:0]),
+                .source_start_take(actual_source_take),.source_bytes(second_job_bytes),
+                .source_cfg_classes(second_source_cfg_reservations),.first_namespace_ready(namespace_ready),
+                .source_budget_ok(budget_ok),.protocol_fault(ns_fault),.retired_guard_full(second_source_retired_guard_full),
+                .current_guard_full(second_source_current_guard_full),.retired_guard_classes(old_guard_classes),
+                .slot_idle(namespace_slot_idle),.foreign_head(second_source_foreign_head),
+                .adapter_req_valid,.adapter_rsp_ready,.adapter_req_ready,.adapter_rsp_valid,
+                .adapter_req_op,.adapter_req_beat,.adapter_req_tag,.adapter_req_data,.adapter_req_strobe,
+                .adapter_rsp_op,.adapter_rsp_tag,.adapter_rsp_data,.adapter_rsp_corrected,.adapter_rsp_error,
+                .guard_req_valid(owner_guard_req_valid[1]),.guard_rsp_ready(owner_guard_rsp_ready[1]),
+                .guard_req_ready(owner_guard_req_ready[1]),.guard_rsp_valid(owner_guard_rsp_valid[1]),
+                .guard_req_op(owner_guard_req_op[1]),.guard_req_beat(owner_guard_req_beat[1]),
+                .guard_req_tag(owner_guard_req_tag[1]),.guard_req_data(owner_guard_req_data[1]),
+                .guard_req_strobe(owner_guard_req_strobe[1]),.guard_rsp_op(owner_guard_rsp_op[1]),
+                .guard_rsp_tag(owner_guard_rsp_tag[1]),.guard_rsp_data(owner_guard_rsp_data[1]),
+                .guard_rsp_corrected(owner_guard_rsp_corrected[1]),.guard_rsp_error(owner_guard_rsp_error[1])
+            );
+
+            // Owner 1 stays selected after the independent TMEM free. Expose
+            // actual taps *after* u_route, on the existing Guard-client side.
+            wire [1:0] source_guard_req_valid = route_live ? guard_req_valid[1:0] : '0;
+            wire [1:0] source_guard_rsp_valid = route_live ? guard_rsp_valid[1:0] : '0;
+            assign second_source_guard_req_take = source_guard_req_valid & guard_req_ready[1:0];
+            assign second_source_guard_rsp_take = source_guard_rsp_valid & guard_rsp_ready[1:0];
+            assign second_source_guard_req_tag = route_live ? guard_req_tag[1:0] : '0;
+            assign second_source_guard_rsp_tag = route_live ? guard_rsp_tag[1:0] : '0;
+            assign second_source_guard_req_beat = route_live ? guard_req_beat[1:0] : '0;
+            wire previous_routes_fenced = {source_open,import_ready,published,dest_grant_live,
+                    second_import_published,second_writer_access,second_dest_grant_live} === '0
+                && {first_terminal_closed_observed,write_close_complete,second_tmem_retire_fenced,
+                    second_result_write_close_fenced,second_result_write_close_complete} === 5'b11111;
+
+            VX_dxa_v2_second_source_window_close_owner #(.ENABLE_CLOSE(1'b1)) u_source_close (
+                .clk,.reset,.independent_fault(external_fault_q || ns_fault || pair_fault || install_fault),
+                .first_source_close_take(first_source_pay),.first_closed_boot_id(source_retire_rsp_boot_id),
+                .first_closed_epoch(source_retire_rsp_epoch),.second_boot_take(second_mount),.second_boot_id(boot_rsp_id),
+                .second_lease_confirmed(second_stock_lease_confirmed),.second_lease_epoch(second_stock_lease_boot_id),
+                .second_lease_prepare(second_stock_lease_prepare_id),.excluded_cfg_classes(exclusions),
+                .retired_guard_classes(old_guard_classes),.retired_guard_frozen(namespace_ready),
+                .cfg_native_take(second_source_cfg_req_take),.cfg_native_rsp_valid(second_source_cfg_rsp_valid),
+                .cfg_native_rsp_take(second_source_cfg_rsp_take),.cfg_native_enable(second_source_cfg_enable),
+                .cfg_native_read(second_source_cfg_read),.cfg_native_write(second_source_cfg_write),
+                .cfg_native_base(second_source_cfg_base),.cfg_native_end(second_source_cfg_end),
+                .cfg_native_tag(second_source_cfg_tag),.cfg_native_rsp_tag(second_source_cfg_rsp_tag),
+                .cfg_native_rsp_status(second_source_cfg_rsp_status),
+                .consume_take(actual_source_take),.consume_epoch(second_job_epoch),.consume_prepare(second_job_prepare_id),
+                .consume_tag(second_job_tag),.consume_base(second_job_base),.consume_bytes(second_job_bytes),
+                .source_byte_take(source_feed[53]),.source_byte_last(source_feed[52]),.source_terminal_take(source_feed[43]),
+                .source_terminal_tag(source_feed[42:35]),.source_terminal_status(source_feed[34:33]),
+                .source_terminal_bytes(source_feed[32:1]),.source_terminal_corrected(source_feed[0]),
+                .guard_req_valid(source_guard_req_valid),.guard_req_take(second_source_guard_req_take),
+                .guard_rsp_valid(source_guard_rsp_valid),.guard_rsp_take(second_source_guard_rsp_take),
+                .guard_req_op(guard_req_op[1:0]),.guard_rsp_op(guard_rsp_op[1:0]),
+                .guard_req_beat(second_source_guard_req_beat),.guard_req_tag(second_source_guard_req_tag),
+                .guard_rsp_tag(second_source_guard_rsp_tag),.guard_req_strobe(guard_req_strobe[1:0]),
+                .guard_rsp_error(guard_rsp_error[1:0]),.guard_rsp_corrected(guard_rsp_corrected[1:0]),
+                .source_slot_idle(namespace_slot_idle & ~source_feed[55:54]),.source_phy_idle(second_source_phy_quiet),
+                .p245_take(p245_pay),.p245_epoch(second_tmem_retire_rsp_epoch),.p245_prepare(second_tmem_retire_rsp_prepare_id),
+                .p245_desc(second_tmem_retire_rsp_desc),.p245_region(second_tmem_retire_rsp_region),
+                .p245_owner(second_tmem_retire_rsp_owner),.p245_status(second_tmem_retire_rsp_status),
+                .p245_seen(second_tmem_retire_rsp_stock_seen),.p245_lower_paid(second_tmem_retire_rsp_lower_paid),
+                .p245_stock_empty(second_tmem_retire_stock_empty),.p245_reuse_witness(second_tmem_retire_reuse_witness),
+                .previous_routes_fenced,.cmd_valid(second_source_close_cmd_valid),.cmd_ready(second_source_close_cmd_ready),
+                .cmd_epoch(second_source_close_cmd_epoch),.cmd_prepare(second_source_close_cmd_prepare),
+                .cmd_source_tag(second_source_close_cmd_tag),.cfg_route_owned({2{second_source_cfg_close_selected && route_live}}),
+                .cfg_req_ready(cfg_ready_by_owner[1]),.cfg_terminal_allow(second_source_cfg_terminal_allow),
+                .cfg_req_valid(c_valid),.cfg_rsp_ready(c_rsp_ready),.cfg_req_tag(c_tag),
+                .cfg_req_enable(c_enable),.cfg_req_read(c_read),.cfg_req_write(c_write),.cfg_req_base(c_base),.cfg_req_end(c_end),
+                .cfg_route_pinned(unused_close_pinned),.cfg_owed(unused_close_owed),
+                .actual_revoke_paid(second_source_actual_revoke),.reserved_cfg_classes(close_reservations),
+                .accepted_guard_classes(unused_close_guard_classes),
+                .rsp_valid(second_source_close_rsp_valid),.rsp_ready(second_source_close_rsp_ready),
+                .rsp_epoch(second_source_close_rsp_epoch),.rsp_prepare(second_source_close_rsp_prepare),
+                .rsp_source_tag(second_source_close_rsp_source_tag),.rsp_p245_desc(second_source_close_rsp_p245_desc),
+                .rsp_install_tag(second_source_close_rsp_install_tag),.rsp_revoke_tag(second_source_close_rsp_revoke_tag),
+                .rsp_status(second_source_close_rsp_status),.rsp_native_revoked(second_source_close_rsp_native_revoked),
+                .source_closed(second_source_closed),.source_close_ack(second_source_close_ack),.protocol_fault(close_fault_local),
+                .second_closed_epoch(second_source_closed_epoch),.second_closed_prepare(second_source_closed_prepare)
+            );
+
+            // CFG remains physically owned after retirement. Its selector
+            // cannot be substituted by the lease or the local data fence.
+`ifdef ASSERTIONS
+            assert property (@(posedge clk) disable iff (reset!==1'b0)
+                actual_source_take |-> namespace_ready && budget_ok && pair_start_ready && second_source_phy_quiet);
+            assert property (@(posedge clk) disable iff (reset!==1'b0)
+                switch_ready |-> second_source_data_quiet && source_feed[55:54] == 2'b00);
+            assert property (@(posedge clk) disable iff (reset!==1'b0)
+                second_source_cfg_close_selected |-> route_live && close_reservations===second_source_cfg_reservations);
+            assert property (@(posedge clk) disable iff (reset!==1'b0)
+                second_real_retire_take |-> second_source_cfg_close_selected && second_source_data_quiet && !second_source_data_active);
+            assert property (@(posedge clk) disable iff (reset!==1'b0)
+                second_source_closed |-> second_source_cfg_close_selected && !second_source_data_active
+                    && source_guard_req_valid===2'b00 && second_source_actual_revoke===2'b00);
+`endif
+            wire unused_source_aux = &{1'b0,switch_ready,close_reservations};
+        end else begin : g_legacy_second_source
+            assign second_job_ready = native_second_job_ready;
+            assign source_data_fault = 1'b0;
+            // Original second direct data leg, no active interception.
+            assign {owner_guard_req_valid[1],owner_guard_req_op[1],owner_guard_req_beat[1],
+                owner_guard_req_tag[1],owner_guard_req_data[1],owner_guard_req_strobe[1],owner_guard_rsp_ready[1]} =
+                {source_req_valid,source_req_op,source_req_beat,source_req_tag,source_req_data,source_req_strobe,source_rsp_ready};
+            assign {source_req_ready,source_rsp_valid,source_rsp_op,source_rsp_tag,source_rsp_data,
+                source_rsp_corrected,source_rsp_error} = {owner_guard_req_ready[1],owner_guard_rsp_valid[1],
+                owner_guard_rsp_op[1],owner_guard_rsp_tag[1],owner_guard_rsp_data[1],
+                owner_guard_rsp_corrected[1],owner_guard_rsp_error[1]};
+            wire unused_disabled_source_audit=&{1'b0,source_feed,second_job_prepare_id};
+        end
+
         VX_dxa_v2_guarded_gzip128_tmem_i8_kpair #(
             .READ_TAG(8'hc0), .RAW_RECORD_PROFILE(3), .REQUIRE_IMPORT_WRITE_ORIGIN(1'b1),
             .ENABLE_COMPUTE(SECOND_COMPUTE_CONFIGURED),
             .ATOMIC_COMPUTE_INTAKE(SECOND_COMPUTE_CONFIGURED)
         ) u_owner (
+            .source_feed_audit(source_feed),
             .clk, .reset, .allocation_live(allocation_live && route_live),
-            .tmem_protocol_fault(path_input_fault || route_fault_local || admission_fault),
-            .import_valid(second_job_valid), .import_ready(second_job_ready),
+            .tmem_protocol_fault(path_input_fault || route_fault_local || admission_fault || source_data_fault),
+            .import_valid(second_job_valid), .import_ready(native_second_job_ready),
             .import_tag(second_job_tag), .import_epoch(second_job_epoch),
             .import_base(second_job_base), .import_bytes(second_job_bytes),
             .import_window_base(32'h240), .import_window_end(32'h300),
@@ -1007,13 +1348,13 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             `UNUSED_PIN(result_raw_error), `UNUSED_PIN(result_source_prefix_corrected),
             `UNUSED_PIN(result_row_qualified), `UNUSED_PIN(result_tmem_status), `UNUSED_PIN(published_epoch),
             `UNUSED_PIN(import_busy), `UNUSED_PIN(import_parked), .import_protocol_fault(owner_fault),
-            .guard_req_valid(owner_guard_req_valid[1]), .guard_req_ready(owner_guard_req_ready[1]),
-            .guard_req_op(owner_guard_req_op[1]), .guard_req_beat(owner_guard_req_beat[1]),
-            .guard_req_tag(owner_guard_req_tag[1]), .guard_req_data(owner_guard_req_data[1]),
-            .guard_req_strobe(owner_guard_req_strobe[1]), .guard_rsp_valid(owner_guard_rsp_valid[1]),
-            .guard_rsp_ready(owner_guard_rsp_ready[1]), .guard_rsp_op(owner_guard_rsp_op[1]),
-            .guard_rsp_tag(owner_guard_rsp_tag[1]), .guard_rsp_data(owner_guard_rsp_data[1]),
-            .guard_rsp_corrected(owner_guard_rsp_corrected[1]), .guard_rsp_error(owner_guard_rsp_error[1]),
+            .guard_req_valid(source_req_valid), .guard_req_ready(source_req_ready),
+            .guard_req_op(source_req_op), .guard_req_beat(source_req_beat),
+            .guard_req_tag(source_req_tag), .guard_req_data(source_req_data),
+            .guard_req_strobe(source_req_strobe), .guard_rsp_valid(source_rsp_valid),
+            .guard_rsp_ready(source_rsp_ready), .guard_rsp_op(source_rsp_op),
+            .guard_rsp_tag(source_rsp_tag), .guard_rsp_data(source_rsp_data),
+            .guard_rsp_corrected(source_rsp_corrected), .guard_rsp_error(source_rsp_error),
             .guard_protocol_fault(second_guard_fault), .source_protocol_fault(reader_fault),
             .st_req_valid(import_st_valid), .st_req_ready(import_st_ready), .st_req(import_st),
             .st_ack_valid(import_ack_valid), .st_ack_ready(import_ack_ready), .st_ack(import_ack),
@@ -1451,7 +1792,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign old_write_rsp_valid = !window_selected && guard_rsp_valid[2];
         assign {old_write_rsp_op,old_write_rsp_tag,old_write_rsp_data,old_write_rsp_corrected,old_write_rsp_error} =
             old_write_rsp_valid ? {guard_rsp_op[2],guard_rsp_tag[2],guard_rsp_data[2],guard_rsp_corrected[2],guard_rsp_error[2]} : '0;
-        assign second_auth_ready = window_selected && auth_scoped_ready;
+        wire source_auth_tag_allowed = !SECOND_SOURCE_WINDOWS_CONFIGURED
+            || ((^second_auth_tag)!==1'bx && (second_source_cfg_reservations &
+                ((128'd1 << second_auth_tag[6:0]) | (128'd1 << (second_auth_tag[6:0] ^ 7'h3d)))) === '0);
+        assign second_auth_ready = window_selected && auth_scoped_ready && source_auth_tag_allowed;
         assign second_auth_fault = authority_fault || window_fault || route_fault_q || second_data_fault;
         always_ff @(posedge clk) begin
             if (reset===1'b1) begin
@@ -1505,7 +1849,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .row_status(second_result_readback_rsp_status), .row_ld_paid(second_result_readback_rsp_paid),
             .row_ecc_ce(second_result_readback_rsp_ce), .row_ecc_ue(second_result_readback_rsp_ue),
             .row_ld_status(second_result_readback_rsp_ld_status), .row_bytes(second_result_readback_rsp_bytes),
-            .auth_valid(window_selected && second_auth_valid), .auth_ready(auth_scoped_ready),
+            .auth_valid(window_selected && second_auth_valid && source_auth_tag_allowed), .auth_ready(auth_scoped_ready),
             .auth_epoch(second_auth_epoch), .auth_prepare_id(second_auth_prepare_id),
             .auth_desc(second_auth_desc), .auth_tag(second_auth_tag),
             .cfg_terminal_allow(1'b1), .cfg_valid(auth_cfg_valid), .cfg_ready(auth_cfg_ready),
@@ -1531,7 +1875,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                     {first_export_class_q,first_verify_class_q}<={host_result_export_tag[6:0],host_result_verify_tag[6:0]};
             end
             wire [127:0] forbidden_classes = (128'b1 << first_export_class_q)
-                | (128'b1 << first_verify_class_q) | second_close_reserved_classes;
+                | (128'b1 << first_verify_class_q) | second_close_reserved_classes | second_source_cfg_reservations;
             VX_dxa_v2_second_guarded_result_write_owner u_write (
                 .clk, .reset,
                 .independent_fault(memory_fabric_fault || tmem_path_fault || second_stock_fault || result_row_fault
@@ -1626,7 +1970,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                     || wrong_read_revoke),
                 .write_route_owned(window_selected), .write_path_quiet(c2_data_quiet),
                 .lease_live(allocation_live && second_stock_lease_confirmed), .lease_epoch(second_stock_lease_boot_id),
-                .lease_prepare_id(second_stock_lease_prepare_id), .retired_tag_classes(second_close_previous_classes),
+                .lease_prepare_id(second_stock_lease_prepare_id),
+                .retired_tag_classes(second_close_previous_classes | second_source_cfg_reservations),
                 .install_valid(auth_cfg_valid), .install_ready(auth_cfg_ready),
                 .install_enable(auth_cfg_enable), .install_allow_read(auth_cfg_allow_read), .install_allow_write(auth_cfg_allow_write),
                 .install_base(auth_cfg_base), .install_end(auth_cfg_end), .install_tag(auth_cfg_tag),
@@ -1833,7 +2178,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         assign second_close_previous_classes = first_classes | accepted_stock_store_classes_q | accepted_stock_load_classes_q
             | (128'b1 << first_write_cfg_q) | (128'b1 << (first_write_cfg_q ^ 7'h3d))
             | (128'b1 << second_write_cfg_q);
-        wire [127:0] excluded_classes = second_close_previous_classes | second_close_reserved_classes;
+        wire [127:0] excluded_classes = second_close_previous_classes | second_close_reserved_classes
+            | second_source_cfg_reservations;
         wire row_take = second_result_readback_rsp_valid && second_result_readback_rsp_ready;
         wire row_inconsistent = row_take && second_result_readback_rsp_status===2'd0
             && (second_result_readback_rsp_ld_status!==TMEM_STATUS_OK
@@ -2064,7 +2410,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .clk, .reset,
             .independent_fault(lower_protocol_fault || host_result_protocol_fault || second_host_result_protocol_fault
                 || raw_access_bad || raw_access_fault_q),
-            .backend_quiet(terminal_quiet), .stock_route_owned(select_q && physical_second_route),
+            .backend_quiet(terminal_quiet && second_source_retire_transport_ready),
+            .stock_route_owned(select_q && physical_second_route),
             .allocation_live, .confirmed_lease(second_stock_lease_confirmed),
             .confirmed_epoch(second_stock_lease_boot_id), .confirmed_prepare_id(second_stock_lease_prepare_id),
             .first_retire_take(first_actual_paid), .first_retire_epoch(lease_retire_rsp_epoch), .first_retire_id(lease_retire_rsp_id),

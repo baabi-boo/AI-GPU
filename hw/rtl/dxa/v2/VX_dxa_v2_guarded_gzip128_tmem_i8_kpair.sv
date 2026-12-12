@@ -111,7 +111,9 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
     output wire [1:0] result_record_codec,
     input wire terminal_take,
     input wire [31:0] terminal_epoch,
-    output wire terminal_ready
+    output wire terminal_ready,
+    // Raw feeder observation only, never used by the producer to authorize work.
+    output wire [55:0] source_feed_audit
 );
     wire de_cmd_ready, owner_begin_ready;
     wire de_valid, de_ready, de_source_valid, de_gzip_valid, de_source_corrected, de_protocol_fault;
@@ -139,6 +141,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
             .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .JOB_TAG_BITS(TMEM_TAG_W),
             .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RECORD_BYTES(128)
         ) u_record (
+            .source_feed_audit(source_feed_audit),
             .clk, .reset,
             .cmd_valid(import_valid && owner_begin_ready), .cmd_ready(de_cmd_ready),
             .cmd_tag(import_tag), .cmd_base(import_base), .cmd_bytes(import_bytes),
@@ -177,6 +180,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
             .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .GUARD_TAG_BITS(GUARD_TAG_BITS),
             .READ_TAG(READ_TAG)
         ) u_record (
+            .source_feed_audit(source_feed_audit),
             .clk, .reset, .cmd_valid(import_valid && owner_begin_ready), .cmd_ready(de_cmd_ready),
             .cmd_epoch(import_epoch), .cmd_tag(import_tag), .cmd_snappy(REQUIRE_SNAPPY),
             .cmd_base(import_base), .cmd_bytes(import_bytes), .cmd_expected_crc32(import_expected_crc32),
@@ -212,6 +216,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
             .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH),
             .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG)
         ) u_record (
+            .source_feed_audit(source_feed_audit),
             .clk, .reset, .cmd_valid(import_valid && owner_begin_ready), .cmd_ready(de_cmd_ready),
             .cmd_epoch(import_epoch), .cmd_tag(import_tag), .cmd_codec(import_codec),
             .cmd_crc_present(import_crc_present), .cmd_expected_crc32(import_expected_crc32),
@@ -244,6 +249,7 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair
         assign {guard_req_valid,guard_req_op,guard_req_beat,guard_req_tag,guard_req_data,
             guard_req_strobe,guard_rsp_ready,guard_protocol_fault,source_protocol_fault} = '0;
         assign de_protocol_fault = 1'b1;
+        assign source_feed_audit = '0;
     end
 
     VX_de_gzip128_tmem_import_owner #(

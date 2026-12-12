@@ -5,6 +5,9 @@
 #include "experimental/dxa_cold_kpair_client.h"
 #include "../dxa_guarded/dxa_hbm_phy_media.h"
 #include "dxa_cold_kpair_second_tmem_evidence.h"
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+#include "dxa_cold_kpair_second_source_evidence.h"
+#endif
 
 #include <array>
 #include <cstddef>
@@ -46,6 +49,7 @@ struct SecondImportCase {
     bool close_result_write=false;
     bool deliver_result=false;
     bool retire_tmem=false;
+    bool source_windows=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -282,6 +286,9 @@ struct RunResult {
     unsigned held_second_tmem_retire_samples=0;
     bool second_tmem_retire_accepted=false, second_tmem_retire_timed_out=false, second_tmem_retire_alias_denied=false;
     bool second_tmem_retire_probe=false, second_tmem_retire_fault_retired=false;
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    SecondSourceAudit second_source{};
+#endif
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

@@ -160,7 +160,9 @@ module tb_p159_guarded_gzip128_tmem_kpair
     );
 
     wire unused_terminal_ready;
+    wire [55:0] unused_source_feed_audit;
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair u_dut (
+        .source_feed_audit(unused_source_feed_audit),
         .terminal_take(1'b0),.terminal_epoch(32'b0),.terminal_ready(unused_terminal_ready),
         .clk, .reset, .allocation_live, .tmem_protocol_fault(bounds_fault || deadlock_fault),
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,

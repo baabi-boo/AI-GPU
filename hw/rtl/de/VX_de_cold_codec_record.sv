@@ -61,7 +61,9 @@ module VX_de_cold_codec_record #(
     input  wire [1:0] guard_rsp_error,
     output wire [1:0] guard_protocol_fault,
     output wire source_protocol_fault,
-    output wire protocol_fault
+    output wire protocol_fault,
+    // Raw feeder observation only, never used by the producer to authorize work.
+    output wire [55:0] source_feed_audit
 );
     localparam logic [2:0] OK=3'd0, DESCRIPTOR=3'd1, SOURCE=3'd2, CODEC=3'd3, PROTOCOL=3'd4;
 
@@ -137,6 +139,8 @@ module VX_de_cold_codec_record #(
         .cmd_budget_ok(tag_budget_ok),.rearm(scope_rearm)
     );
 
+    wire [55:0] gzip_feed_audit, raw_feed_audit;
+    assign source_feed_audit = owner_gzip ? gzip_feed_audit : owner_raw ? raw_feed_audit : '0;
     assign selected_req = owner_gzip ? gzip_req : owner_raw ? raw_req : '0;
     assign routed_rsp_ready = owner_gzip ? gzip_guard_rsp_ready : owner_raw ? raw_guard_rsp_ready : '0;
     if (REUSE_TAGGED_GUARD) begin : g_tagged_guard
@@ -255,6 +259,7 @@ module VX_de_cold_codec_record #(
         .ADDR_WIDTH(ADDR_WIDTH),.HBM_ADDR_WIDTH(HBM_ADDR_WIDTH),.JOB_TAG_BITS(8),
         .GUARD_TAG_BITS(GUARD_TAG_BITS),.READ_TAG(READ_TAG),.RECORD_BYTES(128)
     ) u_gzip (
+        .source_feed_audit(gzip_feed_audit),
         .clk,.reset,.cmd_valid(gzip_cmd_valid),.cmd_ready(gzip_cmd_ready),
         .cmd_tag,.cmd_base,.cmd_bytes,.cmd_window_base,.cmd_window_end,.source_terminal_allow,
         .gzip_terminal_allow(codec_terminal_allow),.rsp_valid(gzip_rsp_valid),.rsp_ready(gzip_rsp_ready),
@@ -276,6 +281,7 @@ module VX_de_cold_codec_record #(
         .ADDR_WIDTH(ADDR_WIDTH),.HBM_ADDR_WIDTH(HBM_ADDR_WIDTH),
         .GUARD_TAG_BITS(GUARD_TAG_BITS),.READ_TAG(READ_TAG)
     ) u_raw (
+        .source_feed_audit(raw_feed_audit),
         .clk,.reset,.cmd_valid(raw_cmd_valid),.cmd_ready(raw_cmd_ready),
         .cmd_epoch,.cmd_tag,.cmd_snappy(raw_cmd_snappy),.cmd_base,.cmd_bytes,.cmd_expected_crc32,
         .cmd_window_base,.cmd_window_end,.source_terminal_allow,.codec_terminal_allow,

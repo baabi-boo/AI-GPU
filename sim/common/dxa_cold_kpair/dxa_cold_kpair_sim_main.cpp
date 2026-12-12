@@ -20,6 +20,53 @@ const char* label(Outcome outcome) {
     }
     return "unknown";
 }
+
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+void emit_second_source(std::FILE* stream,const sim::SecondSourceAudit& a) {
+    std::fprintf(stream,"DXA_COLD_KPAIR_SECOND_SOURCE install_cmd=%u install_paid=%u install_held=%u "
+        "epoch=%u prepare_id=%u source_tag=%u consume=%u handoff=%u close_cmd=%u close_paid=%u close_held=%u "
+        "ack=%u closed=%u fault=%u timeout=%u raw_installed=%u raw_revoked=%u raw_rollback=%u "
+        "close_phy_reads=%llu close_phy_writes=%llu close_phy_paid=%llu quiet_tail_samples=%u\n",
+        unsigned(a.install_cmd),unsigned(a.install_paid),a.install_held,unsigned(a.epoch),unsigned(a.prepare),
+        unsigned(a.source_tag),unsigned(a.consume),unsigned(a.handoff),unsigned(a.close_cmd),unsigned(a.close_paid),
+        a.close_held,unsigned(a.ack),unsigned(a.closed),unsigned(a.fault || a.invalid),unsigned(a.timeout),
+        unsigned(a.raw_installed),unsigned(a.raw_revoked),unsigned(a.raw_rollback),
+        static_cast<unsigned long long>(a.close_phy_reads),static_cast<unsigned long long>(a.close_phy_writes),
+        static_cast<unsigned long long>(a.close_phy_paid),a.quiet_tail_samples);
+    std::fprintf(stream,"DXA_COLD_KPAIR_SECOND_SOURCE_CFG count=%zu trace=",a.cfg_count);
+    for(std::size_t i=0;i<a.cfg_count;++i) {
+        const auto& x=a.cfg[i];
+        std::fprintf(stream,"%s%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u",i?",":"",unsigned(x.cycle),
+            unsigned(x.lane),unsigned(x.kind),unsigned(x.tag),unsigned(x.status),unsigned(x.enable),
+            unsigned(x.read),unsigned(x.write),unsigned(x.base),unsigned(x.end),unsigned(x.proof));
+    }
+    std::fputc('\n',stream);
+
+    std::fprintf(stream,"DXA_COLD_KPAIR_SECOND_SOURCE_GUARD count=%zu trace=",a.guard_count);
+    for(std::size_t i=0;i<a.guard_count;++i) {
+        const auto& x=a.guard[i];
+        std::fprintf(stream,"%s%u:%u:%u:%u:%u",i?",":"",unsigned(x.cycle),unsigned(x.lane),unsigned(x.kind),
+            unsigned(x.tag),unsigned(x.beat));
+    }
+    const auto ledger=[&](const char* name,const auto& bits) {
+        for(unsigned lane=0;lane<2;++lane) {
+            std::fprintf(stream," %s%u=",name,lane);
+            for(std::size_t i=bits[lane].size();i>0;--i)
+                std::fprintf(stream,"%08x",unsigned(bits[lane][i-1]));
+        }
+    };
+    ledger("retired",a.retired);ledger("current",a.current);std::fputc('\n',stream);
+    std::fprintf(stream,"DXA_COLD_KPAIR_SECOND_SOURCE_FEED bytes=%zu hex=",a.byte_count);
+    for(std::size_t i=0;i<a.byte_count;++i) std::fprintf(stream,"%02x",unsigned(a.bytes[i]));
+    std::fprintf(stream," last_cycle=%u terminal_cycle=%u terminal_status=%u terminal_tag=%u "
+        "terminal_bytes=%u terminal_corrected=%u\n",unsigned(a.last_cycle),unsigned(a.terminal_cycle),
+        unsigned(a.terminal_status),unsigned(a.terminal_tag),unsigned(a.terminal_bytes),unsigned(a.terminal_corrected));
+
+    std::fprintf(stream,"DXA_COLD_KPAIR_SECOND_SOURCE_PHY source_reads=%llu source_writes=%llu source_paid=%llu\n",
+        static_cast<unsigned long long>(a.source_phy_reads),static_cast<unsigned long long>(a.source_phy_writes),
+        static_cast<unsigned long long>(a.source_phy_paid));
+}
+#endif
 } // namespace
 
 int main(int argc,char** argv) {
@@ -31,6 +78,7 @@ int main(int argc,char** argv) {
     bool stale_host_tag=false, probe_host_hold=false, audit_host_pins=false, framed_results=false;
     bool stale_tmem_cookie=false, probe_tmem_booked=false;
     bool slot_audit=false;
+    [[maybe_unused]] bool second_source_windows=false;
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
     frame_check.codec=sim::configured_frame_codec();
@@ -46,6 +94,14 @@ int main(int argc,char** argv) {
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+        if(!second_source_windows && std::strcmp(token,"--second-source-windows")==0) {
+            second_source_windows=true;retire_tmem=true;deliver_result=true;close_result_write=true;
+            verify_result=true;write_result=true;authorize_result=true;result_readback=true;writeback=true;
+            compute=true;readback=true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
         if(!retire_tmem && std::strcmp(token,"--second-tmem-lease-retire")==0) {
             retire_tmem=true; deliver_result=true; close_result_write=true; verify_result=true; write_result=true;
@@ -226,6 +282,12 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"raw profile requires: --expected-crc32 EIGHT_HEX_DIGITS INPUT\n");
         return 1;
     }
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(second_source_windows!=(second_input!=nullptr)) {
+        std::fputs("second source windows build requires --second-source-windows with --second-gzip-input\n",stderr);
+        return 1;
+    }
+#endif
     std::ifstream in(argv[i],std::ios::binary);
     std::array<std::uint8_t,max_frame_bytes+1> frame{};
     if(!in.is_open()) {
@@ -254,6 +316,13 @@ int main(int argc,char** argv) {
         : probe_before_write ? sim::MediaScenario::stale_readback_at_write_booking
         : probe_after_write ? sim::MediaScenario::stale_readback_after_write_phy
         : inject ? sim::MediaScenario::fail_destination_write : sim::MediaScenario::clean;
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(second_source_windows && (second_retired_tag || abort_compute ||
+       (scenario!=sim::MediaScenario::clean && scenario!=sim::MediaScenario::fail_second_destination_read))) {
+        std::fputs("second source windows support normal operation or the existing modeled read error\n",stderr);
+        return 1;
+    }
+#endif
     std::optional<sim::SecondImportCase> second;
 #ifdef AIGPU_DXA_SECOND_IMPORT
     if((abort_compute && (!compute || !second_input)) ||
@@ -271,7 +340,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write,deliver_result,retire_tmem};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write,deliver_result,retire_tmem,second_source_windows};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -570,6 +639,9 @@ int main(int argc,char** argv) {
         };
         emit_native(a.setup);std::fprintf(status_stream," retire=");emit_native(a.retire);std::fputc('\n',status_stream);
     }
+#ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
+    if(second_source_windows) emit_second_source(status_stream,result.second_source);
+#endif
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),

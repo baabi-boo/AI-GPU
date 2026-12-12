@@ -65,7 +65,9 @@ module VX_de_gzip_readahead_record #(
     input  wire [1:0]                               guard_rsp_error,
     output wire [1:0]                               guard_protocol_fault,
     output wire                                     source_protocol_fault,
-    output logic                                    protocol_fault
+    output logic                                    protocol_fault,
+    // Raw feeder observation only, never used by the producer to authorize work.
+    output wire [55:0] source_feed_audit
 );
     localparam [1:0] OK = 2'd0, SOURCE_FAIL = 2'd1, GZIP_FAIL = 2'd2, PROTOCOL_FAIL = 2'd3;
     localparam [1:0] SOURCE_OK = 2'd0, SOURCE_BAD_SPAN = 2'd1, SOURCE_READ_ERROR = 2'd2;
@@ -144,6 +146,10 @@ module VX_de_gzip_readahead_record #(
     wire feed_response_owned = run && !source_paid_q && feed_rsp_tag == rsp_tag;
     wire feed_rsp_ready = feed_response_owned && source_terminal_allow;
     wire feed_rsp_fire = feed_rsp_valid && feed_rsp_ready;
+    wire [1:0] gzip_reader_busy;
+    assign source_feed_audit = {gzip_reader_busy,feed_out_fire, feed_out_fire && feed_out_last,
+        feed_out_fire ? feed_out_data : 8'b0, feed_rsp_fire, feed_rsp_fire ?
+        {8'(feed_rsp_tag),feed_rsp_status,feed_rsp_bytes,feed_rsp_prefix_corrected} : 43'b0};
     wire source_shape_ok = source_after == {1'b0, feed_rsp_bytes}
                         && (feed_rsp_bytes != 0 || !feed_rsp_prefix_corrected)
                         && ((feed_rsp_status == SOURCE_OK && feed_rsp_bytes == input_bytes_q
@@ -173,6 +179,7 @@ module VX_de_gzip_readahead_record #(
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .JOB_TAG_BITS(JOB_TAG_BITS),
         .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG)
     ) u_feed (
+        .reader_slot_busy(gzip_reader_busy),
         .clk, .reset,
         .cmd_valid(feed_cmd_valid), .cmd_ready(feed_cmd_ready), .cmd_tag, .cmd_base, .cmd_bytes,
         .cmd_window_base, .cmd_window_end,

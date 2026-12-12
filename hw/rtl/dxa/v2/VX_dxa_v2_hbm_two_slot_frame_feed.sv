@@ -56,7 +56,8 @@ module VX_dxa_v2_hbm_two_slot_frame_feed #(
     input  wire [1:0]                               guard_rsp_corrected,
     input  wire [1:0]                               guard_rsp_error,
     output wire [1:0]                               guard_protocol_fault,
-    output logic                                    protocol_fault
+    output logic                                    protocol_fault,
+    output wire [1:0] reader_slot_busy
 );
     localparam [1:0] OK = 2'd0, BAD_SPAN = 2'd1, READ_ERROR = 2'd2;
     localparam integer APERTURE_BITS = (ADDR_WIDTH < HBM_ADDR_WIDTH + 6) ? ADDR_WIDTH : HBM_ADDR_WIDTH + 6;
@@ -88,7 +89,6 @@ module VX_dxa_v2_hbm_two_slot_frame_feed #(
                  && window_base_w < window_end_w && window_end_w <= APERTURE_END
                  && base_w >= window_base_w && end_w <= window_end_w;
 
-    wire [1:0] reader_slot_busy;
     wire read_req_ready, read_rsp_valid, read_rsp_corrected, read_rsp_error, read_rsp_tag;
     wire [63:0] read_rsp_data;
     wire read_req_tag = desc_tail_q;

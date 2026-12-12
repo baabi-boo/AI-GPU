@@ -4715,3 +4715,23 @@ wave16-dxa-second-tmem-lease-retire-owner:
 	grep -Fx 'P245_SECOND_TMEM_LEASE_RETIRE_OWNER_PASS checks=366 raw_fixture=1 no_zeroization=1' "$$out/unit.log"; \
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic "$$src/test_second_tmem_evidence.cpp" -o "$$out/evidence"; \
 	"$$out/evidence"
+
+.PHONY: wave16-dxa-second-source-windows
+wave16-dxa-second-source-windows:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@test -f "$(W16_P246_SOURCE_OFF_BINARY)" && test -f "$(W16_P246_SOURCE_OFF_RECEIPT)"
+	@set -eu; \
+	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --second-result-write-close --second-host-result --second-tmem-lease-retire --second-source-windows \
+	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P246 paired second source window simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_source_windows.py" --binary "$$elf" \
+	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
+	  --source-off-binary "$(W16_P246_SOURCE_OFF_BINARY)" --source-off-build-receipt "$(W16_P246_SOURCE_OFF_RECEIPT)"

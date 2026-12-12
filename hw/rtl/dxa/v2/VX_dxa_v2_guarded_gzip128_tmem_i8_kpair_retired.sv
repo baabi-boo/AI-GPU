@@ -188,11 +188,13 @@ module VX_dxa_v2_guarded_gzip128_tmem_i8_kpair_retired
         .owner_ld_rsp, .ld_valid, .ld_ready, .ld(ld_req), .ld_rsp_valid, .ld_rsp_ready, .ld_rsp
     );
 
+    wire [55:0] unused_source_feed_audit;
     VX_dxa_v2_guarded_gzip128_tmem_i8_kpair #(
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH),
         .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG), .RAW_RECORD_PROFILE(RAW_RECORD_PROFILE),
         .REQUIRE_IMPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
     ) u_import_compute (
+        .source_feed_audit(unused_source_feed_audit),
         .clk, .reset, .allocation_live, .tmem_protocol_fault,
         .terminal_take(joint_terminal), .terminal_epoch, .terminal_ready(terminal_import_ready),
         .import_valid, .import_ready, .import_tag, .import_epoch, .import_base, .import_bytes,

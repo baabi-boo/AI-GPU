@@ -2,6 +2,7 @@
 """Verify a second guarded read against gzip, CPU I32 and paid native pins."""
 import argparse
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -52,7 +53,99 @@ def no_event_fields(event, schema, exceptions=None):
 
 
 
-def second_tmem_role_extra(build, manifest, sha, *, enabled=False):
+
+SECOND_SOURCE_ROLES = tuple("hw/rtl/dxa/v2/" + role + ".sv" for role in (
+    "VX_dxa_v2_second_source_guard_namespace",
+    "VX_dxa_v2_second_source_window_install_owner",
+    "VX_dxa_v2_second_source_window_pair",
+    "VX_dxa_v2_second_source_window_close_owner",
+))
+SECOND_SOURCE_TOP = "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv"
+# Path-roster hashes (one LF-terminated relative path per role) pin all
+# 133 order positions, independent of the content hashes in this source's
+# manifest. Older profiles remain governed by their smaller exact rules.
+SECOND_SOURCE_ORDER_SHA256 = "18069fc48c17dcc51c1492de76fe66b905925928f312508c0446a00f1d3ede28"
+SECOND_SOURCE_IMPLICIT = (
+    "hw/rtl/VX_scope.vh",
+    "hw/rtl/VX_platform.vh",
+    "hw/unittest/verilator.vlt.in",
+)
+SECOND_SOURCE_HOST_STAGES = {
+    "compile-dxa_cold_kpair_client", "compile-dxa_cold_kpair_sim_runner",
+    "compile-dxa_cold_kpair_sim_main", "compile-dxa_hbm_phy_media",
+}
+SECOND_SOURCE_BUILD_STAGES = SECOND_SOURCE_HOST_STAGES | {
+    "verilator-version", "product-translate", "compile-product-rtl", "model-members",
+    "runtime-members", "link",
+}
+SECOND_SOURCE_HEADER = "dxa_cold_kpair_second_source_evidence.h"
+
+
+def second_source_role_extra(build, manifest, sha, *, enabled=False):
+    """Match only the exact later product closure, not a count or suffix hint.
+
+    No legacy command-line replay opts in. The P246 checker can request an
+    enabled build explicitly while still proving its separate disabled peer.
+    """
+    g, d = "-GENABLE_SECOND_SOURCE_WINDOWS", "-DAIGPU_DXA_SECOND_SOURCE_WINDOWS"
+    stages = build["commands"]
+    need(type(enabled) is bool and build.get("second_source_windows", False) is enabled
+         and ("second_source_windows" in build) is enabled
+         and ("second_source_evidence_header" in build) is enabled,
+         "wrong compiled second-source-window receipt, not a runtime feature switch")
+    for stage, command in stages.items():
+        argv = command["argv"]
+        symbols = {g[2:], d[2:]}
+        need(not any(arg.split("=", 1)[0] in symbols or
+                     arg.startswith(tuple("+define+" + n for n in symbols)) for arg in argv),
+             "nonliteral or detached compiled source-window switch: " + stage)
+        switches = [arg for arg in argv if arg.split("=", 1)[0] in {g, d}]
+        expected = [g + "=1'b1"] if enabled and stage == "product-translate" else (
+            [d + "=1"] if enabled and stage in SECOND_SOURCE_HOST_STAGES else [])
+        need(switches == expected, "wrong or duplicate compiled source-window switch: " + stage)
+    roles = build["ordered_rtl"]
+    roster = json.loads(manifest.read_text())
+    names = [name for name, _ in roster]
+    if not any(n in roles or n in names for n in SECOND_SOURCE_ROLES):
+        need(not enabled and len(roles) != 133 and len(names) != 133,
+             "missing second-source roles from the exact product closure")
+        return 0
+    need(set(stages) == SECOND_SOURCE_BUILD_STAGES and all(c["exit_code"] == 0 for c in stages.values())
+         and len(roles) == len(set(roles)) == 133 and roles == names
+         and tuple(roles[-5:]) == (*SECOND_SOURCE_ROLES, SECOND_SOURCE_TOP)
+         and hashlib.sha256("".join(n + "\n" for n in roles).encode("ascii")).hexdigest() == SECOND_SOURCE_ORDER_SHA256
+         and build["manifest_sha256"] == sha(manifest),
+         "expected exact ordered 133-role second-source product manifest")
+    source = manifest.resolve(strict=True).parents[3]
+    opened = build["actual_opens"]
+    expected_opens = {str(source / n): digest for n, digest in roster}
+    for n in SECOND_SOURCE_IMPLICIT:
+        p = source / n
+        expected_opens[str(p)] = sha(p)
+    argv = stages["product-translate"]["argv"]
+    ver = Path(argv[0])
+    need(ver.is_absolute() and ver.name == "verilator" and ver.resolve(strict=True) == ver
+         and argv[-133:] == [str(source / n) for n in roles],
+         "literal frontend inputs must be the canonical exact opened source roles")
+    share = (ver.parent / "../share/verilator").resolve(strict=True)
+    tools = (ver.with_name("verilator_bin"), share / "include/verilated_std.sv",
+             share / "include/verilated_std_waiver.vlt")
+    for p in tools:
+        need(p.resolve(strict=True) == p, "noncanonical Verilator role in receipt")
+        expected_opens[str(p)] = sha(p)
+    need(len(opened) == len(expected_opens) == 139 and opened == expected_opens,
+         "actual opens must equal the 133 role hashes plus exactly the six expected tool/source roles")
+    if enabled:
+        need(all(build.get(k) is True for k in ("second_result_verify", "second_result_write_close",
+                                               "second_host_result", "second_tmem_lease_retire")),
+             "second-source windows require the complete earlier mounted chain")
+        header = manifest.with_name(SECOND_SOURCE_HEADER)
+        need(build["second_source_evidence_header"] ==
+             {"sim/common/dxa_cold_kpair/" + SECOND_SOURCE_HEADER: sha(header)},
+             "unbound actual second-source evidence ABI")
+    return len(SECOND_SOURCE_ROLES)
+
+def second_tmem_role_extra(build, manifest, sha, *, enabled=False, source_extra=0):
     """A later retirement role is either absent or the exact ordered extension."""
     rtl = "hw/rtl/dxa/v2/"
     close = rtl + "VX_dxa_v2_second_guarded_result_write_close_owner.sv"
@@ -83,8 +176,10 @@ def second_tmem_role_extra(build, manifest, sha, *, enabled=False):
         need(not enabled, "missing enabled retirement source role")
         return 0
     roster = json.loads(manifest.read_text())
-    need(len(roles) == len(set(roles)) == 129 and len(build["actual_opens"]) == 135
-         and roles[-4:] == [close, host, retire, top] and roles == [name for name, _ in roster]
+    tail = [close, host, retire, *(SECOND_SOURCE_ROLES if source_extra else ()), top]
+    need(source_extra in (0, 4) and len(roles) == len(set(roles)) == 129 + source_extra
+         and len(build["actual_opens"]) == 135 + source_extra
+         and roles[-len(tail):] == tail and roles == [name for name, _ in roster]
          and build["manifest_sha256"] == sha(manifest),
          "retirement role must be the exact ordered product-manifest extension")
     need(all([got for opened, got in build["actual_opens"].items() if opened.endswith("/" + name)] == [want]
@@ -96,7 +191,7 @@ def second_tmem_role_extra(build, manifest, sha, *, enabled=False):
     return 1
 
 
-def inert_second_host_role(build, manifest, sha, *, retire_extra=0):
+def inert_second_host_role(build, manifest, sha, *, retire_extra=0, source_extra=0):
     rtl = "hw/rtl/dxa/v2/"
     host = rtl + "VX_dxa_v2_second_paid_host_result_owner.sv"
     close = rtl + "VX_dxa_v2_second_guarded_result_write_close_owner.sv"
@@ -109,8 +204,9 @@ def inert_second_host_role(build, manifest, sha, *, retire_extra=0):
     if host not in roles:
         return 0
     roster = json.loads(manifest.read_text())
-    tail = [close, host] + ([rtl + "VX_dxa_v2_second_paid_tmem_lease_retire_owner.sv"] if retire_extra else []) + [top]
-    need(roles.count(host) == 1 and roles[-len(tail):] == tail
+    tail = [close, host] + ([rtl + "VX_dxa_v2_second_paid_tmem_lease_retire_owner.sv"] if retire_extra else [])
+    tail += [*(SECOND_SOURCE_ROLES if source_extra else ()), top]
+    need(source_extra in (0, 4) and roles.count(host) == 1 and roles[-len(tail):] == tail
          and roles == [name for name, _ in roster] and build["manifest_sha256"] == sha(manifest),
          "optional inert host role must be the exact ordered product-manifest extension")
     need(all([got for opened, got in build["actual_opens"].items() if opened.endswith("/" + name)] == [want]
@@ -140,18 +236,19 @@ def main():
     # A later optional write-close role remains inert in the P242 profile.
     close_roles = [role for role in roles if role.endswith("/VX_dxa_v2_second_guarded_result_write_close_owner.sv")]
     manifest = home / "product-rtl.json"
-    retire_extra = second_tmem_role_extra(build, manifest, sha)
-    host_extra = inert_second_host_role(build, manifest, sha, retire_extra=retire_extra)
+    source_extra = second_source_role_extra(build, manifest, sha)
+    retire_extra = second_tmem_role_extra(build, manifest, sha, source_extra=source_extra)
+    host_extra = inert_second_host_role(build, manifest, sha, retire_extra=retire_extra, source_extra=source_extra)
     close_switches = {"-GENABLE_SECOND_RESULT_WRITE_CLOSE", "-DAIGPU_DXA_SECOND_RESULT_WRITE_CLOSE"}
     need(not any(arg.split("=", 1)[0] in close_switches
                  for cmd in build["commands"].values() for arg in cmd["argv"]),
          "verification requires compiled-out result write close")
     need(len(close_roles) <= 1 and not build.get("second_result_write_close")
          and build.get("second_result_verify") is True and build.get("second_result_write") is True
-         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles) + host_extra + retire_extra
+         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles) + host_extra + retire_extra + source_extra
          and any(x.endswith("/VX_dxa_v2_second_verify_lane_handoff.sv") for x in roles)
          and any(x.endswith("/VX_dxa_v2_second_guarded_result_verify_owner.sv") for x in roles)
-         and len(build["actual_opens"]) == 132 + len(close_roles) + host_extra + retire_extra and len(build["source_head"]) == len(build["source_tree"]) == 40
+         and len(build["actual_opens"]) == 132 + len(close_roles) + host_extra + retire_extra + source_extra and len(build["source_head"]) == len(build["source_tree"]) == 40
          and set(build["commands"]) == stages and all(stage["exit_code"] == 0 for stage in build["commands"].values()),
          "build receipt does not bind this exact verification model and executable")
     with exe.open("rb") as stream:

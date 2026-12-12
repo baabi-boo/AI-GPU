@@ -139,11 +139,13 @@ module VX_dxa_v2_guarded_gzip_tmem_top
     logic [2:0] record_rsp_raw_error;
     logic [6:0] record_rsp_staged_bytes;
 
+    wire [55:0] unused_source_feed_audit;
     VX_de_gzip_readahead_record #(
         .ADDR_WIDTH (ADDR_WIDTH), .HBM_ADDR_WIDTH (HBM_ADDR_WIDTH),
         .JOB_TAG_BITS (JOB_TAG_BITS), .GUARD_TAG_BITS (GUARD_TAG_BITS),
         .READ_TAG (READ_TAG), .RECORD_BYTES (64)
     ) u_record (
+        .source_feed_audit(unused_source_feed_audit),
         .clk                           (clk),
         .reset                         (reset),
         .cmd_valid                     (cmd_valid && can_launch),

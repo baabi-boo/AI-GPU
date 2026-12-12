@@ -105,10 +105,12 @@ module tb_dxa_v2_hbm_two_slot_frame_feed_top (
     wire [1:0][511:0] req_data, rsp_data_full;
     wire [1:0][63:0] req_strobes;
 
+    wire [1:0] unused_reader_busy;
     VX_dxa_v2_hbm_two_slot_frame_feed #(
         .ADDR_WIDTH(48), .HBM_ADDR_WIDTH(25), .JOB_TAG_BITS(8),
         .GUARD_TAG_BITS(8), .READ_TAG(8'hd0)
     ) u_dut (
+        .reader_slot_busy(unused_reader_busy),
         .clk, .reset, .cmd_valid, .cmd_ready, .cmd_tag, .cmd_base, .cmd_bytes,
         .cmd_window_base, .cmd_window_end, .out_valid, .out_ready, .out_data, .out_last,
         .rsp_valid, .rsp_ready, .rsp_tag, .rsp_status, .rsp_bytes, .rsp_prefix_corrected,

@@ -59,7 +59,9 @@ module VX_de_verified_raw_readahead_record #(
     input  wire [1:0] guard_rsp_error,
     output wire [1:0] guard_protocol_fault,
     output wire source_protocol_fault,
-    output wire protocol_fault
+    output wire protocol_fault,
+    // Raw feeder observation only, never used by the producer to authorize work.
+    output wire [55:0] source_feed_audit
 );
     localparam logic [2:0] OK=3'd0, DESCRIPTOR=3'd1, SOURCE=3'd2, CODEC=3'd3, PROTOCOL=3'd4;
     localparam logic [1:0] SOURCE_OK=2'd0, SOURCE_BAD_SPAN=2'd1, SOURCE_READ_ERROR=2'd2;
@@ -121,6 +123,10 @@ module VX_de_verified_raw_readahead_record #(
     wire feed_owned = run && !source_paid_q && (feed_tag === tag_q);
     assign feed_rsp_ready = feed_owned && source_terminal_allow;
     wire feed_terminal = feed_rsp_valid && feed_rsp_ready;
+    wire [1:0] raw_reader_busy;
+    assign source_feed_audit = {raw_reader_busy,feed_pay, feed_pay && feed_last,
+        feed_pay ? feed_data : 8'b0, feed_terminal, feed_terminal ?
+        {feed_tag,feed_status,feed_bytes,feed_corrected} : 43'b0};
     wire feed_shape = known(^{feed_bytes,feed_status,feed_corrected})
         && (feed_bytes == {23'b0,source_after})
         && ((feed_status == SOURCE_OK && source_after == length && source_last_after)
@@ -168,6 +174,7 @@ module VX_de_verified_raw_readahead_record #(
         .ADDR_WIDTH(ADDR_WIDTH), .HBM_ADDR_WIDTH(HBM_ADDR_WIDTH), .JOB_TAG_BITS(8),
         .GUARD_TAG_BITS(GUARD_TAG_BITS), .READ_TAG(READ_TAG)
     ) u_feed (
+        .reader_slot_busy(raw_reader_busy),
         .clk, .reset, .cmd_valid(launch_offer && raw_cmd_ready), .cmd_ready(source_cmd_ready),
         .cmd_tag, .cmd_base, .cmd_bytes, .cmd_window_base, .cmd_window_end,
         .out_valid(feed_valid), .out_ready(feed_ready), .out_data(feed_data), .out_last(feed_last),

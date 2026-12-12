@@ -44,7 +44,9 @@ module tb_de_cold_codec_record #(parameter bit EXERCISE_REUSE=1'b0, parameter bi
     logic [7:0] stream[64];
     integer checks=0, low_takes, high_takes, lower_owed_pays;
 
+    wire [55:0] unused_source_feed_audit;
     VX_de_cold_codec_record #(.REUSE_TAGGED_GUARD(EXERCISE_REUSE)) dut (
+        .source_feed_audit(unused_source_feed_audit),
         .clk,.reset,.cmd_valid,.cmd_ready,.cmd_epoch,.cmd_tag,.cmd_codec,.cmd_crc_present,.cmd_base(cmd_address),.cmd_bytes,
         .cmd_expected_crc32(CHECKSUM),.cmd_window_base(32'h240),.cmd_window_end(MOUNT_STOCK ? 32'h540 : 32'h2c0),
         .source_terminal_allow,.codec_terminal_allow,.rsp_valid,.rsp_ready,.rsp_epoch,.rsp_tag,

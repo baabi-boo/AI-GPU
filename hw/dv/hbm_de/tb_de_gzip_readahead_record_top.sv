@@ -161,10 +161,12 @@ module tb_de_gzip_readahead_record_top (
     wire [1:0][511:0] req_data, rsp_data_full;
     wire [1:0][63:0] req_strobes;
 
+    wire [55:0] unused_source_feed_audit;
     VX_de_gzip_readahead_record #(
         .ADDR_WIDTH(48), .HBM_ADDR_WIDTH(25), .JOB_TAG_BITS(8),
         .GUARD_TAG_BITS(8), .READ_TAG(8'hd0)
     ) u_dut (
+        .source_feed_audit(unused_source_feed_audit),
         .clk, .reset, .cmd_valid, .cmd_ready, .cmd_tag, .cmd_base, .cmd_bytes,
         .cmd_window_base, .cmd_window_end, .source_terminal_allow, .gzip_terminal_allow, .rsp_valid, .rsp_ready, .rsp_tag, .rsp_status, .rsp_record,
         .rsp_source_valid, .rsp_source_status, .rsp_source_bytes, .rsp_source_prefix_corrected,
