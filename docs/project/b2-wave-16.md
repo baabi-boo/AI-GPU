@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P243 release tree has 140,527 verified
-production lines and 328,483 separate verification lines. The configured
-second modeled WRITE-window retirement proof ran at [`eed7b00`](https://github.com/baabi-boo/AI-GPU/commit/eed7b003fca03e7aae1b64e17c84e737e4ee2b9b). The earlier
+Wave 16 is **in progress**. This P244 release tree has 141,102 verified
+production lines and 329,065 separate verification lines. The configured
+second modeled host result proof ran at [`19aae4c`](https://github.com/baabi-boo/AI-GPU/commit/19aae4c7b918008cd05824ef05067ce613ead6c8). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P244: Deliver the separate modeled second host result
+
+The [second paid host result](evidence/b2-wave-16/w16-dxa-cold-second-paid-host-result.json) paid one distinct modeled endpoint after the actual read-only and WRITE-only revokes and the successful typed close. The explicit `--framed-results` mode emitted the first and second 64-byte results in one 200-byte envelope; ordinary binary output still held only the first 64 bytes. An already offered packet under late fault drained without a clean envelope. Failed predecessors and a stale host tag could not pay a new packet. This added no native data operation or second lease retirement. See [the exact file ABI and replay](dxa-cold-second-paid-host-result.md).
 
 ## P243: Close the second modeled WRITE window
 

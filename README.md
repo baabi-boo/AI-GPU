@@ -23,17 +23,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
-### Cumulative Verified Progress Snapshot (P243 release tree)
+### Cumulative Verified Progress Snapshot (P244 release tree)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.
 
 | Metric | Current Verified Value | Program Target (`ADR-007`) | Authoritative Verifier |
 |---|---:|---:|---|
-| **Net non-test production LOC** *(vs. `96424fa`)* | **`140,527`** (`28.11%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
+| **Net non-test production LOC** *(vs. `96424fa`)* | **`141,102`** (`28.22%`) | `>= 500,000` | [`ci/project/b2_program_tracker.py`](ci/project/b2_program_tracker.py) |
 | — `bootstrap` *(profiles, spec, roofline, PPA, gates)* | `8,821` | `10,000` | [`docs/project/b2_program_ledger.json`](docs/project/b2_program_ledger.json) |
-| — `rtl_silicon` *(SystemVerilog RTL)* | `124,085` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
-| — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; `3,021` in `driver_runtime`; `4,268` in `simx`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
-| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`328,483`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
+| — `rtl_silicon` *(SystemVerilog RTL)* | `124,350` | `150,000` | `hw/rtl/{tcu/v2,tmem,noc,coherence,ucie,hbm3e,de,dxa/v2,cp_b2}/` |
+| — `simx`, `compiler`, `kernels`, `driver_runtime`, `frameworks_tools` | `332` in `kernels`; `3,021` in `driver_runtime`; `4,578` in `simx`; others `0` | `365,000` | [AF4S C++ producer and host layout](sw/libs/aigpu_quant/fp4_sparse); remaining work in Waves 19–31 |
+| **Net verification / DV / formal / test LOC** *(tracked separately)* | **`329,065`** | `~130,000` | `hw/dv/{tcu_v2,noc_coherence,hbm_de,cp_b2}/`, `ci/project/test_b2_*.py`, [AF4S producer tests](sw/libs/aigpu_quant/fp4_sparse/tests) |
 | **Completed / In-Progress / Remaining Waves** | **`3` / `1` / `16`** | `20` (`Waves 13–32`) | [Wave ledger](docs/project/b2_program_ledger.json) |
 | **Tracker anti-bloat / frozen-path violations** | **`0` / `0`** | `0` | `b2_program_tracker.py --verify` |
 
@@ -1214,6 +1214,8 @@ qualify the optional isolated owner only, not a connection to the actual
 coherent SoC or physical memory, a mapped equivalence proof, or hardware
 performance.
 
+The [second paid host result](docs/project/evidence/b2-wave-16/w16-dxa-cold-second-paid-host-result.json) paid one distinct modeled endpoint after the actual read-only and WRITE-only revokes and the successful typed close. The explicit `--framed-results` mode emitted the first and second 64-byte results in one 200-byte envelope; ordinary binary output still held only the first 64 bytes. An already offered packet under late fault drained without a clean envelope. Failed predecessors and a stale host tag could not pay a new packet. This added no native data operation or second lease retirement. See [the exact file ABI and replay](docs/project/dxa-cold-second-paid-host-result.md).
+
 The [second guarded WRITE-window retirement](docs/project/evidence/b2-wave-16/w16-dxa-cold-second-guarded-result-write-close.json) paid the exact modeled stock WRITE-only revoke after the second verified result and its separate read-only revoke. The booked fault paid the same native cleanup as a typed protocol diagnostic, not success. The close added no data-plane work or host packet; the second allocation remained live and successful stdout still held only the first 64 bytes. See [the exact replay guide](docs/project/dxa-cold-second-guarded-result-write-close.md).
 
 The [second guarded result verification](docs/project/evidence/b2-wave-16/w16-dxa-cold-second-guarded-result-verify.json) paid one modeled read of beat 13 at 0x340 after the exact P241 write and a distinct read-only native permission install. It verified 64 internal bytes against independent signed I32 and all 576 returned physical bits, then paid a read-only revoke. A separate actual modeled read error paid native status 5, verified no bytes, and paid the same scoped revoke. The successful binary still emitted only the original 64-byte packet. This does not revoke the distinct second write grant or deliver a second host result. See [the exact replay guide](docs/project/dxa-cold-second-guarded-result-verify.md).
@@ -1822,7 +1824,7 @@ write responses, not host visibility or queue drain. The separate
 passed 2,857 checks against a modeled AXI target, including a bounded `EVENT_WAIT`
 that lets a peer signal proceed between polls (`make wave17-cp-event-service`).
 It is opt-in and is not connected to the stock queues or host. Wave statuses are unchanged.
-The LOC snapshot is from the P243 release tree. The configured second modeled WRITE-window retirement proof ran at [`eed7b00`](https://github.com/baabi-boo/AI-GPU/commit/eed7b003fca03e7aae1b64e17c84e737e4ee2b9b). These are local pre-silicon checks, not hosted governance or hardware results.
+The LOC snapshot is from the P244 release tree. The configured second modeled host result proof ran at [`19aae4c`](https://github.com/baabi-boo/AI-GPU/commit/19aae4c7b918008cd05824ef05067ce613ead6c8). These are local pre-silicon checks, not hosted governance or hardware results.
 
 The scoped [governance repair receipt](docs/project/evidence/governance/rtl-export-p06-fixtures.json)
 records the clean RTL exporter and historical P06 test fixture checks. It does
