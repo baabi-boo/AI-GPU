@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P242 release tree has 139,848 verified
-production lines and 327,695 separate verification lines. The configured
-second modeled read-only result verification proof ran at [`28351f0`](https://github.com/baabi-boo/AI-GPU/commit/28351f0a365a67365af34b20340e0bf7ee63de3c). The earlier
+Wave 16 is **in progress**. This P243 release tree has 140,527 verified
+production lines and 328,483 separate verification lines. The configured
+second modeled WRITE-window retirement proof ran at [`eed7b00`](https://github.com/baabi-boo/AI-GPU/commit/eed7b003fca03e7aae1b64e17c84e737e4ee2b9b). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P243: Close the second modeled WRITE window
+
+The [second guarded WRITE-window retirement](evidence/b2-wave-16/w16-dxa-cold-second-guarded-result-write-close.json) paid the exact modeled stock WRITE-only revoke after the second verified result and its separate read-only revoke. The booked fault paid the same native cleanup as a typed protocol diagnostic, not success. The close added no data-plane work or host packet; the second allocation remained live and successful stdout still held only the first 64 bytes. See [the exact replay guide](dxa-cold-second-guarded-result-write-close.md).
 
 ## P242: Read and verify the second modeled result
 
