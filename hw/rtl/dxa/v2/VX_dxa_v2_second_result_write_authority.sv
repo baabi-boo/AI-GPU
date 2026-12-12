@@ -49,11 +49,13 @@ module VX_dxa_v2_second_result_write_authority (
     output wire dest_grant_live,
     output wire [31:0] dest_grant_epoch,
     output wire [63:0] dest_grant_base, dest_grant_end,
-    output wire protocol_fault
+    output wire protocol_fault,
+    // Only the real stock lease-retire take, after native W revoke.
+    input wire lease_retire_take
 );
     localparam logic [63:0] PRIMARY_BASE=64'h300, PRIMARY_END=64'h340,
         SECOND_BASE=64'h340, SECOND_END=64'h380, SECOND_SOURCE=64'h240;
-    typedef enum logic [2:0] { WAIT_FIRST, WAIT_ROW, ARMED, INFLIGHT, RETIRED, PARK } phase_t;
+    typedef enum logic [2:0] { WAIT_FIRST, WAIT_ROW, ARMED, INFLIGHT, RETIRED, PARK, SEALED } phase_t;
     phase_t phase_q;
     logic [31:0] first_epoch_q, epoch_q, prepare_q;
     logic [6:0] first_install_q, first_revoke_q, load_tag_q;
@@ -89,7 +91,8 @@ module VX_dxa_v2_second_result_write_authority (
     wire bound_phase = phase_q==ARMED || phase_q==INFLIGHT || phase_q==RETIRED;
     // cfg_window_idle is a pre-booking condition only. A real installation
     // will change it; that must not invalidate a legitimately owed receipt.
-    wire bad = independent_fault!==1'b0
+    wire terminal=phase_q==RETIRED && owned_lease && lease_retire_take===1'b1;
+    wire bad = independent_fault!==1'b0 || (lease_retire_take!==1'b0 && !terminal)
         || (first_close_take!==1'b0 && !first_exact)
         || (row_take!==1'b0 && !(row_exact || row_failed))
         || (bound_phase && !owned_lease)
@@ -155,7 +158,8 @@ module VX_dxa_v2_second_result_write_authority (
                         && !bad && !fault_q && !lower_fault) phase_q<=RETIRED;
                     else phase_q<=PARK;
                 end
-                RETIRED,PARK: ;
+                RETIRED: if (terminal) phase_q<=SEALED;
+                PARK,SEALED: ;
                 default: begin fault_q<=1'b1; phase_q<=PARK; end
             endcase
         end

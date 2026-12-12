@@ -48,9 +48,11 @@ module VX_dxa_v2_second_cold_import_route
     input wire [1:0][1:0] guard_rsp_op,
     input wire [1:0][7:0] guard_rsp_tag,
     input wire [1:0][511:0] guard_rsp_data,
-    input wire [1:0] guard_rsp_corrected, guard_rsp_error
+    input wire [1:0] guard_rsp_corrected, guard_rsp_error,
+    // Sole stock-port transition for a later qualified second lease close.
+    input wire second_lease_retire_take
 );
-    logic select_q, quiet_q, fault_q;
+    logic select_q, quiet_q, fault_q, retired_q;
     wire live = reset === 1'b0;
     // Only pre-existing debt-free native routes may be switched. Other
     // memory ports are governed by the original paid retirement observer.
@@ -60,11 +62,15 @@ module VX_dxa_v2_second_cold_import_route
     wire handover = live && !select_q && !fault_q && quiet_q && quiet
         && (first_terminal_closed === 1'b1) && (second_lease_confirmed === 1'b1)
         && (independent_fault === 1'b0);
+    wire retire_exact = select_q && !retired_q && second_lease_retire_take===1'b1 &&
+        second_lease_confirmed===1'b1;
     wire fresh_route_fault = (independent_fault !== 1'b0)
+        || (second_lease_retire_take!==1'b0 && !retire_exact)
         || (!select_q && ((owner_st_valid[1] !== 1'b0) || (owner_guard_req_valid[1] !== '0)))
         || (select_q && ((owner_st_valid[0] !== 1'b0) || (owner_guard_req_valid[0] !== '0)
                         || (first_load_valid !== 1'b0) || (stock_load_rsp_valid !== 1'b0)
-                        || (first_terminal_closed !== 1'b1) || (second_lease_confirmed !== 1'b1)));
+                        || (first_terminal_closed !== 1'b1) ||
+                           (second_lease_confirmed !== 1'b1 && !retired_q)));
     assign second_route_live = live && select_q;
     // A diagnostic cannot retract a held offer or redirect a paid reply.
     // The selected owner's independent authority logic blocks new work.
@@ -72,12 +78,14 @@ module VX_dxa_v2_second_cold_import_route
 
     always_ff @(posedge clk) begin
         if (reset === 1'b1)
-            {select_q, quiet_q, fault_q} <= '0;
+            {select_q, quiet_q, fault_q, retired_q} <= '0;
         else if (live) begin
             quiet_q <= quiet;
             fault_q <= fault_q || fresh_route_fault;
             if (handover)
                 select_q <= 1'b1;
+            if (retire_exact)
+                retired_q <= 1'b1;
         end
     end
 

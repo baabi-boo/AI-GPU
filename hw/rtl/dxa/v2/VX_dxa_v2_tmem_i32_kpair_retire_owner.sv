@@ -9,7 +9,10 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     import VX_tcu_v2_pkg::*;
     import VX_dxa_v2_tmem_shared_ports_pkg::*;
 #(
-    parameter bit REQUIRE_RESULT_WRITE_ORIGIN = 1'b0
+    parameter bit REQUIRE_RESULT_WRITE_ORIGIN = 1'b0,
+    // Only the composition with a separately paid external stock row
+    // verifier may close this writer without its internal row-read command.
+    parameter bit ALLOW_EXTERNAL_READBACK_TERMINAL = 1'b0
 ) (
     input  wire                                  clk,
     input  wire                                  reset,
@@ -280,7 +283,9 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
     wire fault_now = live && (route_fault || source_fault || bad_scope || bad_route || bad_begin || bad_read_cmd);
     wire bad_terminal = live && (terminal_take !== 1'b0) && !terminal_owned;
     wire fault_active = fault_q || fault_now;
-    assign terminal_ready = live && phase_q == DONE && write_retired_q &&
+    wire caller_used_external_readback = ALLOW_EXTERNAL_READBACK_TERMINAL
+        && phase_q == READ_ARMED && read_cmd_valid === 1'b0;
+    assign terminal_ready = live && (phase_q == DONE || caller_used_external_readback) && write_retired_q &&
                             !fault_q && !fault_now && (terminal_epoch === epoch_q);
     assign protocol_fault = live && fault_active;
 
@@ -411,7 +416,11 @@ module VX_dxa_v2_tmem_i32_kpair_retire_owner
                         phase_q <= PARK;
                     end
                 end
-                READ_ARMED: if (read_cmd_take) begin
+                READ_ARMED: if (terminal_owned) begin
+                    write_retired_q <= 1'b0;
+                    row_q <= '0;
+                    phase_q <= DONE;
+                end else if (read_cmd_take) begin
                     phase_q <= OFFER_LD;
                 end else if (fault_active) begin
                     phase_q <= PARK;

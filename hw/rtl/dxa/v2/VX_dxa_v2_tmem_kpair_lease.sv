@@ -5,7 +5,10 @@
 // report the exact owned region, and the host must accept the setup receipt.
 module VX_dxa_v2_tmem_kpair_lease
     import VX_tmem_pkg::*;
-#(parameter bit ENABLE_RELEASE = 1'b0) (
+#(
+    parameter bit ENABLE_RELEASE = 1'b0,
+    parameter bit REGISTER_RETIRE_REQUEST_DIAGNOSTIC = 1'b0
+) (
     input  wire clk, reset,
     input  wire independent_fault,
     input  wire prepare_valid,
@@ -103,7 +106,12 @@ module VX_dxa_v2_tmem_kpair_lease
     wire bad_close = ENABLE_RELEASE && state_q == LEASED &&
         ((retire_valid !== 1'b0) &&
          ((retire_valid !== 1'b1) || !close_id_match || !known(retire_drained)));
-    wire violation = external_fault || unsolicited || bad_setup || bad_reply || bad_close || bad_close_reply;
+    wire independent_violation = external_fault || unsolicited || bad_setup || bad_reply || bad_close_reply;
+    wire violation = independent_violation || bad_close;
+    // A composed retire producer must not feed its own unaccepted VALID
+    // back through this combinational diagnostic. The same edge still
+    // rejects the malformed request and records the original full fault.
+    wire published_violation = REGISTER_RETIRE_REQUEST_DIAGNOSTIC ? independent_violation : violation;
     assign retire_ready = ENABLE_RELEASE && live && state_q == LEASED &&
                           close_id_match && (retire_drained === 1'b1) && !fault_q && !violation;
     wire retire_take = retire_ready && (retire_valid === 1'b1);
@@ -114,7 +122,7 @@ module VX_dxa_v2_tmem_kpair_lease
     // an offer already presented on a sampled edge with READY low.
     assign stock_alloc_valid = live && (state_q == OFFER_ALLOC || state_q == OFFER_QUERY ||
                                         state_q == OFFER_FREE || state_q == OFFER_EMPTY_QUERY)
-        && (stock_offer_held_q || !(fault_q || violation));
+        && (stock_offer_held_q || !(fault_q || published_violation));
     wire stock_take = stock_alloc_valid && (stock_alloc_ready === 1'b1);
     assign stock_alloc_op = (state_q == OFFER_QUERY || state_q == OFFER_EMPTY_QUERY) ? OP_QUERY :
                             (state_q == OFFER_FREE) ? OP_DEALLOC : OP_ALLOC;
@@ -137,7 +145,7 @@ module VX_dxa_v2_tmem_kpair_lease
     // retained lease. The client monitors the fault separately and does not
     // open new work, while existing stock transfer obligations may drain.
     assign allocation_live = live && (state_q == LEASED);
-    assign lease_protocol_fault = live && (violation || fault_q);
+    assign lease_protocol_fault = live && (published_violation || fault_q);
     assign retire_rsp_valid = live && ENABLE_RELEASE && state_q == HOLD_RETIRE;
     assign retire_rsp_id = retire_rsp_valid ? id_q : '0;
     assign retire_rsp_status = retire_rsp_valid ? retire_status_q : '0;
@@ -282,5 +290,9 @@ module VX_dxa_v2_tmem_kpair_lease
         retire_rsp_valid && retire_rsp_status == PREP_OK |-> retire_rsp_stock_seen == 2'b11);
     assert property (@(posedge clk) disable iff (reset !== 1'b0)
         stock_take && stock_alloc_op == OP_DEALLOC |-> !allocation_live);
+    assert property (@(posedge clk) disable iff (reset !== 1'b0)
+        bad_close |-> !retire_ready && !stock_alloc_valid);
+    assert property (@(posedge clk) disable iff (reset !== 1'b0)
+        bad_close |=> lease_protocol_fault && !retire_ready);
 `endif
 endmodule

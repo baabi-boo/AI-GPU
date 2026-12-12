@@ -29,6 +29,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_RESULT_VERIFY = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_WRITE_CLOSE = 1'b0,
     parameter bit ENABLE_SECOND_HOST_RESULT = 1'b0,
+    parameter bit ENABLE_SECOND_TMEM_LEASE_RETIRE = 1'b0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -380,7 +381,36 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire [7:0] second_host_result_read_tag, second_host_result_close_tag,
     output wire [63:0] second_host_result_destination,
     output wire [511:0] second_host_result_payload,
-    output wire second_host_result_protocol_fault
+    output wire second_host_result_protocol_fault,
+
+    input wire second_tmem_retire_cmd_valid,
+    output wire second_tmem_retire_cmd_ready,
+    input wire [31:0] second_tmem_retire_cmd_epoch, second_tmem_retire_cmd_prepare_id,
+    input wire [7:0] second_tmem_retire_cmd_desc,
+    input wire [TMEM_REGION_ID_W-1:0] second_tmem_retire_cmd_region,
+    input wire [4:0] second_tmem_retire_cmd_owner,
+    output wire second_tmem_retire_rsp_valid,
+    input wire second_tmem_retire_rsp_ready,
+    output wire [31:0] second_tmem_retire_rsp_epoch, second_tmem_retire_rsp_prepare_id,
+    output wire [7:0] second_tmem_retire_rsp_desc,
+    output wire [TMEM_REGION_ID_W-1:0] second_tmem_retire_rsp_region,
+    output wire [4:0] second_tmem_retire_rsp_owner,
+    output wire [1:0] second_tmem_retire_rsp_status, second_tmem_retire_rsp_stock_seen,
+    output wire second_tmem_retire_rsp_lower_paid,
+    output wire second_tmem_retire_fenced, second_tmem_retire_stock_empty,
+    output wire second_tmem_retire_reuse_witness,
+    output wire second_tmem_replay_row_fault, second_tmem_native_lease_fault, second_tmem_raw_access_active,
+
+    // Passive allocator and lower typed-retire audit. Zero when disabled.
+    output wire second_tmem_native_take,
+    output wire [2:0] second_tmem_native_op,
+    output wire tmem_alloc_req_t second_tmem_native_req,
+    output wire tmem_alloc_rsp_t second_tmem_native_rsp,
+    output wire second_tmem_native_query_valid,
+    output wire tmem_region_entry_t second_tmem_native_query_entry,
+    output wire second_tmem_lower_cmd_take, second_tmem_lower_rsp_take,
+    output wire [31:0] second_tmem_lower_cmd_id, second_tmem_lower_rsp_id,
+    output wire [1:0] second_tmem_lower_rsp_status, second_tmem_lower_rsp_stock_seen
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -473,6 +503,22 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire retire_valid, retire_ready, retire_drained, retire_rsp_valid, retire_rsp_ready;
     wire [31:0] retire_id, retire_rsp_id;
     wire [1:0] retire_rsp_status, retire_rsp_stock_seen;
+    wire first_retire_valid, first_retire_drained, first_retire_rsp_ready;
+    wire [31:0] first_retire_id;
+    wire second_retire_mux, second_local_take, second_real_retire_take, second_tmem_close_fault;
+    wire second_import_terminal_ready, second_writer_terminal_ready, second_writer_access;
+    wire stock_ep_st_valid, stock_ep_st_ready, stock_ep_ld_valid, stock_ep_ld_ready, stock_ep_prepare_ready;
+    wire stock_native_alloc_take, stock_native_query_valid;
+    wire [2:0] stock_native_alloc_op;
+    tmem_alloc_req_t stock_native_alloc_req;
+    tmem_alloc_rsp_t stock_native_alloc_rsp;
+    tmem_region_entry_t stock_native_query_entry;
+    wire stock_ingress_open = second_tmem_retire_fenced===1'b0;
+    assign stock_ep_st_valid = stock_ingress_open && st_req_valid;
+    assign stock_ep_ld_valid = stock_ingress_open && ld_valid;
+    assign st_req_ready = stock_ingress_open && stock_ep_st_ready;
+    assign ld_ready = stock_ingress_open && stock_ep_ld_ready;
+    assign stock_prepare_ready = stock_ingress_open && stock_ep_prepare_ready;
     wire retire_fault, stock_boot_mount_fire;
     wire second_stock_valid, second_stock_ready, second_stock_fault;
     assign prepare_ready = setup_scope_open ? stock_prepare_ready : second_stock_ready;
@@ -500,7 +546,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire lower_protocol_fault = base_protocol_fault || retire_fault || second_stock_fault
         || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault
         || second_writeback_fault || result_row_fault || second_auth_fault || second_verify_fault || second_close_fault;
-    assign protocol_fault = lower_protocol_fault || second_host_result_protocol_fault;
+    assign protocol_fault = lower_protocol_fault || second_host_result_protocol_fault || second_tmem_close_fault;
 
     if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
         if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
@@ -539,16 +585,23 @@ module VX_dxa_v2_guarded_cold_kpair_tile
 
     VX_dxa_v2_stock_tmem_kpair_endpoint #(
         .ENABLE_LEASE_RELEASE(ENABLE_PAID_LEASE_RETIRE),
-        .EXPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN)
+        .EXPORT_WRITE_ORIGIN(REQUIRE_IMPORT_WRITE_ORIGIN),
+        .EXPORT_LEASE_EVIDENCE(ENABLE_SECOND_TMEM_LEASE_RETIRE),
+        .REGISTER_RETIRE_REQUEST_DIAGNOSTIC(SECOND_TMEM_LEASE_RETIRE_CONFIGURED)
     ) u_stock (
-        .clk, .reset, .prepare_valid((prepare_valid && setup_scope_open) || second_stock_valid), .prepare_ready(stock_prepare_ready), .prepare_id,
+        .clk, .reset, .prepare_valid(stock_ingress_open && ((prepare_valid && setup_scope_open) || second_stock_valid)),
+        .prepare_ready(stock_ep_prepare_ready), .prepare_id,
         .retire_valid, .retire_ready, .retire_id, .retire_drained, .retire_rsp_valid, .retire_rsp_ready,
         .retire_rsp_id, .retire_rsp_status, .retire_rsp_stock_seen,
         .prepare_rsp_valid, .prepare_rsp_ready, .prepare_rsp_id,
         .prepare_rsp_status, .prepare_rsp_stock_seen, .prepare_rsp_alloc_status, .prepare_rsp_query_status,
         .allocation_live, .lease_protocol_fault, .deadlock_fault, .bounds_fault,
-        .st_req_valid, .st_req_ready, .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
-        .ld_valid, .ld_ready, .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp, .full_write_commit, .full_write_origin
+        .st_req_valid(stock_ep_st_valid), .st_req_ready(stock_ep_st_ready), .st_req, .st_ack_valid, .st_ack_ready, .st_ack,
+        .ld_valid(stock_ep_ld_valid), .ld_ready(stock_ep_ld_ready), .ld_req, .ld_rsp_valid, .ld_rsp_ready, .ld_rsp,
+        .full_write_commit, .full_write_origin,
+        .native_alloc_take(stock_native_alloc_take), .native_alloc_op(stock_native_alloc_op),
+        .native_alloc_req(stock_native_alloc_req), .native_alloc_rsp(stock_native_alloc_rsp),
+        .native_alloc_query_valid(stock_native_query_valid), .native_alloc_query_entry(stock_native_query_entry)
     );
 
     wire import_job_valid, import_job_ready;
@@ -686,14 +739,14 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                     terminal_closed_q <= 1'b1;
                     stock_retire_offer_q <= 1'b1;
                     stock_retire_id_q <= observer_lower_id;
-                end else if (retire_ready && stock_retire_offer_q) begin
+                end else if (!second_retire_mux && retire_ready && stock_retire_offer_q) begin
                     stock_retire_offer_q <= 1'b0;
                 end
             end
         end
-        assign retire_valid = stock_retire_offer_q;
-        assign retire_id = stock_retire_offer_q ? stock_retire_id_q : '0;
-        assign retire_drained = stock_retire_offer_q;
+        assign first_retire_valid = stock_retire_offer_q;
+        assign first_retire_id = stock_retire_offer_q ? stock_retire_id_q : '0;
+        assign first_retire_drained = stock_retire_offer_q;
         VX_dxa_v2_paid_result_lease_retire #(.DESC_BITS(TCU_V2_DESC_ID_W)) u_owner (
             .clk,.reset,.independent_fault(base_fault_q),.backend_quiet(physical_quiet_q),
             .setup_scope_open,.setup_take(prepare_rsp_valid && prepare_rsp_ready && !second_boot_lifetime),
@@ -701,9 +754,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .import_take(import_job_valid && import_job_ready),.import_epoch(import_job_epoch),
             .compute_take(compute_valid && compute_ready),.compute_epoch,.compute_desc(compute_desc_id),
             .result_take(host_result_valid && host_result_ready),.result_epoch(host_result_epoch),.result_desc(host_result_desc_id),
-            .lower_valid(lower_offer),.lower_ready(retire_ready && stock_retire_offer_q),
+            .lower_valid(lower_offer),.lower_ready(!second_retire_mux && retire_ready && stock_retire_offer_q),
             .lower_id(observer_lower_id),.lower_epoch(terminal_epoch),.lower_drained,
-            .lower_rsp_valid(retire_rsp_valid),.lower_rsp_ready(retire_rsp_ready),.lower_rsp_id(retire_rsp_id),
+            .lower_rsp_valid(!second_retire_mux && retire_rsp_valid),.lower_rsp_ready(first_retire_rsp_ready),.lower_rsp_id(retire_rsp_id),
             .lower_rsp_status(retire_rsp_status),.lower_rsp_stock_seen(retire_rsp_stock_seen),
             .rsp_valid(lease_retire_rsp_valid),.rsp_ready(lease_retire_rsp_ready),.rsp_id(lease_retire_rsp_id),
             .rsp_epoch(lease_retire_rsp_epoch),.rsp_desc(lease_retire_rsp_desc),.rsp_status(lease_retire_rsp_status),
@@ -715,7 +768,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         end
         assign setup_scope_open = !ENABLE_PAID_LEASE_RETIRE;
         assign first_terminal_closed_observed = 1'b0;
-        assign {terminal_take,terminal_epoch,retire_valid,retire_drained,retire_id,retire_rsp_ready,
+        assign {terminal_take,terminal_epoch,first_retire_valid,first_retire_drained,first_retire_id,first_retire_rsp_ready,
                 lease_retire_rsp_valid,lease_retire_rsp_id,lease_retire_rsp_epoch,lease_retire_rsp_desc,
                 lease_retire_rsp_status,lease_retire_rsp_stock_seen,retire_fault} = '0;
         wire unused_retire = &{1'b0,terminal_ready,retire_ready,retire_rsp_valid,retire_rsp_id,
@@ -752,6 +805,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     localparam bit SECOND_RESULT_VERIFY_CONFIGURED = ENABLE_SECOND_RESULT_VERIFY && SECOND_RESULT_WRITE_CONFIGURED;
     localparam bit SECOND_RESULT_WRITE_CLOSE_CONFIGURED = ENABLE_SECOND_RESULT_WRITE_CLOSE && SECOND_RESULT_VERIFY_CONFIGURED;
     localparam bit SECOND_HOST_RESULT_CONFIGURED = ENABLE_SECOND_HOST_RESULT && SECOND_RESULT_WRITE_CLOSE_CONFIGURED;
+    localparam bit SECOND_TMEM_LEASE_RETIRE_CONFIGURED = ENABLE_SECOND_TMEM_LEASE_RETIRE && SECOND_HOST_RESULT_CONFIGURED;
+    if (ENABLE_SECOND_TMEM_LEASE_RETIRE && !SECOND_TMEM_LEASE_RETIRE_CONFIGURED) begin : g_bad_second_tmem_retire
+        initial $fatal(1, "second stock TMEM retirement requires the distinct paid second host result");
+    end
     if (ENABLE_SECOND_HOST_RESULT && !SECOND_HOST_RESULT_CONFIGURED) begin : g_bad_second_host_result_options
         initial $fatal(1, "second host result requires the actual paid second guarded WRITE close");
     end
@@ -886,7 +943,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         VX_dxa_v2_second_cold_import_route u_route (
             .clk, .reset, .first_terminal_closed(first_terminal_closed_observed),
             .second_lease_confirmed(second_stock_lease_confirmed), .independent_fault(path_input_fault),
-            .first_load_valid(first_ld_valid), .stock_load_rsp_valid(first_ld_rsp_valid),
+            .second_lease_retire_take(second_real_retire_take), .first_load_valid(first_ld_valid), .stock_load_rsp_valid(first_ld_rsp_valid),
             .second_route_live(route_live), .protocol_fault(route_fault_local),
             .owner_st_valid, .owner_ack_ready, .owner_st_ready, .owner_ack_valid, .owner_store,
             .owner_ack, .owner_commit, .owner_origin, .stock_st_valid(st_req_valid),
@@ -978,7 +1035,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             `UNUSED_PIN(result_verified_raw_codec_status), `UNUSED_PIN(result_verified_raw_decoder_paid),
             `UNUSED_PIN(result_verified_raw_decoder_status), .import_codec(second_job_codec),
             .import_crc_present(second_job_crc_present), `UNUSED_PIN(result_record_codec),
-            .terminal_take(1'b0), .terminal_epoch('0), `UNUSED_PIN(terminal_ready)
+            .terminal_take(second_local_take), .terminal_epoch(second_stock_lease_boot_id),
+            .terminal_ready(second_import_terminal_ready)
         );
         if (SECOND_WRITEBACK_CONFIGURED) begin : g_second_writeback
             logic writer_route_q, writer_tag_booked_q, writer_tag_fault_q;
@@ -1033,7 +1091,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             assign import_commit = writer_route_q ? '0 : owner_commit[1];
             assign import_origin = writer_route_q ? '0 : owner_origin[1];
 
-            VX_dxa_v2_tmem_i32_kpair_retire_owner #(.REQUIRE_RESULT_WRITE_ORIGIN(1'b1)) u_writer (
+            VX_dxa_v2_tmem_i32_kpair_retire_owner #(
+                .REQUIRE_RESULT_WRITE_ORIGIN(1'b1), .ALLOW_EXTERNAL_READBACK_TERMINAL(SECOND_TMEM_LEASE_RETIRE_CONFIGURED)
+            ) u_writer (
                 .clk, .reset, .published(second_import_published), .published_epoch(second_stock_lease_boot_id),
                 .route_protocol_fault(route_fault_local || second_compute_fault || active_tag_error_q || writer_tag_fault_q
                     || (writer_route_q && import_st_valid!==1'b0)),
@@ -1062,7 +1122,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 `UNUSED_PIN(write_rsp_tile_ld_paid), `UNUSED_PIN(write_rsp_tile_ld_status),
                 `UNUSED_PIN(write_rsp_tile_ld_ecc_ce), `UNUSED_PIN(write_rsp_tile_ld_ecc_ue),
                 `UNUSED_PIN(write_rsp_tile_uop_paid), `UNUSED_PIN(write_rsp_tile_array_paid),
-                `UNUSED_PIN(write_retired), `UNUSED_PIN(result_access), .read_cmd_valid(1'b0),
+                `UNUSED_PIN(write_retired), .result_access(second_writer_access), .read_cmd_valid(1'b0),
                 `UNUSED_PIN(read_cmd_ready), .read_cmd_epoch('0), .read_cmd_desc_id('0),
                 `UNUSED_PIN(ld_valid), .ld_ready(1'b0), `UNUSED_PIN(ld_req),
                 .ld_terminal_allow(1'b0), .ld_rsp_valid(1'b0), `UNUSED_PIN(ld_rsp_ready), .ld_rsp('0),
@@ -1071,9 +1131,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 `UNUSED_PIN(read_rsp_ld_paid), `UNUSED_PIN(read_rsp_ld_status), `UNUSED_PIN(read_rsp_ld_lane_mask),
                 `UNUSED_PIN(read_rsp_ld_ecc_ce), `UNUSED_PIN(read_rsp_ld_ecc_ue),
                 `UNUSED_PIN(busy), `UNUSED_PIN(parked), .protocol_fault(native_writer_fault),
-                .terminal_take(1'b0), .terminal_epoch('0), `UNUSED_PIN(terminal_ready)
+                .terminal_take(second_local_take), .terminal_epoch(second_stock_lease_boot_id),
+                .terminal_ready(second_writer_terminal_ready)
             );
         end else begin : g_no_second_writeback
+            assign {second_writer_terminal_ready,second_writer_access}='0;
             assign raw_tile_ready = second_tile_ready && !compute_cancel_valid;
             assign owner_st_valid[1] = import_st_valid;
             assign import_st_ready = owner_st_ready[1];
@@ -1091,6 +1153,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 accepted_stock_store_classes_q,accepted_stock_load_classes_q,second_writer_compute_take,active_tag_error_q};
         end
     end else begin : g_no_second_import
+        assign {second_import_terminal_ready,second_writer_terminal_ready,second_writer_access}='0;
         assign {second_write_rsp_valid,second_write_rsp_epoch,second_write_rsp_desc_id,second_write_rsp_status,
             second_write_rsp_st_paid,second_write_rsp_st_status,second_write_rsp_write_mask,second_write_rsp_tile_data,second_writeback_fault}='0;
         assign {second_writer_begin_ready,second_result_tag_available}=2'b11;
@@ -1456,7 +1519,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             .auth_rsp_status(second_auth_rsp_status), .auth_rsp_cfg_status(second_auth_rsp_cfg_status),
             .auth_rsp_cfg_paid(second_auth_rsp_cfg_paid), .dest_grant_live(raw_grant_live),
             .dest_grant_epoch(raw_grant_epoch), .dest_grant_base(raw_grant_base),
-            .dest_grant_end(raw_grant_end), .protocol_fault(authority_fault)
+            .dest_grant_end(raw_grant_end), .protocol_fault(authority_fault),
+            .lease_retire_take(second_real_retire_take)
         );
 
         if (SECOND_RESULT_WRITE_CONFIGURED) begin : g_write_data
@@ -1928,6 +1992,203 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         wire unused_host_opts = &{1'b0,second_host_cmd_valid,second_host_cmd_epoch,second_host_cmd_prepare_id,
             second_host_cmd_desc,second_host_cmd_install_tag,second_host_cmd_write_tag,second_host_cmd_read_tag,second_host_cmd_close_tag,
             second_host_result_ready};
+    end
+
+    if (SECOND_TMEM_LEASE_RETIRE_CONFIGURED) begin : g_second_tmem_lease_retire
+        logic select_q, second_boundary_closed_q, raw_access_fault_q;
+        logic [(1<<TMEM_TAG_W)-1:0] st_debt_q, ld_debt_q;
+        wire lower_valid, lower_drained, lower_rsp_ready;
+        wire [31:0] lower_id;
+        wire first_actual_paid = lease_retire_rsp_valid===1'b1 && lease_retire_rsp_ready===1'b1;
+        wire first_closed = first_actual_paid && lease_retire_rsp_status===2'd0
+            && lease_retire_rsp_stock_seen===2'b11 && allocation_live===1'b0
+            && stock_native_alloc_take===1'b0 && stock_native_alloc_rsp.valid===1'b0
+            && stock_native_query_valid===1'b0;
+        assign second_retire_mux = select_q;
+        // The retirement path takes ownership only after the genuine old
+        // typed terminal. Neither second host delivery nor a fence can
+        // reassign a lower response, or enable a third stock prepare.
+        // Once the joint logical transfer has booked, the lower route is
+        // pinned by registers. No late status/quiet fault may retract a
+        // previously exposed raw retire VALID or its exact identity.
+        wire second_transport = select_q && second_boundary_closed_q;
+        assign retire_valid = select_q ? (second_transport && lower_valid) : first_retire_valid;
+        assign retire_id = select_q ? (second_transport && lower_valid ? lower_id : '0) : first_retire_id;
+        assign retire_drained = select_q ? (second_transport && lower_drained) : first_retire_drained;
+        assign retire_rsp_ready = select_q ? lower_rsp_ready : first_retire_rsp_ready;
+        assign second_real_retire_take = second_transport && lower_valid && retire_ready===1'b1;
+
+        wire st_take=stock_ep_st_valid===1'b1 && stock_ep_st_ready===1'b1;
+        wire st_pay=st_ack_valid===1'b1 && st_ack_ready===1'b1;
+        wire ld_take=stock_ep_ld_valid===1'b1 && stock_ep_ld_ready===1'b1;
+        wire ld_pay=ld_rsp_valid===1'b1 && ld_rsp_ready===1'b1;
+        wire st_booked=st_take && (^st_req.tag)!==1'bx && st_req.warp_id===5'd2 && st_debt_q[st_req.tag]===1'b0;
+        wire ld_booked=ld_take && (^ld_req.tag)!==1'bx && ld_debt_q[ld_req.tag]===1'b0;
+        wire st_owned_pay=st_pay && (^st_ack.tag)!==1'bx && st_ack.warp_id===5'd2 && st_debt_q[st_ack.tag]===1'b1;
+        wire ld_owned_pay=ld_pay && (^ld_rsp.tag)!==1'bx && ld_rsp.warp_id===5'd2 && ld_debt_q[ld_rsp.tag]===1'b1
+            && (ld_rsp.last===1'b0 || ld_rsp.last===1'b1);
+        wire raw_access_bad=(st_take && !st_booked) || (ld_take && !ld_booked)
+            || (st_pay && !st_owned_pay) || (ld_pay && !ld_owned_pay);
+        // Track full tags on accepted RAW wires, not queue VALID levels.
+        // No bounds masking, empty-looking pin, intermediate LD response or
+        // foreign ACK can erase a booked reservation.
+        wire stock_data_quiet = {st_debt_q,ld_debt_q,st_req_valid,ld_valid,st_ack_valid,ld_rsp_valid,
+            full_write_commit.valid,full_write_origin.valid,full_write_origin.conflict,guard_req_valid,guard_rsp_valid}==='0;
+        assign second_tmem_raw_access_active = !stock_data_quiet;
+        wire producers_quiet = {second_import_rsp_valid,second_readback_rsp_valid,second_tile_valid,second_write_rsp_valid,
+            second_result_readback_rsp_valid,second_auth_rsp_valid,second_result_write_rsp_valid,
+            second_result_verify_rsp_valid,second_result_write_close_rsp_valid,second_host_result_valid}==='0;
+        wire terminal_scope = second_boundary_closed_q ?
+            (second_import_published===1'b0 && second_writer_access===1'b0) :
+            (second_import_terminal_ready===1'b1 && second_writer_terminal_ready===1'b1);
+        wire terminal_quiet = terminal_scope && stock_data_quiet && producers_quiet && !raw_access_bad && !raw_access_fault_q;
+        // Both old local owners relinquish publication/read authority on
+        // the P245 public booking edge while the real stock lease is live.
+        // The physical lower command cannot take until both have released.
+        assign second_local_take = second_tmem_retire_cmd_valid===1'b1 && second_tmem_retire_cmd_ready===1'b1;
+        always_ff @(posedge clk) begin
+            if (reset===1'b1) begin
+                {select_q,second_boundary_closed_q,raw_access_fault_q,st_debt_q,ld_debt_q}<='0;
+            end else if (reset===1'b0) begin
+                if (first_closed) select_q<=1'b1;
+                if (second_local_take) second_boundary_closed_q<=1'b1;
+                if (raw_access_bad) raw_access_fault_q<=1'b1;
+                if (st_owned_pay) st_debt_q[st_ack.tag]<=1'b0;
+                if (ld_owned_pay && ld_rsp.last===1'b1) ld_debt_q[ld_rsp.tag]<=1'b0;
+                if (st_booked) st_debt_q[st_req.tag]<=1'b1;
+                if (ld_booked) ld_debt_q[ld_req.tag]<=1'b1;
+            end
+        end
+
+        VX_dxa_v2_second_paid_tmem_lease_retire_owner u_lease_close (
+            .clk, .reset,
+            .independent_fault(lower_protocol_fault || host_result_protocol_fault || second_host_result_protocol_fault
+                || raw_access_bad || raw_access_fault_q),
+            .backend_quiet(terminal_quiet), .stock_route_owned(select_q && physical_second_route),
+            .allocation_live, .confirmed_lease(second_stock_lease_confirmed),
+            .confirmed_epoch(second_stock_lease_boot_id), .confirmed_prepare_id(second_stock_lease_prepare_id),
+            .first_retire_take(first_actual_paid), .first_retire_epoch(lease_retire_rsp_epoch), .first_retire_id(lease_retire_rsp_id),
+            .first_retire_status(lease_retire_rsp_status), .first_retire_seen(lease_retire_rsp_stock_seen),
+            .second_boot_take(second_boot_lifetime && stock_boot_mount_fire),
+            .second_boot_epoch(boot_rsp_id),
+            .prepare_cmd_take(second_stock_valid && stock_prepare_ready), .prepare_cmd_id(prepare_id),
+            .prepare_take(second_boot_lifetime && prepare_rsp_valid && prepare_rsp_ready), .prepare_id(prepare_rsp_id),
+            .prepare_status(prepare_rsp_status), .prepare_seen(prepare_rsp_stock_seen),
+            .prepare_alloc_status(prepare_rsp_alloc_status), .prepare_query_status(prepare_rsp_query_status),
+            .native_stock_take(stock_native_alloc_take), .native_stock_op(stock_native_alloc_op),
+            .native_stock_req(stock_native_alloc_req), .native_stock_rsp(stock_native_alloc_rsp),
+            .native_query_valid(stock_native_query_valid), .native_query_entry(stock_native_query_entry),
+            .auth_take(second_auth_rsp_valid && second_auth_rsp_ready), .auth_epoch(second_auth_rsp_epoch),
+            .auth_prepare_id(second_auth_rsp_prepare_id), .auth_desc(second_auth_rsp_desc), .auth_install_tag(second_auth_rsp_tag),
+            .auth_status(second_auth_rsp_status), .auth_cfg_status(second_auth_rsp_cfg_status), .auth_cfg_paid(second_auth_rsp_cfg_paid),
+            .c3_revoke_take(second_result_verify_cfg_paid && second_result_verify_cfg_status===2'd1),
+            .c3_revoke_status(second_result_verify_cfg_status), .c3_revoke_tag(second_result_verify_cfg_tag),
+            .c3_enable(second_result_verify_cfg_enable), .c3_allow_read(second_result_verify_cfg_allow_read),
+            .c3_allow_write(second_result_verify_cfg_allow_write), .c3_base(second_result_verify_cfg_base), .c3_end(second_result_verify_cfg_end),
+            .verify_take(second_result_verify_rsp_valid && second_result_verify_rsp_ready), .verify_epoch(second_result_verify_rsp_epoch),
+            .verify_prepare_id(second_result_verify_rsp_prepare_id), .verify_desc(second_result_verify_rsp_desc),
+            .verify_write_tag(second_result_verify_rsp_write_tag), .verify_read_tag(second_result_verify_rsp_read_tag),
+            .verify_destination(second_result_verify_rsp_destination), .verify_status(second_result_verify_rsp_status),
+            .verify_install_paid(second_result_verify_rsp_install_paid), .verify_read_paid(second_result_verify_rsp_read_paid),
+            .verify_revoke_paid(second_result_verify_rsp_revoke_paid), .verify_read_status(second_result_verify_rsp_read_status),
+            .verify_corrected(second_result_verify_rsp_read_corrected), .verify_bytes(second_result_verify_rsp_verified_bytes),
+            .c2_revoke_take(second_result_write_close_actual_revoke && second_result_write_close_cfg_paid),
+            .c2_revoke_status(second_result_write_close_cfg_status), .c2_revoke_tag(second_result_write_close_cfg_tag),
+            .c2_enable(second_result_write_close_cfg_enable), .c2_allow_read(second_result_write_close_cfg_allow_read),
+            .c2_allow_write(second_result_write_close_cfg_allow_write), .c2_base(second_result_write_close_cfg_base),
+            .c2_end(second_result_write_close_cfg_end), .write_fenced(second_result_write_close_fenced),
+            .write_window_closed(second_result_write_close_complete),
+            // The P243 policy fence already masks the real public grant
+            // to zero. Certify closure from that known fence rather than
+            // feeding the lower take back through the grant's owner.
+            .write_permission_live(second_result_write_close_fenced !== 1'b1),
+            .write_close_take(second_result_write_close_rsp_valid && second_result_write_close_rsp_ready),
+            .write_close_epoch(second_result_write_close_rsp_epoch), .write_close_prepare_id(second_result_write_close_rsp_prepare_id),
+            .write_close_desc(second_result_write_close_rsp_desc), .write_close_install_tag(second_result_write_close_rsp_install_tag),
+            .write_close_write_tag(second_result_write_close_rsp_write_tag), .write_close_read_tag(second_result_write_close_rsp_read_tag),
+            .write_close_tag(second_result_write_close_rsp_close_tag), .write_close_base(second_result_write_close_rsp_base),
+            .write_close_end(second_result_write_close_rsp_end), .write_close_status(second_result_write_close_rsp_status),
+            .write_close_cfg_status(second_result_write_close_rsp_cfg_status), .write_close_cfg_paid(second_result_write_close_rsp_cfg_paid),
+            .second_host_take(second_host_result_valid && second_host_result_ready), .second_host_epoch(second_host_result_epoch),
+            .second_host_prepare_id(second_host_result_prepare_id), .second_host_desc(second_host_result_desc),
+            .second_host_install_tag(second_host_result_install_tag), .second_host_write_tag(second_host_result_write_tag),
+            .second_host_read_tag(second_host_result_read_tag), .second_host_close_tag(second_host_result_close_tag),
+            .second_host_destination(second_host_result_destination),
+            .cmd_valid(second_tmem_retire_cmd_valid), .cmd_ready(second_tmem_retire_cmd_ready),
+            .cmd_epoch(second_tmem_retire_cmd_epoch), .cmd_prepare_id(second_tmem_retire_cmd_prepare_id),
+            .cmd_desc(second_tmem_retire_cmd_desc), .cmd_region(second_tmem_retire_cmd_region), .cmd_owner(second_tmem_retire_cmd_owner),
+            .lower_valid, .lower_ready(second_transport && retire_ready), .lower_id, .lower_drained,
+            .lower_rsp_valid(select_q && retire_rsp_valid), .lower_rsp_ready, .lower_rsp_id(retire_rsp_id),
+            .lower_rsp_status(retire_rsp_status), .lower_rsp_seen(retire_rsp_stock_seen),
+            .rsp_valid(second_tmem_retire_rsp_valid), .rsp_ready(second_tmem_retire_rsp_ready),
+            .rsp_epoch(second_tmem_retire_rsp_epoch), .rsp_prepare_id(second_tmem_retire_rsp_prepare_id),
+            .rsp_desc(second_tmem_retire_rsp_desc), .rsp_region(second_tmem_retire_rsp_region), .rsp_owner(second_tmem_retire_rsp_owner),
+            .rsp_status(second_tmem_retire_rsp_status), .rsp_raw_stock_seen(second_tmem_retire_rsp_stock_seen),
+            .rsp_lower_paid(second_tmem_retire_rsp_lower_paid), .lease_fenced(second_tmem_retire_fenced),
+            .raw_empty_proven(second_tmem_retire_stock_empty), .reuse_permitted(second_tmem_retire_reuse_witness),
+            .protocol_fault(second_tmem_close_fault)
+        );
+
+`ifdef ASSERTIONS
+        assert property (@(posedge clk) disable iff (reset!==1'b0)
+            second_local_take |-> allocation_live && !second_tmem_retire_fenced && terminal_quiet
+                && second_import_terminal_ready && second_writer_terminal_ready);
+        assert property (@(posedge clk) disable iff (reset!==1'b0)
+            second_local_take |=> second_tmem_retire_fenced && !second_import_published && !second_writer_access);
+        assert property (@(posedge clk) disable iff (reset!==1'b0)
+            !select_q |-> !second_real_retire_take && !second_local_take
+                && {retire_valid,retire_id,retire_drained,retire_rsp_ready}
+                === {first_retire_valid,first_retire_id,first_retire_drained,first_retire_rsp_ready});
+        assert property (@(posedge clk) disable iff (reset!==1'b0)
+            second_real_retire_take |-> second_tmem_retire_fenced && second_transport
+                && second_result_write_close_complete===1'b1 && second_result_write_close_fenced===1'b1
+                && second_dest_grant_live===1'b0
+                && {st_debt_q,ld_debt_q}==='0);
+        assert property (@(posedge clk) disable iff (reset!==1'b0)
+            second_tmem_retire_fenced |-> !stock_ep_st_valid && !stock_ep_ld_valid && !stock_prepare_ready);
+        assert property (@(posedge clk) disable iff (reset!==1'b0)
+            second_tmem_retire_reuse_witness |-> second_tmem_retire_stock_empty && !allocation_live
+                && !stock_prepare_ready && !prepare_ready);
+`endif
+    end else begin : g_no_second_tmem_lease_retire
+        assign second_tmem_raw_access_active = 1'b0;
+        assign {retire_valid,retire_id,retire_drained,retire_rsp_ready} =
+            {first_retire_valid,first_retire_id,first_retire_drained,first_retire_rsp_ready};
+        assign {second_retire_mux,second_local_take,second_real_retire_take,second_tmem_close_fault,
+            second_tmem_retire_cmd_ready,second_tmem_retire_rsp_valid,second_tmem_retire_rsp_epoch,
+            second_tmem_retire_rsp_prepare_id,second_tmem_retire_rsp_desc,second_tmem_retire_rsp_region,
+            second_tmem_retire_rsp_owner,second_tmem_retire_rsp_status,second_tmem_retire_rsp_stock_seen,
+            second_tmem_retire_rsp_lower_paid,second_tmem_retire_fenced,second_tmem_retire_stock_empty,
+            second_tmem_retire_reuse_witness}='0;
+        wire unused_opts = &{1'b0,second_local_take,second_tmem_retire_cmd_valid,second_tmem_retire_cmd_epoch,
+            second_tmem_retire_cmd_prepare_id,second_tmem_retire_cmd_desc,second_tmem_retire_cmd_region,
+            second_tmem_retire_cmd_owner,second_tmem_retire_rsp_ready,stock_native_alloc_take,stock_native_alloc_op,
+            stock_native_alloc_req,stock_native_alloc_rsp,stock_native_query_valid,stock_native_query_entry,
+            second_import_terminal_ready,second_writer_terminal_ready,second_writer_access};
+    end
+
+    // Output-only evidence from real stock request/response pins, and the
+    // separate existing typed lease-retire channel. These never participate
+    // in stock readiness, ownership decisions, or allocator commands.
+    // Passive source-specific observations; they cannot drive the stock lease.
+    assign second_tmem_replay_row_fault = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && result_row_fault;
+    assign second_tmem_native_lease_fault = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && lease_protocol_fault;
+    assign second_tmem_native_take = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && stock_native_alloc_take;
+    assign {second_tmem_native_op,second_tmem_native_req} =
+        second_tmem_native_take ? {stock_native_alloc_op,stock_native_alloc_req} : '0;
+    assign second_tmem_native_rsp = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && stock_native_alloc_rsp.valid
+        ? stock_native_alloc_rsp : '0;
+    assign second_tmem_native_query_valid = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && stock_native_query_valid;
+    assign second_tmem_native_query_entry = second_tmem_native_query_valid ? stock_native_query_entry : '0;
+    assign second_tmem_lower_cmd_take = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && second_real_retire_take;
+    assign second_tmem_lower_cmd_id = second_tmem_lower_cmd_take ? retire_id : '0;
+    assign second_tmem_lower_rsp_take = SECOND_TMEM_LEASE_RETIRE_CONFIGURED && second_retire_mux
+        && retire_rsp_valid===1'b1 && retire_rsp_ready===1'b1;
+    assign {second_tmem_lower_rsp_id,second_tmem_lower_rsp_status,second_tmem_lower_rsp_stock_seen} =
+        second_tmem_lower_rsp_take ? {retire_rsp_id,retire_rsp_status,retire_rsp_stock_seen} : '0;
+    if (SECOND_TMEM_LEASE_RETIRE_CONFIGURED) begin : g_second_stock_audit_abi
+        initial if ($bits(tmem_alloc_req_t)!=40 || $bits(tmem_alloc_rsp_t)!=36 || $bits(tmem_region_entry_t)!=57)
+            $fatal(1, "unexpected native second stock audit widths");
     end
 
     VX_dxa_v2_guarded_kpair_export_service #(

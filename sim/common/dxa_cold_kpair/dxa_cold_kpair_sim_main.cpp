@@ -29,6 +29,7 @@ int main(int argc,char** argv) {
     bool inject_second_read=false, stale_verify_tag=false, audit_verify_pins=false;
     bool probe_write_close=false;
     bool stale_host_tag=false, probe_host_hold=false, audit_host_pins=false, framed_results=false;
+    bool stale_tmem_cookie=false, probe_tmem_booked=false;
     bool slot_audit=false;
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
@@ -39,12 +40,25 @@ int main(int argc,char** argv) {
     bool second_retired_tag=false;
     bool readback=false;
     bool compute=false, abort_compute=false, writeback=false, result_readback=false;
-    bool authorize_result=false, write_result=false, verify_result=false, close_result_write=false, deliver_result=false;
+    bool authorize_result=false, write_result=false, verify_result=false, close_result_write=false, deliver_result=false, retire_tmem=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+        if(!retire_tmem && std::strcmp(token,"--second-tmem-lease-retire")==0) {
+            retire_tmem=true; deliver_result=true; close_result_write=true; verify_result=true; write_result=true;
+            authorize_result=true; result_readback=true; writeback=true; compute=true; readback=true;
+            continue;
+        }
+        if(!stale_tmem_cookie && std::strcmp(token,"--second-tmem-retire-stale-cookie-control")==0) {
+            stale_tmem_cookie=true; continue;
+        }
+        if(!probe_tmem_booked && std::strcmp(token,"--second-tmem-retire-booked-fault-control")==0) {
+            probe_tmem_booked=true; continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_HOST_RESULT
         if(!deliver_result && std::strcmp(token,"--second-result-host")==0) {
             deliver_result=true; close_result_write=true; verify_result=true; write_result=true;
@@ -228,8 +242,10 @@ int main(int argc,char** argv) {
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
     if(unsigned(inject)+unsigned(inject_second)+unsigned(probe_before_write)+unsigned(probe_after_write)
        +unsigned(inject_second_read)+unsigned(stale_verify_tag)+unsigned(probe_write_close)
-       +unsigned(stale_host_tag)+unsigned(probe_host_hold)>1u || (want_payload && framed_results)) return 1;
-    const auto scenario=stale_host_tag ? sim::MediaScenario::stale_second_host_tag
+       +unsigned(stale_host_tag)+unsigned(probe_host_hold)+unsigned(stale_tmem_cookie)+unsigned(probe_tmem_booked)>1u || (want_payload && framed_results)) return 1;
+    const auto scenario=stale_tmem_cookie ? sim::MediaScenario::stale_second_tmem_cookie
+        : probe_tmem_booked ? sim::MediaScenario::stale_readback_after_second_tmem_booking
+        : stale_host_tag ? sim::MediaScenario::stale_second_host_tag
         : probe_host_hold ? sim::MediaScenario::stale_readback_while_second_host_held
         : probe_write_close ? sim::MediaScenario::stale_readback_at_write_close
         : inject_second_read ? sim::MediaScenario::fail_second_destination_read
@@ -244,7 +260,8 @@ int main(int argc,char** argv) {
        ((audit_write_pins || inject_second || probe_after_write || probe_before_write) && !write_result)
        || ((audit_verify_pins || inject_second_read || stale_verify_tag) && !verify_result)
        || (probe_write_close && !close_result_write)
-       || ((stale_host_tag || probe_host_hold || audit_host_pins || framed_results) && !deliver_result)) return 1;
+       || ((stale_host_tag || probe_host_hold || audit_host_pins || framed_results) && !deliver_result)
+       || ((stale_tmem_cookie || probe_tmem_booked) && !retire_tmem)) return 1;
     std::array<std::uint8_t,max_frame_bytes+1> next_frame{};
     if(second_input) {
         std::ifstream next(second_input,std::ios::binary);
@@ -254,7 +271,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write,deliver_result};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write,deliver_result,retire_tmem};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -513,6 +530,45 @@ int main(int argc,char** argv) {
                 for(auto byte:result.paid_second_host->bytes) std::fprintf(status_stream,"%02x",unsigned(byte));
             std::fputc('\n',status_stream);
         }
+    }
+    if(second && second->retire_tmem) {
+        const auto proof=result.paid_second_tmem_retire.value_or(sim::SecondTmemRetireReceipt{});
+        const auto& a=result.second_tmem_retire_audit;
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_TMEM_LEASE_RETIRE accepted=%u paid=%u held=%u "
+            "epoch=%u prepare_id=%u desc=%u region=%u owner=%u status=%u stock_seen=%u lower_paid=%u "
+            "fenced=%u stock_empty=%u reuse=%u allocation_live=%u lease_confirmed=%u alias_denied=%u "
+            "probe=%u fault_retired=%u timeout=%u phy_reads=%llu phy_writes=%llu phy_paid=%llu "
+            "repeat_retire_blocked=%u third_setup_blocked=%u third_host_blocked=%u\n",
+            unsigned(result.second_tmem_retire_accepted),unsigned(result.paid_second_tmem_retire.has_value()),
+            result.held_second_tmem_retire_samples,unsigned(proof.epoch),unsigned(proof.prepare_id),unsigned(proof.desc),
+            unsigned(proof.region),unsigned(proof.owner),unsigned(proof.status),unsigned(proof.stock_seen),unsigned(proof.lower_paid),
+            unsigned(a.fenced),unsigned(a.stock_empty),unsigned(a.reuse),unsigned(a.allocation_live),unsigned(a.lease_confirmed),
+            unsigned(result.second_tmem_retire_alias_denied),unsigned(result.second_tmem_retire_probe),
+            unsigned(result.second_tmem_retire_fault_retired),unsigned(result.second_tmem_retire_timed_out),
+            static_cast<unsigned long long>(a.phy_reads),static_cast<unsigned long long>(a.phy_writes),
+            static_cast<unsigned long long>(a.phy_paid),a.repeat_retire_blocked,a.third_setup_blocked,a.third_host_blocked);
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_TMEM_STOCK first_host_cycle=%u setup_cmd_cycle=%u setup_paid_cycle=%u "
+            "second_host_cycle=%u retire_cmd_cycle=%u lower_cmd_cycle=%u lower_cmd_id=%u lower_paid_cycle=%u lower_rsp_id=%u "
+            "lower_status=%u lower_stock_seen=%u public_paid_cycle=%u reuse_cycle=%u "
+            "replay_probe_cycle=%u row_fault_cycle=%u replay_denied=%u replay_epoch=%u replay_prepare_id=%u replay_desc=%u replay_tag=%u "
+            "fresh_cookie_ready=%u stale_cookie=%u stale_cookie_denied=%u native_lease_fault_samples=%u raw_access_samples=%u setup=",
+            unsigned(result.first_host_paid_cycle),unsigned(a.setup_cmd_cycle),unsigned(a.setup_paid_cycle),
+            unsigned(result.second_host_paid_cycle),unsigned(a.cmd_cycle),unsigned(a.lower_cmd_cycle),unsigned(a.lower_cmd_id),
+            unsigned(a.lower_paid_cycle),unsigned(a.lower_rsp_id),unsigned(a.lower_status),unsigned(a.lower_stock_seen),
+            unsigned(a.public_paid_cycle),unsigned(a.reuse_cycle),unsigned(a.replay_probe_cycle),unsigned(a.row_fault_cycle),
+            a.replay_denied,unsigned(a.replay_epoch),unsigned(a.replay_prepare_id),unsigned(a.replay_desc),unsigned(a.replay_tag),
+            unsigned(a.fresh_cookie_ready),unsigned(a.stale_cookie),a.stale_cookie_denied,
+            a.native_lease_fault_samples,a.raw_access_samples);
+        const auto emit_native=[&](const sim::NativeSecondStockTrace& trace) {
+            for(std::size_t i=0;i<trace.size;++i) {
+                const auto& x=trace.samples[i];
+                std::fprintf(status_stream,"%s%u:%u:%u:%llx:%llx:%u:%llx",i?",":"",
+                    unsigned(x.cycle),unsigned(x.command),unsigned(x.op),
+                    static_cast<unsigned long long>(x.request),static_cast<unsigned long long>(x.response),
+                    unsigned(x.query_valid),static_cast<unsigned long long>(x.query_entry));
+            }
+        };
+        emit_native(a.setup);std::fprintf(status_stream," retire=");emit_native(a.retire);std::fputc('\n',status_stream);
     }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",

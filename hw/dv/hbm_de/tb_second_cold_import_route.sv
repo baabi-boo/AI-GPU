@@ -40,7 +40,7 @@ module tb_second_cold_import_route;
     logic [1:0][511:0] guard_rsp_data;
     logic [1:0] guard_rsp_corrected, guard_rsp_error;
     int checks;
-    VX_dxa_v2_second_cold_import_route dut (.*);
+    VX_dxa_v2_second_cold_import_route dut (.second_lease_retire_take(1'b0), .*);
 
     task automatic step;
         #1; clk=1; #1; clk=0; #1;

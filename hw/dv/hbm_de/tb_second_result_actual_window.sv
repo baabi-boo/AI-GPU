@@ -40,7 +40,7 @@ module tb_second_result_actual_window;
     logic [1:0] lower_op;
     logic [2:0] local_status;
 
-    VX_dxa_v2_second_result_write_authority dut (.*);
+    VX_dxa_v2_second_result_write_authority dut (.lease_retire_take(1'b0), .*);
     VX_hbm3e_guarded_window_port u_window (
         .clk,.reset,.cfg_valid,.cfg_ready,.cfg_enable,.cfg_allow_read,.cfg_allow_write,
         .cfg_window_base,.cfg_window_end,.cfg_tag,.cfg_rsp_valid,.cfg_rsp_ready,.cfg_rsp_tag,.cfg_rsp_status,

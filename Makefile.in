@@ -4018,17 +4018,20 @@ wave16-de-guarded-record-reuse:
 	grep -Fx 'P225_TAGGED_RECORD_REUSE_PASS checks=63 cases=5' "$$out/abstract/run.log"; \
 	grep -E '^P225_STOCK_TAGGED_RECORD_REUSE_PASS checks=64 cases=5 phy_reads=[1-9][0-9]*$$' "$$out/stock/run.log"
 
+W16_REGISTER_RETIRE_REQUEST_DIAGNOSTIC ?= 0
 .PHONY: wave16-tmem-paid-lease-close
 wave16-tmem-paid-lease-close:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@set -eu; \
+	case "$(W16_REGISTER_RETIRE_REQUEST_DIAGNOSTIC)" in 0|1) ;; *) exit 2 ;; esac; \
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
 	fragment="$(VORTEX_HOME)/sim/common/dxa_guarded/split_no_pch.mk"; \
 	top=tb_dxa_tmem_paid_lease_close; \
 	"$$v" --cc --exe --main --timing --assert -Wall -DASSERTIONS -DSIMULATION \
+	    "-GREGISTER_RETIRE_REQUEST_DIAGNOSTIC=1'b$(W16_REGISTER_RETIRE_REQUEST_DIAGNOSTIC)" \
 	    -I"$(CURDIR)/hw" -I"$$rtl" -I"$$rtl/libs" \
 	    "$(VORTEX_HOME)/hw/unittest/verilator.vlt.in" --top-module "$$top" --Mdir "$$out" \
 	    "$$rtl/tmem/VX_tmem_pkg.sv" "$$rtl/tmem/ctrl/VX_tmem_allocator.sv" \
@@ -4036,7 +4039,9 @@ wave16-tmem-paid-lease-close:
 	$(MAKE) -C "$$out" -f "V$$top.mk" -f "$$fragment" -j1 OBJCACHE= \
 	    VM_DEFAULT_RULES=0 VM_PARALLEL_BUILDS=1 OPT_FAST=-O0 OPT_SLOW=-O0 "V$$top" >"$$out/compile.log" 2>&1; \
 	"$$out/V$$top" >"$$out/run.log"; \
-	grep -Fx 'P226_PAID_TMEM_LEASE_CLOSE_PASS checks=45 cases=4' "$$out/run.log"
+	grep -Fx 'P226_PAID_TMEM_LEASE_CLOSE_PASS checks=45 cases=4' "$$out/run.log"; \
+	grep -Fx 'P245_ACTUAL_STOCK_LOWER_FAULT_DRAIN_PASS checks=60 masks=00,01,11' "$$out/run.log"; \
+	grep -Fx "P245_STOCK_REQUEST_DIAGNOSTIC_PASS registered=$(W16_REGISTER_RETIRE_REQUEST_DIAGNOSTIC) checks=12" "$$out/run.log"
 
 .PHONY: wave16-tmem-paid-lease-close-mapped
 wave16-tmem-paid-lease-close-mapped:
@@ -4660,3 +4665,53 @@ wave16-dxa-second-paid-host-result-owner:
 	  "$$src/test_second_host_frame.cpp" -o "$$out/frame-test"; \
 	"$$out/frame-test" >"$$out/frame-test.log"; \
 	grep -Fx 'P244_SECOND_HOST_FRAME_PASS checks=220 bytes=200' "$$out/frame-test.log"
+
+.PHONY: wave16-dxa-second-tmem-lease-retire wave16-dxa-second-tmem-lease-retire-off wave16-dxa-second-tmem-lease-retire-owner
+wave16-dxa-second-tmem-lease-retire-off:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --second-result-write-close --second-host-result --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
+	  --output "$$out" --verilator "$$v"; \
+	printf 'P245 retirement OFF build receipt: %s\n' "$$out/build-receipt.json"
+
+wave16-dxa-second-tmem-lease-retire:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@test -f "$(W16_P245_RETIRE_OFF_BINARY)" && test -f "$(W16_P245_RETIRE_OFF_RECEIPT)"
+	@set -eu; \
+	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --second-result-write-close --second-host-result --second-tmem-lease-retire \
+	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf 'P245 second TMEM lease retire simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_tmem_lease_retire.py" --binary "$$elf" \
+	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
+	  --retire-off-binary "$(W16_P245_RETIRE_OFF_BINARY)" --retire-off-build-receipt "$(W16_P245_RETIRE_OFF_RECEIPT)"
+
+wave16-dxa-second-tmem-lease-retire-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	top=tb_second_paid_tmem_lease_retire_owner; \
+	"$$i" -g2012 -s "$$top" -o "$$out/lease.vvp" "$$rtl/tmem/VX_tmem_pkg.sv" \
+	  "$$rtl/dxa/v2/VX_dxa_v2_second_paid_tmem_lease_retire_owner.sv" "$$dv/$$top.sv" >"$$out/unit.build.log" 2>&1; \
+	"$$vp" "$$out/lease.vvp" >"$$out/unit.log"; \
+	grep -Fx 'P245_SECOND_TMEM_LEASE_RETIRE_OWNER_PASS checks=366 raw_fixture=1 no_zeroization=1' "$$out/unit.log"; \
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic "$$src/test_second_tmem_evidence.cpp" -o "$$out/evidence"; \
+	"$$out/evidence"

@@ -288,9 +288,20 @@ void run_rearm(Tile& t,backend::PhyMedia& media,RunResult& out,
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+NativeSecondStockSample native_second_stock_sample(const Tile& t,std::uint32_t cycle) {
+    return {cycle,t.second_tmem_native_op,bool(t.second_tmem_native_take),bool(t.second_tmem_native_query_valid),
+            t.second_tmem_native_req,t.second_tmem_native_rsp,t.second_tmem_native_query_entry};
+}
+bool native_second_stock_present(const Tile& t) {
+    return t.second_tmem_native_take || t.second_tmem_native_op || t.second_tmem_native_req || t.second_tmem_native_rsp
+        || t.second_tmem_native_query_valid || t.second_tmem_native_query_entry;
+}
+#endif
+
 #ifdef AIGPU_DXA_SECOND_STOCK_LEASE
 void run_second_stock_lease(Tile& t,backend::PhyMedia& media,RunResult& out,
-                            unsigned hold_cycles,std::uint32_t budget) {
+                            unsigned hold_cycles,std::uint32_t budget,[[maybe_unused]] bool audit_tmem) {
     enum class Phase { setup, report, confirm, done };
     Phase phase=Phase::setup;
     const auto old_id=out.paid_lease_retire->prepare_id;
@@ -313,7 +324,27 @@ void run_second_stock_lease(Tile& t,backend::PhyMedia& media,RunResult& out,
             offered=PrepareReport{t.prepare_rsp_id,t.prepare_rsp_status,t.prepare_rsp_stock_seen,
                                   t.prepare_rsp_alloc_status,t.prepare_rsp_query_status};
         const bool confirm=t.second_stock_lease_confirmed;
-        const bool bad=t.protocol_fault || !t.second_boot_lifetime || t.source_open || t.import_ready ||
+        bool wrong_audit=false;
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+        if(audit_tmem) {
+            auto& audit=out.second_tmem_retire_audit;
+            const auto cycle=out.cycles+1;
+            if(take) {
+                wrong_audit|=bool(audit.setup_cmd_cycle);
+                audit.setup_cmd_cycle=cycle;
+            }
+            if(native_second_stock_present(t))
+                wrong_audit|=phase!=Phase::report || !audit.setup_cmd_cycle || cycle<=audit.setup_cmd_cycle
+                    || !append_second_stock_sample(audit.setup,native_second_stock_sample(t,cycle),false);
+            if(pay) {
+                wrong_audit|=audit.setup.size!=4 || bool(audit.setup_paid_cycle) || audit.setup.samples[3].cycle>=cycle;
+                audit.setup_paid_cycle=cycle;
+            }
+            wrong_audit|=t.second_tmem_lower_cmd_take || t.second_tmem_lower_rsp_take
+                || t.second_tmem_retire_fenced || t.second_tmem_retire_rsp_valid || t.second_tmem_retire_reuse_witness;
+        }
+#endif
+        const bool bad=wrong_audit || t.protocol_fault || !t.second_boot_lifetime || t.source_open || t.import_ready ||
             t.published || t.dest_grant_live || t.host_result_valid || !t.write_close_complete ||
             (t.allocation_live != (phase==Phase::confirm)) ||
             (offered && (phase!=Phase::report || offered->id!=new_id || offered->status!=0 ||
@@ -1361,6 +1392,7 @@ void run_second_host(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenar
             out.second_host_probe|=late_probe;
             if(pay && !out.adapter_fault) {
                 out.paid_second_host=packet;
+            out.second_host_paid_cycle=out.cycles;
                 ++out.paid_second_host_packets;
                 out.second_host_fault_retired=observed_fault;
             } else if(packet && !out.adapter_fault)
@@ -1394,6 +1426,218 @@ void run_second_host(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenar
         || t.second_host_cmd_ready || t.second_host_result_valid || audit.phy_reads || audit.phy_writes || audit.phy_paid
         || after.committed_writes!=before.committed_writes
         || (t.protocol_fault && !drained_fault);
+}
+#endif
+
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+void drive_second_tmem_retire(Tile& t,const SecondHostPacket& paid,std::uint32_t cookie,bool valid) {
+    t.clk=0; drive_command(t,{});drive_responses(t,{});
+    t.host_result_ready=0; t.second_host_cmd_valid=0; t.second_host_result_ready=0;
+    t.second_tmem_retire_cmd_valid=valid;
+    t.second_tmem_retire_cmd_epoch=paid.epoch; t.second_tmem_retire_cmd_prepare_id=cookie;
+    t.second_tmem_retire_cmd_desc=paid.desc; t.second_tmem_retire_cmd_region=1; t.second_tmem_retire_cmd_owner=2;
+    t.second_tmem_retire_rsp_ready=0;
+    t.second_result_readback_valid=0; t.second_result_readback_rsp_ready=0;
+}
+
+bool tmem_prior_quiet(const Tile& t) {
+    return second_host_prior_quiet(t) && !t.second_host_cmd_ready && !t.second_host_result_valid
+        && !t.dest_grant_live && !t.second_dest_grant_live && !t.prepare_rsp_valid && !t.import_ready
+        && !t.second_import_ready && !t.second_import_rsp_valid && !t.second_readback_ready
+        && !t.second_readback_rsp_valid && !t.second_compute_ready && !t.rearm_request_ready;
+}
+
+void run_second_tmem_retire(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenario scenario,
+                            unsigned hold_cycles,std::uint32_t budget) {
+    const auto& paid=*out.paid_second_host;
+    const auto& earlier_row=*out.paid_second_result_readback;
+    const auto old_cookie=out.paid_lease_retire->prepare_id;
+    const auto before=media.stats();
+    auto& audit=out.second_tmem_retire_audit;
+    const bool alias=scenario==MediaScenario::stale_second_tmem_cookie;
+    const bool request_probe=scenario==MediaScenario::stale_readback_after_second_tmem_booking;
+    const auto observe_scope=[&] {
+        audit.native_lease_fault_samples+=unsigned(bool(t.second_tmem_native_lease_fault));
+        audit.raw_access_samples+=unsigned(bool(t.second_tmem_raw_access_active));
+    };
+    out.adapter_fault|=!media.idle() || audit.setup.size!=4
+        || !audit.setup_cmd_cycle || !audit.setup_paid_cycle
+        || !out.first_host_paid_cycle || !out.second_host_paid_cycle
+        || !(out.first_host_paid_cycle<audit.setup_cmd_cycle && audit.setup_cmd_cycle<audit.setup.samples[0].cycle
+             && audit.setup.samples[3].cycle<audit.setup_paid_cycle && audit.setup_paid_cycle<out.second_host_paid_cycle)
+        || !out.paid_second_stock_lease || paid.prepare_id!=out.paid_second_stock_lease->id
+        || old_cookie>=paid.prepare_id || paid.prepare_id==std::numeric_limits<std::uint32_t>::max()
+        || out.paid_result_packets!=1 || out.paid_second_host_packets!=1
+        || !out.second_host_audit.allocation_live || !out.second_host_audit.write_close_paid;
+
+    if(alias) {
+        // Prove the exact identity would be ready before submitting the
+        // expired first cookie. It must not borrow the current lease.
+        drive_second_tmem_retire(t,paid,paid.prepare_id,false);drive_phy(t,media);t.eval();observe_scope();
+        audit.fresh_cookie_ready=t.second_tmem_retire_cmd_ready && !t.second_tmem_retire_cmd_valid
+            && t.second_tmem_retire_cmd_prepare_id==paid.prepare_id;
+        out.adapter_fault|=!audit.fresh_cookie_ready || t.protocol_fault || !t.allocation_live
+            || !t.second_stock_lease_confirmed || !tmem_prior_quiet(t);
+        for(unsigned i=0;i<4 && out.cycles<budget && !out.adapter_fault;++i) {
+            drive_second_tmem_retire(t,paid,old_cookie,true);drive_phy(t,media);t.eval();observe_scope();
+            const bool denied=t.second_tmem_retire_cmd_valid && !t.second_tmem_retire_cmd_ready
+                && t.second_tmem_retire_cmd_prepare_id==old_cookie;
+            out.adapter_fault|=!denied || t.second_tmem_retire_rsp_valid || t.second_tmem_replay_row_fault
+                || t.second_tmem_retire_fenced || t.second_tmem_retire_stock_empty || t.second_tmem_retire_reuse_witness
+                || !t.allocation_live || !t.second_stock_lease_confirmed || !tmem_prior_quiet(t)
+                || native_second_stock_present(t) || t.second_tmem_lower_cmd_take || t.second_tmem_lower_rsp_take;
+            advance_host_edge(t,media,out,sample_phy(t));
+            if(denied && !out.adapter_fault) {
+                ++audit.stale_cookie_denied; audit.stale_cookie=t.second_tmem_retire_cmd_prepare_id;
+                if(t.protocol_fault) out.second_tmem_retire_alias_denied=true;
+            }
+        }
+        out.adapter_fault|=!out.second_tmem_retire_alias_denied || audit.stale_cookie_denied!=4;
+    } else {
+        std::optional<SecondTmemRetireReceipt> held;
+        bool saw_fault=false;
+        while(out.cycles<budget && !out.adapter_fault && !out.paid_second_tmem_retire) {
+            drive_second_tmem_retire(t,paid,paid.prepare_id,!out.second_tmem_retire_accepted);
+            const bool probe_now=request_probe && audit.lower_cmd_cycle!=0 && !audit.replay_probe_cycle;
+            // One retired P239 tuple, for one sampled edge. Its own
+            // registered diagnosis must appear while native stock still
+            // pays the independently owed release, not replace that debt.
+            if(probe_now) {
+                t.second_result_readback_valid=1;
+                t.second_result_readback_epoch=earlier_row.epoch; t.second_result_readback_prepare_id=earlier_row.prepare_id;
+                t.second_result_readback_desc_id=earlier_row.desc; t.second_result_readback_tag=earlier_row.tag;
+            }
+            drive_phy(t,media);t.eval();observe_scope();
+            const bool take=t.second_tmem_retire_cmd_valid && t.second_tmem_retire_cmd_ready;
+            const bool booked=out.second_tmem_retire_accepted;
+            const bool lower_booked=audit.lower_cmd_cycle!=0;
+            const auto cycle=out.cycles+1;
+            const bool replay_denied=probe_now && t.second_result_readback_valid && !t.second_result_readback_ready
+                && !t.second_result_readback_rsp_valid && !t.second_tmem_replay_row_fault && !t.protocol_fault
+                && t.second_tmem_native_take && t.second_tmem_native_op==1;
+            if(t.second_tmem_replay_row_fault && t.protocol_fault && !audit.row_fault_cycle)
+                audit.row_fault_cycle=cycle;
+            saw_fault|=booked && t.protocol_fault;
+            bool invalid=(!booked && (t.protocol_fault || !t.allocation_live || !t.second_stock_lease_confirmed))
+                || (probe_now && !replay_denied) || !tmem_prior_quiet(t) || t.second_tmem_retire_reuse_witness
+                || bool(t.second_tmem_retire_fenced)!=booked || (booked && t.second_import_published)
+                || (lower_booked && t.allocation_live);
+
+            if(t.second_tmem_lower_cmd_take) {
+                if(!booked || lower_booked || t.second_tmem_lower_cmd_id!=paid.prepare_id
+                   || !t.allocation_live || audit.retire.size!=0) invalid=true;
+                else {audit.lower_cmd_cycle=cycle; audit.lower_cmd_id=t.second_tmem_lower_cmd_id;}
+            }
+            if(native_second_stock_present(t)) {
+                if(!lower_booked || t.allocation_live || t.second_tmem_lower_rsp_take
+                   || !append_second_stock_sample(audit.retire,native_second_stock_sample(t,cycle),true)) invalid=true;
+            }
+            if(t.second_tmem_lower_rsp_take) {
+                const auto seen=std::uint8_t(t.second_tmem_lower_rsp_stock_seen);
+                const auto status=std::uint8_t(t.second_tmem_lower_rsp_status);
+                const bool shaped=(status==0 && seen==3 && audit.retire.size==4)
+                    || (status==3 && seen==(audit.retire.size==4 ? 3 : audit.retire.size>=2 ? 1 : 0));
+                if(!lower_booked || audit.lower_paid_cycle || t.second_tmem_lower_rsp_id!=paid.prepare_id
+                   || t.allocation_live || !shaped) invalid=true;
+                else {
+                    audit.lower_paid_cycle=cycle;audit.lower_rsp_id=t.second_tmem_lower_rsp_id;
+                    audit.lower_status=status;audit.lower_stock_seen=seen;
+                }
+            }
+
+            std::optional<SecondTmemRetireReceipt> report;
+            if(t.second_tmem_retire_rsp_valid)
+                report=SecondTmemRetireReceipt{t.second_tmem_retire_rsp_epoch,t.second_tmem_retire_rsp_prepare_id,
+                    t.second_tmem_retire_rsp_desc,t.second_tmem_retire_rsp_region,t.second_tmem_retire_rsp_owner,
+                    t.second_tmem_retire_rsp_status,t.second_tmem_retire_rsp_stock_seen,
+                    bool(t.second_tmem_retire_rsp_lower_paid)};
+            const auto seen=std::uint8_t(audit.retire.size==4 ? 3 : audit.retire.size>=2 ? 1 : 0);
+            const bool same=report && booked && report->epoch==paid.epoch && report->prepare_id==paid.prepare_id
+                && report->desc==paid.desc && report->region==1 && report->owner==2
+                && report->stock_seen==seen && report->lower_paid==bool(audit.lower_paid_cycle)
+                && (!audit.lower_paid_cycle || audit.lower_paid_cycle<cycle);
+            const bool exact_ok=same && report->status==0 && audit.lower_paid_cycle && audit.lower_status==0
+                && seen==3 && !t.allocation_live;
+            const bool clean=exact_ok && t.second_tmem_retire_stock_empty && !saw_fault;
+            // A later diagnosis cannot erase already exposed transport
+            // debt. Pay the immutable report, never certify healthy output.
+            const bool faulted=same && saw_fault && (report->status==3
+                || (exact_ok && (held.has_value() || t.second_tmem_retire_stock_empty)));
+            invalid|=(report && !(clean || faulted)) || (held && (!report || !(*held==*report)))
+                || (t.second_tmem_retire_stock_empty && seen!=3);
+            t.second_tmem_retire_rsp_ready=(clean || faulted) && !invalid && out.held_second_tmem_retire_samples>=hold_cycles;
+            t.eval();
+            const bool pay=t.second_tmem_retire_rsp_valid && t.second_tmem_retire_rsp_ready;
+            out.adapter_fault|=invalid;
+            advance_host_edge(t,media,out,sample_phy(t));
+            out.accepted_commands+=unsigned(take); out.sampled_report_payments+=unsigned(pay);
+            if(take) audit.cmd_cycle=cycle;
+            out.second_tmem_retire_accepted|=take;
+            if(replay_denied && !out.adapter_fault) {
+                audit.replay_probe_cycle=cycle; ++audit.replay_denied;
+                audit.replay_epoch=t.second_result_readback_epoch;
+                audit.replay_prepare_id=t.second_result_readback_prepare_id;
+                audit.replay_desc=t.second_result_readback_desc_id; audit.replay_tag=t.second_result_readback_tag;
+                out.second_tmem_retire_probe=true;
+            }
+            if(pay && !out.adapter_fault) {
+                out.paid_second_tmem_retire=report; audit.public_paid_cycle=cycle;
+                out.second_tmem_retire_fault_retired=faulted || saw_fault;
+            } else if(report && !out.adapter_fault) {
+                held=report; ++out.held_second_tmem_retire_samples;
+            }
+        }
+        out.second_tmem_retire_timed_out=!out.paid_second_tmem_retire && out.cycles>=budget && !out.adapter_fault;
+        out.adapter_fault|=!out.paid_second_tmem_retire;
+        // No third setup, host or repeat close, even after a settled empty
+        // witness. Drive the real existing public channels with separate
+        // ready held high so mere absence of a host pay cannot hide VALID.
+        for(unsigned i=0;i<4 && out.cycles<budget && !out.adapter_fault;++i) {
+            drive_second_tmem_retire(t,paid,paid.prepare_id,true);
+            t.prepare_valid=1; t.prepare_id=paid.prepare_id+1;
+            t.second_host_cmd_valid=1; t.second_host_result_ready=1;
+            t.second_tmem_retire_rsp_ready=1;
+            drive_phy(t,media);t.eval();observe_scope();
+            if(t.second_tmem_retire_reuse_witness && !audit.reuse_cycle) audit.reuse_cycle=out.cycles+1;
+            const bool no_setup=!t.prepare_ready && !t.prepare_rsp_valid && !t.allocation_live;
+            const bool no_host=!t.host_result_valid && !t.second_host_result_valid && !t.second_host_cmd_ready;
+            const bool no_close=!t.second_tmem_retire_cmd_ready && !t.second_tmem_retire_rsp_valid;
+            out.adapter_fault|=!no_setup || !no_host || !no_close || !tmem_prior_quiet(t)
+                || native_second_stock_present(t) || t.second_tmem_lower_cmd_take || t.second_tmem_lower_rsp_take;
+            advance_host_edge(t,media,out,sample_phy(t));
+            if(!out.adapter_fault) {
+                ++audit.third_setup_blocked; ++audit.third_host_blocked; ++audit.repeat_retire_blocked;
+            }
+        }
+        out.adapter_fault|=audit.repeat_retire_blocked!=4;
+        if(request_probe) {
+            out.adapter_fault|=!out.second_tmem_retire_probe || !out.second_tmem_retire_fault_retired
+                || audit.replay_denied!=1 || audit.replay_probe_cycle<=audit.lower_cmd_cycle
+                || audit.row_fault_cycle!=audit.replay_probe_cycle+1 || audit.retire.size!=4
+                || audit.retire.samples[0].cycle!=audit.replay_probe_cycle
+                || audit.retire.samples[1].cycle!=audit.row_fault_cycle
+                || audit.lower_paid_cycle<=audit.retire.samples[3].cycle || audit.lower_status!=0
+                || audit.lower_stock_seen!=3 || audit.public_paid_cycle<=audit.lower_paid_cycle;
+        } else {
+            out.adapter_fault|=audit.replay_probe_cycle || audit.replay_denied || audit.row_fault_cycle;
+        }
+    }
+
+    drive_second_tmem_retire(t,paid,paid.prepare_id,false);t.eval();observe_scope();
+    const auto& after=media.stats();
+    audit.phy_reads=after.read_commands-before.read_commands;
+    audit.phy_writes=after.write_commands-before.write_commands;
+    audit.phy_paid=after.paid_completions-before.paid_completions;
+    audit.fenced=t.second_tmem_retire_fenced; audit.stock_empty=t.second_tmem_retire_stock_empty;
+    audit.reuse=t.second_tmem_retire_reuse_witness; audit.allocation_live=t.allocation_live;
+    audit.lease_confirmed=t.second_stock_lease_confirmed;
+    const bool fault=out.second_tmem_retire_fault_retired || out.second_tmem_retire_alias_denied;
+    out.adapter_fault|=!media.idle() || !tmem_prior_quiet(t) || t.second_tmem_retire_cmd_ready || t.second_tmem_retire_rsp_valid
+        || audit.phy_reads || audit.phy_writes || audit.phy_paid || after.committed_writes!=before.committed_writes
+        || audit.raw_access_samples || audit.native_lease_fault_samples
+        || (t.protocol_fault && !fault) || (fault && audit.reuse)
+        || (audit.reuse && audit.reuse_cycle<=audit.public_paid_cycle)
+        || (!fault && (!audit.fenced || !audit.stock_empty || !audit.reuse || audit.allocation_live || audit.lease_confirmed));
 }
 #endif
 
@@ -1477,6 +1721,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     // The selected HDL codec is fixed at build time. Reject a different
     // descriptor before constructing any simulated endpoint or clock.
     if(!selectable_frame_codec() && check.codec!=configured_frame_codec()) return out;
+    const bool tmem_probe=scenario==MediaScenario::stale_second_tmem_cookie
+        || scenario==MediaScenario::stale_readback_after_second_tmem_booking;
+#ifndef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+    if(tmem_probe || (second && second->retire_tmem)) return out;
+#else
+    if((tmem_probe && (!second || !second->retire_tmem)) ||
+       (second && second->retire_tmem && (!second->deliver_result || slot!=DestinationSlot::primary))) return out;
+#endif
     const bool host_probe=scenario==MediaScenario::stale_second_host_tag ||
         scenario==MediaScenario::stale_readback_while_second_host_held;
 #ifndef AIGPU_DXA_SECOND_HOST_RESULT
@@ -1589,6 +1841,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.second_host_cmd_valid=0; t.second_host_cmd_epoch=0; t.second_host_cmd_prepare_id=0;
     t.second_host_cmd_desc=0; t.second_host_cmd_install_tag=0; t.second_host_cmd_write_tag=0;
     t.second_host_cmd_read_tag=0; t.second_host_cmd_close_tag=0; t.second_host_result_ready=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+    t.second_tmem_retire_cmd_valid=0; t.second_tmem_retire_cmd_epoch=0; t.second_tmem_retire_cmd_prepare_id=0;
+    t.second_tmem_retire_cmd_desc=0; t.second_tmem_retire_cmd_region=0; t.second_tmem_retire_cmd_owner=0;
+    t.second_tmem_retire_rsp_ready=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -1725,6 +1982,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         }
         if(payload_take) {
             ++out.paid_result_packets;
+            out.first_host_paid_cycle=out.cycles;
             held_payload.reset();
             if(client->receive_result(*payload)) out.delivered_result=payload;
         } else if(payload) {
@@ -1841,7 +2099,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #endif
 #ifdef AIGPU_DXA_SECOND_STOCK_LEASE
     if(out.paid_rearmed_boot && out.paid_lease_retire && !out.adapter_fault)
-        run_second_stock_lease(t,media,out,hold_cycles,budget);
+        run_second_stock_lease(t,media,out,hold_cycles,budget,second && second->retire_tmem);
 #endif
 #ifdef AIGPU_DXA_SECOND_IMPORT
     if(second && out.paid_second_stock_lease && !out.adapter_fault)
@@ -1898,6 +2156,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
        && out.paid_second_write_close->cfg_status==1)
         run_second_host(t,media,out,scenario,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+    if(second && second->retire_tmem && out.paid_second_host && out.paid_lease_retire && out.paid_second_result_readback
+       && !out.second_host_fault_retired && !out.adapter_fault)
+        run_second_tmem_retire(t,media,out,scenario,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -1911,7 +2174,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
     out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out || out.second_guarded_write_timed_out
-        || out.second_guarded_verify_timed_out || out.second_write_close_timed_out || out.second_host_timed_out;
+        || out.second_guarded_verify_timed_out || out.second_write_close_timed_out || out.second_host_timed_out || out.second_tmem_retire_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
@@ -1957,6 +2220,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_HOST_RESULT
     if(out.outcome==Outcome::complete && second && second->deliver_result &&
        (!out.paid_second_host || out.second_host_alias_denied || out.second_host_fault_retired))
+        out.outcome=Outcome::protocol_fault;
+#endif
+#ifdef AIGPU_DXA_SECOND_TMEM_LEASE_RETIRE
+    if(out.outcome==Outcome::complete && second && second->retire_tmem &&
+       (!out.paid_second_tmem_retire || out.second_tmem_retire_alias_denied || out.second_tmem_retire_fault_retired))
         out.outcome=Outcome::protocol_fault;
 #endif
     t.final();

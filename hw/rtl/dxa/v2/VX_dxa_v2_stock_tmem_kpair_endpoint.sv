@@ -8,7 +8,9 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     import VX_dxa_v2_tmem_shared_ports_pkg::*;
 #(
     parameter bit ENABLE_LEASE_RELEASE = 1'b0,
-    parameter bit EXPORT_WRITE_ORIGIN = 1'b0
+    parameter bit EXPORT_WRITE_ORIGIN = 1'b0,
+    parameter bit EXPORT_LEASE_EVIDENCE = 1'b0,
+    parameter bit REGISTER_RETIRE_REQUEST_DIAGNOSTIC = 1'b0
 ) (
     input  wire clk, reset,
     input  wire prepare_valid,
@@ -44,7 +46,14 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     output wire retire_rsp_valid,
     input wire retire_rsp_ready,
     output wire [31:0] retire_rsp_id,
-    output wire [1:0] retire_rsp_status, retire_rsp_stock_seen
+    output wire [1:0] retire_rsp_status, retire_rsp_stock_seen,
+    // Passive witness of the existing bounded allocator, never a command path.
+    output wire native_alloc_take,
+    output wire [2:0] native_alloc_op,
+    output wire tmem_alloc_req_t native_alloc_req,
+    output wire tmem_alloc_rsp_t native_alloc_rsp,
+    output wire native_alloc_query_valid,
+    output wire tmem_region_entry_t native_alloc_query_entry
 );
     localparam logic [TMEM_REGION_ID_W-1:0] REGION_ID = TMEM_REGION_ID_W'(1);
     localparam logic [4:0] OWNER_WARP = 5'd2;
@@ -59,6 +68,12 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     tmem_alloc_req_t alloc_req;
     tmem_alloc_rsp_t stock_alloc_rsp;
     tmem_region_entry_t stock_query_entry;
+    assign native_alloc_take = EXPORT_LEASE_EVIDENCE && stock_alloc_valid && stock_alloc_ready;
+    assign native_alloc_op = native_alloc_take ? alloc_op : '0;
+    assign native_alloc_req = native_alloc_take ? alloc_req : '0;
+    assign native_alloc_rsp = EXPORT_LEASE_EVIDENCE ? stock_alloc_rsp : '0;
+    assign native_alloc_query_valid = EXPORT_LEASE_EVIDENCE && stock_query_valid;
+    assign native_alloc_query_entry = native_alloc_query_valid ? stock_query_entry : '0;
 
     wire [TMEM_NUM_BANKS-1:0][TMEM_BANK_ADDR_W-1:0] observed_addr;
     wire [TMEM_NUM_BANKS-1:0][63:0] observed_data;
@@ -75,7 +90,10 @@ module VX_dxa_v2_stock_tmem_kpair_endpoint
     wire [(TMEM_NUM_BANKS-8)*64-1:0] unused_off_scope_data =
         observed_data[TMEM_NUM_BANKS-1:8];
 
-    VX_dxa_v2_tmem_kpair_lease #(.ENABLE_RELEASE(ENABLE_LEASE_RELEASE)) u_lease (
+    VX_dxa_v2_tmem_kpair_lease #(
+        .ENABLE_RELEASE(ENABLE_LEASE_RELEASE),
+        .REGISTER_RETIRE_REQUEST_DIAGNOSTIC(REGISTER_RETIRE_REQUEST_DIAGNOSTIC)
+    ) u_lease (
         .clk, .reset, .independent_fault(deadlock_fault || bounds_fault),
         .prepare_valid, .prepare_ready, .prepare_id, .prepare_rsp_valid, .prepare_rsp_ready,
         .prepare_rsp_id, .prepare_rsp_status, .prepare_rsp_stock_seen,

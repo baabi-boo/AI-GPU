@@ -40,27 +40,37 @@ def get_sources(home):
     return build_tools["h"], oracle["independent_i32"], oracle["encode_hbm_beat"], read["decode_clean_hbm_beat"], read["parse_events"], raw["cases_for"]
 
 
-def verify_build(exe, path, on, sha, home):
+def verify_build(exe, path, on, sha, home, second_tmem=False):
     with exe.open("rb") as stream:
         need(stream.read(4) == b"\x7fELF", "expected native ELF")
     meta = json.loads(path.read_text())
+    need(not second_tmem or on, "retirement requires native host-result support")
     roles = meta["ordered_rtl"]
+    manifest = home / "product-rtl.json"
+    guards = runpy.run_path(str(home / "test_dxa_cold_kpair_second_result_verify.py"))
+    retire_extra = guards["second_tmem_role_extra"](meta, manifest, sha, enabled=second_tmem)
+    if not on:
+        guards["inert_second_host_role"](meta, manifest, sha, retire_extra=retire_extra)
     names = {"verilator-version", "product-translate", "compile-dxa_cold_kpair_client",
              "compile-dxa_cold_kpair_sim_runner", "compile-dxa_cold_kpair_sim_main",
              "compile-dxa_hbm_phy_media", "compile-product-rtl", "model-members", "runtime-members", "link"}
     need(meta.get("second_host_result", False) is on and meta.get("second_result_write_close") is True
          and meta.get("second_result_verify") is True and meta["elf_sha256"] == sha(exe)
          and meta["manifest_sha256"] == sha(home / "product-rtl.json")
-         and len(roles) == len(set(roles)) == 128 and len(meta["actual_opens"]) == 134
+         and len(roles) == len(set(roles)) == 128 + retire_extra and len(meta["actual_opens"]) == 134 + retire_extra
          and any(role.endswith("/VX_dxa_v2_second_paid_host_result_owner.sv") for role in roles)
          and set(meta["commands"]) == names and all(x["exit_code"] == 0 for x in meta["commands"].values())
          and len(meta["source_head"]) == len(meta["source_tree"]) == 40, "wrong source, receipt or complete build closure")
-    argv = meta["commands"]["product-translate"]["argv"]
-    macro = "-DAIGPU_DXA_SECOND_HOST_RESULT=1"
-    need(("-GENABLE_SECOND_HOST_RESULT=1'b1" in argv) is on and
-         (macro in meta["commands"]["compile-dxa_cold_kpair_sim_runner"]["argv"]) is on and
-         (macro in meta["commands"]["compile-dxa_cold_kpair_sim_main"]["argv"]) is on,
-         "compiled feature flag disagrees with build receipt")
+    g, d = "-GENABLE_SECOND_HOST_RESULT", "-DAIGPU_DXA_SECOND_HOST_RESULT"
+    compiler_stages = {
+        "compile-dxa_cold_kpair_client", "compile-dxa_cold_kpair_sim_runner",
+        "compile-dxa_cold_kpair_sim_main", "compile-dxa_hbm_phy_media",
+    }
+    for stage, entry in meta["commands"].items():
+        switches = [arg for arg in entry["argv"] if arg.split("=", 1)[0] in {g, d}]
+        expected = [g + "=1'b1"] if on and stage == "product-translate" else (
+            [d + "=1"] if on and stage in compiler_stages else [])
+        need(switches == expected, "compiled host-result flag disagrees with build receipt: " + stage)
     if on:
         expected_headers = {str(Path("sim/common/dxa_cold_kpair") / name): sha(home / name) for name in
                             ("dxa_cold_kpair_second_host_frame.h", "dxa_cold_kpair_sim_runner.h")}

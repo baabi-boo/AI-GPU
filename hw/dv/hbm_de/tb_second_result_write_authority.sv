@@ -29,7 +29,7 @@ module tb_second_result_write_authority;
     logic [63:0] dest_grant_base,dest_grant_end;
     int checks=0;
 
-    VX_dxa_v2_second_result_write_authority dut (.*);
+    VX_dxa_v2_second_result_write_authority dut (.lease_retire_take(1'b0), .*);
 
     task automatic ck(input logic ok,input string explanation);
         if(ok!==1'b1) $fatal(1,"%0d: %s",checks,explanation);

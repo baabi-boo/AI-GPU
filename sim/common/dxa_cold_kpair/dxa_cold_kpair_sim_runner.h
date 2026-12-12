@@ -4,6 +4,7 @@
 
 #include "experimental/dxa_cold_kpair_client.h"
 #include "../dxa_guarded/dxa_hbm_phy_media.h"
+#include "dxa_cold_kpair_second_tmem_evidence.h"
 
 #include <array>
 #include <cstddef>
@@ -15,7 +16,8 @@ namespace vortex::dxa::cold_kpair::sim {
 enum class MediaScenario { clean, fail_destination_write, fail_second_destination_write,
                            stale_readback_at_write_booking, stale_readback_after_write_phy,
                            fail_second_destination_read, stale_second_verify_tag, stale_readback_at_write_close,
-                           stale_second_host_tag, stale_readback_while_second_host_held };
+                           stale_second_host_tag, stale_readback_while_second_host_held,
+                           stale_second_tmem_cookie, stale_readback_after_second_tmem_booking };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
@@ -43,6 +45,7 @@ struct SecondImportCase {
     bool verify_result=false;
     bool close_result_write=false;
     bool deliver_result=false;
+    bool retire_tmem=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -173,6 +176,28 @@ struct SecondHostAudit {
     unsigned replay_blocked=0;
     bool read_revoke_paid=false, write_revoke_paid=false, write_close_paid=false, allocation_live=false;
 };
+struct SecondTmemRetireReceipt {
+    std::uint32_t epoch, prepare_id;
+    std::uint8_t desc, region, owner, status, stock_seen;
+    bool lower_paid;
+    bool operator==(const SecondTmemRetireReceipt& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && desc==b.desc && region==b.region && owner==b.owner
+            && status==b.status && stock_seen==b.stock_seen && lower_paid==b.lower_paid;
+    }
+};
+struct SecondTmemRetireAudit {
+    NativeSecondStockTrace setup, retire;
+    std::uint32_t setup_cmd_cycle=0, setup_paid_cycle=0, cmd_cycle=0, lower_cmd_cycle=0, lower_paid_cycle=0,
+        public_paid_cycle=0, reuse_cycle=0;
+    std::uint32_t lower_cmd_id=0, lower_rsp_id=0;
+    std::uint32_t replay_probe_cycle=0, row_fault_cycle=0, replay_epoch=0, replay_prepare_id=0, stale_cookie=0;
+    std::uint8_t lower_status=0, lower_stock_seen=0, replay_desc=0, replay_tag=0;
+    std::uint64_t phy_reads=0, phy_writes=0, phy_paid=0;
+    unsigned repeat_retire_blocked=0, third_setup_blocked=0, third_host_blocked=0;
+    unsigned replay_denied=0, stale_cookie_denied=0, native_lease_fault_samples=0, raw_access_samples=0;
+    bool fresh_cookie_ready=false;
+    bool fenced=false, stock_empty=false, reuse=false, allocation_live=false, lease_confirmed=false;
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -251,6 +276,12 @@ struct RunResult {
     bool second_host_accepted=false, second_host_timed_out=false, second_host_alias_denied=false;
     bool second_host_probe=false, second_host_fault_retired=false;
     SecondHostAudit second_host_audit{};
+    std::uint32_t first_host_paid_cycle=0, second_host_paid_cycle=0;
+    std::optional<SecondTmemRetireReceipt> paid_second_tmem_retire;
+    SecondTmemRetireAudit second_tmem_retire_audit{};
+    unsigned held_second_tmem_retire_samples=0;
+    bool second_tmem_retire_accepted=false, second_tmem_retire_timed_out=false, second_tmem_retire_alias_denied=false;
+    bool second_tmem_retire_probe=false, second_tmem_retire_fault_retired=false;
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

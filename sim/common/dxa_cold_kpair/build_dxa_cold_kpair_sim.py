@@ -27,7 +27,7 @@ def git(root,*args):
     return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False,second_result_readback=False,second_result_auth=False,second_result_write=False,second_result_verify=False,second_result_write_close=False,second_host_result=False):
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False,second_result_readback=False,second_result_auth=False,second_result_write=False,second_result_verify=False,second_result_write_close=False,second_host_result=False,second_tmem_lease_retire=False):
     commands={}
     def run(name,args,limit=180):
         encoded=list(map(str,args))
@@ -55,7 +55,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         if not p.is_relative_to(source/RTL) or p.resolve(strict=True)!=p or h(p)!=digest:
             raise ValueError("changed product HDL role: "+name)
         ordered.append(p)
-    if len(ordered)!=128 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
+    if len(ordered)!=129 or len(set(ordered))!=len(ordered) or ordered[-1].stem!=TOP:
         raise ValueError("wrong product HDL closure")
     if h(source/PRIOR)!=PRIOR_SHA:
         raise ValueError("changed split-Verilator recipe")
@@ -143,6 +143,11 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             raise ValueError("second host result needs the exact paid second guarded WRITE close")
         parameters.append("-GENABLE_SECOND_HOST_RESULT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_HOST_RESULT=1")
+    if second_tmem_lease_retire:
+        if not second_host_result:
+            raise ValueError("second TMEM lease retirement requires the paid second host result")
+        parameters.append("-GENABLE_SECOND_TMEM_LEASE_RETIRE=1'b1")
+        host_definitions.append("-DAIGPU_DXA_SECOND_TMEM_LEASE_RETIRE=1")
     if second_slot:
         parameters.append("-GENABLE_SECOND_RESULT_SLOT=1'b1")
         host_definitions.append("-DAIGPU_DXA_SECOND_SLOT=1")
@@ -254,6 +259,10 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
         receipt["second_host_result"]=True
         egress_headers=[SIM/"dxa_cold_kpair_second_host_frame.h",SIM/"dxa_cold_kpair_sim_runner.h"]
         receipt["second_host_egress_headers"]={str(path):h(source/path) for path in egress_headers}
+    if second_tmem_lease_retire:
+        receipt["second_tmem_lease_retire"]=True
+        evidence_header=SIM/"dxa_cold_kpair_second_tmem_evidence.h"
+        receipt["second_tmem_evidence_header"]={str(evidence_header):h(source/evidence_header)}
     (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
     print(exe)
 
@@ -282,10 +291,11 @@ def main():
     p.add_argument("--second-result-verify",action="store_true",help="verify and revoke one second guarded read-only result window")
     p.add_argument("--second-result-write-close",action="store_true",help="retire the distinct second stock WRITE-only window")
     p.add_argument("--second-host-result",action="store_true",help="enable separate second host packet after the native write revoke")
+    p.add_argument("--second-tmem-lease-retire",action="store_true",help="enable observed second DEALLOC and independently verified empty QUERY")
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback,a.second_result_readback,a.second_result_auth,a.second_result_write,a.second_result_verify,a.second_result_write_close,a.second_host_result)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback,a.second_result_readback,a.second_result_auth,a.second_result_write,a.second_result_verify,a.second_result_write_close,a.second_host_result,a.second_tmem_lease_retire)
 
 
 if __name__=="__main__":

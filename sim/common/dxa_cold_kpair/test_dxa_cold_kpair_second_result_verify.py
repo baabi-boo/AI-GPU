@@ -52,7 +52,51 @@ def no_event_fields(event, schema, exceptions=None):
 
 
 
-def inert_second_host_role(build, manifest, sha):
+def second_tmem_role_extra(build, manifest, sha, *, enabled=False):
+    """A later retirement role is either absent or the exact ordered extension."""
+    rtl = "hw/rtl/dxa/v2/"
+    close = rtl + "VX_dxa_v2_second_guarded_result_write_close_owner.sv"
+    host = rtl + "VX_dxa_v2_second_paid_host_result_owner.sv"
+    retire = rtl + "VX_dxa_v2_second_paid_tmem_lease_retire_owner.sv"
+    top = rtl + "VX_dxa_v2_guarded_cold_kpair_tile.sv"
+    short_g = "-GENABLE_SECOND_TMEM_LEASE_RETIRE"
+    short_d = "-DAIGPU_DXA_SECOND_TMEM_LEASE_RETIRE"
+    host_compiles = {
+        "compile-dxa_cold_kpair_client", "compile-dxa_cold_kpair_sim_runner",
+        "compile-dxa_cold_kpair_sim_main", "compile-dxa_hbm_phy_media",
+    }
+    commands = build["commands"]
+    need(build.get("second_tmem_lease_retire", False) is enabled
+         and ("second_tmem_evidence_header" in build) is enabled
+         and (not enabled or host_compiles <= commands.keys() and "product-translate" in commands),
+         "wrong native retirement receipt/ABI scope")
+    for stage, command in commands.items():
+        switches = [arg for arg in command["argv"] if arg.split("=", 1)[0] in {short_g, short_d}]
+        expected = []
+        if enabled and stage == "product-translate":
+            expected = [short_g + "=1'b1"]
+        elif enabled and stage in host_compiles:
+            expected = [short_d + "=1"]
+        need(switches == expected, "wrong or duplicate native retirement feature switch for " + stage)
+    roles = build["ordered_rtl"]
+    if retire not in roles:
+        need(not enabled, "missing enabled retirement source role")
+        return 0
+    roster = json.loads(manifest.read_text())
+    need(len(roles) == len(set(roles)) == 129 and len(build["actual_opens"]) == 135
+         and roles[-4:] == [close, host, retire, top] and roles == [name for name, _ in roster]
+         and build["manifest_sha256"] == sha(manifest),
+         "retirement role must be the exact ordered product-manifest extension")
+    need(all([got for opened, got in build["actual_opens"].items() if opened.endswith("/" + name)] == [want]
+             for name, want in roster), "actual opened role bytes differ from the retirement product manifest")
+    if enabled:
+        h = manifest.with_name("dxa_cold_kpair_second_tmem_evidence.h")
+        expected = {"sim/common/dxa_cold_kpair/" + h.name: sha(h)}
+        need(build["second_tmem_evidence_header"] == expected, "unbound exact native retirement evidence header")
+    return 1
+
+
+def inert_second_host_role(build, manifest, sha, *, retire_extra=0):
     rtl = "hw/rtl/dxa/v2/"
     host = rtl + "VX_dxa_v2_second_paid_host_result_owner.sv"
     close = rtl + "VX_dxa_v2_second_guarded_result_write_close_owner.sv"
@@ -65,7 +109,8 @@ def inert_second_host_role(build, manifest, sha):
     if host not in roles:
         return 0
     roster = json.loads(manifest.read_text())
-    need(roles.count(host) == 1 and roles[-3:] == [close, host, top]
+    tail = [close, host] + ([rtl + "VX_dxa_v2_second_paid_tmem_lease_retire_owner.sv"] if retire_extra else []) + [top]
+    need(roles.count(host) == 1 and roles[-len(tail):] == tail
          and roles == [name for name, _ in roster] and build["manifest_sha256"] == sha(manifest),
          "optional inert host role must be the exact ordered product-manifest extension")
     need(all([got for opened, got in build["actual_opens"].items() if opened.endswith("/" + name)] == [want]
@@ -94,13 +139,19 @@ def main():
               "compile-dxa_hbm_phy_media", "compile-product-rtl", "model-members", "runtime-members", "link"}
     # A later optional write-close role remains inert in the P242 profile.
     close_roles = [role for role in roles if role.endswith("/VX_dxa_v2_second_guarded_result_write_close_owner.sv")]
-    host_extra = inert_second_host_role(build, home / "product-rtl.json", sha)
+    manifest = home / "product-rtl.json"
+    retire_extra = second_tmem_role_extra(build, manifest, sha)
+    host_extra = inert_second_host_role(build, manifest, sha, retire_extra=retire_extra)
+    close_switches = {"-GENABLE_SECOND_RESULT_WRITE_CLOSE", "-DAIGPU_DXA_SECOND_RESULT_WRITE_CLOSE"}
+    need(not any(arg.split("=", 1)[0] in close_switches
+                 for cmd in build["commands"].values() for arg in cmd["argv"]),
+         "verification requires compiled-out result write close")
     need(len(close_roles) <= 1 and not build.get("second_result_write_close")
          and build.get("second_result_verify") is True and build.get("second_result_write") is True
-         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles) + host_extra
+         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles) + host_extra + retire_extra
          and any(x.endswith("/VX_dxa_v2_second_verify_lane_handoff.sv") for x in roles)
          and any(x.endswith("/VX_dxa_v2_second_guarded_result_verify_owner.sv") for x in roles)
-         and len(build["actual_opens"]) == 132 + len(close_roles) + host_extra and len(build["source_head"]) == len(build["source_tree"]) == 40
+         and len(build["actual_opens"]) == 132 + len(close_roles) + host_extra + retire_extra and len(build["source_head"]) == len(build["source_tree"]) == 40
          and set(build["commands"]) == stages and all(stage["exit_code"] == 0 for stage in build["commands"].values()),
          "build receipt does not bind this exact verification model and executable")
     with exe.open("rb") as stream:

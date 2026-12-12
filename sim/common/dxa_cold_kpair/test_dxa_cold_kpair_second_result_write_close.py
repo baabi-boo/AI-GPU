@@ -41,7 +41,8 @@ def main():
                  "compile-dxa_cold_kpair_sim_runner", "compile-dxa_cold_kpair_sim_main",
                  "compile-dxa_hbm_phy_media", "compile-product-rtl", "model-members", "runtime-members", "link"}
         commands = data["commands"]
-        host_extra = verifier["inert_second_host_role"](data, manifest, sha)
+        retire_extra = verifier["second_tmem_role_extra"](data, manifest, sha)
+        host_extra = verifier["inert_second_host_role"](data, manifest, sha, retire_extra=retire_extra)
         marker = "-GENABLE_SECOND_RESULT_WRITE_CLOSE=1'b1"
         host_marker = "-DAIGPU_DXA_SECOND_RESULT_WRITE_CLOSE=1"
         need(data.get("second_result_write_close", False) is enabled
@@ -52,8 +53,8 @@ def main():
              and re.fullmatch(r"[a-f0-9]{40}", data["source_head"])
              and re.fullmatch(r"[a-f0-9]{40}", data["source_tree"])
              and data["elf_sha256"] == sha(program) and data["manifest_sha256"] == sha(manifest)
-             and data["ordered_rtl"] == role_names and len(role_names) == len(set(role_names)) == 127 + host_extra
-             and len(data["actual_opens"]) == 133 + host_extra and set(commands) == names
+             and data["ordered_rtl"] == role_names and len(role_names) == len(set(role_names)) == 127 + host_extra + retire_extra
+             and len(data["actual_opens"]) == 133 + host_extra + retire_extra and set(commands) == names
              and all(command["exit_code"] == 0 for command in commands.values())
              and (marker in commands["product-translate"]["argv"]) is enabled
              and all((host_marker in commands["compile-" + name]["argv"]) is enabled
