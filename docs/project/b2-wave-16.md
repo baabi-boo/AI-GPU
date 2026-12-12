@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P245 release tree has 142,124 verified
-production lines and 329,871 separate verification lines. The configured
-second modeled tensor-memory retirement proof ran at [`47b027a`](https://github.com/baabi-boo/AI-GPU/commit/47b027a7df19e5c4d685a2222e44f4d48acfbf7a). The earlier
+Wave 16 is **in progress**. This P246 release tree has 143,988 verified
+production lines and 331,687 separate verification lines. The configured
+paired second modeled source-window proof ran at [`e915253`](https://github.com/baabi-boo/AI-GPU/commit/e915253a19d17d2c3ae45cb45a05502bb7ffe9b1). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P246: Install and close the paired second modeled source windows
+
+The [paired second source windows](evidence/b2-wave-16/w16-dxa-cold-second-source-windows.json) paid two READ-only stock installs on the original reader slots before the second import took. Actual source reads delivered the exact input bytes. Both separate stock disables paid after the healthy modeled P245 retirement and empty witness. The existing later result media error still withheld retirement and source closure. The 64-byte first-only output and the explicit 200-byte pair stayed byte-identical. No third generation, additional host result, or physical memory qualification was established. See [the exact replay and scope](dxa-cold-second-source-windows.md).
 
 ## P245: Retire the paid second modeled TMEM lease
 
