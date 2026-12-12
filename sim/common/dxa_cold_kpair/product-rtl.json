@@ -504,7 +504,11 @@
     "ea00f22d85a32b377beaf9236da9ad0d80d8d6ab06fb3b55dc1285f2119fdfe1"
   ],
   [
+    "hw/rtl/dxa/v2/VX_dxa_v2_second_paid_host_result_owner.sv",
+    "901f9688cc1b0e8bfa09d40b8426e7699e38b50c044219f51647a8ab0d75f671"
+  ],
+  [
     "hw/rtl/dxa/v2/VX_dxa_v2_guarded_cold_kpair_tile.sv",
-    "3e50ec3030622ff7030ac78971b3e414f70066d1be4bfe4581df000873980252"
+    "f7781541a473296cff52b6657bb89408d1f0d266754b3df716a215b7c9ffda50"
   ]
 ]

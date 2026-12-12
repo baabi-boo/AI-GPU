@@ -1232,6 +1232,171 @@ void run_second_result_write_close(Tile& t,backend::PhyMedia& media,RunResult& o
 }
 #endif
 
+#ifdef AIGPU_DXA_SECOND_HOST_RESULT
+void drive_second_host(Tile& t,const SecondGuardedWriteCloseReceipt& close,bool valid,
+                       std::uint8_t presented_close_tag) {
+    t.clk=0; drive_command(t,{}); drive_responses(t,{});
+    t.host_result_ready=0;
+    t.second_host_cmd_valid=valid; t.second_host_cmd_epoch=close.epoch;
+    t.second_host_cmd_prepare_id=close.prepare_id; t.second_host_cmd_desc=close.desc;
+    t.second_host_cmd_install_tag=close.install_tag; t.second_host_cmd_write_tag=close.write_tag;
+    t.second_host_cmd_read_tag=close.read_tag; t.second_host_cmd_close_tag=presented_close_tag;
+    t.second_host_result_ready=0;
+}
+
+bool second_host_scope(const Tile& t,const SecondGuardedWriteCloseReceipt& close) {
+    return t.allocation_live && t.second_stock_lease_confirmed && t.second_stock_lease_boot_id==close.epoch
+        && t.second_stock_lease_prepare_id==close.prepare_id && t.write_close_complete
+        && t.second_result_write_close_fenced && t.second_result_write_close_complete
+        && !t.dest_grant_live && !t.second_dest_grant_live;
+}
+
+bool second_host_prior_quiet(const Tile& t) {
+    return !t.host_result_valid && !t.lease_retire_rsp_valid && !t.second_tile_valid
+        && !t.second_write_rsp_valid && !t.second_result_readback_ready && !t.second_result_readback_rsp_valid
+        && !t.second_auth_rsp_valid && !t.second_result_write_ready && !t.second_result_write_rsp_valid
+        && !t.second_result_verify_ready && !t.second_result_verify_rsp_valid && !t.second_result_verify_cfg_paid
+        && !t.second_result_write_close_ready && !t.second_result_write_close_rsp_valid
+        && !t.second_result_write_close_actual_revoke && !t.second_result_write_close_cfg_paid;
+}
+
+bool no_data_pins(const PhyEdge& edge) {
+    for(const auto& payment:edge.payments)
+        if(payment) return false;
+    for(const auto& cmd:edge.accepts)
+        if(cmd && (cmd->op==backend::PhyOp::read || cmd->op==backend::PhyOp::write)) return false;
+    return true;
+}
+
+void advance_host_edge(Tile& t,backend::PhyMedia& media,RunResult& out,const PhyEdge& edge) {
+    t.clk=1; t.eval(); ++out.cycles;
+    const bool good=commit_phy(edge,media);
+    const bool advanced=media.advance();
+    out.adapter_fault|=!good || !advanced || !no_data_pins(edge);
+}
+
+void run_second_host(Tile& t,backend::PhyMedia& media,RunResult& out,MediaScenario scenario,
+                     unsigned hold_cycles,std::uint32_t budget) {
+    const auto& close=*out.paid_second_write_close;
+    const auto& verify=*out.paid_second_guarded_verify;
+    const auto& row=*out.paid_second_result_readback;
+    const auto before=media.stats();
+    auto& audit=out.second_host_audit;
+    // Independent runner bindings: check the actual preceding CFG payments
+    // and native raw READ return before ever driving a second host request.
+    const auto& read_close=out.second_verify_cfg_revoke;
+    const auto& write_close=out.second_write_cfg_revoke;
+    const auto& native_read=out.second_verify_phy_return;
+    audit.read_revoke_paid=read_close && read_close->status==1 && read_close->tag==(verify.read_tag^0x20u)
+        && !read_close->enable && !read_close->allow_read && !read_close->allow_write && !read_close->base && !read_close->end;
+    audit.write_revoke_paid=write_close && write_close->status==1 && write_close->tag==close.close_tag
+        && !write_close->enable && !write_close->allow_read && !write_close->allow_write && !write_close->base && !write_close->end;
+    audit.write_close_paid=close.status==0 && close.cfg_paid && close.cfg_status==1
+        && close.base==secondary_destination && close.end==secondary_destination+beat_bytes
+        && close.close_tag==(close.install_tag^0x3du);
+    out.adapter_fault|=!(audit.read_revoke_paid && audit.write_revoke_paid && audit.write_close_paid)
+        || !out.second_write_close_audit.allocation_live || out.second_write_close_audit.host_packets!=0
+        || !out.delivered_result || out.paid_result_packets!=1 || out.delivered_result->epoch==close.epoch
+        || out.delivered_result->dst!=destination || !media.idle() || !native_read || native_read->media_error
+        || !out.second_write_phy_codeword || native_read->read_codeword!=*out.second_write_phy_codeword
+        || verify.epoch!=close.epoch || verify.prepare_id!=close.prepare_id || verify.desc!=close.desc
+        || verify.write_tag!=close.write_tag || verify.read_tag!=close.read_tag || verify.destination!=close.base
+        || verify.payload!=row.bytes || verify.verified_bytes!=beat_bytes || verify.corrected
+        || !(verify.install_paid && verify.read_paid && verify.revoke_paid && verify.read_status==0 && verify.status==0);
+    const SecondHostPacket expected{close.epoch,close.prepare_id,close.base,close.desc,close.install_tag,
+                                   close.write_tag,close.read_tag,close.close_tag,verify.payload};
+    const bool stale=scenario==MediaScenario::stale_second_host_tag;
+    const bool probe=scenario==MediaScenario::stale_readback_while_second_host_held;
+    const unsigned minimum_hold=probe && hold_cycles<4 ? 4u : hold_cycles;
+
+    drive_second_host(t,close,false,close.close_tag); drive_phy(t,media); t.eval();
+    out.adapter_fault|=!t.second_host_cmd_ready || t.second_host_result_valid || t.protocol_fault
+        || t.second_host_result_protocol_fault || !second_host_scope(t,close) || !second_host_prior_quiet(t);
+    if(stale) {
+        const auto bad_tag=std::uint8_t(close.close_tag^0x80u);
+        for(unsigned sample=0; sample<4 && out.cycles<budget && !out.adapter_fault;++sample) {
+            drive_second_host(t,close,true,bad_tag);
+            drive_phy(t,media);t.eval();
+            out.adapter_fault|=t.second_host_cmd_ready || t.second_host_result_valid || !second_host_prior_quiet(t);
+            advance_host_edge(t,media,out,sample_phy(t));
+            if(t.second_host_result_protocol_fault && t.protocol_fault && !out.adapter_fault)
+                out.second_host_alias_denied=true;
+        }
+        out.adapter_fault|=!out.second_host_alias_denied || t.second_host_result_valid;
+    } else {
+        bool observed_fault=false;
+        while(out.cycles<budget && !out.adapter_fault && !out.paid_second_host) {
+            drive_second_host(t,close,!out.second_host_accepted,close.close_tag);
+            // Exercise a real retired public P239 owner once the dedicated
+            // host VALID was seen stalled; no fake lower reply/fault pin.
+            const bool late_probe=probe && out.sampled_second_host && !out.second_host_probe;
+            t.second_result_readback_valid=late_probe || out.second_host_probe;
+            t.second_result_readback_epoch=row.epoch; t.second_result_readback_prepare_id=row.prepare_id;
+            t.second_result_readback_desc_id=row.desc; t.second_result_readback_tag=row.tag;
+            drive_phy(t,media); t.eval();
+            const bool take=t.second_host_cmd_valid && t.second_host_cmd_ready;
+            const bool healthy_scope=second_host_scope(t,close);
+            observed_fault|=out.second_host_accepted && (t.protocol_fault || !healthy_scope);
+            bool invalid=(!out.second_host_accepted && (t.protocol_fault || !healthy_scope)) || !second_host_prior_quiet(t);
+            std::optional<SecondHostPacket> packet;
+            if(t.second_host_result_valid)
+                packet=SecondHostPacket{t.second_host_result_epoch,t.second_host_result_prepare_id,
+                    t.second_host_result_destination,t.second_host_result_desc,t.second_host_result_install_tag,
+                    t.second_host_result_write_tag,t.second_host_result_read_tag,t.second_host_result_close_tag,
+                    from_wire<Beat>(t.second_host_result_payload)};
+            const bool exact=packet && out.second_host_accepted && *packet==expected;
+            invalid|=(packet && !exact) || (out.sampled_second_host && (!packet || !(*packet==*out.sampled_second_host)));
+            if(exact && !out.sampled_second_host && !invalid)
+                out.sampled_second_host=packet;
+            t.second_host_result_ready=exact && !invalid && out.held_second_host_samples>=minimum_hold
+                && (!probe || (out.second_host_probe && observed_fault && t.second_host_result_protocol_fault));
+            t.eval();
+            const bool pay=t.second_host_result_valid && t.second_host_result_ready;
+            const auto edge=sample_phy(t);
+            out.adapter_fault|=invalid;
+            advance_host_edge(t,media,out,edge);
+            out.accepted_commands+=unsigned(take);
+            out.sampled_report_payments+=unsigned(pay);
+            out.second_host_accepted|=take;
+            out.second_host_probe|=late_probe;
+            if(pay && !out.adapter_fault) {
+                out.paid_second_host=packet;
+                ++out.paid_second_host_packets;
+                out.second_host_fault_retired=observed_fault;
+            } else if(packet && !out.adapter_fault)
+                ++out.held_second_host_samples;
+        }
+        out.second_host_timed_out=!out.paid_second_host && out.cycles>=budget && !out.adapter_fault;
+        out.adapter_fault|=!out.paid_second_host || out.paid_second_host_packets!=1
+            || (probe && (!out.second_host_probe || !out.second_host_fault_retired));
+        // Present the same no-longer-eligible command again. No stale
+        // residual data or third public packet may appear on either channel.
+        for(unsigned sample=0; sample<4 && out.cycles<budget && !out.adapter_fault;++sample) {
+            drive_second_host(t,close,true,close.close_tag);
+            t.second_host_result_ready=1;
+            drive_phy(t,media);t.eval();
+            const bool quiet=!t.second_host_cmd_ready && !t.second_host_result_valid && second_host_prior_quiet(t)
+                && from_wire<Beat>(t.second_host_result_payload)==Beat{};
+            out.adapter_fault|=!quiet;
+            advance_host_edge(t,media,out,sample_phy(t));
+            if(quiet && !out.adapter_fault) ++audit.replay_blocked;
+        }
+        out.adapter_fault|=audit.replay_blocked!=4;
+    }
+    drive_second_host(t,close,false,close.close_tag); t.eval();
+    const auto& after=media.stats();
+    audit.phy_reads=after.read_commands-before.read_commands;
+    audit.phy_writes=after.write_commands-before.write_commands;
+    audit.phy_paid=after.paid_completions-before.paid_completions;
+    audit.allocation_live=second_host_scope(t,close);
+    const bool drained_fault=out.second_host_alias_denied || out.second_host_fault_retired;
+    out.adapter_fault|=!audit.allocation_live || !second_host_prior_quiet(t) || !media.idle()
+        || t.second_host_cmd_ready || t.second_host_result_valid || audit.phy_reads || audit.phy_writes || audit.phy_paid
+        || after.committed_writes!=before.committed_writes
+        || (t.protocol_fault && !drained_fault);
+}
+#endif
+
 } // namespace
 
 FrameCodec configured_frame_codec() {
@@ -1312,6 +1477,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     // The selected HDL codec is fixed at build time. Reject a different
     // descriptor before constructing any simulated endpoint or clock.
     if(!selectable_frame_codec() && check.codec!=configured_frame_codec()) return out;
+    const bool host_probe=scenario==MediaScenario::stale_second_host_tag ||
+        scenario==MediaScenario::stale_readback_while_second_host_held;
+#ifndef AIGPU_DXA_SECOND_HOST_RESULT
+    if(host_probe || (second && second->deliver_result)) return out;
+#else
+    if((host_probe && (!second || !second->deliver_result)) ||
+       (second && second->deliver_result && (!second->close_result_write || slot!=DestinationSlot::primary))) return out;
+#endif
     const bool close_probe=scenario==MediaScenario::stale_readback_at_write_close;
 #ifndef AIGPU_DXA_SECOND_RESULT_WRITE_CLOSE
     if(close_probe || (second && second->close_result_write)) return out;
@@ -1411,6 +1584,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     t.second_result_write_close_epoch=0; t.second_result_write_close_prepare_id=0;
     t.second_result_write_close_desc=0; t.second_result_write_close_install_tag=0;
     t.second_result_write_close_write_tag=0; t.second_result_write_close_read_tag=0;
+#endif
+#ifdef AIGPU_DXA_SECOND_HOST_RESULT
+    t.second_host_cmd_valid=0; t.second_host_cmd_epoch=0; t.second_host_cmd_prepare_id=0;
+    t.second_host_cmd_desc=0; t.second_host_cmd_install_tag=0; t.second_host_cmd_write_tag=0;
+    t.second_host_cmd_read_tag=0; t.second_host_cmd_close_tag=0; t.second_host_result_ready=0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -1713,6 +1891,13 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
        && !out.paid_second_guarded_verify->corrected && out.paid_second_guarded_verify->verified_bytes==beat_bytes)
         run_second_result_write_close(t,media,out,close_probe,hold_cycles,budget);
 #endif
+#ifdef AIGPU_DXA_SECOND_HOST_RESULT
+    if(second && second->deliver_result && out.paid_second_write_close && out.paid_second_guarded_verify
+       && out.paid_second_result_readback && !out.adapter_fault && !out.second_write_close_fault_retired
+       && out.paid_second_write_close->status==0 && out.paid_second_write_close->cfg_paid
+       && out.paid_second_write_close->cfg_status==1)
+        run_second_host(t,media,out,scenario,hold_cycles,budget);
+#endif
     out.media=media.stats();
     out.media_idle=media.idle();
     out.write_closed=bool(t.write_close_complete) && !t.dest_grant_live;
@@ -1726,7 +1911,7 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
         retained_command || out.adapter_fault || !out.media_idle ||
         ((failed_write_close_owed || installed_write) && !out.write_closed);
     out.timed_out=(client->outcome()==Outcome::running && out.cycles>=budget) || out.lease_close_timed_out || out.source_retire_timed_out || out.boot_rearm_timed_out || out.second_stock_lease_timed_out || out.second_import_timed_out || out.second_readback_timed_out || out.second_compute_timed_out || out.second_writeback_timed_out || out.second_result_readback_timed_out || out.second_result_auth_timed_out || out.second_guarded_write_timed_out
-        || out.second_guarded_verify_timed_out || out.second_write_close_timed_out;
+        || out.second_guarded_verify_timed_out || out.second_write_close_timed_out || out.second_host_timed_out;
     out.outcome=client->outcome()==Outcome::running ? Outcome::protocol_fault : client->outcome();
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||
@@ -1767,6 +1952,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #endif
 #ifdef AIGPU_DXA_SECOND_RESULT_WRITE_CLOSE
     if(out.outcome==Outcome::complete && out.second_write_close_fault_retired)
+        out.outcome=Outcome::protocol_fault;
+#endif
+#ifdef AIGPU_DXA_SECOND_HOST_RESULT
+    if(out.outcome==Outcome::complete && second && second->deliver_result &&
+       (!out.paid_second_host || out.second_host_alias_denied || out.second_host_fault_retired))
         out.outcome=Outcome::protocol_fault;
 #endif
     t.final();

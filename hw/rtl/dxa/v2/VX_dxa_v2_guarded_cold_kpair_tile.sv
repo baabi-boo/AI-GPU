@@ -28,6 +28,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter integer RAW_RECORD_PROFILE = 0,
     parameter bit ENABLE_SECOND_RESULT_VERIFY = 1'b0,
     parameter bit ENABLE_SECOND_RESULT_WRITE_CLOSE = 1'b0,
+    parameter bit ENABLE_SECOND_HOST_RESULT = 1'b0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -364,7 +365,22 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire [7:0] second_result_write_close_cfg_tag,
     output wire second_result_write_close_cfg_enable, second_result_write_close_cfg_allow_read,
     output wire second_result_write_close_cfg_allow_write,
-    output wire [31:0] second_result_write_close_cfg_base, second_result_write_close_cfg_end
+    output wire [31:0] second_result_write_close_cfg_base, second_result_write_close_cfg_end,
+
+    // Dedicated optional secondary packet; this never multiplexes old host READY.
+    input wire second_host_cmd_valid,
+    output wire second_host_cmd_ready,
+    input wire [31:0] second_host_cmd_epoch, second_host_cmd_prepare_id,
+    input wire [7:0] second_host_cmd_desc, second_host_cmd_install_tag, second_host_cmd_write_tag,
+    input wire [7:0] second_host_cmd_read_tag, second_host_cmd_close_tag,
+    output wire second_host_result_valid,
+    input wire second_host_result_ready,
+    output wire [31:0] second_host_result_epoch, second_host_result_prepare_id,
+    output wire [7:0] second_host_result_desc, second_host_result_install_tag, second_host_result_write_tag,
+    output wire [7:0] second_host_result_read_tag, second_host_result_close_tag,
+    output wire [63:0] second_host_result_destination,
+    output wire [511:0] second_host_result_payload,
+    output wire second_host_result_protocol_fault
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -481,9 +497,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [TCU_V2_DESC_ID_W-1:0] gated_second_compute_desc_id;
     wire [127:0] previous_load_tag_classes;
     wire second_compute_route_live;
-    assign protocol_fault = base_protocol_fault || retire_fault || second_stock_fault
+    wire lower_protocol_fault = base_protocol_fault || retire_fault || second_stock_fault
         || second_import_fault || second_readback_fault || second_compute_fault || second_consumer_fault
         || second_writeback_fault || result_row_fault || second_auth_fault || second_verify_fault || second_close_fault;
+    assign protocol_fault = lower_protocol_fault || second_host_result_protocol_fault;
 
     if (ENABLE_SECOND_STOCK_LEASE) begin : g_second_lease
         if (!ENABLE_PAID_BOOT_REARM) begin : g_bad_options
@@ -734,6 +751,10 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     localparam bit SECOND_RESULT_WRITE_CONFIGURED = ENABLE_SECOND_RESULT_WRITE && SECOND_RESULT_AUTH_CONFIGURED;
     localparam bit SECOND_RESULT_VERIFY_CONFIGURED = ENABLE_SECOND_RESULT_VERIFY && SECOND_RESULT_WRITE_CONFIGURED;
     localparam bit SECOND_RESULT_WRITE_CLOSE_CONFIGURED = ENABLE_SECOND_RESULT_WRITE_CLOSE && SECOND_RESULT_VERIFY_CONFIGURED;
+    localparam bit SECOND_HOST_RESULT_CONFIGURED = ENABLE_SECOND_HOST_RESULT && SECOND_RESULT_WRITE_CLOSE_CONFIGURED;
+    if (ENABLE_SECOND_HOST_RESULT && !SECOND_HOST_RESULT_CONFIGURED) begin : g_bad_second_host_result_options
+        initial $fatal(1, "second host result requires the actual paid second guarded WRITE close");
+    end
     if (ENABLE_SECOND_RESULT_WRITE_CLOSE && !SECOND_RESULT_WRITE_CLOSE_CONFIGURED) begin : g_bad_second_result_write_close_options
         initial $fatal(1,"second write close requires the exact paid second read and read-window revoke");
     end
@@ -1849,6 +1870,64 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         wire unused_verify = &{1'b0,second_result_verify_valid,second_result_verify_epoch,second_result_verify_prepare_id,
             second_result_verify_desc,second_result_verify_write_tag,second_result_verify_read_tag,second_result_verify_rsp_ready,
             old_verify_cfg_pay,old_verify_cfg_status,old_verify_cfg_tag,old_verify_cfg_epoch,old_verify_cfg_base,old_verify_cfg_end};
+    end
+
+    if (SECOND_HOST_RESULT_CONFIGURED) begin : g_second_host_result
+        // Separate observer only: the old host and lower owner READY pins
+        // remain exactly as before. Do not feed the new aggregate diagnostic
+        // back into the new owner (or any of the already paid stages).
+        VX_dxa_v2_second_paid_host_result_owner u_second_host (
+            .clk, .reset, .independent_fault(lower_protocol_fault || host_result_protocol_fault),
+            .lease_live(second_stock_lease_confirmed && allocation_live), .lease_epoch(second_stock_lease_boot_id),
+            .lease_prepare_id(second_stock_lease_prepare_id),
+            .first_take(host_result_valid===1'b1 && host_result_ready===1'b1),
+            .first_epoch(host_result_epoch), .first_desc(host_result_desc_id),
+            .first_export_tag(host_result_export_tag), .first_verify_tag(host_result_verify_tag), .first_destination(host_result_dst),
+            .cancel_take(compute_cancel_valid===1'b1 && compute_cancel_ready===1'b1),
+            .cancel_epoch(compute_cancel_epoch), .cancel_desc(compute_cancel_desc_id),
+            .auth_take(second_auth_rsp_valid===1'b1 && second_auth_rsp_ready===1'b1),
+            .auth_epoch(second_auth_rsp_epoch), .auth_prepare_id(second_auth_rsp_prepare_id), .auth_desc(second_auth_rsp_desc),
+            .auth_install_tag(second_auth_rsp_tag), .auth_status(second_auth_rsp_status),
+            .auth_cfg_status(second_auth_rsp_cfg_status), .auth_cfg_paid(second_auth_rsp_cfg_paid),
+            .verify_take(second_result_verify_rsp_valid===1'b1 && second_result_verify_rsp_ready===1'b1),
+            .verify_epoch(second_result_verify_rsp_epoch), .verify_prepare_id(second_result_verify_rsp_prepare_id),
+            .verify_desc(second_result_verify_rsp_desc), .verify_write_tag(second_result_verify_rsp_write_tag),
+            .verify_read_tag(second_result_verify_rsp_read_tag), .verify_destination(second_result_verify_rsp_destination),
+            .verify_status(second_result_verify_rsp_status), .verify_install_paid(second_result_verify_rsp_install_paid),
+            .verify_read_paid(second_result_verify_rsp_read_paid), .verify_revoke_paid(second_result_verify_rsp_revoke_paid),
+            .verify_read_status(second_result_verify_rsp_read_status), .verify_read_corrected(second_result_verify_rsp_read_corrected),
+            .verify_bytes(second_result_verify_rsp_verified_bytes), .verify_payload(second_result_verify_rsp_verified_payload),
+            .native_revoke_pay(second_result_write_close_actual_revoke && second_result_write_close_cfg_paid),
+            .native_revoke_tag(second_result_write_close_cfg_tag), .native_revoke_status(second_result_write_close_cfg_status),
+            .native_cfg_enable(second_result_write_close_cfg_enable), .native_cfg_allow_read(second_result_write_close_cfg_allow_read),
+            .native_cfg_allow_write(second_result_write_close_cfg_allow_write), .native_cfg_base(second_result_write_close_cfg_base),
+            .native_cfg_end(second_result_write_close_cfg_end), .write_policy_fenced(second_result_write_close_fenced),
+            .write_close_complete(second_result_write_close_complete), .write_permission_live(second_dest_grant_live),
+            .close_take(second_result_write_close_rsp_valid===1'b1 && second_result_write_close_rsp_ready===1'b1),
+            .close_epoch(second_result_write_close_rsp_epoch), .close_prepare_id(second_result_write_close_rsp_prepare_id),
+            .close_desc(second_result_write_close_rsp_desc), .close_install_tag(second_result_write_close_rsp_install_tag),
+            .close_write_tag(second_result_write_close_rsp_write_tag), .close_read_tag(second_result_write_close_rsp_read_tag),
+            .close_tag(second_result_write_close_rsp_close_tag), .close_base(second_result_write_close_rsp_base),
+            .close_end(second_result_write_close_rsp_end), .close_status(second_result_write_close_rsp_status),
+            .close_cfg_status(second_result_write_close_rsp_cfg_status), .close_cfg_paid(second_result_write_close_rsp_cfg_paid),
+            .cmd_valid(second_host_cmd_valid), .cmd_ready(second_host_cmd_ready), .cmd_epoch(second_host_cmd_epoch),
+            .cmd_prepare_id(second_host_cmd_prepare_id), .cmd_desc(second_host_cmd_desc), .cmd_install_tag(second_host_cmd_install_tag),
+            .cmd_write_tag(second_host_cmd_write_tag), .cmd_read_tag(second_host_cmd_read_tag), .cmd_close_tag(second_host_cmd_close_tag),
+            .result_valid(second_host_result_valid), .result_ready(second_host_result_ready), .result_epoch(second_host_result_epoch),
+            .result_prepare_id(second_host_result_prepare_id), .result_desc(second_host_result_desc),
+            .result_install_tag(second_host_result_install_tag), .result_write_tag(second_host_result_write_tag),
+            .result_read_tag(second_host_result_read_tag), .result_close_tag(second_host_result_close_tag),
+            .result_destination(second_host_result_destination), .result_payload(second_host_result_payload),
+            .protocol_fault(second_host_result_protocol_fault)
+        );
+    end else begin : g_no_second_host_result
+        assign {second_host_cmd_ready,second_host_result_valid,second_host_result_epoch,second_host_result_prepare_id,
+                second_host_result_desc,second_host_result_install_tag,second_host_result_write_tag,second_host_result_read_tag,
+                second_host_result_close_tag,second_host_result_destination,second_host_result_payload,
+                second_host_result_protocol_fault}='0;
+        wire unused_host_opts = &{1'b0,second_host_cmd_valid,second_host_cmd_epoch,second_host_cmd_prepare_id,
+            second_host_cmd_desc,second_host_cmd_install_tag,second_host_cmd_write_tag,second_host_cmd_read_tag,second_host_cmd_close_tag,
+            second_host_result_ready};
     end
 
     VX_dxa_v2_guarded_kpair_export_service #(

@@ -4608,3 +4608,55 @@ wave16-dxa-second-guarded-result-write-close-owner:
 	done; \
 	grep -Fx 'P243_SECOND_WRITE_CLOSE_OWNER_PASS checks=422 stock=real held_fault=paid wrong_route=unpaid after_close_data=denied' "$$out/tb_second_guarded_result_write_close_owner.log"; \
 	grep -Fx 'P243_AFTER_REAL_P242_VERIFY_PASS checks=111 written_beat=13 good_close=1 failed_verify_blocked=3' "$$out/tb_second_write_close_after_verify.log"
+
+.PHONY: wave16-dxa-second-paid-host-result wave16-dxa-second-paid-host-result-off wave16-dxa-second-paid-host-result-owner
+# Compile the exact sibling without second host output first; retain its real ELF and build receipt.
+wave16-dxa-second-paid-host-result-off:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --second-result-write-close --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"; \
+	printf 'P244 second host OFF build receipt: %s\n' "$$out/build-receipt.json"
+
+wave16-dxa-second-paid-host-result:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@test -f "$(W16_P244_HOST_OFF_BINARY)" && test -f "$(W16_P244_HOST_OFF_RECEIPT)"
+	@set -eu; \
+	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+	  --second-result-write-close --second-host-result --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
+	  --output "$$out" --verilator "$$v"); \
+	printf 'P244 distinct second host result simulator: %s\n' "$$elf"; \
+	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_host_result.py" --binary "$$elf" \
+	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
+	  --host-off-binary "$(W16_P244_HOST_OFF_BINARY)" --host-off-build-receipt "$(W16_P244_HOST_OFF_RECEIPT)"
+
+wave16-dxa-second-paid-host-result-owner:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	i=$$(command -v "$(W16_IVERILOG)"); vp=$$(command -v "$(W16_VVP)"); \
+	rtl="$(VORTEX_HOME)/hw/rtl"; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
+	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	top=tb_second_paid_host_result_owner; \
+	"$$i" -g2012 -s "$$top" -o "$$out/owner.vvp" "$$rtl/dxa/v2/VX_dxa_v2_second_paid_host_result_owner.sv" \
+	  "$$dv/$$top.sv" >"$$out/owner.build.log" 2>&1; \
+	"$$vp" "$$out/owner.vvp" >"$$out/owner.log" 2>&1; \
+	grep -Fx 'P244_SECOND_PAID_HOST_RESULT_OWNER_PASS checks=603' "$$out/owner.log"; \
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -pedantic -I"$(VORTEX_HOME)/sw/runtime/include" \
+	  "$$src/test_second_host_frame.cpp" -o "$$out/frame-test"; \
+	"$$out/frame-test" >"$$out/frame-test.log"; \
+	grep -Fx 'P244_SECOND_HOST_FRAME_PASS checks=220 bytes=200' "$$out/frame-test.log"

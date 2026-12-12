@@ -14,7 +14,8 @@ namespace vortex::dxa::cold_kpair::sim {
 
 enum class MediaScenario { clean, fail_destination_write, fail_second_destination_write,
                            stale_readback_at_write_booking, stale_readback_after_write_phy,
-                           fail_second_destination_read, stale_second_verify_tag, stale_readback_at_write_close };
+                           fail_second_destination_read, stale_second_verify_tag, stale_readback_at_write_close,
+                           stale_second_host_tag, stale_readback_while_second_host_held };
 FrameCodec configured_frame_codec();
 bool selectable_frame_codec();
 bool paid_lease_retire_enabled();
@@ -41,6 +42,7 @@ struct SecondImportCase {
     bool write_result=false;
     bool verify_result=false;
     bool close_result_write=false;
+    bool deliver_result=false;
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -155,6 +157,22 @@ struct SecondVerifyPhyRequest {
     std::uint8_t lane, bank, column, token;
     std::uint16_t row;
 };
+struct SecondHostPacket {
+    std::uint32_t epoch, prepare_id;
+    std::uint64_t destination;
+    std::uint8_t desc, install_tag, write_tag, read_tag, close_tag;
+    Beat bytes;
+    bool operator==(const SecondHostPacket& b) const {
+        return epoch==b.epoch && prepare_id==b.prepare_id && destination==b.destination
+            && desc==b.desc && install_tag==b.install_tag && write_tag==b.write_tag && read_tag==b.read_tag
+            && close_tag==b.close_tag && bytes==b.bytes;
+    }
+};
+struct SecondHostAudit {
+    std::uint64_t phy_reads=0, phy_writes=0, phy_paid=0;
+    unsigned replay_blocked=0;
+    bool read_revoke_paid=false, write_revoke_paid=false, write_close_paid=false, allocation_live=false;
+};
 struct RunResult {
     Outcome outcome=Outcome::protocol_fault;
     std::uint32_t cycles=0;
@@ -228,6 +246,11 @@ struct RunResult {
     unsigned held_second_write_close_samples=0;
     bool second_write_close_accepted=false, second_write_close_timed_out=false;
     bool second_write_close_probe=false, second_write_close_fault_retired=false;
+    std::optional<SecondHostPacket> sampled_second_host, paid_second_host;
+    unsigned held_second_host_samples=0, paid_second_host_packets=0;
+    bool second_host_accepted=false, second_host_timed_out=false, second_host_alias_denied=false;
+    bool second_host_probe=false, second_host_fault_retired=false;
+    SecondHostAudit second_host_audit{};
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
     bool media_idle=false;

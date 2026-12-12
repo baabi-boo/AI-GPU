@@ -51,6 +51,28 @@ def no_event_fields(event, schema, exceptions=None):
     return event.keys() == schema.keys() and all(value == exceptions.get(key, "0") for key, value in event.items())
 
 
+
+def inert_second_host_role(build, manifest, sha):
+    rtl = "hw/rtl/dxa/v2/"
+    host = rtl + "VX_dxa_v2_second_paid_host_result_owner.sv"
+    close = rtl + "VX_dxa_v2_second_guarded_result_write_close_owner.sv"
+    top = rtl + "VX_dxa_v2_guarded_cold_kpair_tile.sv"
+    switches = {"-GENABLE_SECOND_HOST_RESULT", "-DAIGPU_DXA_SECOND_HOST_RESULT"}
+    need(build.get("second_host_result", False) is False and "second_host_egress_headers" not in build
+         and not any(arg.split("=", 1)[0] in switches for step in build["commands"].values() for arg in step["argv"]),
+         "predecessor checker requires compiled-out second host output")
+    roles = build["ordered_rtl"]
+    if host not in roles:
+        return 0
+    roster = json.loads(manifest.read_text())
+    need(roles.count(host) == 1 and roles[-3:] == [close, host, top]
+         and roles == [name for name, _ in roster] and build["manifest_sha256"] == sha(manifest),
+         "optional inert host role must be the exact ordered product-manifest extension")
+    need(all([got for opened, got in build["actual_opens"].items() if opened.endswith("/" + name)] == [want]
+             for name, want in roster), "actual opened role bytes differ from the host-inert product manifest")
+    return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
@@ -72,12 +94,13 @@ def main():
               "compile-dxa_hbm_phy_media", "compile-product-rtl", "model-members", "runtime-members", "link"}
     # A later optional write-close role remains inert in the P242 profile.
     close_roles = [role for role in roles if role.endswith("/VX_dxa_v2_second_guarded_result_write_close_owner.sv")]
+    host_extra = inert_second_host_role(build, home / "product-rtl.json", sha)
     need(len(close_roles) <= 1 and not build.get("second_result_write_close")
          and build.get("second_result_verify") is True and build.get("second_result_write") is True
-         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles)
+         and build["elf_sha256"] == sha(exe) and len(roles) == len(set(roles)) == 126 + len(close_roles) + host_extra
          and any(x.endswith("/VX_dxa_v2_second_verify_lane_handoff.sv") for x in roles)
          and any(x.endswith("/VX_dxa_v2_second_guarded_result_verify_owner.sv") for x in roles)
-         and len(build["actual_opens"]) == 132 + len(close_roles) and len(build["source_head"]) == len(build["source_tree"]) == 40
+         and len(build["actual_opens"]) == 132 + len(close_roles) + host_extra and len(build["source_head"]) == len(build["source_tree"]) == 40
          and set(build["commands"]) == stages and all(stage["exit_code"] == 0 for stage in build["commands"].values()),
          "build receipt does not bind this exact verification model and executable")
     with exe.open("rb") as stream:

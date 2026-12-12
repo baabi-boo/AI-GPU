@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "dxa_cold_kpair_sim_runner.h"
+#include "dxa_cold_kpair_second_host_frame.h"
 
 #include <array>
 #include <charconv>
@@ -28,6 +28,7 @@ int main(int argc,char** argv) {
     bool probe_before_write=false, probe_after_write=false, audit_write_pins=false;
     bool inject_second_read=false, stale_verify_tag=false, audit_verify_pins=false;
     bool probe_write_close=false;
+    bool stale_host_tag=false, probe_host_hold=false, audit_host_pins=false, framed_results=false;
     bool slot_audit=false;
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
@@ -38,12 +39,31 @@ int main(int argc,char** argv) {
     bool second_retired_tag=false;
     bool readback=false;
     bool compute=false, abort_compute=false, writeback=false, result_readback=false;
-    bool authorize_result=false, write_result=false, verify_result=false, close_result_write=false;
+    bool authorize_result=false, write_result=false, verify_result=false, close_result_write=false, deliver_result=false;
 #endif
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
 #ifdef AIGPU_DXA_SECOND_IMPORT
+#ifdef AIGPU_DXA_SECOND_HOST_RESULT
+        if(!deliver_result && std::strcmp(token,"--second-result-host")==0) {
+            deliver_result=true; close_result_write=true; verify_result=true; write_result=true;
+            authorize_result=true; result_readback=true; writeback=true; compute=true; readback=true;
+            continue;
+        }
+        if(!framed_results && std::strcmp(token,"--framed-results")==0) {
+            framed_results=true; continue;
+        }
+        if(!audit_host_pins && std::strcmp(token,"--audit-second-host-pins")==0) {
+            audit_host_pins=true; continue;
+        }
+        if(!stale_host_tag && std::strcmp(token,"--second-host-stale-tag-control")==0) {
+            stale_host_tag=true; continue;
+        }
+        if(!probe_host_hold && std::strcmp(token,"--second-host-held-fault-control")==0) {
+            probe_host_hold=true; continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_RESULT_WRITE_CLOSE
         if(!close_result_write && std::strcmp(token,"--second-result-write-close")==0) {
             close_result_write=true; verify_result=true; write_result=true; authorize_result=true; result_readback=true;
@@ -207,8 +227,11 @@ int main(int argc,char** argv) {
     }
     constexpr Identity id{0x15e09031,0x1e2a0bea,0xe3,0x72,0x9b,0x87};
     if(unsigned(inject)+unsigned(inject_second)+unsigned(probe_before_write)+unsigned(probe_after_write)
-       +unsigned(inject_second_read)+unsigned(stale_verify_tag)+unsigned(probe_write_close)>1u) return 1;
-    const auto scenario=probe_write_close ? sim::MediaScenario::stale_readback_at_write_close
+       +unsigned(inject_second_read)+unsigned(stale_verify_tag)+unsigned(probe_write_close)
+       +unsigned(stale_host_tag)+unsigned(probe_host_hold)>1u || (want_payload && framed_results)) return 1;
+    const auto scenario=stale_host_tag ? sim::MediaScenario::stale_second_host_tag
+        : probe_host_hold ? sim::MediaScenario::stale_readback_while_second_host_held
+        : probe_write_close ? sim::MediaScenario::stale_readback_at_write_close
         : inject_second_read ? sim::MediaScenario::fail_second_destination_read
         : stale_verify_tag ? sim::MediaScenario::stale_second_verify_tag
         : inject_second ? sim::MediaScenario::fail_second_destination_write
@@ -220,7 +243,8 @@ int main(int argc,char** argv) {
     if((abort_compute && (!compute || !second_input)) ||
        ((audit_write_pins || inject_second || probe_after_write || probe_before_write) && !write_result)
        || ((audit_verify_pins || inject_second_read || stale_verify_tag) && !verify_result)
-       || (probe_write_close && !close_result_write)) return 1;
+       || (probe_write_close && !close_result_write)
+       || ((stale_host_tag || probe_host_hold || audit_host_pins || framed_results) && !deliver_result)) return 1;
     std::array<std::uint8_t,max_frame_bytes+1> next_frame{};
     if(second_input) {
         std::ifstream next(second_input,std::ios::binary);
@@ -230,7 +254,7 @@ int main(int argc,char** argv) {
             std::fprintf(stderr,"expected a nonempty second gzip frame of at most %zu bytes\n",max_frame_bytes);
             return 1;
         }
-        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write};
+        second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write,deliver_result};
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -239,7 +263,7 @@ int main(int argc,char** argv) {
     const auto result=sim::run_file_frame(frame.data(),std::size_t(length),id,11,20'000,scenario,slot,frame_check,second);
     const ImportReport* imported=result.paid_reports[2] ? std::get_if<ImportReport>(&*result.paid_reports[2]) : nullptr;
     const VerifyReport* verified=result.paid_reports[6] ? std::get_if<VerifyReport>(&*result.paid_reports[6]) : nullptr;
-    auto* status_stream=want_payload ? stderr : stdout;
+    auto* status_stream=(want_payload || framed_results) ? stderr : stdout;
     std::fprintf(status_stream,"DXA_COLD_KPAIR_SIM outcome=%s cycles=%u commands=%u phy_writes=%llu phy_reads=%llu "
                 "phy_paid=%llu media_idle=%u host_paid=%u undrained=%u "
                 "verified_bytes=%u write_closed=%u prepare_held=%u boot_held=%u verify_held=%u timed_out=%u\n",
@@ -465,6 +489,31 @@ int main(int argc,char** argv) {
             static_cast<unsigned long long>(audit.phy_reads),static_cast<unsigned long long>(audit.phy_writes),
             static_cast<unsigned long long>(audit.phy_paid),static_cast<unsigned long long>(audit.maintenance),audit.host_packets);
     }
+    if(second && second->deliver_result) {
+        const auto packet=result.paid_second_host.value_or(sim::SecondHostPacket{});
+        const auto& audit=result.second_host_audit;
+        std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_HOST accepted=%u visible=%u paid=%u held=%u "
+            "epoch=%u prepare_id=%u desc=%u dst=%llu install_tag=%u write_tag=%u read_tag=%u close_tag=%u "
+            "read_revoke_paid=%u write_revoke_paid=%u write_close_paid=%u allocation_live=%u "
+            "phy_reads=%llu phy_writes=%llu phy_paid=%llu replay_blocked=%u alias_denied=%u probe=%u fault_retired=%u timeout=%u\n",
+            unsigned(result.second_host_accepted),unsigned(result.sampled_second_host.has_value()),
+            result.paid_second_host_packets,result.held_second_host_samples,unsigned(packet.epoch),unsigned(packet.prepare_id),
+            unsigned(packet.desc),static_cast<unsigned long long>(packet.destination),unsigned(packet.install_tag),
+            unsigned(packet.write_tag),unsigned(packet.read_tag),unsigned(packet.close_tag),unsigned(audit.read_revoke_paid),
+            unsigned(audit.write_revoke_paid),unsigned(audit.write_close_paid),unsigned(audit.allocation_live),
+            static_cast<unsigned long long>(audit.phy_reads),static_cast<unsigned long long>(audit.phy_writes),
+            static_cast<unsigned long long>(audit.phy_paid),audit.replay_blocked,unsigned(result.second_host_alias_denied),
+            unsigned(result.second_host_probe),unsigned(result.second_host_fault_retired),unsigned(result.second_host_timed_out));
+        if(audit_host_pins) {
+            std::fprintf(status_stream,"DXA_COLD_KPAIR_SECOND_HOST_DATA visible=");
+            if(result.sampled_second_host)
+                for(auto byte:result.sampled_second_host->bytes) std::fprintf(status_stream,"%02x",unsigned(byte));
+            std::fprintf(status_stream," paid=");
+            if(result.paid_second_host)
+                for(auto byte:result.paid_second_host->bytes) std::fprintf(status_stream,"%02x",unsigned(byte));
+            std::fputc('\n',status_stream);
+        }
+    }
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",
                     unsigned(imported->status),unsigned(imported->de_status),unsigned(imported->gzip_status),
@@ -503,7 +552,7 @@ int main(int argc,char** argv) {
                          static_cast<unsigned long long>(entry.paid_errors));
         }
     }
-    if(want_payload) {
+    if(want_payload || framed_results) {
         const auto* accepted=result.delivered_result ? &*result.delivered_result : nullptr;
         std::fprintf(stderr,"DXA_COLD_KPAIR_PAYLOAD paid=%u held=%u epoch=%u descriptor=%u dst=%llu "
                             "export_tag=%u verify_tag=%u\n",
@@ -511,11 +560,16 @@ int main(int argc,char** argv) {
                      accepted ? unsigned(accepted->epoch):0u,accepted ? unsigned(accepted->descriptor):0u,
                      accepted ? static_cast<unsigned long long>(accepted->dst):0ull,
                      accepted ? unsigned(accepted->export_tag):0u,accepted ? unsigned(accepted->verify_tag):0u);
-        if(result.outcome==Outcome::complete) {
+        if(want_payload && result.outcome==Outcome::complete) {
             if(!accepted || std::fwrite(accepted->bytes.data(),1,accepted->bytes.size(),stdout)!=accepted->bytes.size() ||
                std::fflush(stdout)!=0)
                 return 1;
         }
+    }
+    if(framed_results && result.outcome==Outcome::complete) {
+        const auto framed=sim::make_second_host_frame(result);
+        if(!framed || std::fwrite(framed->data(),1,framed->size(),stdout)!=framed->size() || std::fflush(stdout)!=0)
+            return 1;
     }
     if(result.outcome==Outcome::complete) return 0;
     return result.outcome==Outcome::device_failure ? 2 : 1;
