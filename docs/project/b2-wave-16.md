@@ -1,8 +1,8 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P244 release tree has 141,102 verified
-production lines and 329,065 separate verification lines. The configured
-second modeled host result proof ran at [`19aae4c`](https://github.com/baabi-boo/AI-GPU/commit/19aae4c7b918008cd05824ef05067ce613ead6c8). The earlier
+Wave 16 is **in progress**. This P245 release tree has 142,124 verified
+production lines and 329,871 separate verification lines. The configured
+second modeled tensor-memory retirement proof ran at [`47b027a`](https://github.com/baabi-boo/AI-GPU/commit/47b027a7df19e5c4d685a2222e44f4d48acfbf7a). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
 the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
@@ -11,6 +11,10 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## P245: Retire the paid second modeled TMEM lease
+
+The [paid second tensor-memory retirement](evidence/b2-wave-16/w16-dxa-cold-second-tmem-lease-retire.json) fenced one exact lease after the separate second host result paid. The modeled stock allocator paid a distinct DEALLOC and then an independent empty QUERY; the lower and public receipts paid separately. The retired-row replay raised an upper fault but the same owned stock cleanup paid, without a clean frame or reuse witness. The existing 64-byte first-only output and explicit 200-byte pair stayed byte-identical. No third setup, new host packet, new native data access, hardware approval, or zeroization was established. See [the exact replay and scope](dxa-cold-second-tmem-lease-retire.md).
 
 ## P244: Deliver the separate modeled second host result
 
