@@ -4582,6 +4582,14 @@ W16_COLD_PROFILE ?= strict
 W16_COLD_PYTHON ?= python3
 W16_COLD_RUN_ROOT ?= $(CURDIR)
 
+# Optional SystemVerilog elaboration with the separately installed Python bindings.
+W16_ELAB_PYTHON ?= python3
+.PHONY: wave16-dxa-cold-elaboration
+wave16-dxa-cold-elaboration: export DXA_ELAB_PYTHON := $(W16_ELAB_PYTHON)
+wave16-dxa-cold-elaboration:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@exec "$$DXA_ELAB_PYTHON" -I -B "$(VORTEX_HOME)/hw/dv/hbm_de/run_dxa_cold_elaboration.py" --config "$(CURDIR)"
+
 .PHONY: wave16-dxa-cold-build-test
 wave16-dxa-cold-build-test:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"

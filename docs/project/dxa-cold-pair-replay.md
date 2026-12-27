@@ -28,6 +28,28 @@ Choose one of the following builds. For a first multiply, the single
 development model avoids compiling six predecessor models. For release
 evidence use the full replay. The two builds have separate outputs.
 
+## Check declarations and feature wiring
+
+This optional source check uses a Python environment with
+`pyslang==12.3.0`. Point `SLANG_PYTHON` at its interpreter and use the
+same fresh build directory. The other commands in this guide do not
+need this package.
+
+```sh
+make -j1 wave16-dxa-cold-elaboration W16_ELAB_PYTHON="${SLANG_PYTHON:?}"
+```
+
+The check verifies the generated configuration and the ordered source
+digests, then elaborates the literal defaults and P246 through P248.
+It checks the stock retirement monitor and the presence and settings of
+the close and error owners. A private copy restores the original forward
+reference and must fail with the specific declaration error.
+
+Expect two existing `ShiftCountOverflow` warnings per profile in
+`VX_tcu_v2_mx_lza_norm.sv` at lines 114 and 156. The check prints these
+and rejects other warnings. Verilator lint, native simulation and
+synthesis are separate checks.
+
 ## Run one model with real smoke tests
 
 This target needs Linux `flock` from util-linux. It builds a fresh P248
