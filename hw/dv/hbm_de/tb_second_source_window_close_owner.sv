@@ -56,6 +56,10 @@ module tb_second_source_window_close_owner;
     wire [1:0] rsp_status, rsp_native_revoked;
     wire source_closed, source_close_ack, protocol_fault;
     wire [31:0] second_closed_epoch, second_closed_prepare;
+    wire source_fence_valid;
+    wire [31:0] source_fence_epoch, source_fence_prepare;
+    wire [7:0] source_fence_tag;
+    wire [1:0] source_installed, source_revoked, source_guard_owed;
     logic [1:0] install_valid, install_rsp_ready, install_read, install_write, install_enable, allow_cfg, corrupt_disable;
     logic [1:0][31:0] install_base, install_end;
     logic [1:0][7:0] install_tag;
@@ -123,6 +127,10 @@ module tb_second_source_window_close_owner;
     wire [127:0] off_reserved, off_guard;
     wire [31:0] off_epoch, off_prepare, off_closed_epoch, off_closed_prepare;
     wire [7:0] off_source, off_desc;
+    wire off_fence_valid;
+    wire [31:0] off_fence_epoch, off_fence_prepare;
+    wire [7:0] off_fence_tag;
+    wire [1:0] off_installed, off_revoked_history, off_guard_owed;
     VX_dxa_v2_second_source_window_close_owner off (
         .cmd_ready(off_ready), .cfg_req_valid(off_c_req), .cfg_rsp_ready(off_c_ready), .cfg_req_tag(off_c_tag),
         .cfg_req_enable(off_c_en), .cfg_req_read(off_c_read), .cfg_req_write(off_c_write),
@@ -132,13 +140,17 @@ module tb_second_source_window_close_owner;
         .rsp_prepare(off_prepare), .rsp_source_tag(off_source), .rsp_p245_desc(off_desc),
         .rsp_install_tag(off_install), .rsp_revoke_tag(off_revoked), .rsp_status(off_status),
         .rsp_native_revoked(off_seen), .source_closed(off_closed), .source_close_ack(off_ack),
-        .protocol_fault(off_fault), .second_closed_epoch(off_closed_epoch), .second_closed_prepare(off_closed_prepare), .*
+        .protocol_fault(off_fault), .second_closed_epoch(off_closed_epoch), .second_closed_prepare(off_closed_prepare),
+        .source_fence_valid(off_fence_valid), .source_fence_epoch(off_fence_epoch), .source_fence_prepare(off_fence_prepare),
+        .source_fence_tag(off_fence_tag), .source_installed(off_installed), .source_revoked(off_revoked_history),
+        .source_guard_owed(off_guard_owed), .*
     );
     always @(negedge clk)
         if ({off_ready,off_c_req,off_c_ready,off_c_tag,off_c_en,off_c_read,off_c_write,off_c_base,off_c_end,
              off_pinned,off_owed,off_revoke,off_reserved,off_guard,off_valid,off_epoch,off_prepare,off_source,
              off_desc,off_install,off_revoked,off_status,off_seen,off_closed,off_ack,off_fault,
-             off_closed_epoch,off_closed_prepare} !== '0)
+             off_closed_epoch,off_closed_prepare,off_fence_valid,off_fence_epoch,off_fence_prepare,off_fence_tag,
+             off_installed,off_revoked_history,off_guard_owed} !== '0)
             $fatal(1,"default-off close owner drove a pin");
 `endif
 
@@ -184,7 +196,9 @@ module tb_second_source_window_close_owner;
 `endif
         tick(); reset=0; #1;
         check({cmd_ready,cfg_req_valid,cfg_rsp_ready,cfg_route_pinned,cfg_owed,actual_revoke_paid,
-               rsp_valid,source_closed,source_close_ack,protocol_fault}==='0, "reset releases no source authority");
+               rsp_valid,source_closed,source_close_ack,protocol_fault,source_fence_valid,source_fence_epoch,
+               source_fence_prepare,source_fence_tag,source_installed,source_revoked,source_guard_owed}==='0,
+               "reset releases no source authority");
     endtask
     task automatic first_closed;
         first_source_close_take=1; tick(); first_source_close_take=0;
@@ -215,13 +229,15 @@ module tb_second_source_window_close_owner;
 `ifndef P246_REAL_SOURCE
         fixture_rsp_valid=2'b10;
 `endif
-        check(!cmd_ready && !protocol_fault, "paying only lane 0 cannot complete source installation");
+        check(!cmd_ready && !protocol_fault && source_installed == 2'b01 && !source_fence_valid,
+              "paying only lane 0 cannot complete source installation");
         install_rsp_ready=2'b10; tick(); install_rsp_ready=0;
 `ifndef P246_REAL_SOURCE
         fixture_rsp_valid=0;
 `endif
         #1;
-        check(!cmd_ready && !protocol_fault && !cfg_route_pinned, "both paid native installs are observed passively");
+        check(!cmd_ready && !protocol_fault && !cfg_route_pinned && source_installed == 2'b11 && !source_fence_valid,
+              "both paid native installs are observed passively");
     endtask
 `ifndef P246_REAL_SOURCE
     task automatic start_consume;
@@ -232,7 +248,7 @@ module tb_second_source_window_close_owner;
     task automatic retire_exact;
         second_lease_confirmed=0; previous_routes_fenced=1; p245_stock_empty=1; p245_take=1;
         tick(); p245_take=0; cmd_valid=1; #1;
-        check(!cmd_ready && cfg_req_valid==0, "P245 pay and fence not yet settled reuse");
+        check(!cmd_ready && cfg_req_valid==0 && !source_fence_valid, "P245 pay and fence not yet settled reuse");
         p245_reuse_witness=1; tick();
         check(cmd_ready && cfg_req_valid==0 && !protocol_fault, "later P245 witness permits close booking only");
     endtask
@@ -243,7 +259,7 @@ module tb_second_source_window_close_owner;
               !rsp_valid && !source_closed, "pinned same-adapter canonical disables and distinct tags");
     endtask
     task automatic check_report(input logic [1:0] status, flags);
-        check(rsp_valid && rsp_status===status && rsp_native_revoked===flags && cfg_owed==0
+        check(rsp_valid && rsp_status===status && rsp_native_revoked===flags && source_revoked===flags && cfg_owed==0
               && actual_revoke_paid==0 && !source_closed && !cmd_ready, "typed response does not prepay the closure");
         check({rsp_epoch,rsp_prepare,rsp_source_tag,rsp_p245_desc,rsp_install_tag,rsp_revoke_tag}===
               {32'h33,32'h305,8'h72,8'ha7,ORIGINAL_INSTALL,EXPECTED_REVOKE}, "held typed identity matches both stock lanes");
@@ -270,7 +286,8 @@ module tb_second_source_window_close_owner;
         guard_req_tag={8'h01,8'h00}; tick(); quiet_raw();
         guard_rsp_valid='1; guard_rsp_take='1; guard_rsp_tag={8'h01,8'h00};
         tick(); quiet_raw();
-        check(accepted_guard_classes===128'd3 && !protocol_fault, "actual assigned source read tokens settle on both precise lanes");
+        check(accepted_guard_classes===128'd3 && source_guard_owed==0 && !source_fence_valid && !protocol_fault,
+              "actual assigned source read tokens settle on both precise lanes");
     endtask
     task automatic selected_bytes(input logic good_last);
         source_byte_take=1; source_byte_last=0;
@@ -284,7 +301,9 @@ module tb_second_source_window_close_owner;
     task automatic source_ended;
         source_terminal_take=1; tick(); source_terminal_take=0;
         #1;
-        check(!protocol_fault && !cmd_ready && !source_closed, "actual last byte and exact feeder terminal, not retirement alone");
+        check(!protocol_fault && !cmd_ready && !source_closed && source_fence_valid
+              && {source_fence_epoch,source_fence_prepare,source_fence_tag} === {consume_epoch,consume_prepare,consume_tag},
+              "actual last byte and exact feeder terminal, not retirement alone");
     endtask
     task automatic configured_close;
         stream_through(); source_ended(); retire_exact(); book();
@@ -562,11 +581,13 @@ module tb_second_source_window_close_owner;
               && source_slot_idle==2'b11 && source_phy_idle && accepted_guard_classes!='0,
               "both real slots overlap, ordered bytes verified and their data debt clears");
         repeat(2) tick();
-        check(feed_rsp_valid && !source_closed && !cmd_ready && !protocol_fault,
+        check(feed_rsp_valid && !source_closed && !cmd_ready && !protocol_fault && !source_fence_valid,
               "held real source terminal is not physical source closure");
         allow_terminal=1; tick(); allow_terminal=0;
         check(!feed_rsp_valid && !feed_fault && feed_guard_fault==0 && window_fault==0
-              && !protocol_fault && cfg_req_valid==0, "exact native source pay; no automatic disable or post");
+              && !protocol_fault && cfg_req_valid==0 && source_fence_valid && source_guard_owed==0
+              && {source_fence_epoch,source_fence_prepare,source_fence_tag} === {consume_epoch,consume_prepare,consume_tag},
+              "exact native source pay; no automatic disable or post");
     endtask
 
     initial begin

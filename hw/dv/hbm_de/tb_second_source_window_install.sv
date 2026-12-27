@@ -333,6 +333,10 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
     wire [31:0] closed_epoch, closed_prepare, close_report_epoch, close_report_prepare;
     wire [7:0] close_report_desc, close_report_source;
     wire [127:0] close_reserved, close_native_tags;
+    wire source_fence_valid;
+    wire [31:0] source_fence_epoch, source_fence_prepare;
+    wire [7:0] source_fence_tag;
+    wire [1:0] source_installed, source_revoked, source_guard_owed;
 
     wire feed_ready, byte_valid, byte_ready, byte_last, feed_rsp_valid, feed_terminal_take, feed_corrected, feed_fault;
     wire [7:0] byte_data, feed_tag;
@@ -421,7 +425,7 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
         .guard_req_valid(grd_req),.guard_req_take(grd_take),.guard_rsp_valid(grd_rsp_valid),.guard_rsp_take(grd_pay),
         .guard_req_op(grd_op),.guard_rsp_op(4'b0),.guard_req_beat(grd_beat),.guard_req_tag(grd_tag),
         .guard_rsp_tag(grd_rsp_tag),.guard_req_strobe(grd_strobe),.guard_rsp_error(2'b0),.guard_rsp_corrected(2'b0),
-        .source_slot_idle(~u_feed.reader_slot_busy),.source_phy_idle(phys_quiet),
+        .source_slot_idle(~unused_reader_busy),.source_phy_idle(phys_quiet),
         .p245_take,.p245_epoch(second_boot_epoch),.p245_prepare(second_prepare_id),.p245_desc(8'ha7),
         .p245_region(4'd1),.p245_owner(5'd2),.p245_status(2'd0),.p245_seen(2'b11),.p245_lower_paid(prior_routes_fenced),
         .p245_stock_empty(prior_routes_fenced),.p245_reuse_witness,.previous_routes_fenced(prior_routes_fenced),
@@ -435,7 +439,14 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
         .rsp_epoch(close_report_epoch),.rsp_prepare(close_report_prepare),.rsp_source_tag(close_report_source),
         .rsp_p245_desc(close_report_desc),.rsp_install_tag(close_rsp_install),.rsp_revoke_tag(close_rsp_revoke),
         .rsp_status(close_rsp_status),.rsp_native_revoked(close_rsp_mask),.source_closed,.source_close_ack,.protocol_fault(close_fault),
-        .second_closed_epoch(closed_epoch),.second_closed_prepare(closed_prepare)
+        .second_closed_epoch(closed_epoch),.second_closed_prepare(closed_prepare),
+        .source_fence_valid,
+        .source_fence_epoch,
+        .source_fence_prepare,
+        .source_fence_tag,
+        .source_installed,
+        .source_revoked,
+        .source_guard_owed
     );
     for (genvar g=0;g<2;++g) begin : g_media
         logic pending_q;
@@ -510,7 +521,9 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
         tick(); feeder_valid=0; close_switch_valid=0;
         check(installed_actual==3 && close_reserved===FOUR_CLASSES,"same stock pair now physically installed and recorded by closer");
         report_is(0,3,0);report_pay(1);actual_data();
-        check(close_switch_ready && !close_cmd_ready && !cfg_pinned,"installer released; no close before exact P245 fixture");
+        check(close_switch_ready && !close_cmd_ready && !cfg_pinned && !source_fence_valid
+              && source_installed == 3 && source_guard_owed == 0,
+              "installer released; no close before exact P245 fixture");
         second_lease_confirmed=0; prior_routes_fenced=1; p245_take=1;
         tick();p245_take=0;p245_reuse_witness=1;close_switch_valid=1;tick();close_switch_valid=0;tick();
         check(close_selected && role_ready[0]==0 && close_cmd_ready && !data_active,"exclusive both-direction raw CFG mux transfer");
@@ -521,7 +534,7 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
         check(close_owed==3 && raw_revoke_paid==3 && installed_actual==3 && !source_closed && grd_req==0,
               "same-stock native REVOKED takes, prior grant remains until that paid edge");
         tick();
-        check(installed_actual==0 && close_rsp_valid && close_rsp_status==0 && close_rsp_mask==3 &&
+        check(installed_actual==0 && close_rsp_valid && close_rsp_status==0 && close_rsp_mask==3 && source_revoked==3 &&
               close_rsp_install===INSTALL_TAGS && close_rsp_revoke===DISABLE_TAGS && !source_closed,
               "both actual grants removed independently before typed source closure");
         check({close_report_epoch,close_report_prepare,close_report_desc,close_report_source}===

@@ -82,7 +82,17 @@ module VX_dxa_v2_second_source_window_close_owner #(
     output wire [1:0][7:0] rsp_install_tag, rsp_revoke_tag,
     output wire [1:0] rsp_status, rsp_native_revoked,
     output wire source_closed, source_close_ack, protocol_fault,
-    output wire [31:0] second_closed_epoch, second_closed_prepare
+    output wire [31:0] second_closed_epoch, second_closed_prepare,
+
+    // Passive evidence of the spent data path while the same lease is
+    // still held. Neither this witness nor a quiet PHY permits a close.
+    output wire source_fence_valid,
+    output wire [31:0] source_fence_epoch,
+    output wire [31:0] source_fence_prepare,
+    output wire [7:0] source_fence_tag,
+    output wire [1:0] source_installed,
+    output wire [1:0] source_revoked,
+    output wire [1:0] source_guard_owed
 );
     localparam logic [31:0] SOURCE_BASE = 32'h240, SOURCE_END = 32'h300;
     localparam logic [1:0] READ = 2'd0, INSTALLED = 2'd0, REVOKED = 2'd1;
@@ -193,6 +203,13 @@ module VX_dxa_v2_second_source_window_close_owner #(
     assign actual_revoke_paid = live ? revoke_proven : '0;
     assign reserved_cfg_classes = live ? reservations : '0;
     assign accepted_guard_classes = live ? used_guard[0] | used_guard[1] : '0;
+    assign source_fence_valid = live && phase_q == WAIT_RETIRE && !fault_active && exact_lease
+        && source_last_q && no_source_data && route_ok && raw_cfg_idle && p245_take === 1'b0
+        && installed_q === 2'b11 && revoked_q === 2'b00;
+    assign {source_fence_epoch,source_fence_prepare,source_fence_tag} =
+        source_fence_valid ? {epoch_q,prepare_q,source_tag_q} : '0;
+    assign {source_installed,source_revoked,source_guard_owed} =
+        live ? {installed_q,revoked_q,read_owed} : '0;
 
     // The only actuator in this block is a stock permission-removing
     // CFG. No data op/request, source reopen or alternative PHY port.
@@ -354,6 +371,10 @@ module VX_dxa_v2_second_source_window_close_owner #(
     end
 
 `ifdef ASSERTIONS
+    assert property (@(posedge clk) disable iff (!live)
+        source_fence_valid |-> !cmd_ready && !source_closed && !rsp_valid && !cfg_route_pinned
+            && cfg_owed == 2'b00 && source_guard_owed == 2'b00 && covered_q == wanted_beats_q
+            && bytes_q == source_bytes_q && source_installed == 2'b11 && source_revoked == 2'b00);
     for (genvar slot=0; slot<2; ++slot) begin : g_contract
         assert property (@(posedge clk) disable iff (!live)
             cfg_req_valid[slot] && !revoke_book[slot] |=> cfg_req_valid[slot] && $stable(cfg_req_tag[slot]));

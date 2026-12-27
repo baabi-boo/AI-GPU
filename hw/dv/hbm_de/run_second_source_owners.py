@@ -65,7 +65,7 @@ class Run:
             if self.sources.setdefault(key, digest) != digest:
                 raise RuntimeError(f"changed source: {path}")
 
-    def command(self, name, args, *, expect=0, timeout=60):
+    def command(self, name, args, *, expect=0, timeout=60, search_path=None):
         log = self.out / f"{name}.log"
         argv = list(map(str, args))
         entry = self.steps[name] = {"argv": argv, "expected_exit": expect}
@@ -73,6 +73,9 @@ class Run:
         env = dict(os.environ)
         for key in ("MAKEFLAGS", "VERILATOR_BIN", "VERILATOR_ROOT"):
             env.pop(key, None)
+        if search_path is not None:
+            env["PATH"] = search_path
+            entry["path"] = search_path
         with log.open("xb") as stream:
             proc = subprocess.Popen(argv, cwd=self.out, env=env, start_new_session=True,
                                     stdout=stream, stderr=subprocess.STDOUT)
@@ -126,7 +129,7 @@ class Run:
         print(f"negative control caught: {marker}" if mutant else marker)
 
 
-def check(run, args):
+def simulation_tools(run, args):
     ver = tool(args.verilator)
     run.iverilog = tool(args.iverilog)
     run.vvp = tool(args.vvp)
@@ -137,6 +140,11 @@ def check(run, args):
         if not re.match(pattern, run.command(label, [exe, option])):
             raise RuntimeError(f"unexpected version from {exe}")
         run.steps[label]["tool_sha256"] = sha(exe)
+    return ver
+
+
+def check(run, args):
+    ver = simulation_tools(run, args)
     run.lint(ver, NAMESPACE)
     run.lint(ver, INSTALL, "ENABLE_INSTALL")
     run.lint(ver, CLOSE, "ENABLE_CLOSE")
@@ -170,25 +178,22 @@ def check(run, args):
     run.simulate("restored", "window_install", REAL_INSTALL, REAL_MARKER, "-DP246_REAL_INSTALL")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=Path)
-    for name in ("iverilog", "vvp", "verilator"):
-        parser.add_argument("--" + name, default=name)
+def run_suite(parser, scope, runner, action):
     args = parser.parse_args()
     out = args.output.resolve()
+    if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
+        parser.error("require default SIGCHLD disposition to retain tool exit status")
     if out.is_relative_to(ROOT):
         parser.error("--output must be outside the source tree")
     out.mkdir(exist_ok=True, parents=True)
     if any(out.iterdir()):
         parser.error("--output must be an empty directory")
     run = Run(out)
-    report = dict(scope="Second source windows, four-state DV and assertion-enabled lint",
-                  outcome="fail", steps=run.steps, sources=run.sources)
+    report = dict(scope=scope, outcome="fail", steps=run.steps, sources=run.sources)
     try:
         report["revision"] = revision()
-        run.track((Path(__file__).resolve(),))
-        check(run, args)
+        run.track((Path(__file__).resolve(), runner))
+        action(run, args)
         run.track([ROOT / name for name in run.sources])
         if report["revision"] != revision():
             raise RuntimeError("source revision or dirty status changed during verification")
@@ -198,8 +203,17 @@ def main():
         print(error, file=sys.stderr)
     path = out / "summary.json"
     path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
-    print(f"Second source owners {report['outcome']}: {path}")
+    print(f"{scope} {report['outcome']}: {path}")
     return 0 if report["outcome"] == "pass" else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    for name in ("iverilog", "vvp", "verilator"):
+        parser.add_argument("--" + name, default=name)
+    return run_suite(parser, "Second source windows, four-state DV and assertion-enabled lint",
+                     Path(__file__).resolve(), check)
 
 
 if __name__ == "__main__":

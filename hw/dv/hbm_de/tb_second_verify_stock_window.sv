@@ -28,8 +28,14 @@ module tb_second_verify_stock_window;
     localparam logic [511:0] DATA={16{32'h875b291f}};
     wire [7:0] physical_req_tag=guard_req_tag^SALT;
     integer installs,revokes,natives,client_takes,checks;
+`ifdef DXA_READ_FAILURE
+    logic collateral, diagnostic_ready;
+    wire verify_fault = window_fault || collateral;
+`else
+    wire verify_fault = window_fault;
+`endif
     VX_dxa_v2_second_guarded_result_verify_owner u_verify (
-        .clk,.reset,.independent_fault(window_fault),.lease_live(1'b1),.lease_epoch(32'd13),.lease_prepare_id(32'd81),
+        .clk,.reset,.independent_fault(verify_fault),.lease_live(1'b1),.lease_epoch(32'd13),.lease_prepare_id(32'd81),
         .row_take,.row_epoch(32'd13),.row_prepare_id(32'd81),.row_desc(8'h19),.row_tag(8'h52),
         .row_status(2'b00),.row_ld_paid(1'b1),.row_payload(DATA),
         .write_take,.write_epoch(32'd13),.write_prepare_id(32'd81),.write_desc(8'h19),.write_tag(8'h62),
@@ -55,6 +61,139 @@ module tb_second_verify_stock_window;
         .guard_rsp_valid(fabric_valid),.guard_rsp_ready,.guard_rsp_op(2'd0),.guard_rsp_tag(fabric_tag^SALT),
         .guard_rsp_data(fabric_data),.guard_rsp_corrected(fabric_corrected),.guard_rsp_error(fabric_error),.protocol_fault(window_fault)
     );
+`ifdef DXA_READ_FAILURE
+    // The source and grant context are fixtures. All C3 operations and
+    // payments below are from the stock adapter and real verify owner.
+    wire [3:0] debt, snapshot_debt;
+    wire fenced, diag_fault, diagnostic_valid;
+    wire [31:0] epoch, prepare;
+    wire [7:0] source, desc, writer, reader;
+    wire [63:0] destination;
+    wire [1:0] operation, installed, revoked, cfg_owed, guard_owed;
+    wire [2:0] status;
+    wire data_fenced, read_revoked, grant_live, host_visible, tmem_live;
+    wire reuse, reset_required, ownership_known, cleanup_fault;
+    integer diagnostic_cases;
+    VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(1'b1)) u_failure (
+        .clk,
+        .reset,
+        .independent_fault(verify_fault || owner_fault),
+        .source_fence_valid(1'b1),
+        .source_fence_epoch(32'd13),
+        .source_fence_prepare(32'd81),
+        .source_fence_tag(8'h72),
+        .source_installed(2'b11),
+        .source_revoked(2'b00),
+        .source_cfg_owed(2'b00),
+        .source_guard_owed(2'b00),
+        .data_quiet(!guard_req_valid && !fabric_valid && !read_valid && !read_rsp_valid),
+        .lease_live(1'b1),
+        .lease_epoch(32'd13),
+        .lease_prepare(32'd81),
+        .write_grant_live(1'b1),
+        .write_grant_epoch(32'd13),
+        .write_grant_base(64'h340),
+        .write_grant_end(64'h380),
+        .host_valid(1'b0),
+        .reuse_witness(1'b0),
+        .write_pay(write_take),
+        .write_epoch(32'd13),
+        .write_prepare(32'd81),
+        .write_desc(8'h19),
+        .write_tag(8'h62),
+        .write_destination(64'h340),
+        .write_status(2'd0),
+        .write_paid(1'b1),
+        .write_window_status(3'd0),
+        .cmd_take(cmd_valid && cmd_ready),
+        .cmd_enable(1'b1),
+        .cmd_epoch(32'd13),
+        .cmd_prepare(32'd81),
+        .cmd_desc(8'h19),
+        .cmd_write_tag(8'h62),
+        .cmd_read_tag(8'h55),
+        .cfg_take(cfg_valid && cfg_ready),
+        .cfg_enable,
+        .cfg_allow_read,
+        .cfg_allow_write,
+        .cfg_base,
+        .cfg_end,
+        .cfg_tag,
+        .cfg_pay(cfg_rsp_valid && cfg_rsp_ready),
+        .cfg_rsp_tag,
+        .cfg_rsp_status,
+        .read_take(read_valid && read_ready),
+        .read_op,
+        .read_beat,
+        .read_tag,
+        .guard_take(guard_req_valid && fabric_ready),
+        .guard_op(guard_req_op),
+        .guard_beat(guard_req_beat),
+        .guard_tag(physical_req_tag),
+        .guard_pay(fabric_valid && guard_rsp_ready),
+        .guard_rsp_tag(fabric_tag),
+        .guard_rsp_op(2'd0),
+        .guard_rsp_error(fabric_error),
+        .guard_rsp_corrected(fabric_corrected),
+        .guard_rsp_zero(fabric_data === '0),
+        .read_pay(read_rsp_valid && read_rsp_ready),
+        .read_rsp_op,
+        .read_rsp_tag,
+        .read_rsp_status,
+        .read_rsp_error,
+        .read_rsp_corrected,
+        .read_rsp_zero(read_rsp_payload === '0),
+        .verify_pay(rsp_valid && rsp_ready),
+        .verify_epoch(rsp_epoch),
+        .verify_prepare(rsp_prepare_id),
+        .verify_desc(rsp_desc),
+        .verify_write_tag(rsp_write_tag),
+        .verify_read_tag(rsp_read_tag),
+        .verify_destination(rsp_destination),
+        .verify_status(rsp_status),
+        .verify_install_paid(rsp_install_paid),
+        .verify_read_paid(rsp_read_paid),
+        .verify_revoke_paid(rsp_revoke_paid),
+        .verify_read_status(rsp_read_status),
+        .verify_corrected(rsp_read_corrected),
+        .verify_empty({rsp_verified_bytes,rsp_verified_payload} === '0),
+        .verify_full(rsp_verified_bytes === 7'd64),
+        .verify_owed(debt),
+        .quarantined(fenced),
+        .protocol_fault(diag_fault),
+        .rsp_valid(diagnostic_valid),
+        .rsp_ready(diagnostic_ready),
+        .rsp_epoch(epoch),
+        .rsp_prepare(prepare),
+        .rsp_source_tag(source),
+        .rsp_desc(desc),
+        .rsp_write_tag(writer),
+        .rsp_read_tag(reader),
+        .rsp_destination(destination),
+        .rsp_op(operation),
+        .rsp_read_status(status),
+        .rsp_installed(installed),
+        .rsp_revoked(revoked),
+        .rsp_cfg_owed(cfg_owed),
+        .rsp_guard_owed(guard_owed),
+        .rsp_verify_owed(snapshot_debt),
+        .rsp_data_fenced(data_fenced),
+        .rsp_read_revoked(read_revoked),
+        .rsp_write_grant_live(grant_live),
+        .rsp_host_visible(host_visible),
+        .rsp_tmem_live(tmem_live),
+        .rsp_reuse(reuse),
+        .rsp_reset_required(reset_required),
+        .rsp_ownership_known(ownership_known),
+        .rsp_cleanup_fault(cleanup_fault)
+    );
+
+    wire receipt_exact = {epoch,prepare,source,desc,writer,reader,destination,operation,status}
+        === {32'd13,32'd81,8'h72,8'h19,8'h62,8'h55,64'h340,2'd0,3'd5}
+        && {installed,revoked,cfg_owed,guard_owed,snapshot_debt,debt} === 16'hc000
+        && {data_fenced,read_revoked,grant_live,host_visible,tmem_live,reuse,reset_required,
+            ownership_known,cleanup_fault} === {8'b11101011,collateral};
+`endif
     task automatic ck(input logic okay,input string why);
         if (okay!==1'b1) $fatal(1,"stock %0d: %s",checks,why);
         checks++;
@@ -62,6 +201,12 @@ module tb_second_verify_stock_window;
     task automatic tick;
         #1;
         if (!reset) begin
+`ifdef DXA_READ_FAILURE
+            if (diagnostic_valid && (rsp_valid || !fenced || !receipt_exact || guard_req_valid
+                || cfg_valid || read_valid || revokes != 1 || natives != 1)) begin
+                $fatal(1, "failure terminal must follow the paid stock read and real disable");
+            end
+`endif
             if(cfg_valid && cfg_ready) begin
                 if(cfg_enable) ck(cfg_allow_read&&!cfg_allow_write&&cfg_base==32'h340&&cfg_end==32'h380,"R-only grant geometry");
                 else ck(!cfg_allow_read&&!cfg_allow_write&&cfg_base==0&&cfg_end==0,"revoke has no install permissions");
@@ -75,7 +220,34 @@ module tb_second_verify_stock_window;
         end
         clk=1;#1;clk=0;#1;
     endtask
+`ifdef DXA_READ_FAILURE
+    task automatic collect(input logic media, input logic stale);
+        diagnostic_cases++;
+        if (media) begin
+            repeat (11) begin
+                if (diagnostic_valid !== 1'b1 || receipt_exact !== 1'b1 || diag_fault !== collateral) begin
+                    $fatal(1, "missing or unstable stock read diagnostic");
+                end
+                tick();
+            end
+            diagnostic_ready = 1;
+            tick();
+        end
+        repeat (64) begin
+            if (diagnostic_valid !== 1'b0 || fenced !== media || diag_fault !== (stale || collateral)
+                || debt !== (stale ? 4'b1101 : 4'b0000) || guard_req_valid || cfg_valid || read_valid || rsp_valid) begin
+                $fatal(1, "unexpected post-terminal stock activity or lost evidence");
+            end
+            tick();
+        end
+    endtask
+`endif
+
     task automatic fresh;
+`ifdef DXA_READ_FAILURE
+        collateral = 0;
+        diagnostic_ready = 0;
+`endif
         clk=0;reset=1;row_take=0;write_take=0;cmd_valid=0;rsp_ready=0;fabric_ready=0;fabric_valid=0;
         fabric_error=0;fabric_corrected=0;fabric_data=DATA;fabric_tag=0;installs=0;revokes=0;natives=0;client_takes=0;
         tick();reset=0;#1;
@@ -119,13 +291,51 @@ module tb_second_verify_stock_window;
             tick();
         end
         rsp_ready=1;tick();ck(!rsp_valid&&!cmd_ready&&revokes==1&&natives==1,"single-shot");
+`ifdef DXA_READ_FAILURE
+        collect(media, stale);
+`endif
     endtask
     initial begin
+`ifdef DXA_READ_FAILURE
+        diagnostic_cases = 0;
+`endif
         checks=0;fresh();offer();completion(0,0,0,0);
         fresh();offer();completion(1,0,0,0);
         fresh();offer();completion(0,1,0,0);
         fresh();offer();completion(0,0,1,0);
         fresh();offer();completion(0,0,0,1);
-        $display("P242_SECOND_VERIFY_STOCK_WINDOW_PASS checks=%0d",checks);$finish;
+`ifdef DXA_READ_FAILURE
+        if (checks != 102) begin
+            $fatal(1, "missing original stock verification controls");
+        end
+        fresh();
+        offer();
+        repeat (128) begin
+            if (debt !== 4'b1101 || rsp_valid || diagnostic_valid || diag_fault || fenced || revokes != 0) begin
+                $fatal(1, "denied physical response escaped");
+            end
+            tick();
+        end
+        fabric_error = 1;
+        fabric_data = '0;
+        fabric_valid = 1;
+        tick();
+        fabric_valid = 0;
+        collateral = 1;
+        repeat (3) begin
+            tick();
+        end
+        if (!rsp_valid || rsp_status !== 2'd3 || rsp_read_status !== 3'd5 || !rsp_revoke_paid
+            || !owner_fault || !fenced || diagnostic_valid || debt !== 4'b0001) begin
+            $fatal(1, "independent fault cannot substitute for the actual original error");
+        end
+        rsp_ready = 1;
+        tick();
+        collect(1, 0);
+        $display("SECOND_READ_FAILURE_STOCK_PASS cases=%0d checks=%0d", diagnostic_cases, checks);
+`else
+        $display("P242_SECOND_VERIFY_STOCK_WINDOW_PASS checks=%0d",checks);
+`endif
+        $finish;
     end
 endmodule
