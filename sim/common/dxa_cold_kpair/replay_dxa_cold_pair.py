@@ -309,6 +309,7 @@ def unique_run(folder, stage):
             f"{stage.name} missing or ambiguous run directory")
     run = runs[0]
     require(run.is_dir() and run.resolve(strict=True) == run, f"{stage.name} indirect result")
+    require(run / "build-failure.json" not in run.iterdir(), f"{stage.name} has a build failure marker")
     return run
 
 

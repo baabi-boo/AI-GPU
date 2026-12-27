@@ -179,8 +179,9 @@ def linkage_digest(directory, members):
 
 def inspect_build(binary, record, ident, active, *, revoke=False):
     directory = binary.parent
+    # Check directory entries directly. A dangling symlink still marks a failed build.
     need(binary.name == "dxa-cold-kpair-sim" and record == directory / "build-receipt.json"
-         and not (directory / "build-failure.json").exists(), "expected adjacent successful build")
+         and directory / "build-failure.json" not in directory.iterdir(), "expected adjacent successful build")
     with regular(binary).open("rb") as executable:
         need(executable.read(4) == b"\x7fELF" and os.access(binary, os.X_OK)
              and not binary.stat().st_mode & (stat.S_ISUID | stat.S_ISGID), "expected executable model ELF")

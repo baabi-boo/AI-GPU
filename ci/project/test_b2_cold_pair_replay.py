@@ -92,6 +92,25 @@ class TestColdReplay(unittest.TestCase):
         with self.assertRaises(ValueError):
             G["find_result"](self.root, stage)
 
+    def test_build_failure_marker_cannot_coexist_with_a_success(self):
+        inspect = runpy.run_path(str(G["HERE"] / "test_dxa_cold_kpair_second_read_failure.py"))["inspect_build"]
+        stage = STAGES[0]
+        for kind in ("file", "link", "directory"):
+            folder = self.root / kind
+            run = folder / stage.target / "run.123456"
+            run.mkdir(parents=True)
+            marker = run / "build-failure.json"
+            if kind == "link":
+                marker.symlink_to("does-not-exist")
+            elif kind == "file":
+                marker.touch()
+            else:
+                marker.mkdir()
+            with self.subTest(kind=kind, scope="journal"), self.assertRaisesRegex(ValueError, "failure marker"):
+                G["unique_run"](folder, stage)
+            with self.subTest(kind=kind, scope="standalone"), self.assertRaisesRegex(ValueError, "adjacent successful"):
+                inspect(run / G["ELF"], run / G["BUILD"], None, True)
+
     def test_configuration_and_artifact_indirection(self):
         alias = self.config / "alias"
         alias.symlink_to(self.root, target_is_directory=True)
