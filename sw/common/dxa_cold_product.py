@@ -2,6 +2,7 @@
 """Host-side compilation roles for the experimental cold K-pair composition."""
 
 from pathlib import Path
+import re
 
 
 CPP_UNITS = (
@@ -19,3 +20,31 @@ VERILATOR_INPUTS = {
     "share/verilator/include/verilated_std.sv": "1872ad8e8a22c658b652850ef2557669a1b7909684089691d5447cbf4bbacf94",
     "share/verilator/include/verilated_std_waiver.vlt": "1f277392ff57efb247d3727265e162eed0459d068757bca49d743105916b7ce8",
 }
+
+VERILATOR_VERSION = b"Verilator 5.050 2026-07-01 rev v5.050\n"
+VERILATOR_WRAPPER = "fb2cc573b1055cf096c90e1efc9966fe56bdb4b265c83590cf2a49f7a0defcdf"
+
+
+def _require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def split_objects(text, model):
+    """Recover the 5.050 split object order without executing generated make code."""
+    groups = {}
+    for line in text.replace("\\\n", " ").splitlines():
+        if not line.startswith(("VM_CLASSES_", "VM_SUPPORT_", "VM_GLOBAL_")):
+            continue
+        key, op, *values = line.split()
+        _require(op == "+=" and key not in groups, "duplicate or invalid split class list")
+        groups[key] = values
+    order = ("VM_CLASSES_FAST", "VM_SUPPORT_FAST", "VM_CLASSES_SLOW", "VM_SUPPORT_SLOW")
+    _require(groups.keys() == set(order) | {"VM_GLOBAL_FAST", "VM_GLOBAL_SLOW"}, "incomplete split class lists")
+    models = [name for group in order for name in groups[group]]
+    runtime = groups["VM_GLOBAL_FAST"] + groups["VM_GLOBAL_SLOW"]
+    _require(models and models[0] == model and len(models) == len(set(models))
+            and all(re.fullmatch(re.escape(model) + r"(?:_[a-zA-Z0-9_]+)?", name) for name in models)
+            and runtime == ["verilated", "verilated_threads"], "wrong split archive ownership")
+    return {name: ["obj/" + unit + ".o" for unit in units]
+            for name, units in (("model", models), ("runtime", runtime))}
