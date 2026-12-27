@@ -6,9 +6,12 @@ from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import re
+import resource
 import runpy
 import shlex
+import shutil
 import subprocess
+import time
 
 TOP="VX_dxa_v2_guarded_cold_kpair_tile"
 MODEL="V"+TOP
@@ -16,6 +19,11 @@ SIM=Path("sim/common/dxa_cold_kpair")
 PRIOR=Path("hw/dv/hbm_de/run_p158_tmem_i8_kpair.py")
 PRIOR_SHA="ec58eddd8a24ea90a0312a1e8b8706e83857acf1964cdd6aff57e48d5a833e61"
 RTL=Path("hw/rtl")
+SUPERVISOR = Path(__file__).resolve().parents[3] / "sw/common/dxa_process.py"
+SUPERVISOR_SHA256 = sha256(SUPERVISOR.read_bytes()).hexdigest()
+RUN_LOGGED = runpy.run_path(str(SUPERVISOR))["run_logged"]
+COMPILE_LIMIT = {"strict": 900, "serial-extended": 1350}
+TRANSLATE_LIMIT = 230
 
 
 def h(f):
@@ -38,19 +46,47 @@ def product_roles_ok(names,source_windows):
     return len(names)==133 and sha256(("\n".join(names)+"\n").encode()).hexdigest()==P246_RTL_ROSTER_SHA
 
 
-def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False,second_result_readback=False,second_result_auth=False,second_result_write=False,second_result_verify=False,second_result_write_close=False,second_host_result=False,second_tmem_lease_retire=False,second_source_windows=False):
+def verify_supervisor(source):
+    path = source / "sw/common/dxa_process.py"
+    if path != SUPERVISOR or path.resolve(strict=True) != path or h(path) != SUPERVISOR_SHA256:
+        raise ValueError("the loaded DXA supervisor must match the exact product source")
+
+
+def run_stage(out, commands, name, args, limit, profile):
+    """Keep partial logs and the exact failed command outside any success receipt."""
+    log = out / (name + ".log")
+    argv = list(map(str, args))
+    start = time.monotonic_ns()
+    failure = None
+    code = None
+    try:
+        code, failure = RUN_LOGGED(argv, cwd=out, output=log, timeout=limit)
+    except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+        failure = str(error)
+    commands[name] = {
+        "argv": argv, "exit_code": code, "output_sha256": h(log) if log.is_file() else None,
+        "timeout_seconds": limit, "elapsed_ns": time.monotonic_ns() - start,
+        "peak_child_kib_so_far": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+        "disk_free_after": shutil.disk_usage(out).free,
+    }
+    if failure or code != 0:
+        reason = failure or f"exited {code}"
+        record = dict(resource_profile=profile, stage=name, reason=reason, commands=commands)
+        (out / "build-failure.json").write_text(json.dumps(record, indent=2) + "\n")
+        raise RuntimeError(f"{name} {reason}; see {log}")
+    return log.read_bytes()
+
+
+def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_profile,paid_lease_retire,paid_source_retire,paid_boot_rearm,second_stock_lease,require_import_write_origin=False,second_import=False,second_readback=False,second_compute=False,second_writeback=False,second_result_readback=False,second_result_auth=False,second_result_write=False,second_result_verify=False,second_result_write_close=False,second_host_result=False,second_tmem_lease_retire=False,second_source_windows=False, *, resource_profile="strict"):
     if second_source_windows and not second_tmem_lease_retire:
         raise ValueError("second source windows require the complete paid second TMEM retirement configuration")
-    commands={}
-    def run(name,args,limit=180):
-        encoded=list(map(str,args))
-        r=subprocess.run(encoded,cwd=out,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-                         timeout=limit,check=False)
-        (out/(name+".log")).write_bytes(r.stdout)
-        commands[name]={"argv":encoded,"exit_code":r.returncode,"output_sha256":h(out/(name+".log"))}
-        if r.returncode:
-            raise RuntimeError(f"{name} exited {r.returncode}; see its retained log")
-        return r.stdout
+    verify_supervisor(source)
+    if resource_profile not in COMPILE_LIMIT:
+        raise ValueError("unknown resource profile")
+    commands = {}
+
+    def run(name, args, limit=180):
+        return run_stage(out, commands, name, args, limit, resource_profile)
 
     if out.is_relative_to(source) or config.is_relative_to(source) or any(out.iterdir()):
         raise ValueError("requires a clean out-of-tree build and an empty evidence directory")
@@ -181,7 +217,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
           "-Wall","-DASSERTIONS","-DSIMULATION","-DVX_CFG_XLEN=64","-DVX_CFG_XLEN_64",
           *("-I"+str(x) for x in (config/"hw",rtl,rtl/"libs",rtl/"tmem",rtl/"tcu/v2")),
           vlt,"--Mdir",obj,"--top-module",TOP,*parameters,"--output-split","20000",*ordered]
-    raw=run("product-translate",argv,230)
+    raw=run("product-translate",argv,TRANSLATE_LIMIT)
     if re.search(rb"(?im)^\s*%(?:warning|error)",raw):
         raise RuntimeError("unexpected product RTL frontend diagnostics")
     meta=(obj/(MODEL+"__verFiles.dat")).read_text().splitlines()
@@ -229,7 +265,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
     runtime=obj/"libverilated.a"
     run("compile-product-rtl",["/usr/bin/make","-C",obj,"-j1","-f",MODEL+".mk","-f",fragment,
         "VM_DEFAULT_RULES=0","VM_PARALLEL_BUILDS=1","OBJCACHE=","CXX=/usr/bin/g++","LINK=/usr/bin/g++",
-        "AR=/usr/bin/ar --thin","OPT_FAST=-O0","OPT_SLOW=-O0",archive.name,runtime.name],900)
+        "AR=/usr/bin/ar --thin","OPT_FAST=-O0","OPT_SLOW=-O0",archive.name,runtime.name],COMPILE_LIMIT[resource_profile])
     members={}
     for name,lib in (("model",archive),("runtime",runtime)):
         with lib.open("rb") as stream:
@@ -292,6 +328,9 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             raise ValueError("second-source evidence header changed while building")
         receipt["second_source_windows"]=True
         receipt["second_source_evidence_header"]={str(role):digest}
+    receipt["resource_profile"] = resource_profile
+    verify_supervisor(source)
+    receipt["supervisor_sha256"] = SUPERVISOR_SHA256
     (out/"build-receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
     print(exe)
 
@@ -300,6 +339,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for role in ("source","configured","output","verilator"):
         p.add_argument("--"+role,type=Path,required=True)
+    p.add_argument("--resource-profile", choices=tuple(COMPILE_LIMIT), default="strict",
+                   help="serial-extended allows 1350s for split C++ compilation only (default 900s)")
     p.add_argument("--write-error-close",action="store_true",
                    help="compile the optional stock close on a failed output write")
     p.add_argument("--result-egress",action="store_true",help="enable the separately paid raw result packet")
@@ -325,7 +366,7 @@ def main():
     p.add_argument("--raw-profile",type=int,choices=(0,1,2,3),default=0,help="1=raw LZ4, 2=raw Snappy, 3=selectable gzip/LZ4/Snappy")
     a=p.parse_args()
     roles=(a.source,a.configured,a.output,a.verilator)
-    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback,a.second_result_readback,a.second_result_auth,a.second_result_write,a.second_result_verify,a.second_result_write_close,a.second_host_result,a.second_tmem_lease_retire,a.second_source_windows)
+    build(*(role.resolve(strict=True) for role in roles),a.write_error_close,a.result_egress,a.second_slot,a.raw_profile,a.paid_lease_retire,a.paid_source_retire,a.paid_boot_rearm,a.second_stock_lease,a.require_import_write_origin,a.second_import,a.second_readback,a.second_compute,a.second_writeback,a.second_result_readback,a.second_result_auth,a.second_result_write,a.second_result_verify,a.second_result_write_close,a.second_host_result,a.second_tmem_lease_retire,a.second_source_windows,resource_profile=a.resource_profile)
 
 
 if __name__=="__main__":

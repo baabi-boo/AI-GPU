@@ -4541,6 +4541,15 @@ wave16-dxa-second-guarded-result-write-owner:
 	"$$vp" "$$out/unit.vvp" > "$$out/unit.log" 2>&1; \
 	grep -Fx 'P241_SECOND_GUARDED_RESULT_WRITE_PASS checks=133' "$$out/unit.log"
 
+# Opt in per invocation. Every build retains its actual limits in the receipt.
+W16_COLD_PROFILE ?= strict
+W16_COLD_RUN_ROOT ?= $(CURDIR)
+
+.PHONY: wave16-dxa-cold-build-test
+wave16-dxa-cold-build-test:
+	@test "$(VORTEX_HOME)" != "$(CURDIR)"
+	python3 -I -S -B "$(VORTEX_HOME)/sim/common/dxa_cold_kpair/test_dxa_build_process.py"
+
 .PHONY: wave16-dxa-second-guarded-result-verify wave16-dxa-second-guarded-result-verify-owner
 # An actual second read (after a distinct guarded WRITE) and paid read-only revoke.
 # No second host payload. The existing binary stdout remains the first 64 bytes.
@@ -4549,9 +4558,10 @@ wave16-dxa-second-guarded-result-verify:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@set -eu; \
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
-	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
@@ -4588,9 +4598,10 @@ wave16-dxa-second-guarded-result-write-close:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@set -eu; \
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
-	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
@@ -4628,9 +4639,10 @@ wave16-dxa-second-paid-host-result-off:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@set -eu; \
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
-	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
@@ -4643,9 +4655,10 @@ wave16-dxa-second-paid-host-result:
 	@test -f "$(W16_P244_HOST_OFF_BINARY)" && test -f "$(W16_P244_HOST_OFF_RECEIPT)"
 	@set -eu; \
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
-	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
@@ -4695,9 +4708,10 @@ wave16-dxa-second-tmem-lease-retire:
 	@test -f "$(W16_P245_RETIRE_OFF_BINARY)" && test -f "$(W16_P245_RETIRE_OFF_RECEIPT)"
 	@set -eu; \
 	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
-	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
@@ -4730,9 +4744,10 @@ wave16-dxa-second-source-windows:
 	@test -f "$(W16_P246_SOURCE_OFF_BINARY)" && test -f "$(W16_P246_SOURCE_OFF_RECEIPT)"
 	@set -eu; \
 	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
-	results="$(CURDIR)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
+	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --result-egress --raw-profile 3 \
+	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
