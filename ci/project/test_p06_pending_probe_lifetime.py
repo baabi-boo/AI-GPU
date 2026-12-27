@@ -64,6 +64,10 @@ class ProductionScaleHarness(LifetimeHarness):
         build.validate_build_commands.side_effect = self.validate_build
         self.tool_paths["g++"].chmod(0o700)
 
+    def command(self, *args, **kwargs):
+        result = super().command(*args, **kwargs)
+        return dict(result, limitations=list(lifetime.PROCESS_LIMITATIONS))
+
     def build_output(self, name, text):
         if not name.endswith(("-backend", "-application")):
             return text
@@ -240,6 +244,37 @@ class LifetimeAdmissionTests(unittest.TestCase):
         changed["retained_files"].remove(missing)
         with self.assertRaisesRegex(ValueError, "retained builds"):
             self.read(json.dumps(changed).encode())
+
+    def test_command_and_header_provenance_are_required_even_with_a_new_pin(self):
+        for parent, key in ((self.report, "interpreter"), (self.report, "payload_limits"),
+                            (self.report["variants"][1], "header_macros"),
+                            (self.report["variants"][0], "expected_expanded_header_macros"),
+                            (self.report["commands"][0], "argv"), (self.report["commands"][7], "cwd"),
+                            (self.report["commands"][12], "environment")):
+            with self.subTest(key=key), mock.patch.dict(parent, {key: None}), self.assertRaises(ValueError):
+                self.read(json.dumps(self.report).encode())
+
+    def _replace_model_after_admission(self, fmt):
+        target = self.fixture.paths["work"] / ("simx-" + fmt) / "sw/runtime/libsimx.so"
+        self.addCleanup(target.write_bytes, target.read_bytes())
+        original = probe.probe_flags
+
+        def change(*args, **kwargs):
+            result = original(*args, **kwargs)
+            target.write_bytes(b"model changed during admission")
+            return result
+
+        with mock.patch.object(probe, "probe_flags", side_effect=change):
+            result = self.execute()
+        self.assertEqual(result["outcome"], "blocked", result["reason"])
+        self.assertIn("lifetime model products changed after admission", result["reason"])
+        self.assertEqual(result["commands"], [])
+
+    def test_selected_model_cannot_change_between_validation_and_first_snapshot(self):
+        self._replace_model_after_admission("fp16")
+
+    def test_other_model_cannot_change_between_validation_and_first_snapshot(self):
+        self._replace_model_after_admission("bf16")
 
     def test_altered_retained_input_blocks_before_any_command(self):
         target = self.path.parent / self.report["retained_sources"][0]["path"]

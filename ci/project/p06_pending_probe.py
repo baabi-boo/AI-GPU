@@ -353,6 +353,12 @@ def execute(args):
                 "model products or generated inputs differ from the managed build")
         require(hash_artifacts(source, base.DEPENDENCIES) == dependencies,
                 "model dependencies differ from the managed build")
+        if lifetime_pin is not None:
+            # Neither variant can be replaced between validating its producer
+            # binding and taking the snapshots used by the command supervisor.
+            companion, = [row for row in managed["variants"] if row["id"] != variant["id"]]
+            companion_root = build.parent / companion["id"]
+            probe_sources = hash_artifacts(source, SOURCE_FILES)
         runtime = build / "sw/runtime"
         flags, records = probe_flags((runtime / "simx_rt_config.stamp").read_text(),
             (runtime / "simx_config.stamp").read_text(),
@@ -371,17 +377,31 @@ def execute(args):
                               | {row["path"] for row in selected_source["files"]})
 
         def snapshot():
-            return {"checkout": collect_source(source), "sources": hash_artifacts(source, source_names),
+            observed = {"checkout": collect_source(source), "sources": hash_artifacts(source, source_names),
                 "build": hash_artifacts(build, build_names), "dependencies": hash_artifacts(source, base.DEPENDENCIES),
                 "compiler": base._file_identity(compiler), "managed_report": base._file_identity(managed_path),
                 "managed_snapshots": (lifetime.inventory(managed_path.parent, managed)
                                       if lifetime_pin is not None
                                       else hash_artifacts(managed_path.parent, managed_snapshots))}
 
-        initial = snapshot()
+            if lifetime_pin is not None:
+                observed["companion_build"] = hash_artifacts(companion_root, preflight.artifacts(companion_root))
+            return observed
+
+        observed = snapshot()
         if lifetime_pin is not None:
-            require(initial["managed_report"]["sha256"] == lifetime_pin,
+            require(observed["managed_report"]["sha256"] == lifetime_pin,
                     "lifetime report changed after admission")
+            require(observed["build"] == variant["artifacts_before"]
+                    and observed["companion_build"] == companion["artifacts_before"],
+                    "lifetime model products changed after admission")
+            require(observed["compiler"] == tools["g++"] and observed["dependencies"] == dependencies,
+                    "lifetime compiler or dependencies changed after admission")
+            by_name = {row["path"]: row for row in observed["sources"]}
+            require(observed["checkout"] == selected_source["checkout"]
+                    and all(by_name[row["path"]] == row for row in (*selected_source["files"], *probe_sources, *helpers)),
+                    "lifetime source changed after admission")
+        initial = observed
         report.update(inputs_before=initial, format=variant["format"], compiler_records=records,
             probe_flags=flags, expected_libraries=expected_libraries, environment=environment,
             managed_build_binding_sha256=variant["build_binding_sha256"])

@@ -7,6 +7,8 @@ directory is read, and recorded commands are never run.
 """
 
 from baseline_inventory import hash_artifacts
+from baseline_process import LIMITATIONS as PROCESS_LIMITATIONS
+from p06_replay import COMMAND_FIELDS
 from baseline_packet_io import MAX_FILES, MAX_TOTAL_BYTES, PacketReader, load_json_bytes
 import p06_managed_preflight_contract as preflight
 from p06_managed_preflight_contract import digest, fields, fixed, require, uint
@@ -35,7 +37,55 @@ def _matches(row, expected, label):
         fixed(row[key], value, label + "." + key)
 
 
+def _limits(report):
+    budget = report["budget"]
+    times = budget["timeouts_seconds"]
+    for n, maximum in (("build", 1800), ("run", 180)):
+        uint(times[n], n + " timeout", minimum=1)
+        require(times[n] <= maximum, n + " timeout exceeds producer bound")
+    uint(budget["jobs"], "build jobs", minimum=1)
+    require(budget["jobs"] <= 2, "build jobs exceed producer bound")
+    fixed(times, {"configure": min(120, times["build"]), "build": times["build"], "run": times["run"]},
+          "producer command timeouts")
+    fixed(budget, dict(preflight.BUDGET, jobs=budget["jobs"], timeouts_seconds=times), "lifetime budget")
+    return times
+
+
+def _command_evidence(row, *, native, times, environment):
+    name = row["id"]
+    fields(row, COMMAND_FIELDS | {"native_process"}, "command " + name)
+    argv = row["argv"]
+    require(type(argv) is list and len(argv) >= 2 and all(
+        type(value) is str and value and "\x00" not in value for value in argv), name + ": invalid command argv")
+    preflight.absolute_path(argv[0], name + " executable")
+    preflight.absolute_path(row["cwd"], name + " cwd")
+    timeout = times["run"] if native else 30
+    if name.endswith("-configure"):
+        timeout = times["configure"]
+    elif name.endswith(("-backend", "-application")):
+        timeout = times["build"]
+        fmt = name.split("-")[1]
+        flags = "-DITYPE=" + fmt + " -DOTYPE=fp32 -DKUNROLL=1 " + producer.build_records.GUARD_FLAG
+        environment = dict(environment, CONFIGS=flags, PERF="1")
+    elif name.endswith("-header-reproduce"):
+        environment = dict(environment, XLEN="64")
+    if not native:
+        fixed(row["environment"], environment, name + " environment")
+    _matches(row, {"outcome": "pass", "reason": None, "exit_code": 0, "timeout_seconds": timeout,
+        "process_started": True, "cleanup_complete": True, "native_process": native,
+        "limitations": list(PROCESS_LIMITATIONS), "log": "logs/" + name + ".log"}, name)
+    duration = row["duration_seconds"]
+    require(type(duration) in (int, float) and 0 <= duration <= timeout + 10, name + ": invalid command duration")
+    for key, bound in (("peak_rss_bytes", "max_rss_bytes"), ("log_size_bytes", "max_log_bytes")):
+        uint(row[key], key)
+        require(row[key] <= producer.BUDGET[bound], name + ": command exceeds " + bound)
+
+
 def _commands(report, plan):
+    times = _limits(report)
+    environment = report["environment"]
+    require(type(environment) is dict and environment.get("THREADS") == "1"
+            and all(type(v) is str for v in environment.values()), "missing lifetime environment")
     ids = ["version-" + name for name in (
         "gpp", "gcc", "make", "python3", "executing_python", "clang", "riscv-gcc")]
     process_ids = [row["id"] for row in plan]
@@ -48,6 +98,17 @@ def _commands(report, plan):
             "process_ids": processes, "artifacts_after": variant["artifacts_before"],
             "backend_build_command": name + "-backend", "application_build_command": name + "-application"}, name)
         digest(variant["build_binding_sha256"], "build binding")
+        macros = variant["header_macros"]
+        require(type(macros) is dict and macros, name + ": missing header macros")
+        backend = dict(macros, PERF_ENABLE="1", **{key + "_DISABLE": "1" for key in producer.DISABLED},
+                       **{producer.build_records.GUARD: "1"})
+        fixed(variant["expected_backend_header_macros"], backend, name + " backend header macros")
+        expanded = variant["expected_expanded_header_macros"]
+        require(type(expanded) is dict and expanded, name + ": missing expanded header macros")
+        effective = {role: {"command_id": name + "-" + role + "-header",
+                            "macros": backend if role == "backend_cpp" else expanded}
+                     for role in ("runtime", "backend_cpp", "kernel", "host")}
+        fixed(variant["effective_headers"], effective, name + " effective headers")
         ids.extend(name + "-" + suffix for suffix in BUILD_COMMANDS)
         ids.extend(processes)
         last[processes[-1]] = name
@@ -55,9 +116,7 @@ def _commands(report, plan):
     logs, checks = [], []
     for row in report["commands"]:
         name = row["id"]
-        _matches(row, {"outcome": "pass", "reason": None, "exit_code": 0,
-            "process_started": True, "cleanup_complete": True, "native_process": name in process_ids,
-            "log": "logs/" + name + ".log"}, name)
+        _command_evidence(row, native=name in process_ids, times=times, environment=environment)
         logs.append({"path": row["log"], "size_bytes": row["log_size_bytes"], "sha256": row["log_sha256"]})
         checks.extend(["before-command-" + name, "after-command-" + name])
         if name in process_ids:
@@ -114,6 +173,8 @@ def validate_report(report):
     plan = preflight.process_plan(contract)
     _matches(report, {"schema_version": lifetime.SCHEMA_VERSION, "scope": lifetime.SCOPE,
         "contract_id": lifetime.CONTRACT_ID, "contract_sha256": lifetime.contract_hash(),
+        "interpreter": {"version": [3, 12, 14], "implementation": "CPython", "platform": "linux"},
+        "payload_limits": {"per_file_bytes": producer.MAX_PAYLOAD_FILE_BYTES, "total_bytes": producer.MAX_PAYLOAD_BYTES},
         "preflight_contract_sha256": producer.qualification_id(contract), "native_execution": "run",
         "reason": None, "failures": [], "expected_counts": lifetime.COMPLETE_COUNTS,
         "completed_counts": lifetime.COMPLETE_COUNTS, "expected_processes": plan,
