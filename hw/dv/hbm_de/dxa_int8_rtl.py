@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 from dxa_int8_cases import ANCHORS, Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
@@ -129,6 +130,7 @@ def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
         need(logged == origin and slot["padding"] is (origin is None)
              and slot["source_begin"] == (0x240 if i else 0x25f) and slot["gzip_bytes"] == len(raw)
              and slot["input_sha256"] == sha(image) and slot["gzip_sha256"] == sha(raw)
+             and slot["deflate_type"] == ((raw[10] >> 1) & 3)
              and len(raw) <= 161 and len(image) == 128, label+" manifest input")
         if case.encoding == "stored":
             need(len(raw) == 151 and raw[10:15] == bytes.fromhex("0180007fff"), label+" stored transport")
@@ -168,7 +170,9 @@ def _workload(args, evidence, case, model, identities, inject=None):
     name = case.name if inject is None else f"{case.name}-read-failure-{inject}"
     directory = args.out / name
     argv, out, before, trace, receipt = _request(args, case, model, directory)
+    started = time.monotonic_ns()
     code, stdout, stderr = _exercise_error(argv, inject) if inject else _public_command(argv)
+    call_ns = time.monotonic_ns() - started
     (directory / "client.out").write_bytes(stdout)
     (directory / "client.err").write_bytes(stderr)
     need(receipt.is_file(), f"{name}: client exit {code} without report, stderr {stderr[-1024:]!r}")
@@ -217,7 +221,8 @@ def _workload(args, evidence, case, model, identities, inject=None):
     evidence["workloads"].append(dict(name=name, shape=case.dims, seed=case.seed, expected_exit=code,
                                       encoding=case.encoding, injection_pair=inject,
                                       output_sha256=report["output_sha256"], report_sha256=sha(receipt.read_bytes()),
-                                      elapsed_host_ns=report["elapsed_host_ns"], observed=observed))
+                                      call_wall_ns=call_ns, elapsed_host_ns=report["elapsed_host_ns"],
+                                      observed=observed))
     print(f"{name} exit={code} starts={starts} cycles={observed['cycles']} sha256={report['output_sha256']}",
           flush=True)
     return trace

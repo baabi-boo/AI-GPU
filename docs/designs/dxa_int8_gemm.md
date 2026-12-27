@@ -277,3 +277,46 @@ layer or publishing logits. These six additional model starts test
 failure containment. This example uses deterministic synthetic
 weights and host activation. It provides no training, framework or
 stock ISA evidence.
+
+## Matched gzip comparison
+
+```sh
+python3 -I -S -B "$DV" --tool "$PWD/dxa-int8-gemm" --model "$ELF" \
+  --out comparison --compare-encodings
+```
+
+Use the same machine and a stable CPU assignment. On Linux you can
+prefix the command with `taskset -c CPU_NUMBER` using one allowed CPU.
+The test uses one archive, model and assertion configuration. It runs
+100 fresh model processes, including deliberate read failures. Allow
+time for a longer run than smoke.
+
+The dense and two masked M=4, K=16, N=8 fixtures use signed values
+from seed 0x597a. Each mask retains two or one nonzero lanes per four
+at different offsets across rows and columns. A separate M=4, K=19,
+N=8 fixture uses seed 0xa179 and requires host K reduction. The driver
+checks that the operands, decoded tiles, accepted partials, final
+output and useful operation counts agree across the two gzip modes.
+Encoded inputs can differ. Inspect `deflate_types` for the first block
+of each actual member. Type 0 is stored, even if zlib selected it
+under `fixed`. Type 1 uses fixed Huffman codes.
+
+Each case and mode has one first-use trial and eight warm repetitions
+with alternating order. Every repetition starts a new command and
+fresh model processes. The OS caches remain enabled. Read failures
+on the final pair of each case and mode are separate controls.
+`comparison/receipt.json` retains all records in `workloads`.
+`warm_summary` reports minimum, median and maximum, including the
+paired difference `fixed_minus_stored` within each repetition.
+No host timing or cycle advantage is assumed.
+
+`call_wall_ns` includes command startup and output publication for
+healthy trials. The fault driver calls the packaged client in process.
+`elapsed_host_ns` uses the client's own measurement interval.
+`children_cpu_us` covers process CPU during each trial and
+`children_peak_kib_so_far` is a cumulative peak across children.
+Host scheduling noise can dominate process time. Compare modeled
+cycles and paid PHY transactions separately. `accepted_payload_bytes`
+counts accepted 64-byte records. `useful_partial_bytes` excludes edge
+padding while including each depth contribution. `dense_output_bytes`
+counts only the final published matrix.

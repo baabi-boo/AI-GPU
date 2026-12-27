@@ -3,12 +3,13 @@
 """Qualify the built experimental command with a real cold pair ELF or named host-only checks."""
 
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
 import re
 import resource
+import subprocess
 import sys
 import time
 import zipfile
@@ -27,6 +28,26 @@ def _path(text):
     return path
 
 
+def _harness(args):
+    here = Path(__file__).resolve().parent
+    names = ["test_dxa_int8_gemm.py", "dxa_int8_cases.py",
+             "dxa_int8_host.py" if args.host_only else "dxa_int8_rtl.py"]
+    if args.network:
+        names.append("dxa_int8_network.py")
+    if args.compare_encodings:
+        names.append("dxa_int8_compare.py")
+    data = dict(sha256={name: sha256((here / name).read_bytes()).hexdigest() for name in names})
+    if (here.parent.parent.parent / ".git").exists():
+        def git(*argv):
+            return subprocess.check_output(["git", "--no-replace-objects", *argv], cwd=here,
+                                           text=True, timeout=15).strip()
+
+        head, tree = git("rev-parse", "HEAD", "HEAD^{tree}").splitlines()
+        data.update(source_head=head, source_tree=tree,
+                    scripts_dirty=bool(git("status", "--porcelain", "-uall", "--", *names)))
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--tool", type=_path, required=True)
@@ -37,6 +58,8 @@ def main():
     extra = parser.add_mutually_exclusive_group()
     extra.add_argument("--qualify", action="store_true", help="exercise more real inputs")
     extra.add_argument("--network", action="store_true", help="run two layers and a blocked dependency")
+    extra.add_argument("--compare-encodings", action="store_true",
+                       help="alternate gzip modes over the same decoded data (100 model starts)")
     extra.add_argument("--inject-pair", type=_unsigned, help="one-based pair for a real second read error")
     for dim in ("m", "k", "n", "seed"):
         parser.add_argument("--"+dim, type=_unsigned)
@@ -52,14 +75,15 @@ def main():
         parser.error("custom workload options require --inject-pair")
     elif args.encoding and not args.network:
         parser.error("--encoding needs --inject-pair or --network")
-    if args.host_only and (args.qualify or args.network):
-        parser.error("--qualify and --network each require --model")
+    if args.host_only and (args.qualify or args.network or args.compare_encodings):
+        parser.error("--qualify, --network and --compare-encodings each require --model")
     args.out.mkdir(mode=0o700)
     start = time.monotonic_ns()
     evidence = dict(scope="host-only" if args.host_only else "paired RTL model",
                     argv=sys.argv, outcome="failed", model_starts=0)
     print(f"DXA INT8 GEMM {evidence['scope']} evidence at {args.out}", flush=True)
     try:
+        evidence["harness"] = _harness(args)
         if args.tool.resolve(strict=True) != args.tool or not zipfile.is_zipfile(args.tool):
             raise ValueError("build dxa-int8-gemm with wave16-dxa-int8-gemm before testing")
         with args.tool.open("rb") as stream:
@@ -73,9 +97,14 @@ def main():
         elif args.network:
             from dxa_int8_network import test_network
             test_network(args, evidence)
+        elif args.compare_encodings:
+            from dxa_int8_compare import compare_encodings
+            compare_encodings(args, evidence)
         else:
             from dxa_int8_rtl import test_rtl
             test_rtl(args, evidence)
+        if _harness(args)["sha256"] != evidence["harness"]["sha256"]:
+            raise ValueError("verification scripts changed during the trial")
         evidence["outcome"] = "passed"
     except (OSError, ValueError) as error:
         detail = f"{type(error).__name__}: {error}"
