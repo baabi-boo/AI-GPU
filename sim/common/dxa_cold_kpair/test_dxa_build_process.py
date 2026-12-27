@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 BUILDER = Path(__file__).with_name("build_dxa_cold_kpair_sim.py")
@@ -51,6 +52,19 @@ class StageTest(unittest.TestCase):
         self.assertEqual(record["resource_profile"], "strict")
         self.assertEqual(self.commands["test"]["argv"], args)
         self.assertFalse(PROCESS["has_children"]())
+
+    def test_success_must_finish_within_the_recorded_limit(self):
+        # Keep a genuine short child but control only the measured boundary.
+        argv = PYTHON + ["print('done')"]
+        clock = mock.Mock()
+        with mock.patch.dict(BUILD["run_stage"].__globals__, time=clock):
+            clock.monotonic_ns.side_effect = (7, 3_000_000_007)
+            self.assertEqual(self.stage(argv), b"done\n")
+            (self.out / "test.log").unlink()
+            clock.monotonic_ns.side_effect = (7, 3_000_000_008)
+            self.failed(argv, "within the stage deadline")
+        self.assertEqual(self.commands["test"]["exit_code"], 0)
+        self.assertEqual(self.commands["test"]["elapsed_ns"], 3_000_000_001)
 
     def test_profiles(self):
         self.assertEqual(BUILD["COMPILE_LIMIT"], {"strict": 900, "serial-extended": 1350})

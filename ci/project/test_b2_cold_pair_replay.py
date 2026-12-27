@@ -176,6 +176,66 @@ class TestColdReplay(unittest.TestCase):
             with self.assertRaises(ValueError):
                 G["WINDOW"]["flags"](receipt, switches, True)
 
+    def test_stack_and_generated_class_order_are_distinct(self):
+        split = G["BUILDER"]["HOST_ROLES"]["split_objects"]
+        text = """VM_CLASSES_FAST += Vdut Vdut__1
+VM_CLASSES_SLOW += Vdut__Slow
+VM_SUPPORT_FAST += Vdut__Trace
+VM_SUPPORT_SLOW += Vdut__Syms
+VM_GLOBAL_FAST += verilated verilated_threads
+VM_GLOBAL_SLOW +=
+"""
+        expected = {"model": ["obj/Vdut" + suffix + ".o"
+                              for suffix in ("", "__1", "__Trace", "__Slow", "__Syms")],
+                    "runtime": ["obj/verilated.o", "obj/verilated_threads.o"]}
+        self.assertEqual(split(text, "Vdut"), expected)
+        self.assertEqual(split(text.replace(" Vdut__1", " \\\n Vdut__1"), "Vdut"), expected)
+        for bad in (text.replace("Vdut__1", "Vdut"), text.replace("Vdut__Syms", "verilated"),
+                    text.replace("verilated_threads", "Vdut__Syms"), text.replace("VM_SUPPORT_SLOW", "IGNORED"),
+                    text + "VM_GLOBAL_SLOW +=\n", text.replace("Vdut__Trace", "../Vdut__Trace")):
+            with self.assertRaises(ValueError):
+                split(bad, "Vdut")
+
+    def test_command_success_requires_bounded_integral_stage_evidence(self):
+        log = self.root / "command.log"
+        log.write_bytes(b"complete\n")
+        rec = dict(exit_code=0, timeout_seconds=230, elapsed_ns=230 * 10**9, argv=["test"],
+                   disk_free_after=1, peak_child_kib_so_far=3, output_sha256=G["sha"](log))
+        G["check_record"]("product-translate", rec, 230, log)
+        for key, value in (("elapsed_ns", 230 * 10**9 + 1), ("elapsed_ns", True), ("elapsed_ns", 0),
+                           ("disk_free_after", -1), ("peak_child_kib_so_far", False), ("exit_code", False),
+                           ("timeout_seconds", 230.0), ("argv", []), ("argv", [1]), ("extra", "ignored")):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, "command evidence"):
+                G["check_record"]("product-translate", rec | {key: value}, 230, log)
+        log.write_bytes(b"complete\nchanged")
+        with self.assertRaisesRegex(ValueError, "command evidence"):
+            G["check_record"]("product-translate", rec, 230, log)
+
+    def test_canonical_verilator_is_checked_before_launch(self):
+        ver = self.root / "bin/verilator"
+        ver.parent.mkdir()
+        ver.write_bytes(b"invalid wrapper")
+        ver.chmod(0o700)
+        with mock.patch.dict(G, checked=mock.Mock()) as env:
+            with self.assertRaisesRegex(ValueError, "wrapper"):
+                G["tool_version"](ver)
+            env["checked"].assert_not_called()
+            pins = G["BUILDER"]["HOST_ROLES"]["VERILATOR_INPUTS"]
+            for name in pins:
+                path = self.root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_text("test component " + name)
+            with mock.patch.dict(G, VERILATOR_WRAPPER=G["sha"](ver)):
+                with self.assertRaisesRegex(ValueError, "wrong Verilator component"):
+                    G["tool_version"](ver)
+                env["checked"].assert_not_called()
+                with mock.patch.dict(pins, {key: G["sha"](self.root / key) for key in pins}):
+                    env["checked"].return_value = G["VERILATOR_VERSION"] + b"additional text"
+                    with self.assertRaisesRegex(ValueError, "pinned Verilator"):
+                        G["tool_version"](ver)
+                    env["checked"].return_value = G["VERILATOR_VERSION"]
+                    self.assertEqual(G["tool_version"](ver), G["VERILATOR_VERSION"].decode().strip())
+
     def test_exact_fixtures_and_signed_rows(self):
         left, right = G["fixtures"]()
         self.assertEqual(G["digest"](G["signed_result"](left)),

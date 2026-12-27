@@ -34,6 +34,8 @@ BUILD = "build-receipt.json"
 PROOF = "file-proof/receipt.json"
 SAFE = re.compile(r"[-+a-zA-Z0-9_./]+")
 MAKE = "/usr/bin/make"
+VERILATOR_VERSION = BUILDER["HOST_ROLES"]["VERILATOR_VERSION"]
+VERILATOR_WRAPPER = BUILDER["HOST_ROLES"]["VERILATOR_WRAPPER"]
 
 
 @dataclass(frozen=True)
@@ -249,6 +251,16 @@ def clean_source():
     return head, source_tree
 
 
+def tool_version(verilator):
+    require(verilator.name == "verilator" and verilator.parent.name == "bin"
+            and os.access(regular(verilator), os.X_OK) and sha(verilator) == VERILATOR_WRAPPER,
+            "use the pinned v3.0.2 Verilator wrapper")
+    for name, expected in BUILDER["HOST_ROLES"]["VERILATOR_INPUTS"].items():
+        require(sha(verilator.parents[1] / name) == expected, f"wrong Verilator component: {name}")
+    require(checked([verilator, "--version"]) == VERILATOR_VERSION, "expected pinned Verilator 5.050")
+    return VERILATOR_VERSION.decode("ascii").strip()
+
+
 def identity(config, verilator, profile):
     head, source_tree = clean_source()
     manifest = HERE / "product-rtl.json"
@@ -258,9 +270,7 @@ def identity(config, verilator, profile):
     for name, expected in rows:
         require(name.startswith("hw/rtl/") and sha(ROOT / name) == expected, f"changed RTL: {name}")
     require(sha(ROOT / BUILDER["PRIOR"]) == BUILDER["PRIOR_SHA"], "wrong split compilation recipe")
-    require(verilator.name == "verilator" and os.access(regular(verilator), os.X_OK), "use the real Verilator wrapper")
-    version = checked([verilator, "--version"]).decode().strip()
-    require(version.startswith("Verilator 5.050 "), "cold replay requires Verilator 5.050")
+    version = tool_version(verilator)
     binaries = [verilator, verilator.with_name("verilator_bin"), Path(sys.executable), Path(MAKE)]
     binaries.extend(Path("/usr/bin") / name for name in ("git", "ar", "nm", "g++", "ld", "as", "perl"))
     binaries.append(Path(checked(["/usr/bin/g++", "-print-prog-name=cc1plus"]).decode().strip()))
@@ -294,6 +304,8 @@ def find_result(folder, stage):
 def check_archives(run, build):
     obj = run / "obj"
     require(sha(obj / (BUILDER["MODEL"] + ".h")) == build["header_sha256"], "changed model interface")
+    classes = regular(obj / (BUILDER["MODEL"] + "_classes.mk"))
+    expected = BUILDER["HOST_ROLES"]["split_objects"](classes.read_text(), BUILDER["MODEL"])
     members = {}
     for label, library in (("model", BUILDER["MODEL"] + "__ALL.a"), ("runtime", "libverilated.a")):
         archive = regular(obj / library)
@@ -304,13 +316,19 @@ def check_archives(run, build):
         command = build["commands"][label + "-members"]
         require(command["argv"] == argv and output and digest(output) == command["output_sha256"],
                 f"{label} archive listing differs from build")
-        for name in output.decode().splitlines():
+        require(output == "".join(name + "\n" for name in expected[label]).encode(),
+                f"{label} members differ from the generated split classes")
+        for name in expected[label]:
             member = regular(run / name)
             require(member.parent == obj and member.suffix == ".o" and name not in members,
                     "foreign or duplicate thin member")
             with member.open("rb") as stream:
                 require(stream.read(4) == b"\x7fELF", "missing linked object")
-            members[name] = sha(member.with_suffix(".d"))
+            dependency = regular(member.with_suffix(".d"))
+            target, source, *_ = dependency.read_text().replace("\\\n", " ").split()
+            require(target == member.name + ":" and Path(source).name == member.with_suffix(".cpp").name,
+                    f"wrong dependency ownership: {name}")
+            members[name] = sha(dependency)
     require(members == build["model_members"], "split dependency inventory differs")
 
 
@@ -341,7 +359,14 @@ def check_commands(run, stage, source, build):
     require(not re.search(rb"(?im)^\s*%(?:warning|error)", (run / "product-translate.log").read_bytes()),
             "unexpected frontend diagnostic")
     rows = regular(obj / (model + "__verFiles.dat")).read_text().splitlines()
-    inputs = [shlex.split(line)[-1] for line in rows if line.startswith("S ")]
+    inputs = []
+    for line in rows:
+        if line.startswith("S "):
+            fields = shlex.split(line)
+            name = fields[-1]
+            require(name in build["actual_opens"] and regular(Path(name)).stat().st_size == int(fields[1]),
+                    "wrong size or foreign frontend input")
+            inputs.append(name)
     require(sorted(inputs) == sorted(build["actual_opens"])
             and [shlex.split(line) for line in rows if line.startswith("C ")] == [["C", " ".join(map(str, expected[1:]))]],
             "generated frontend metadata does not match the receipt")
@@ -367,6 +392,19 @@ def check_commands(run, stage, source, build):
     exact("link", ["/usr/bin/g++", *objects, model_lib, runtime, "-pthread", "-lpthread", "-latomic", "-o", run / ELF])
 
 
+def check_record(name, record, limit, log):
+    require(record.keys() == {"exit_code", "timeout_seconds", "elapsed_ns", "peak_child_kib_so_far",
+                              "disk_free_after", "argv", "output_sha256"}
+            and type(record["exit_code"]) is int and record["exit_code"] == 0
+            and type(record["timeout_seconds"]) is int and record["timeout_seconds"] == limit
+            and type(record["elapsed_ns"]) is int and 0 < record["elapsed_ns"] <= limit * 10**9
+            and type(record["peak_child_kib_so_far"]) is int and record["peak_child_kib_so_far"] > 0
+            and type(record["disk_free_after"]) is int and record["disk_free_after"] >= 0
+            and type(record["argv"]) is list and record["argv"] and all(type(arg) is str for arg in record["argv"])
+            and regular(log).stat().st_size <= 32 << 20 and record["output_sha256"] == sha(log),
+            f"invalid command evidence: {name}")
+
+
 def check_build(run, stage, source):
     build = load(run / BUILD)
     exe = regular(run / ELF)
@@ -376,21 +414,26 @@ def check_build(run, stage, source):
             and build["manifest_sha256"] == source["manifest_sha256"] and build["elf_sha256"] == sha(exe)
             and build["supervisor_sha256"] == source["supervisor_sha256"]
             and build["resource_profile"] == source["profile"], "wrong model, source, profile or receipt")
-    require(build["raw_profile"] == 3 and build["write_error_close"] is False and build["second_slot"] is False
-            and all(build[key] is True for key in ("result_egress", "paid_lease_retire", "paid_source_retire",
-                    "paid_boot_rearm", "second_stock_lease", "require_import_write_origin", "second_import",
-                    "second_readback", "second_compute", "second_writeback", "second_result_readback",
-                    "second_result_auth", "second_result_write")), "not the cold pair profile")
+    fixed = {"result_egress", "paid_lease_retire", "paid_source_retire", "paid_boot_rearm", "second_stock_lease",
+             "require_import_write_origin", "second_import", "second_readback", "second_compute", "second_writeback",
+             "second_result_readback", "second_result_auth", "second_result_write"}
+    fields = {"source_head", "source_tree", "manifest_sha256", "elf_sha256", "supervisor_sha256", "resource_profile",
+              "actual_opens", "commands", "cpp_roles", "header_sha256", "model_members", "ordered_rtl",
+              "raw_profile", "write_error_close", "second_slot"}
+    headers = {244: "second_host_egress_headers", 245: "second_tmem_evidence_header", 246: "second_source_evidence_header"}
+    require(build.keys() == fixed | fields | {key for n, key in headers.items() if n <= stage.number}
+            | {step.feature for step in STAGES if step.number <= stage.number}, "unexpected build receipt fields")
+    require(type(build["raw_profile"]) is int and build["raw_profile"] == 3 and build["write_error_close"] is False
+            and build["second_slot"] is False and all(build[key] is True for key in fixed), "not the cold pair profile")
     commands = build["commands"]
     require(set(commands) == WINDOW["STAGES"], "incomplete command population")
     for name, record in commands.items():
         limit = {"product-translate": BUILDER["TRANSLATE_LIMIT"],
                  "compile-product-rtl": BUILDER["COMPILE_LIMIT"][source["profile"]]}.get(name, 180)
-        require(type(record["exit_code"]) is int and record["exit_code"] == 0 and record["timeout_seconds"] == limit
-                and type(record["elapsed_ns"]) is int and record["elapsed_ns"] > 0 and record["argv"]
-                and record["output_sha256"] == sha(run / (name + ".log")), f"invalid command evidence: {name}")
+        check_record(name, record, limit, run / (name + ".log"))
     require(commands["verilator-version"]["argv"] == [source["verilator"], "--version"]
-            and (run / "verilator-version.log").read_text().strip() == source["version"], "wrong Verilator")
+            and (run / "verilator-version.log").read_bytes() == VERILATOR_VERSION
+            and source["version"] == VERILATOR_VERSION.decode("ascii").strip(), "wrong Verilator")
     check_commands(run, stage, source, build)
     for step in STAGES:
         enabled = step.number <= stage.number
@@ -401,11 +444,9 @@ def check_build(run, stage, source):
     VERIFY["second_source_role_extra"](build, HERE / "product-rtl.json", sha, enabled=stage.number == 246)
     for key, suffixes in (("second_host_egress_headers", ("second_host_frame.h", "sim_runner.h")),
                           ("second_tmem_evidence_header", ("second_tmem_evidence.h",))):
-        if key in build or stage.number >= (244 if key == "second_host_egress_headers" else 245):
+        if key in build:
             paths = [HERE / ("dxa_cold_kpair_" + suffix) for suffix in suffixes]
             require(build[key] == {str(path.relative_to(ROOT)): sha(path) for path in paths}, "wrong product header")
-    require("second_read_failure" not in build and "second_read_failure_manifest_sha256" not in build,
-            "wrong failure profile")
     check_archives(run, build)
     symbols = checked(["/usr/bin/nm", "--extern-only", "--defined-only", exe]).splitlines()
     require(any(line.endswith(b" T main") for line in symbols)

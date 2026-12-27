@@ -80,6 +80,10 @@ def run_stage(out, commands, name, args, limit, profile):
         "peak_child_kib_so_far": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
         "disk_free_after": shutil.disk_usage(out).free,
     }
+    # Include startup, output capture and reaping in the same budget. A
+    # zero exit by itself does not establish an on-time completed stage.
+    if not failure and code == 0 and not 0 < commands[name]["elapsed_ns"] <= limit * 10**9:
+        failure = "could not establish completion within the stage deadline"
     if failure or code != 0:
         reason = failure or f"exited {code}"
         record = dict(resource_profile=profile, stage=name, reason=reason, commands=commands)
