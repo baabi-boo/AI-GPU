@@ -25,6 +25,7 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+REFERENCE = runpy.run_path(str(HERE / "cold_pair_reference.py"))
 BUILDER = runpy.run_path(str(HERE / "build_dxa_cold_kpair_sim.py"))
 WINDOW = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_source_windows.py"))
 RETIRE = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_tmem_lease_retire.py"))
@@ -281,6 +282,9 @@ def identity(config, verilator, profile):
     binaries.extend(Path("/usr/bin") / name for name in ("git", "ar", "nm", "g++", "ld", "as", "perl"))
     binaries.append(Path(checked(["/usr/bin/g++", "-print-prog-name=cc1plus"]).decode().strip()))
     first, second = fixtures()
+    published = REFERENCE["paid_raw"](246)
+    require([digest(first), digest(second)] == [published["first.input"], published["second.input"]],
+            "this Python/zlib combination does not reproduce the published gzip members, use CPython 3.12")
     _, extra_sha = BUILDER["product_manifest"](ROOT, True, True)
     return dict(failure_manifest_sha256=extra_sha, source=str(ROOT), head=head, tree=source_tree, config=str(config), profile=profile,
                 generated=config_identity(config), manifest_sha256=sha(manifest), driver_sha256=sha(Path(__file__).resolve()),
@@ -842,6 +846,9 @@ def check_cases(run, stage, previous):
                 "P246 requires the completed P245 predecessor, two paid results and the read failure")
     require({p.name for p in work.iterdir()} == names | {"receipt.json"}, "wrong raw proof population")
     replay_oracle(run, stage, previous, proof)
+    # A coherent rewrite of a trace and its receipt is still a mismatch for
+    # this fixed historical corpus. New GEMM workloads have separate oracles.
+    REFERENCE["check_raw"](work, REFERENCE["paid_raw"](stage.number))
     return proof, len(names)
 
 

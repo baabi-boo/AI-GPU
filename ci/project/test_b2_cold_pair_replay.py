@@ -262,6 +262,33 @@ VM_GLOBAL_SLOW +=
                     env["checked"].return_value = G["VERILATOR_VERSION"]
                     self.assertEqual(G["tool_version"](ver), G["VERILATOR_VERSION"].decode().strip())
 
+    def test_published_files_are_independent_of_rehashed_receipts(self):
+        reference = G["REFERENCE"]
+        records = reference["references"]()
+        self.assertEqual(len(records), 17)
+        self.assertEqual(sum(len(row["raw"]) for row in records.values()), 374)
+        self.assertEqual(sum(row["count"] for row in records.values()), 129)
+        self.assertEqual(sum(len(row["cases"] or {}) for row in records.values()), 70)
+        self.assertEqual([len(reference["paid_raw"](n)) for n in range(242, 247)], [28, 73, 45, 34, 18])
+        path = self.root / "read.log"
+        receipt = self.root / "receipt.json"
+        path.write_bytes(b"paid=1")
+        original = {path.name: G["sha"](path)}
+        G["save"](receipt, original)
+        reference["check_raw"](self.root, original)
+        path.write_bytes(b"paid=0")
+        G["save"](receipt, {path.name: G["sha"](path)})
+        with self.assertRaisesRegex(ValueError, "historical raw file differs"):
+            reference["check_raw"](self.root, original)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing files"):
+            reference["check_raw"](self.root, original)
+        external = self.config / "substitute"
+        external.write_bytes(b"paid=1")
+        path.symlink_to(external)
+        with self.assertRaisesRegex(ValueError, "indirect file"):
+            reference["check_raw"](self.root, original)
+
     def test_exact_fixtures_and_signed_rows(self):
         left, right = G["fixtures"]()
         self.assertEqual(G["digest"](G["signed_result"](left)),
