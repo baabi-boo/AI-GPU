@@ -2338,7 +2338,8 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 second_result_verify_ready,second_result_write_close_ready,second_host_cmd_ready,
                 second_tmem_retire_cmd_ready,second_source_install_cmd_ready,second_source_close_cmd_ready,
                 boot_start_valid && boot_start_ready,import_valid && import_ready} === '0;
-            wire no_late_data = {second_tmem_raw_access_active,guard_req_valid,guard_rsp_valid,
+            wire c3_response = selected && guard_rsp_valid[3] && guard_rsp_ready[3];
+            wire no_other_data = {guard_req_valid,guard_rsp_valid[4],guard_rsp_valid[2:0],
                 stock_native_alloc_take,stock_native_alloc_rsp.valid,stock_native_query_valid,
                 second_tmem_lower_cmd_take,second_tmem_lower_rsp_take,second_source_consumed,
                 second_source_data_active,second_source_guard_req_take,second_source_guard_rsp_take,
@@ -2349,9 +2350,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 second_tmem_retire_rsp_valid,second_tmem_retire_fenced,second_tmem_retire_stock_empty,
                 second_tmem_retire_reuse_witness,second_source_close_rsp_valid,
                 second_source_closed,second_source_close_ack} === '0;
-            wire data_quiet = no_admission && no_late_data && physical_second_route === 1'b1
+            wire transport_quiet = no_admission && no_other_data && physical_second_route === 1'b1
                 && second_source_cfg_close_selected === 1'b1 && second_source_phy_quiet === 1'b1
                 && second_source_data_quiet === 1'b1;
+            wire no_late_data = no_other_data && {second_tmem_raw_access_active,guard_rsp_valid[3]} === '0;
+            wire data_quiet = transport_quiet && no_late_data;
             VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(1'b1)) u_failure (
                 .clk,
                 .reset,
@@ -2408,7 +2411,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .guard_op(guard_req_op[3]),
                 .guard_beat(guard_req_beat[3]),
                 .guard_tag(guard_req_tag[3]),
-                .guard_pay(selected && guard_rsp_valid[3] && guard_rsp_ready[3]),
+                .guard_pay(c3_response),
                 .guard_rsp_tag(guard_rsp_tag[3]),
                 .guard_rsp_op(guard_rsp_op[3]),
                 .guard_rsp_error(guard_rsp_error[3]),
@@ -2421,7 +2424,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .read_rsp_error,
                 .read_rsp_corrected,
                 .read_rsp_zero(read_rsp_data === '0),
-                .verify_pay(second_result_verify_rsp_valid && second_result_verify_rsp_ready),
+                .verify_pay(second_result_verify_rsp_valid && second_result_verify_rsp_ready === 1'b1),
                 .verify_epoch(second_result_verify_rsp_epoch),
                 .verify_prepare(second_result_verify_rsp_prepare_id),
                 .verify_desc(second_result_verify_rsp_desc),
@@ -2466,15 +2469,27 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .rsp_cleanup_fault(second_read_failure_rsp_cleanup_fault)
             );
 `ifdef ASSERTIONS
+            // This adapter always accepts a stray C3 response. Require
+            // both owners to diagnose it without any new request or debt.
+            // Raw TMEM traffic is checked independently below, since its
+            // aggregate busy indication includes every Guard return.
             assert property (@(posedge clk) disable iff (reset !== 1'b0)
-                second_read_failure_quarantined |-> no_admission && no_late_data);
+                second_read_failure_quarantined |-> no_admission && no_other_data && (no_late_data || c3_response));
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                second_read_failure_quarantined && c3_response
+                    |=> window_fault && second_read_failure_protocol_fault && !second_read_failure_verify_owed[3]);
             assert property (@(posedge clk) disable iff (reset !== 1'b0)
                 second_read_failure_quarantined && second_read_failure_verify_owed == 0
-                    |-> data_quiet && !second_result_verify_rsp_valid && !second_result_verify_cfg_paid);
+                    |-> transport_quiet && !second_result_verify_rsp_valid && !second_result_verify_cfg_paid);
             assert property (@(posedge clk) disable iff (reset !== 1'b0)
-                second_read_failure_rsp_valid && !second_read_failure_rsp_cleanup_fault
-                    |-> second_dest_grant_live && second_stock_lease_confirmed && allocation_live
-                        && !second_result_write_close_complete && !second_tmem_retire_reuse_witness);
+                second_read_failure_quarantined |-> !second_result_write_close_complete
+                    && !second_tmem_retire_reuse_witness);
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                $rose(second_read_failure_rsp_valid) && !second_read_failure_rsp_cleanup_fault
+                    |-> $past(second_dest_grant_live && second_stock_lease_confirmed && allocation_live));
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                second_read_failure_quarantined && !(second_dest_grant_live && second_stock_lease_confirmed && allocation_live)
+                    |=> second_read_failure_protocol_fault);
 `endif
         end
     end else begin : g_no_second_result_verify
@@ -2599,6 +2614,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         // foreign ACK can erase a booked reservation.
         wire stock_data_quiet = {st_debt_q,ld_debt_q,st_req_valid,ld_valid,st_ack_valid,ld_rsp_valid,
             full_write_commit.valid,full_write_origin.valid,full_write_origin.conflict,guard_req_valid,guard_rsp_valid}==='0;
+`ifdef ASSERTIONS
+        assert property (@(posedge clk) disable iff (reset !== 1'b0)
+            second_read_failure_quarantined |-> {st_debt_q,ld_debt_q,st_req_valid,ld_valid,st_ack_valid,ld_rsp_valid,
+                full_write_commit.valid,full_write_origin.valid,full_write_origin.conflict} === '0);
+`endif
         assign second_tmem_raw_access_active = !stock_data_quiet;
         wire producers_quiet = {second_import_rsp_valid,second_readback_rsp_valid,second_tile_valid,second_write_rsp_valid,
             second_result_readback_rsp_valid,second_auth_rsp_valid,second_result_write_rsp_valid,

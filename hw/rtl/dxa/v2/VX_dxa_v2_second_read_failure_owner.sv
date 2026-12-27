@@ -150,7 +150,7 @@ module VX_dxa_v2_second_read_failure_owner #(
     logic [2:0] status_q;
     logic [3:0] debt_q;
     logic [1:0] installed_q, source_revoked_q, cfg_owed_q, guard_owed_q;
-    logic fenced_q, grant_q, host_q, lease_q, known_q, cleanup_fault_q;
+    logic fenced_q, grant_q, host_q, lease_q, known_q, cleanup_fault_q, ownership_lost_q;
 
     function automatic bit known(input logic parity);
         return parity === 1'b0 || parity === 1'b1;
@@ -175,9 +175,14 @@ module VX_dxa_v2_second_read_failure_owner #(
         && {cmd_epoch,cmd_prepare,cmd_desc,cmd_write_tag} === {epoch_q,prepare_q,desc_q,write_tag_q}
         && class_delta != 7'h00 && class_delta != 7'h40 && class_delta != 7'h20;
 
-    // Serialize the actual accepted events. A duplicate, unknown or
-    // unrelated payment cannot clear a reservation for this generation.
-    wire [8:0] events = {write_pay,cmd_take,cfg_take,cfg_pay,read_take,guard_take,guard_pay,read_pay,verify_pay};
+    // The stock Guard port also accepts stray returns to diagnose them.
+    // Once the matched error has paid, there is no outstanding Guard
+    // reservation. A second return is collateral even on the edge that
+    // pays the real client, revoke or verification. It cannot consume
+    // their obligations. A malformed head with Guard debt still parks.
+    wire stray_return = error_q && !debt_q[3] && guard_pay === 1'b1;
+    wire [8:0] events = {write_pay,cmd_take,cfg_take,cfg_pay,read_take,guard_take,
+                         guard_pay && !stray_return,read_pay,verify_pay};
     wire install = phase_q == INSTALL && events === 9'h040 && cfg_tag === (read_tag_q ^ 8'h40)
         && {cfg_enable,cfg_allow_read,cfg_allow_write} === 3'b110
         && {cfg_base,cfg_end} === {DEST[31:0],LIMIT[31:0]};
@@ -216,9 +221,16 @@ module VX_dxa_v2_second_read_failure_owner #(
 
     wire fenced = source_exact && source_fence_tag === source_tag_q && data_quiet === 1'b1;
     wire scope_intact = exact_lease && exact_grant && !host_seen_q && {host_valid,reuse_witness} === 2'b00;
-    wire ownership_known = scope_intact && fenced;
-    wire fault_now = independent_fault !== 1'b0 || !scope_intact || event_bad
-        || (phase_q >= VERIFY_WAIT && !fenced) || (verified_error && verify_status === PROTOCOL);
+    // The shared PHY can be busy on C3. The spent source identity and
+    // its own permissions and debts must remain intact throughout.
+    wire source_held = {source_fence_epoch,source_fence_prepare,source_fence_tag}
+            === {epoch_q,prepare_q,source_tag_q}
+        && {source_installed,source_revoked,source_cfg_owed,source_guard_owed} === 8'hc0
+        && (source_fence_valid === 1'b1 || (source_fence_valid === 1'b0 && data_quiet === 1'b0));
+    wire lost = !scope_intact || !source_held || (phase_q >= VERIFY_WAIT && !fenced);
+    wire ownership_known = !ownership_lost_q && scope_intact && fenced;
+    wire fault_now = independent_fault !== 1'b0 || lost || event_bad || stray_return
+        || (verified_error && verify_status === PROTOCOL);
 
     assign verify_owed = live ? debt_q : '0;
     assign quarantined = live && error_q;
@@ -242,11 +254,12 @@ module VX_dxa_v2_second_read_failure_owner #(
             {write_seen_q,write_ok_q,error_q,corrected_q,revoked_q,fault_q,host_seen_q,epoch_q,prepare_q,
              desc_q,source_tag_q,write_tag_q,read_tag_q,native_tag_q,operation_q,status_q,debt_q,
              installed_q,source_revoked_q,cfg_owed_q,guard_owed_q,fenced_q,grant_q,host_q,lease_q,
-             known_q,cleanup_fault_q} <= '0;
+             known_q,cleanup_fault_q,ownership_lost_q} <= '0;
         end else if (live) begin
             if (tracking) begin
                 fault_q <= fault_q || fault_now;
                 host_seen_q <= host_seen_q || host_valid !== 1'b0;
+                ownership_lost_q <= ownership_lost_q || lost;
             end
             if (phase_q == ARMED) begin
                 if (write_pay !== 1'b0) begin
@@ -345,6 +358,8 @@ module VX_dxa_v2_second_read_failure_owner #(
     assert property (@(posedge clk) disable iff (!live) phase_q == SEALED |=> !rsp_valid && phase_q == SEALED);
     assert property (@(posedge clk) disable iff (!live) quarantined |=> quarantined);
     assert property (@(posedge clk) disable iff (!live) outer_response |-> debt_q[3]);
+    assert property (@(posedge clk) disable iff (!live)
+        stray_return |=> protocol_fault && quarantined && !verify_owed[3]);
     assert property (@(posedge clk) disable iff (!live) response |-> debt_q[2] && !debt_q[3]);
     assert property (@(posedge clk) disable iff (!live) installed || revoked |-> debt_q[1]);
     assert property (@(posedge clk) disable iff (!live) verified_error |=> rsp_valid && verify_owed == '0);

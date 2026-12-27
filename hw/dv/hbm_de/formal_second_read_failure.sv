@@ -136,12 +136,28 @@ module formal_second_read_failure (
     logic wrote, purchased, install_sent, install_paid, client_sent;
     logic guard_sent, native_error, read_error, disable_sent, disable_paid;
     logic reported, paid;
+    logic seen_error, extra_before_report, scope_changed;
+    logic [2:0] remaining;
     logic [2:0] stalls, denial;
     wire [7:0] selected_tag = selected[7:0];
     wire report = verify_pay && disable_paid && returned_id == selected && verify_destination == 64'h340
         && verify_install_paid && verify_read_paid && verify_revoke_paid && verify_read_status == 5
         && (verify_status == 1 || verify_status == 3) && !verify_corrected && verify_empty && !verify_full;
-    wire report_only = report && !write_pay && requests == 0 && returns == 1;
+    // After the paid bad read a Guard return is never an owned event.
+    // Count the independent obligations from their public-port identities
+    // even if a duplicate is accepted during any of their handshakes.
+    wire extra = quarantined && guard_pay;
+    wire report_only = report && !write_pay && requests == 0 && returns[2:0] == 1;
+    wire [2:0] pending = quarantined && !seen_error ? 3'd1 : remaining;
+    wire [7:0] stream = {write_pay,requests,returns[2:0]};
+    wire client = stream == 8'h04 && read_rsp_op == 0 && read_rsp_tag == selected_tag
+        && read_rsp_error && read_rsp_zero && !read_rsp_corrected && read_rsp_status == 5;
+    wire disable_request = stream == 8'h10 && !cfg_enable && !cfg_allow_read && !cfg_allow_write
+        && cfg_base == 0 && cfg_end == 0 && cfg_tag == (selected_tag ^ 8'h20);
+    wire disable_reply = stream == 8'h02 && cfg_rsp_status == 1 && cfg_rsp_tag == (selected_tag ^ 8'h20);
+    wire intact_source = source_installed == 3 && source_revoked == 0
+        && source_cfg_owed == 0 && source_guard_owed == 0
+        && {source_fence_epoch,source_fence_prepare,source_fence_tag} == {selected[87:24],source};
 
     always @(posedge clk) begin
         started <= 1'b1;
@@ -151,6 +167,7 @@ module formal_second_read_failure (
         if (reset) begin
             {wrote,purchased,install_sent,install_paid,client_sent,guard_sent,native_error,read_error,
              disable_sent,disable_paid,reported,paid,stalls,denial,written,selected,token,source} <= '0;
+            {seen_error,extra_before_report,scope_changed,remaining} <= '0;
             reset_silent: assert ({payload,rsp_valid,quarantined,protocol_fault,verify_owed} == 0);
         end else begin
             // Event history is independent of the private state machine.
@@ -202,6 +219,20 @@ module formal_second_read_failure (
             end
             reported <= reported || report;
             paid <= paid || pay;
+            seen_error <= seen_error || quarantined;
+            extra_before_report <= extra_before_report || (extra && verify_owed[0]);
+            scope_changed <= scope_changed || (verify_owed[0] && !intact_source);
+            if (pending == 5) begin
+                remaining <= 0;
+                actual_drain: assert (rsp_valid && verify_owed == 0 && rsp_read_status == 5);
+            end else if (stream == 0) begin
+                remaining <= pending;
+            end else if ((pending == 1 && client) || (pending == 2 && disable_request)
+                || (pending == 3 && disable_reply) || (pending == 4 && report_only)) begin
+                remaining <= pending + 1;
+            end else begin
+                remaining <= 0;
+            end
             stalls <= rsp_valid && !rsp_ready ? {stalls[1:0],1'b1} : '0;
             denial <= verify_owed[1] && !cfg_pay && quarantined ? {denial[1:0],1'b1} : '0;
 
@@ -212,6 +243,12 @@ module formal_second_read_failure (
                 no_synthetic_success: assert (rsp_op == 0 && rsp_read_status == 5 && rsp_read_revoked
                     && quarantined && rsp_reset_required && !rsp_reuse && !paid);
                 drained_verify: assert (rsp_verify_owed == 0 && verify_owed == 0);
+                if (extra_before_report) begin
+                    collateral_recorded: assert (rsp_cleanup_fault && protocol_fault);
+                end
+                if (scope_changed) begin
+                    broken_scope: assert (rsp_cleanup_fault && protocol_fault && !rsp_ownership_known);
+                end
                 if (!rsp_cleanup_fault) begin
                     quarantine_receipt: assert (rsp_installed == 3 && rsp_revoked == 0
                         && rsp_guard_owed == 0 && rsp_cfg_owed == 0 && rsp_data_fenced
@@ -256,6 +293,12 @@ module formal_second_read_failure (
                 if ($past(quarantined)) begin
                     no_reopen: assert (quarantined);
                 end
+                if ($past(extra)) begin
+                    extra_diagnosed: assert (protocol_fault && !verify_owed[3]);
+                end
+                if ($past(extra && stream == 0)) begin
+                    original_debt: assert (verify_owed == $past(verify_owed));
+                end
                 if ($past(protocol_fault)) begin
                     sticky_fault: assert (protocol_fault);
                 end
@@ -271,6 +314,11 @@ module formal_second_read_failure (
                 && $past(!protocol_fault && guard_pay && guard_rsp_tag == (token ^ 8'h80)));
             late_completion: cover (paid && protocol_fault && !rsp_valid
                 && $past(paid && !protocol_fault && verify_pay && verify_status == 0));
+            extra_client: cover (pending == 2 && protocol_fault && $past(extra && client && !protocol_fault));
+            extra_revoke: cover (pending == 4 && protocol_fault && $past(extra && disable_reply && !protocol_fault));
+            extra_verify: cover (pending == 5 && pay && rsp_cleanup_fault && $past(extra && !protocol_fault));
+            restored_scope: cover (pay && rsp_cleanup_fault && !rsp_ownership_known
+                && scope_changed && intact_source && rsp_data_fenced);
         end
     end
 endmodule

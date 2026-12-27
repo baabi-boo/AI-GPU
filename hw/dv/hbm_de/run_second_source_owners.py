@@ -159,7 +159,7 @@ def check(run, args):
                  "P246 optional rollback-off quarantine PASS: 11 checks",
                  "-Ptb_second_source_window_install.CHECK_NO_ROLLBACK=1")
     run.simulate("close", "window_close_owner", (CLOSE,),
-                 "P246 second source close four-state PASS: 410 checks, 36 cases")
+                 "P246 second source close four-state PASS: 423 checks, 37 cases")
     run.simulate("stock", "window_close_owner", (STOCK, CLOSE, *FEED),
                  "P246 exact two-slot source/stock adapter composition PASS: 68 checks, 2 cases",
                  "-DP246_REAL_SOURCE")

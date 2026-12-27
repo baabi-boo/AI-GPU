@@ -428,6 +428,22 @@ module tb_second_source_window_close_owner;
         check(report===held_report && protocol_fault, "late fault freezes good public tuple but prevents qualification");
         pay_report(0);
 
+        fresh();
+        stream_through();
+        source_ended();
+        source_phy_idle = 0;
+        repeat (7) begin
+            tick();
+        end
+        check(!source_fence_valid && !cmd_ready && !cfg_route_pinned && !protocol_fault
+              && {source_fence_epoch,source_fence_prepare,source_fence_tag} === {consume_epoch,consume_prepare,consume_tag}
+              && {source_installed,source_revoked,source_guard_owed,cfg_owed} === 8'hc0,
+              "a shared PHY operation preserves the spent source identity without asserting a data fence");
+        source_phy_idle = 1;
+        tick();
+        check(source_fence_valid && !cmd_ready && !source_closed && !cfg_route_pinned,
+              "a quiet PHY restores the passive fence without granting closure");
+
         $display("P246 second source close four-state PASS: %0d checks, %0d cases",checks,cases);
         $finish;
     end

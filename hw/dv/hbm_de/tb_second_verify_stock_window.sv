@@ -30,6 +30,8 @@ module tb_second_verify_stock_window;
     integer installs,revokes,natives,client_takes,checks;
 `ifdef DXA_READ_FAILURE
     logic collateral, diagnostic_ready;
+    logic expected_cleanup, expected_fence, expected_known;
+    integer verify_payments, diagnostic_payments, returns;
     wire verify_fault = window_fault || collateral;
 `else
     wire verify_fault = window_fault;
@@ -143,7 +145,7 @@ module tb_second_verify_stock_window;
         .read_rsp_error,
         .read_rsp_corrected,
         .read_rsp_zero(read_rsp_payload === '0),
-        .verify_pay(rsp_valid && rsp_ready),
+        .verify_pay(rsp_valid && rsp_ready === 1'b1),
         .verify_epoch(rsp_epoch),
         .verify_prepare(rsp_prepare_id),
         .verify_desc(rsp_desc),
@@ -192,7 +194,7 @@ module tb_second_verify_stock_window;
         === {32'd13,32'd81,8'h72,8'h19,8'h62,8'h55,64'h340,2'd0,3'd5}
         && {installed,revoked,cfg_owed,guard_owed,snapshot_debt,debt} === 16'hc000
         && {data_fenced,read_revoked,grant_live,host_visible,tmem_live,reuse,reset_required,
-            ownership_known,cleanup_fault} === {8'b11101011,collateral};
+            ownership_known,cleanup_fault} === {expected_fence,6'b110101,expected_known,expected_cleanup};
 `endif
     task automatic ck(input logic okay,input string why);
         if (okay!==1'b1) $fatal(1,"stock %0d: %s",checks,why);
@@ -205,6 +207,20 @@ module tb_second_verify_stock_window;
             if (diagnostic_valid && (rsp_valid || !fenced || !receipt_exact || guard_req_valid
                 || cfg_valid || read_valid || revokes != 1 || natives != 1)) begin
                 $fatal(1, "failure terminal must follow the paid stock read and real disable");
+            end
+            if (fabric_valid && guard_rsp_ready) begin
+                returns++;
+                if (rsp_valid) begin
+                    expected_known = 0;
+                end
+            end
+            if (rsp_valid && rsp_ready === 1'b1) begin
+                verify_payments++;
+                expected_cleanup = owner_fault || window_fault || collateral || fabric_valid || rsp_status == 3;
+                expected_fence = !fabric_valid;
+            end
+            if (diagnostic_valid && diagnostic_ready === 1'b1) begin
+                diagnostic_payments++;
             end
 `endif
             if(cfg_valid && cfg_ready) begin
@@ -247,6 +263,12 @@ module tb_second_verify_stock_window;
 `ifdef DXA_READ_FAILURE
         collateral = 0;
         diagnostic_ready = 0;
+        expected_cleanup = 0;
+        expected_fence = 1;
+        expected_known = 1;
+        verify_payments = 0;
+        diagnostic_payments = 0;
+        returns = 0;
 `endif
         clk=0;reset=1;row_take=0;write_take=0;cmd_valid=0;rsp_ready=0;fabric_ready=0;fabric_valid=0;
         fabric_error=0;fabric_corrected=0;fabric_data=DATA;fabric_tag=0;installs=0;revokes=0;natives=0;client_takes=0;
@@ -295,6 +317,66 @@ module tb_second_verify_stock_window;
         collect(media, stale);
 `endif
     endtask
+`ifdef DXA_READ_FAILURE
+    // Inject a physical second return after the genuine status-5 beat.
+    // The stock window accepts and diagnoses that extra head even when
+    // the original client, revoke or public report pays on the same edge.
+    task automatic late_return(input int boundary, input int shape);
+        fresh();
+        offer();
+        fabric_error = 1;
+        fabric_data = '0;
+        fabric_valid = 1;
+        tick();
+        fabric_valid = 0;
+        ck(returns == 1 && fenced && debt == 5 && !diag_fault && read_rsp_status == 5,
+           "exact matched Guard failure precedes the independent disturbance");
+        for (int edge_id = 0; edge_id < 8; ++edge_id) begin
+            if (edge_id == boundary) begin
+                if (shape < 3) begin
+                    fabric_valid = 1;
+                    fabric_error = shape == 0;
+                    fabric_data = shape == 0 ? '0 : DATA;
+                    // The previous offer is no longer valid. Reuse its
+                    // saved external token, with or without the alias.
+                    fabric_tag = fabric_tag ^ (shape == 2 ? 8'h80 : 8'h00);
+                    ck(guard_rsp_ready, "duplicate actually enters the stock adapter");
+                end else begin
+                    rsp_ready = shape == 3 ? 1'bx : 1'bz;
+                end
+            end
+            if (edge_id == 4) begin
+                ck(verify_payments == 0 && rsp_valid && rsp_read_status == 5
+                    && rsp_install_paid && rsp_read_paid && rsp_revoke_paid && !rsp_verified_bytes
+                    && rsp_verified_payload === '0 && (rsp_status == 1 || rsp_status == 3),
+                    "public error must retain the paid lower operations until exact READY");
+                rsp_ready = 1;
+            end
+            if (edge_id == 6) begin
+                diagnostic_ready = 1;
+            end
+            tick();
+            fabric_valid = 0;
+            if (edge_id == 4 || edge_id == 5) begin
+                ck(verify_payments == 1 && diagnostic_valid && status == 5 && !debt
+                    && diagnostic_payments == 0 && receipt_exact
+                    && cleanup_fault == (boundary <= 4 && shape < 3),
+                    "owned verification payment always exposes the original media error");
+            end
+        end
+        repeat (128) begin
+            tick();
+            if (!fenced || debt != 0 || diagnostic_valid || rsp_valid || cfg_valid || guard_req_valid || read_valid
+                || verify_payments != 1 || diagnostic_payments != 1 || diag_fault !== (shape < 3)) begin
+                $fatal(1, "lost or repeated original error after secondary disturbance");
+            end
+        end
+        ck(returns == (shape < 3 ? 2 : 1) && installs == 1 && revokes == 1 && natives == 1 && client_takes == 1,
+           "one owned physical transaction despite an additional unowned head");
+        diagnostic_cases++;
+    endtask
+`endif
+
     initial begin
 `ifdef DXA_READ_FAILURE
         diagnostic_cases = 0;
@@ -332,6 +414,13 @@ module tb_second_verify_stock_window;
         rsp_ready = 1;
         tick();
         collect(1, 0);
+        for (int shape = 0; shape < 3; ++shape) begin
+            for (int at = 0; at < 8; ++at) begin
+                late_return(at, shape);
+            end
+        end
+        late_return(3, 3);
+        late_return(3, 4);
         $display("SECOND_READ_FAILURE_STOCK_PASS cases=%0d checks=%0d", diagnostic_cases, checks);
 `else
         $display("P242_SECOND_VERIFY_STOCK_WINDOW_PASS checks=%0d",checks);

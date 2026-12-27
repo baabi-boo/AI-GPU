@@ -20,13 +20,15 @@ FORMAL = DV / "formal_second_read_failure.sv"
 SEEDS = (1, 462, 398141, 2147483647)
 DEPTH = 20
 PROPERTIES = {
+    "actual_drain", "broken_scope", "collateral_recorded", "extra_diagnosed", "original_debt",
     "actual_history", "cfg_identity", "client_identity", "debt_creation", "debt_removal",
     "drained_verify", "exact_identity", "frozen_masks", "idle_zero", "native_identity",
     "no_early_offer", "no_reopen", "no_synthetic_success", "no_unowned_gap", "one_edge_offer",
     "paid_once", "quarantine_receipt", "reset_silent", "stalled_stable", "sticky_fault",
     "unique_terminal", "verify_identity",
 }
-COVERS = {"tag_fault", "cfg_denied", "clean_paid", "stalled_paid", "cleanup_fault_paid", "late_completion"}
+COVERS = {"tag_fault", "cfg_denied", "clean_paid", "stalled_paid", "cleanup_fault_paid", "late_completion",
+          "extra_client", "extra_revoke", "extra_verify", "restored_scope"}
 sha = COMMON["sha"]
 tool = COMMON["tool"]
 
@@ -64,7 +66,7 @@ def simulate(run, args):
     off = compile_icarus("off", 0, OWNER)
     completion(run, "off", off, 0, SEEDS, 2, 4)
     active = compile_icarus("four-state", 1, OWNER)
-    completion(run, "four-state", active, 1, SEEDS, 68, 246)
+    completion(run, "four-state", active, 1, SEEDS, 80, 318)
 
     stock = DV / "tb_second_verify_stock_window.sv"
     verify = RTL / "VX_dxa_v2_second_guarded_result_verify_owner.sv"
@@ -72,7 +74,7 @@ def simulate(run, args):
     run.track((stock, window, verify))
     for profile, flags, marker in (
             ("prior", [], "P242_SECOND_VERIFY_STOCK_WINDOW_PASS checks=102"),
-            ("observed", ["-DDXA_READ_FAILURE", OWNER], "SECOND_READ_FAILURE_STOCK_PASS cases=6 checks=113")):
+            ("observed", ["-DDXA_READ_FAILURE", OWNER], "SECOND_READ_FAILURE_STOCK_PASS cases=32 checks=553")):
         label = "stock-" + profile
         binary = run.out / (label + ".vvp")
         run.command(label + "-build", [run.iverilog, "-g2012", "-s", stock.stem, "-o", binary,
@@ -98,7 +100,7 @@ def simulate(run, args):
     run.steps["mutation"].update(marker=marker, altered_rtl_sha256=sha(mutant))
     print("Caught intentional early payment:", marker)
     restored = compile_icarus("restored", 1, OWNER)
-    completion(run, "restored", restored, 1, SEEDS[:1], 68, 246)
+    completion(run, "restored", restored, 1, SEEDS[:1], 80, 318)
 
     obj = run.out / "obj"
     binary = obj / ("V" + TB.stem)
@@ -109,7 +111,7 @@ def simulate(run, args):
     require(not re.search(r"^%(?:Warning|Error|Fatal)", log, re.M), "unexpected native diagnostics")
     require(binary.read_bytes()[:4] == b"\x7fELF", "missing native ELF")
     run.steps["native-build"]["elf_sha256"] = sha(binary)
-    completion(run, "assertions", [binary], 1, SEEDS, 54, 201)
+    completion(run, "assertions", [binary], 1, SEEDS, 65, 268)
 
 
 def formal(run, args):

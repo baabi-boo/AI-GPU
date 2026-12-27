@@ -345,7 +345,13 @@ module tb_second_read_failure #(
         fresh(); advance(0,5); guard_rsp_tag = guard_tag ^ 8'h01; advance(6,10); poisoned(13,0);
         fresh(); advance(0,5); guard_rsp_zero = 0; advance(6,10); poisoned(13,0);
         fresh(); advance(0,5); guard_rsp_error = 0; advance(6,10); poisoned(5,0);
-        fresh(); advance(0,6); step(6); advance(7,10); poisoned(5,1);
+        fresh(); advance(0,6); step(6);
+        check(protocol_fault && verify_owed == 5 && quarantined && !rsp_valid,
+              "duplicate Guard return faults without discharging any client or public debt");
+        advance(7,10);
+        response_ok(1);
+        stalled_for(11);
+        consume();
         fresh(); advance(0,6); read_rsp_error = 0; advance(7,10); poisoned(5,1);
         fresh(); advance(0,6); read_rsp_tag = read_tag ^ 8'h80; advance(7,10); poisoned(5,1);
         fresh(); advance(0,6); read_rsp_corrected = 1; advance(7,10); poisoned(5,1);
@@ -354,6 +360,56 @@ module tb_second_read_failure #(
         fresh(); advance(0,8); cfg_rsp_status = 0; advance(9,10); poisoned(3,1);
         fresh(); advance(0,8); cfg_rsp_tag = cfg_tag ^ 8'h80; advance(9,10); poisoned(3,1);
         fresh(); advance(0,8); verify_pay = 1; cfg_pay = 1; tick(); quiet(); poisoned(3,1);
+    endtask
+
+    task automatic changed_scope;
+        // Restore the original values before public verification. An
+        // observation on the final edge alone cannot catch this damage.
+        for (int i = 0; i < 10; ++i) begin
+            fresh();
+            advance(0,6);
+            case (i)
+                0: source_installed = 2'b01;
+                1: source_revoked = 2'b10;
+                2: source_cfg_owed = 2'b10;
+                3: source_guard_owed = 2'b01;
+                4: source_fence_epoch = generation - 1;
+                5: source_fence_prepare = lease_prepare + 1;
+                6: source_fence_tag = active_source ^ 8'h80;
+                7: write_grant_end = 64'h3c0;
+                8: lease_epoch = generation + 1;
+                9: reuse_witness = 1;
+                default: $fatal(1, "bad scope scenario");
+            endcase
+            tick();
+            check(protocol_fault && quarantined && !rsp_valid && verify_owed == 5,
+                  "lost ownership must be sticky during real lower debt");
+            {source_installed,source_revoked,source_cfg_owed,source_guard_owed} = 8'hc0;
+            {source_fence_epoch,source_fence_prepare,source_fence_tag} = {generation,lease_prepare,active_source};
+            write_grant_end = 64'h380;
+            lease_epoch = generation;
+            reuse_witness = 0;
+            advance(7,10);
+            response_ok(1);
+            check(!rsp_ownership_known && protocol_fault,
+                  "a later clean snapshot cannot repair broken ownership history");
+            consume();
+        end
+
+        fresh();
+        advance(0,5);
+        source_fence_valid = 0;
+        data_quiet = 0;
+        repeat (4) begin
+            tick();
+        end
+        check(!protocol_fault && verify_owed == 13 && !quarantined,
+              "the shared PHY may still be busy with the real C3 read");
+        source_fence_valid = 1;
+        data_quiet = 1;
+        advance(6,10);
+        response_ok(0);
+        consume();
     endtask
 
     task automatic exercise;
@@ -474,6 +530,13 @@ module tb_second_read_failure #(
         fresh(); advance(0,9); verify_read_paid = 1'bx; step(10); poisoned(1,1);
         fresh(); advance(0,9); verify_pay = 1'bx; tick(); quiet(); poisoned(1,1);
 
+        fresh(); advance(0,6);
+        source_cfg_owed = 2'bzz; tick(); source_cfg_owed = '0;
+        advance(7,10);
+        response_ok(1);
+        check(!rsp_ownership_known && protocol_fault, "unknown intermediate debt cannot become a clean grant");
+        consume();
+
         fresh(); advance(0,9);
         source_installed = 2'bx1; source_revoked = 2'b0z;
         source_cfg_owed = 2'bx0; source_guard_owed = 2'bz1;
@@ -511,6 +574,7 @@ module tb_second_read_failure #(
         if (ENABLE_FAILURE) begin
             exercise();
             adversarial();
+            changed_scope();
 `ifdef FOUR_STATE
             unknowns();
 `endif

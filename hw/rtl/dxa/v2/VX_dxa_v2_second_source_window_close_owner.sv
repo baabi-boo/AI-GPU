@@ -154,8 +154,9 @@ module VX_dxa_v2_second_source_window_close_owner #(
     wire [1:0] read_owed, bad_read;
     wire [1:0][2:0] paid_beats;
     wire [1:0][127:0] used_guard, cfg_classes;
-    wire no_source_data = {guard_req_valid,guard_req_take,guard_rsp_valid,guard_rsp_take,read_owed} === '0
-        && source_slot_idle === 2'b11 && source_phy_idle === 1'b1;
+    wire slots_idle = {guard_req_valid,guard_req_take,guard_rsp_valid,guard_rsp_take,read_owed} === '0
+        && source_slot_idle === 2'b11;
+    wire no_source_data = slots_idle && source_phy_idle === 1'b1;
     wire good_source_end = phase_q == STREAMING && source_terminal_take === 1'b1
         && source_last_q && bytes_q === source_bytes_q && covered_q === wanted_beats_q
         && no_source_data && source_terminal_tag === source_tag_q && source_terminal_bytes === source_bytes_q
@@ -203,11 +204,14 @@ module VX_dxa_v2_second_source_window_close_owner #(
     assign actual_revoke_paid = live ? revoke_proven : '0;
     assign reserved_cfg_classes = live ? reservations : '0;
     assign accepted_guard_classes = live ? used_guard[0] | used_guard[1] : '0;
-    assign source_fence_valid = live && phase_q == WAIT_RETIRE && !fault_active && exact_lease
-        && source_last_q && no_source_data && route_ok && raw_cfg_idle && p245_take === 1'b0
+    // Keep the passive identity observable when the independent C3 read
+    // occupies the shared PHY. A valid data fence still requires PHY idle.
+    wire source_bound = live && phase_q == WAIT_RETIRE && !fault_active && exact_lease
+        && source_last_q && slots_idle && route_ok && raw_cfg_idle && p245_take === 1'b0
         && installed_q === 2'b11 && revoked_q === 2'b00;
+    assign source_fence_valid = source_bound && source_phy_idle === 1'b1;
     assign {source_fence_epoch,source_fence_prepare,source_fence_tag} =
-        source_fence_valid ? {epoch_q,prepare_q,source_tag_q} : '0;
+        source_bound ? {epoch_q,prepare_q,source_tag_q} : '0;
     assign {source_installed,source_revoked,source_guard_owed} =
         live ? {installed_q,revoked_q,read_owed} : '0;
 
