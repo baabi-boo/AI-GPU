@@ -66,11 +66,14 @@ def main():
     meta = contract()
     meta["builder_sha256"] = sha256(read(HOME / "build.py")).hexdigest()
     files = {"__main__.py": b"from dxa_gemm.cli import main\nraise SystemExit(main())\n",
+             "dxa_process.py": read("sw/common/dxa_process.py"),
              "dxa_gemm/contract.json": json.dumps(meta, sort_keys=True).encode()}
     for name in ("__init__", "cli", "client", "model", "monitor", "reference", "tiles", "transport", "wire"):
         role = f"dxa_gemm/{name}.py"
         files[role] = read(HOME / role)
-        compile(files[role], role, "exec")
+    for role, data in files.items():
+        if role.endswith(".py"):
+            compile(data, role, "exec")
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
         path = Path(directory) / output.name
         with path.open("xb") as stream:

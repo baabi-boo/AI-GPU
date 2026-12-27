@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import signal
 import struct
+import subprocess
 import sys
 from unittest.mock import patch
 
@@ -276,17 +277,28 @@ def _supervise(directory):
     check("import sys; sys.exit(7)", 7)
     check("import os,signal; os.kill(os.getpid(),signal.SIGTERM)", -signal.SIGTERM)
     check("import time; print('x'*201,flush=True); time.sleep(30)",
-          -signal.SIGKILL, "model stdout limit exceeded")
+          -signal.SIGTERM, "model stdout limit exceeded")
     check("import sys,time; print('x'*65536,file=sys.stderr); time.sleep(30)",
-          -signal.SIGKILL, "model stderr limit exceeded")
+          -signal.SIGTERM, "model stderr limit exceeded")
     check(f"import os,signal,time\nif os.getppid()=={os.getpid()}: os.kill({os.getpid()}, signal.SIGTERM)\ntime.sleep(30)",
-          -signal.SIGKILL, f"interrupted by signal {signal.SIGTERM.value}")
+          -signal.SIGTERM, f"interrupted by signal {signal.SIGTERM.value}")
     fork = "import os,time\nif os.fork():\n    time.sleep(30)\nprint(os.getpid(), flush=True)\n"
-    check(fork + "time.sleep(30)", -signal.SIGKILL, "model timeout", timeout=1, pid=True)
-    check(fork + "os.setsid(); time.sleep(30)", -signal.SIGKILL, "model timeout", timeout=1, pid=True)
+    check(fork + "time.sleep(30)", -signal.SIGTERM, "model timeout", timeout=1, pid=True)
+    check(fork + "os.setsid(); time.sleep(30)", -signal.SIGTERM, "model timeout", timeout=1, pid=True)
+    check("import os,signal,time\nsignal.signal(signal.SIGTERM,signal.SIG_IGN)\n"
+          "if os.fork(): time.sleep(30)\nos.setsid()\nif os.fork(): time.sleep(30)\n"
+          "print(os.getpid(), flush=True); time.sleep(30)",
+          -signal.SIGKILL, "model timeout", timeout=1, pid=True)
     check("import os,time\nif os.fork(): os._exit(0)\n"
           "os.setsid(); print(os.getpid(), flush=True); os.close(1); os.close(2); time.sleep(30)",
           0, "model left child processes running", pid=True)
+    with subprocess.Popen([sys.executable, "-I", "-S", "-B", "-c", "import time; time.sleep(30)"]) as other:
+        try:
+            _reject(lambda: check("print('unreachable')", 0), "exclusive child ownership", RuntimeError)
+            need(other.poll() is None, "killed an unrelated process")
+            records.append(dict(refusal="exclusive child ownership", unrelated_live=True))
+        finally:
+            other.terminate()
     return records
 
 
