@@ -117,12 +117,17 @@ def validate_receipt(report):
     require(version["stdout"] == PIN["version"] + "\n" and not version["stderr"],
             "unexpected Yosys version output")
     resource = str(PurePosixPath(path).parent / "../share/yosys/simcells.v")
-    markers = ("Executing Verilog-2005 frontend: " + resource + "\n",
-               "Executing SLANG frontend.", "Build succeeded: 0 errors, 0 warnings",
-               "Found and reported 0 problems.", "Import proof for assert:",
-               "SAT proof finished - no model found: SUCCESS!\n")
-    require(not proof["stderr"] and all(marker in proof["stdout"] for marker in markers)
-            and proof["stdout"].count("SAT proof finished") == 1 and "ERROR:" not in proof["stdout"],
+    lines = proof["stdout"].splitlines()
+    # The fixed probe has a single unconditional assertion. Anchor each
+    # record independently so conflicting diagnostics cannot masquerade as a proof.
+    require(not proof["stderr"]
+            and lines.count("1. Executing Verilog-2005 frontend: " + resource) == 1
+            and lines.count("2. Executing SLANG frontend.") == 1
+            and [line for line in lines if line.startswith("Build ")] == ["Build succeeded: 0 errors, 0 warnings"]
+            and "Found and reported 0 problems." in lines
+            and [line for line in lines if "Import proof for assert:" in line] == ["Import proof for assert: $5y when 1'1."]
+            and [line for line in lines if "SAT proof finished" in line] == ["SAT proof finished - no model found: SUCCESS!"]
+            and not re.search(r"ERROR:|Warning:|Build failed|Found and reported [1-9]", proof["stdout"], re.I),
             "Yosys did not prove the checked SystemVerilog assertion")
     require(not rejection["stdout"] and rejection["stderr"] == MISSING_ASSERT,
             "Yosys did not reject the missing assertion for the expected reason")

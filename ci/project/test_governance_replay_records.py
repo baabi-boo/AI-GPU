@@ -182,6 +182,21 @@ class GovernanceReplayRecordsTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.validate()
 
+    def test_rehashed_malformed_assertion_and_contradictory_diagnostics_fail_both_readers(self):
+        for extra, replacement in (("Build failed: 1 error, 0 warnings\n", "Import"),
+                                   ("", "Not an Import"), ("", "No Import"),
+                                   ("Import proof for assert: $5y when 1'1.\n", "Import")):
+            with self.subTest(extra=extra, replacement=replacement):
+                self.started, self.summary, self.environment = records_fixture()
+                add_yosys(self.started, self.summary, self.environment)
+                row = self.environment["commands"][-2]
+                row["stdout"] = row["stdout"].replace("Import proof", replacement + " proof") + extra
+                self.rebind()
+                with self.assertRaisesRegex(ValueError, "did not prove"):
+                    yosys.validate_receipt(self.environment)
+                with self.assertRaisesRegex(ValueError, "missing Yosys proof"):
+                    self.validate()
+
     def sources(self):
         return [self.started["source_before"], self.summary["source_before"], self.summary["source_after"]]
 

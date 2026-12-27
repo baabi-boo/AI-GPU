@@ -39,9 +39,9 @@ def add_records(report, path, *, pin):
     for command in report["commands"]:
         if command.get("name") and command["name"] != "create-venv":
             command["environment"][yosys.VARIABLE] = path
-    proof = (f"Executing Verilog-2005 frontend: {Path(path).parent}/../share/yosys/simcells.v\n"
-             "Executing SLANG frontend.\nBuild succeeded: 0 errors, 0 warnings\n"
-             "Found and reported 0 problems.\nImport proof for assert: y\n"
+    proof = (f"1. Executing Verilog-2005 frontend: {Path(path).parent}/../share/yosys/simcells.v\n"
+             "2. Executing SLANG frontend.\nBuild succeeded: 0 errors, 0 warnings\n"
+             "Found and reported 0 problems.\nImport proof for assert: $5y when 1'1.\n"
              "SAT proof finished - no model found: SUCCESS!\n")
     for (name, argv), (code, stdout, stderr) in zip(yosys.commands(path), (
             (0, pin["version"] + "\n", ""), (0, proof, ""), (1, "", yosys.MISSING_ASSERT)), strict=True):
