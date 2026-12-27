@@ -4541,6 +4541,29 @@ wave16-dxa-second-guarded-result-write-owner:
 	"$$vp" "$$out/unit.vvp" > "$$out/unit.log" 2>&1; \
 	grep -Fx 'P241_SECOND_GUARDED_RESULT_WRITE_PASS checks=133' "$$out/unit.log"
 
+# Host tiling around the experimental two-result model. Building this command
+# never builds or launches a model. DUT targets require an explicit real ELF.
+.PHONY: wave16-dxa-int8-gemm wave16-dxa-int8-gemm-test wave16-dxa-int8-gemm-smoke wave16-dxa-int8-gemm-gzip
+wave16-dxa-int8-gemm:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
+	python3 -I -S -B "$(VORTEX_HOME)/sw/tools/dxa_int8_gemm/build.py" --output "$(CURDIR)/dxa-int8-gemm"
+
+wave16-dxa-int8-gemm-smoke: export DXA_MODEL := $(W16_DXA_MODEL)
+wave16-dxa-int8-gemm-test wave16-dxa-int8-gemm-smoke: wave16-dxa-int8-gemm
+	@set -eu; set -- --host-only; \
+	if [ "$@" = "wave16-dxa-int8-gemm-smoke" ]; then \
+	  test -n "$$DXA_MODEL" || { echo "Set W16_DXA_MODEL to a retained cold-pair ELF" >&2; exit 1; }; \
+	  set -- --model "$$DXA_MODEL"; \
+	fi; \
+	out=$$(mktemp -d "$(CURDIR)/$@.XXXXXX"); \
+	exec python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_int8_gemm.py" \
+	  --tool "$(CURDIR)/dxa-int8-gemm" --out "$$out/results" "$$@"
+
+wave16-dxa-int8-gemm-gzip: wave16-dxa-int8-gemm
+	@set -eu; out=$$(mktemp -d "$(CURDIR)/$@.XXXXXX"); \
+	exec python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_int8_gzip.py" \
+	  --tool "$(CURDIR)/dxa-int8-gemm" --verilator "$(W16_VERILATOR)" --out "$$out/results"
+
 # Opt in per invocation. Every build retains its actual limits in the receipt.
 W16_COLD_PROFILE ?= strict
 W16_COLD_RUN_ROOT ?= $(CURDIR)
