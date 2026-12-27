@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from run_w16_a import ROOT, executable, select_slang, sha256
+from run_w16_a import ROOT, _check_slang_netlist, executable, select_slang, sha256
 
 
 def main():
@@ -40,6 +40,16 @@ def main():
     for mode, probe in receipt["slang"]["attempts"].items():
         if not probe["supported"]:
             continue
+        valid = (output / "slang-probe" / f"{mode}.json").read_text(encoding="utf-8")
+        changed = json.loads(valid)
+        cell, = changed["modules"]["frontend"]["cells"].values()
+        cell["connections"]["A"][0] = float(cell["connections"]["A"][0])
+        for label, data in (("duplicate", '{"modules":{},' + valid.lstrip()[1:]),
+                            ("float", json.dumps(changed))):
+            path = output / f"{mode}-{label}.json"
+            path.write_text(data, encoding="utf-8")
+            if _check_slang_netlist(path):
+                raise RuntimeError(f"accepted a {label} netlist mutation")
         command = [*probe["argv"][:-1], "read_slang --top frontend invalid.sv; "
                    "hierarchy -check -top frontend; check -assert"]
         log = output / f"invalid-{mode}.log"

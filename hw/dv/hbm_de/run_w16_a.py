@@ -51,17 +51,26 @@ def executable(name):
 def _check_slang_netlist(path):
     if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 65536:
         return False
+
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(pairs) != len(obj):
+            raise ValueError("duplicate Yosys netlist key")
+        return obj
+
     try:
-        design = json.loads(path.read_bytes())
+        design = json.loads(path.read_bytes(), object_pairs_hook=unique)
         module = design["modules"]["frontend"]
         ports = module["ports"]
         (cell,) = module["cells"].values()
         a, b, y = (ports[p]["bits"] for p in ("a", "b", "y"))
+        connections = cell["connections"]
         return (set(design["modules"]) == {"frontend"} and set(ports) == {"a", "b", "y"}
                 and [ports[p]["direction"] for p in ("a", "b", "y")] == ["input", "input", "output"]
-                and all(len(bits) == 1 and type(bits[0]) is int for bits in (a, b, y))
+                and all(type(bits) is list and len(bits) == 1 and type(bits[0]) is int
+                        for bits in (a, b, y, *connections.values()))
                 and len(set(a + b + y)) == 3 and cell["type"] == "$xor"
-                and cell["connections"] in ({"A": a, "B": b, "Y": y}, {"A": b, "B": a, "Y": y}))
+                and connections in ({"A": a, "B": b, "Y": y}, {"A": b, "B": a, "Y": y}))
     except (AttributeError, KeyError, TypeError, ValueError, IndexError, RecursionError):
         return False
 
