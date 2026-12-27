@@ -94,7 +94,16 @@ def _receipts(e, image):
            corrected=0, rows=image.hex())
 
 
-def _result(e, payload, failed, cycles):
+def _verify_token(first, second):
+    # The two-slot feed cannot span beats 9 and 11 concurrently. The
+    # Guard serializes equal beats. Channel one therefore reuses slot 0.
+    # Two boots write and verify both odd beats, then the second result
+    # writes and reads beat 13. Each acceptance advances the generation.
+    transfers = 2 * 2 * 2 + 2 + sum(beat & 1 for beat in first + second)
+    return (transfers & 7) << 3
+
+
+def _result(e, payload, failed, cycles, expected_token):
     writeback = e.take("SECOND_WRITEBACK", **PAID, epoch=SECOND.epoch, desc=SECOND.desc, status=0,
                        st_paid=1, st_status=0, mask=0xFF, tile=str)
     data = hexadecimal(writeback["tile"], 128)
@@ -119,6 +128,7 @@ def _result(e, payload, failed, cycles):
                   paid_reads=1, committed_writes=1, injected_read_errors=int(failed),
                   codeword=bytes(72).hex() if failed else write["codeword"])
     require(read["token"] == read["return_token"] < 64, "unmatched second PHY response")
+    require(read["token"] == expected_token, "unexpected second PHY token for submitted members")
     e.take("SECOND_VERIFY_REVOKE", paid=1, status=1, tag=SECOND.read ^ 0x20, enable=0,
            read=0, write=0, base=0, end=0)
     e.take("SECOND_RESULT_VERIFY", **PAID, **JOB, write_tag=SECOND.write, read_tag=SECOND.read,
@@ -380,7 +390,9 @@ def _error_revoke(e, failure):
 def check_events(stderr, profile, members, second_image, payload, failed):
     e = Events(stderr)
     # Six verified boot reads, one verify per result, then one read per aligned fragment.
-    reads = 8 + len(fragments(0x25F, len(members[0]))) + len(fragments(0x240, len(members[1])))
+    first = fragments(0x25F, len(members[0]))
+    second = fragments(0x240, len(members[1]))
+    reads = 8 + len(first) + len(second)
     commands = 23 + int(profile.windows) + int(failed and profile.error_revoke)
     if not failed:
         commands += 2 + int(profile.retire) + int(profile.windows)
@@ -394,7 +406,7 @@ def check_events(stderr, profile, members, second_image, payload, failed):
     require(max(12, sum(map(len, members))) <= cycles <= 20000 and summary["phy_paid"] <= 2 * cycles,
             "model cycles outside the file-runner budget")
     _receipts(e, second_image)
-    _result(e, payload, failed, cycles)
+    _result(e, payload, failed, cycles, _verify_token(first, second))
     if profile.retire:
         stock = _retire(e, failed, cycles)
         if profile.windows:

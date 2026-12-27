@@ -426,6 +426,13 @@ def _mutations(path, profile, failed):
         fields.append(control or reason)
 
     challenge("SIM", "model cycles outside", cycles=1)
+    phy = "SECOND_VERIFY_PHY"
+    token = int(records[phy]["token"])
+    challenge(phy, "unmatched second PHY", return_token=token ^ 1)
+    # A matching issue/return pair can still refer to the wrong transaction.
+    for mask, label in ((1, "wrong PHY slot"), (8, "stale PHY generation")):
+        challenge(phy, "unexpected second PHY token", label,
+                  token=token ^ mask, return_token=token ^ mask)
     if not failed:
         challenge("SECOND_RESULT_WRITE_CLOSE", "maintenance count", maintenance=2*int(records["SIM"]["cycles"])+1)
         challenge("SECOND_RESULT_WRITE_CLOSE", "unsigned decimal", maintenance=2**64)

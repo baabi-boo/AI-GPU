@@ -255,6 +255,19 @@ backpressure on the two lanes. It rejects a request on the same lane
 and cycle as the previous response, skipped free tags and reordered beats
 within either lane.
 
+The second verification read must issue and return the predicted PHY
+token. Channel one carries the odd beats. Only two adjacent fragments
+can be outstanding, with eight intervening reads of beat 10 between
+beats 9 and 11. The Guard serializes requests to the same beat. Thus each
+odd beat reaches the controller with slot zero available. Two boots
+write and verify beats 9 and 11, accounting for eight accepts. The write
+and read of beat 13 add two. The first result uses beat 12. Add one
+accept for each source fragment on an odd beat. The low three bits of
+this total give the generation, above three zero slot bits. This check
+applies to the clean file path and the injected read error. Generation
+wrap and per-process reset prevent this token from identifying jobs
+across invocations.
+
 For successful, uncorrected second-source reads the client checks minimum
 delays in this file runner. Installation payment to consumption, last
 byte to feeder terminal and terminal to observed handoff each take at
