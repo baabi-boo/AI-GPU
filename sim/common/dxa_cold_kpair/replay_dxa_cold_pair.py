@@ -4,6 +4,7 @@
 
 import argparse
 from dataclasses import dataclass
+from typing import Callable
 import fcntl
 import gzip
 import hashlib
@@ -914,32 +915,47 @@ def replay_root(config, requested, verify_only):
     return root
 
 
-def state_for(root, source, resume_only):
+@dataclass(frozen=True)
+class ReplayPlan:
+    """The paid chain and the separate OFF matrix use disjoint journals."""
+    schema: str
+    stages: tuple[Stage, ...]
+    inspect: Callable
+
+
+def inspect_paid(*args):
+    return inspect_run(*args)
+
+
+PAID_PLAN = ReplayPlan("dxa-cold-pair-v1", SEQUENCE, inspect_paid)
+
+
+def state_for(root, source, resume_only, plan=PAID_PLAN):
     path = root / "state.json"
     if not any(root.iterdir()):
         require(not resume_only, "no prefix to verify or rebuild")
-        save(path, dict(schema="dxa-cold-pair-v1", root=str(root), source=source, accepted=[], attempts=[]))
+        save(path, dict(schema=plan.schema, root=str(root), source=source, accepted=[], attempts=[]))
     state = load(path)
     require(set(state) == {"schema", "root", "source", "accepted", "attempts"}
-            and state["schema"] == "dxa-cold-pair-v1" and state["root"] == str(root)
+            and state["schema"] == plan.schema and state["root"] == str(root)
             and encode(state["source"]) == encode(source), "configuration, source or tools changed, use a fresh root")
     accepted, attempts = state["accepted"], state["attempts"]
-    require(isinstance(accepted, list) and len(accepted) <= len(SEQUENCE) and isinstance(attempts, list)
+    require(isinstance(accepted, list) and len(accepted) <= len(plan.stages) and isinstance(attempts, list)
             and all(type(index) is int and 0 <= index < len(attempts) for index in accepted)
             and sorted(set(accepted)) == accepted, "invalid replay prefix")
     # The path is always derived here, never taken from a receipt. Old failed
     # and superseded attempts remain visible but cannot serve as predecessors.
     for i, attempt in enumerate(attempts):
-        require(attempt["stage"] in {s.name for s in SEQUENCE}
+        require(attempt["stage"] in {s.name for s in plan.stages}
                 and attempt["directory"] == f"{attempt['stage']}.attempt-{i+1:04d}", "invalid attempt directory")
     return state
 
 
-def prefix(root, state, count):
+def prefix(root, state, count, plan=PAID_PLAN):
     previous = None
     source = state["source"]
     for i, index in enumerate(state["accepted"][:count]):
-        stage = SEQUENCE[i]
+        stage = plan.stages[i]
         attempt = state["attempts"][index]
         folder = root / attempt["directory"]
         argv = stage.command(folder, source["verilator"], source["profile"], previous)
@@ -947,13 +963,13 @@ def prefix(root, state, count):
                 and type(attempt["exit_code"]) is int and attempt["exit_code"] == 0
                 and attempt["elapsed_ns"] > 0 and attempt["make_sha256"] == sha(folder / "make.log"),
                 f"unverified predecessor: {stage.name}")
-        result = inspect_run(folder, stage, source, previous)
+        result = plan.inspect(folder, stage, source, previous)
         require(encode(result) == encode(attempt["result"]), f"changed artifact in {stage.name}")
         previous = Path(result["run"])
     return previous
 
 
-def execute(root, state, stage, previous, lock):
+def execute(root, state, stage, previous, lock, plan=PAID_PLAN):
     source = state["source"]
     index = len(state["attempts"])
     folder = root / f"{stage.name}.attempt-{index+1:04d}"
@@ -976,8 +992,8 @@ def execute(root, state, stage, previous, lock):
         require(not failure and code == 0, failure or f"make exited {code}")
         require(identity(config, Path(source["verilator"]), source["profile"]) == source,
                 "configuration, source or tool drift during stage")
-        require(prefix(root, state, len(state["accepted"])) == previous, "predecessor changed during stage")
-        result = inspect_run(folder, stage, source, previous)
+        require(prefix(root, state, len(state["accepted"]), plan) == previous, "predecessor changed during stage")
+        result = plan.inspect(folder, stage, source, previous)
     except (Exception, KeyboardInterrupt) as error:
         record.update(status="failed", reason=str(error) or type(error).__name__)
         raise
@@ -991,15 +1007,15 @@ def execute(root, state, stage, previous, lock):
         save(root / "state.json", state)
 
 
-def replay(root, source, through, rebuild, verify_only, lock=None):
-    names = [s.name for s in SEQUENCE]
+def replay(root, source, through, rebuild, verify_only, lock=None, *, plan=PAID_PLAN):
+    names = [s.name for s in plan.stages]
     count = names.index(through) + 1
     require(not (verify_only and rebuild), "cannot rebuild in verification mode")
-    state = state_for(root, source, verify_only or bool(rebuild))
+    state = state_for(root, source, verify_only or bool(rebuild), plan)
     accepted = state["accepted"]
     keep = names.index(rebuild) if rebuild else min(count, len(accepted))
     require(keep <= len(accepted) and (not rebuild or keep < count), "missing prefix or invalid rebuild range")
-    previous = prefix(root, state, keep)
+    previous = prefix(root, state, keep, plan)
     if verify_only:
         require(keep == count, "incomplete requested prefix")
     else:
@@ -1009,9 +1025,11 @@ def replay(root, source, through, rebuild, verify_only, lock=None):
             if attempt["status"] == "running":
                 attempt.update(status="abandoned", reason="no completed command record")
         save(root / "state.json", state)
-        for stage in SEQUENCE[keep:count]:
-            previous = execute(root, state, stage, previous, lock)
+        for stage in plan.stages[keep:count]:
+            previous = execute(root, state, stage, previous, lock, plan)
     require(previous and len(accepted) >= count, "no verified result")
+    if plan is not PAID_PLAN:
+        return state
     print(f"DXA_COLD_PAIR_VERIFIED through={through} reused={keep} built={count - keep} "
           f"model={previous / ELF} state={root / 'state.json'} state_sha256={sha(root / 'state.json')}", flush=True)
 

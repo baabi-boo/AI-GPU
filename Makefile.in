@@ -4590,27 +4590,38 @@ W16_COLD_REBUILD_FROM ?=
 W16_COLD_VERIFY_ONLY ?= 0
 W16_COLD_STATE_SHA256 ?=
 
-.PHONY: wave16-dxa-cold-pair-replay wave16-dxa-cold-pair-replay-test
-wave16-dxa-cold-pair-replay: export DXA_REPLAY_ROOT := $(W16_COLD_REPLAY_DIR)
-wave16-dxa-cold-pair-replay: export DXA_REBUILD := $(W16_COLD_REBUILD_FROM)
-wave16-dxa-cold-pair-replay: export DXA_STATE := $(W16_COLD_STATE_SHA256)
-wave16-dxa-cold-pair-replay: export DXA_VERIFY := $(W16_COLD_VERIFY_ONLY)
-wave16-dxa-cold-pair-replay: export DXA_THROUGH := $(W16_COLD_THROUGH)
-wave16-dxa-cold-pair-replay: export DXA_PROFILE := $(W16_COLD_PROFILE)
-wave16-dxa-cold-pair-replay: export DXA_VERILATOR := $(W16_VERILATOR)
-wave16-dxa-cold-pair-replay:
+W16_COLD_OFF_DIR ?=
+W16_COLD_OFF_STATE_SHA256 ?=
+W16_COLD_REPLAYS := wave16-dxa-cold-pair-replay wave16-dxa-cold-source-off
+.PHONY: $(W16_COLD_REPLAYS) wave16-dxa-cold-pair-replay-test
+$(W16_COLD_REPLAYS): export DXA_REPLAY_ROOT := $(W16_COLD_REPLAY_DIR)
+$(W16_COLD_REPLAYS): export DXA_REBUILD := $(W16_COLD_REBUILD_FROM)
+$(W16_COLD_REPLAYS): export DXA_STATE := $(W16_COLD_STATE_SHA256)
+$(W16_COLD_REPLAYS): export DXA_VERIFY := $(W16_COLD_VERIFY_ONLY)
+$(W16_COLD_REPLAYS): export DXA_THROUGH := $(W16_COLD_THROUGH)
+$(W16_COLD_REPLAYS): export DXA_PROFILE := $(W16_COLD_PROFILE)
+$(W16_COLD_REPLAYS): export DXA_VERILATOR := $(W16_VERILATOR)
+wave16-dxa-cold-source-off: export DXA_OFF_ROOT := $(W16_COLD_OFF_DIR)
+wave16-dxa-cold-source-off: export DXA_OFF_STATE := $(W16_COLD_OFF_STATE_SHA256)
+$(W16_COLD_REPLAYS):
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@set -eu; set --; \
 	case "$$DXA_VERIFY" in 1) set -- --verify-only;; 0) :;; *) echo "W16_COLD_VERIFY_ONLY must be 0 or 1" >&2; exit 1;; esac; \
 	if [ -n "$$DXA_REBUILD" ]; then set -- "$$@" --rebuild-from "$$DXA_REBUILD"; fi; \
-	exec python3 -I -S -B "$(VORTEX_HOME)/sim/common/dxa_cold_kpair/replay_dxa_cold_pair.py" \
+	if [ "$@" = wave16-dxa-cold-source-off ]; then \
+	  script=replay_dxa_source_off.py; set -- "$$@" --off-directory "$$DXA_OFF_ROOT" --off-state-sha256 "$$DXA_OFF_STATE"; \
+	else \
+	  script=replay_dxa_cold_pair.py; set -- "$$@" --through "$$DXA_THROUGH"; \
+	fi; \
+	exec python3 -I -S -B "$(VORTEX_HOME)/sim/common/dxa_cold_kpair/$$script" \
 	  --verilator "$$DXA_VERILATOR" --profile "$$DXA_PROFILE" --directory "$$DXA_REPLAY_ROOT" \
-	  --through "$$DXA_THROUGH" --state-sha256 "$$DXA_STATE" "$$@"
+	  --state-sha256 "$$DXA_STATE" "$$@"
 
 wave16-dxa-cold-pair-replay-test:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_replay.py"
 	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_failure_integrity.py"
+	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_compatibility.py"
 
 .PHONY: wave16-dxa-second-guarded-result-verify wave16-dxa-second-guarded-result-verify-owner
 # An actual second read (after a distinct guarded WRITE) and paid read-only revoke.
