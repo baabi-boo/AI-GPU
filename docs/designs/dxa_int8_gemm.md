@@ -311,6 +311,46 @@ cell, provide the replay bytes, exit 1 and preserve prior C. This
 is a host checker test with successful model transfers. Its separate
 evidence is under `host_perturbation`.
 
+## Check a 1,041-term reduction
+
+This optional test uses 65 full depth slices and a final slice with
+one live lane. The inputs encode the slice number in two rows. The
+66 partial tiles must all differ. Each final cell is a distinct odd
+integer whose magnitude exceeds 2²⁴. Converting any of them to
+IEEE binary32 and back to INT32 loses precision.
+
+Start in the build directory with the same `SRC` and `ELF` as above.
+Allow for 33 fresh model processes within the command's 600-second
+job deadline. Only the command that takes `--model` runs RTL.
+
+```sh
+DEPTH="$SRC/hw/dv/hbm_de/dxa_int8_depth.py"
+GEMM="$PWD/dxa-int8-gemm"
+python3 -I -S -B "$DEPTH" generate depth
+(
+  set -eu
+  cd depth
+  "$GEMM" --model "$ELF" --m 4 --k 1041 --n 4 --a A.i8 --b B.i8 \
+    --encoding stored --out C.i32le --report report.json --trace-dir trace
+  "$GEMM" verify --m 4 --k 1041 --n 4 --a A.i8 --b B.i8 --out C.i32le
+  python3 -I -S -B "$DEPTH" check . --rounded-control rounded.i32le
+  code=0
+  "$GEMM" verify --m 4 --k 1041 --n 4 --a A.i8 --b B.i8 \
+    --out rounded.i32le 2>rounded.log || code=$?
+  test "$code" = 1
+  grep -Fx 'dxa-int8-gemm: cell [0,0], K [0, 1041]: expected 16980489, observed 16980488' rounded.log
+)
+```
+
+The independent host checker decompresses each member, checks every
+input byte and validates both record headers. It derives all 1,056
+partial INT32 cells from a closed form using the two row changes and
+the constant columns of B before the last lane. It sums the observed
+payloads and compares all 16 cells to the published C. The operation
+counts are 33,312 useful and 480 padded. The optional rounded file
+contains deliberately changed final results for a host-only rejection
+test. The checker never substitutes those values for device output.
+
 ## Host-orchestrated integer network
 
 ```sh
