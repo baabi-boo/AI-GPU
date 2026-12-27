@@ -23,6 +23,13 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
+### Run an experimental signed INT8 matrix
+
+[Build a verified cold pair, run a 7 × 19 × 5 example and check its output](docs/project/dxa-cold-pair-replay.md).
+The [matrix client](docs/designs/dxa_int8_gemm.md) packs signed inputs on
+the host and reduces tiles returned by separate two-job Verilated runs.
+Wave 16 remains in progress.
+
 ### Cumulative Verified Progress Snapshot (P246 release tree)
 
 The prior [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) remains historical: 78,991 production lines and 43,202 verification lines.

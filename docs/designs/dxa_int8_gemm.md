@@ -12,6 +12,10 @@ two jobs each demonstrate **four separate pairs**. This scope excludes a
 persistent device queue, a third job per reset, stock ISA execution,
 processor parity, FPGA results and physical throughput.
 
+For a full model build with checked predecessors and interruption recovery,
+follow the [cold-pair replay guide](../project/dxa-cold-pair-replay.md).
+The direct development build below skips those predecessor comparisons.
+
 ## Build and smoke test
 
 Use a clean checkout, Linux with `/proc`, GNU `env`, Git and CPython 3.11

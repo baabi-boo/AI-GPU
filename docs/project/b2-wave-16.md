@@ -1,6 +1,6 @@
 # Wave 16: Memory and tensor transfers
 
-Wave 16 is **in progress**. This P246 release tree has 143,988 verified
+Wave 16 is **in progress**. The historical P246 release tree had 143,988 verified
 production lines and 331,687 separate verification lines. The configured
 paired second modeled source-window proof ran at [`e915253`](https://github.com/baabi-boo/AI-GPU/commit/e915253a19d17d2c3ae45cb45a05502bb7ffe9b1). The earlier
 [banked DXA snapshot](https://github.com/baabi-boo/AI-GPU/commit/5b3f5401630089df45ca76acbbd6dcbd63445e7a) counted 78,991 production and 43,202 verification lines. Wave 16 adds
@@ -11,6 +11,15 @@ memory path.
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
+
+## Experimental cold-pair qualification
+
+Use the [resumable replay and example](dxa-cold-pair-replay.md) to reproduce
+the P242–P246 sequence or add the opt-in [P247 failure report](dxa-cold-second-read-failure.md).
+The [matrix client](../designs/dxa_int8_gemm.md) consumes paired frames and
+performs host reduction. Failure reporting leaves the failed job quarantined
+until coordinated reset. Source eligibility, device ownership and data
+erasure are separate questions.
 
 ## P246: Install and close the paired second modeled source windows
 

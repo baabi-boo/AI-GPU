@@ -80,8 +80,13 @@ file proof adjacent to its model. Keep the split objects, generated
 metadata, inputs, raw outputs, logs and receipts. The enabled builder
 takes the P246 flags plus `--second-read-failure`. It checks the original
 133-role manifest and inserts one separately pinned owner before the top.
+Set `SOURCE_RUN` to the directory containing the P246 model selected by the
+[replay driver](dxa-cold-pair-replay.md) or printed by the standalone target.
 
 ```sh
+# Use the parent directory of the exact verified P246 executable.
+SOURCE_ELF="${SOURCE_RUN:?}/dxa-cold-kpair-sim"
+SOURCE_RECEIPT="$SOURCE_RUN/build-receipt.json"
 make -j1 wave16-dxa-second-read-failure W16_VERILATOR="$VERILATOR" \
   W16_P247_FAILURE_OFF_BINARY="$SOURCE_ELF" W16_P247_FAILURE_OFF_RECEIPT="$SOURCE_RECEIPT"
 ```
