@@ -288,7 +288,7 @@ def identity(config, verilator, profile):
                 environment=environment())
 
 
-def find_result(folder, stage):
+def unique_run(folder, stage):
     parent = folder / stage.target
     require(parent.is_dir() and parent.resolve(strict=True) == parent, f"{stage.name} missing result directory")
     runs = list(parent.iterdir())
@@ -296,6 +296,11 @@ def find_result(folder, stage):
             f"{stage.name} missing or ambiguous run directory")
     run = runs[0]
     require(run.is_dir() and run.resolve(strict=True) == run, f"{stage.name} indirect result")
+    return run
+
+
+def find_result(folder, stage):
+    run = unique_run(folder, stage)
     log = regular(folder / "make.log").read_text()
     labels = re.findall(rf"^{stage.name} .+ simulator: (.+)$", log, re.M)
     markers = re.findall(rf"^{stage.name}_\w+_FILE_PASS .+$", log, re.M)
@@ -335,6 +340,43 @@ def check_archives(run, build):
     require(members == build["model_members"], "split dependency inventory differs")
 
 
+# These thresholds describe the original *named* cold configurations.
+# P235 first combines the import-origin guard with an actual second import.
+EARLY_FEATURES = (
+    (224, "result_egress"), (227, "paid_lease_retire"), (228, "paid_source_retire"),
+    (230, "paid_boot_rearm"), (231, "second_stock_lease"), (235, "require_import_write_origin"),
+    (235, "second_import"), (236, "second_readback"), (237, "second_compute"),
+    (238, "second_writeback"), (239, "second_result_readback"), (240, "second_result_auth"),
+    (241, "second_result_write"),
+)
+
+
+def expected_features(number):
+    require(number in {219, *(n for n, _ in EARLY_FEATURES), *(s.number for s in STAGES)},
+            "unknown product feature prefix")
+    # The oldest five booleans are always serialized, even in the default
+    # model. Later fields appear only when compiled in.
+    return ({key: n <= number for n, key in EARLY_FEATURES if n <= 231 or n <= number}
+            | {s.feature: True for s in STAGES if s.number <= number})
+
+
+def expected_switches(number):
+    parameters, definitions = [], []
+    for key, enabled in expected_features(number).items():
+        if not enabled:
+            continue
+        if key == "require_import_write_origin":
+            parameters.append("-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+            continue
+        rtl, host = ("HOST_RESULT", "PAID_RESULT") if key == "result_egress" else (key.upper(), key.upper())
+        parameters.append(f"-GENABLE_{rtl}=1'b1")
+        definitions.append(f"-DAIGPU_DXA_{host}=1")
+    if number >= 224:
+        parameters.append("-GRAW_RECORD_PROFILE=3")
+        definitions.append("-DAIGPU_DXA_RAW_PROFILE=3")
+    return parameters, definitions
+
+
 def check_commands(run, stage, source, build):
     """Validate the one common product recipe plus the ordered feature prefix."""
     obj = run / "obj"
@@ -347,17 +389,12 @@ def check_commands(run, stage, source, build):
     def exact(name, argv):
         require(commands[name]["argv"] == list(map(str, argv)), f"unexpected {name} command or feature switch")
 
-    common = ["PAID_LEASE_RETIRE", "PAID_SOURCE_RETIRE", "PAID_BOOT_REARM", "SECOND_STOCK_LEASE"]
-    second = ["SECOND_IMPORT", "SECOND_READBACK", "SECOND_COMPUTE", "SECOND_WRITEBACK",
-              "SECOND_RESULT_READBACK", "SECOND_RESULT_AUTH", "SECOND_RESULT_WRITE"]
-    second.extend(step.feature.upper() for step in STAGES if step.number <= stage.number)
-    parameters = [f"-GENABLE_{name}=1'b1" for name in ("HOST_RESULT", *common, *second)]
-    parameters.insert(1 + len(common), "-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+    parameters, definitions = expected_switches(stage.number)
     expected = [ver, "--cc", "--assert", "--language", "1800-2012", "--x-initial", "unique", "--x-assign", "unique",
                 "-Wall", "-DASSERTIONS", "-DSIMULATION", "-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64",
                 *("-I" + str(p) for p in (Path(source["config"]) / "hw", rtl, rtl / "libs", rtl / "tmem", rtl / "tcu/v2")),
                 ROOT / "hw/unittest/verilator.vlt.in", "--Mdir", obj, "--top-module", BUILDER["TOP"], *parameters,
-                "-GRAW_RECORD_PROFILE=3", "--output-split", "20000", *(ROOT / p for p in build["ordered_rtl"])]
+                "--output-split", "20000", *(ROOT / p for p in build["ordered_rtl"])]
     exact("product-translate", expected)
     require(not re.search(rb"(?im)^\s*%(?:warning|error)", (run / "product-translate.log").read_bytes()),
             "unexpected frontend diagnostic")
@@ -376,12 +413,11 @@ def check_commands(run, stage, source, build):
 
     units = [ROOT / role for role in BUILDER["HOST_ROLES"]["CPP_UNITS"]]
     require(build["cpp_roles"] == {str(p.relative_to(ROOT)): sha(p) for p in units}, "wrong C++ input closure")
-    definitions = ["-DAIGPU_DXA_" + name + "=1" for name in ("PAID_RESULT", *common, *second)]
     objects = []
     for cpp in units:
         target = regular(run / (cpp.stem + ".o"))
         exact("compile-" + cpp.stem, ["/usr/bin/g++", "-std=c++17", "-O0", "-Wall", "-Wextra", "-Werror",
-              "-pedantic", *definitions, "-DAIGPU_DXA_RAW_PROFILE=3", "-I" + str(obj),
+              "-pedantic", *definitions, "-I" + str(obj),
               "-I" + str(ROOT / BUILDER["HOST_ROLES"]["CLIENT_INCLUDE"]), "-isystem", include, "-isystem", include / "vltstd",
               "-c", cpp, "-o", target])
         objects.append(target)
@@ -413,21 +449,25 @@ def check_build(run, stage, source):
     exe = regular(run / ELF)
     with exe.open("rb") as stream:
         require(stream.read(4) == b"\x7fELF" and os.access(exe, os.X_OK), "not an executable model")
-    require((build["source_head"], build["source_tree"]) == (source["head"], source["tree"])
+    # Before P242 the builder recorded HEAD but did not emit a separate
+    # tree field. identity() binds the checked-out tree in both cases.
+    require(build["source_head"] == source["head"]
+            and (stage.number < 242 or build["source_tree"] == source["tree"])
             and build["manifest_sha256"] == source["manifest_sha256"] and build["elf_sha256"] == sha(exe)
             and build["supervisor_sha256"] == source["supervisor_sha256"]
             and build["resource_profile"] == source["profile"], "wrong model, source, profile or receipt")
-    fixed = {"result_egress", "paid_lease_retire", "paid_source_retire", "paid_boot_rearm", "second_stock_lease",
-             "require_import_write_origin", "second_import", "second_readback", "second_compute", "second_writeback",
-             "second_result_readback", "second_result_auth", "second_result_write"}
-    fields = {"source_head", "source_tree", "manifest_sha256", "elf_sha256", "supervisor_sha256", "resource_profile",
+    features = expected_features(stage.number)
+    fields = {"source_head", "manifest_sha256", "elf_sha256", "supervisor_sha256", "resource_profile",
               "actual_opens", "commands", "cpp_roles", "header_sha256", "model_members", "ordered_rtl",
               "raw_profile", "write_error_close", "second_slot"}
     headers = {244: "second_host_egress_headers", 245: "second_tmem_evidence_header", 246: "second_source_evidence_header"}
-    require(build.keys() == fixed | fields | {key for n, key in headers.items() if n <= stage.number}
-            | {step.feature for step in STAGES if step.number <= stage.number}, "unexpected build receipt fields")
-    require(type(build["raw_profile"]) is int and build["raw_profile"] == 3 and build["write_error_close"] is False
-            and build["second_slot"] is False and all(build[key] is True for key in fixed), "not the cold pair profile")
+    if stage.number >= 242:
+        fields.add("source_tree")
+    require(build.keys() == features.keys() | fields | {key for n, key in headers.items() if n <= stage.number},
+            "unexpected build receipt fields")
+    require(type(build["raw_profile"]) is int and build["raw_profile"] == (3 if stage.number >= 224 else 0)
+            and build["write_error_close"] is False and build["second_slot"] is False
+            and all(build[key] is value for key, value in features.items()), "not the cold pair profile")
     commands = build["commands"]
     require(set(commands) == WINDOW["STAGES"], "incomplete command population")
     for name, record in commands.items():

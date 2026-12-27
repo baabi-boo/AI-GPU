@@ -29,6 +29,31 @@ class TestColdReplay(unittest.TestCase):
         stream.__enter__()
         self.addCleanup(stream.__exit__, None, None, None)
 
+    def test_early_and_paid_product_commands_are_exact_prefixes(self):
+        steps = (219, 224, 227, 228, 230, 231, 235, 236, 237, 238, 239, 240, 241,
+                 242, 243, 244, 245, 246)
+        names = ("HOST_RESULT PAID_LEASE_RETIRE PAID_SOURCE_RETIRE PAID_BOOT_REARM SECOND_STOCK_LEASE "
+                 "SECOND_IMPORT SECOND_READBACK SECOND_COMPUTE SECOND_WRITEBACK SECOND_RESULT_READBACK "
+                 "SECOND_RESULT_AUTH SECOND_RESULT_WRITE SECOND_RESULT_VERIFY SECOND_RESULT_WRITE_CLOSE "
+                 "SECOND_HOST_RESULT SECOND_TMEM_LEASE_RETIRE SECOND_SOURCE_WINDOWS").split()
+        for count, number in enumerate(steps):
+            with self.subTest(number=number):
+                rtl = [f"-GENABLE_{name}=1'b1" for name in names[:count]]
+                host = ["-DAIGPU_DXA_" + name + "=1" for name in names[:count]]
+                if count:
+                    host[0] = "-DAIGPU_DXA_PAID_RESULT=1"
+                    rtl.append("-GRAW_RECORD_PROFILE=3")
+                    host.append("-DAIGPU_DXA_RAW_PROFILE=3")
+                if number >= 235:
+                    rtl.insert(5, "-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+                self.assertEqual(G["expected_switches"](number), (rtl, host))
+                fields = G["expected_features"](number)
+                self.assertEqual(sum(fields.values()), count + (number >= 235))
+                self.assertEqual(len(fields), max(5, count + (number >= 235)))
+        for unknown in (218, 223, 229, 234, 247):
+            with self.assertRaisesRegex(ValueError, "unknown product"):
+                G["expected_switches"](unknown)
+
     def test_exact_target_population_and_adjacent_off(self):
         self.assertEqual([len(stage.cases) for stage in STAGES], [9, 22, 21, 16, 8])
         self.assertEqual([stage.name for stage in STAGES], [f"P{i}" for i in range(242, 247)])
