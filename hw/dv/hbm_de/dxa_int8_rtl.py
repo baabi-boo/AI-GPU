@@ -524,6 +524,20 @@ def _mutations(path, profile, failed):
         challenge(name, "reordered source Guard", trace=encode(sorted(guard)))
         guard = rows(name)
         requests = [r for r in guard if r[2] == 0]
+        paid = {r[3]: r[0] for r in guard if r[2]}
+        # Make two inferred loads seven edges apart after an eight-byte
+        # fragment, preserving order, identities and the individual read
+        # latencies' lower bound. Some short inputs have no such pair.
+        for i in range(3, len(requests)-1):
+            if 8*(i-1) > int(feed["bytes"]):
+                break
+            at = requests[i+1][0] - 7
+            if requests[i][0] < at <= paid[requests[i][3]] - 16:
+                requests[i][0] = at
+                challenge(name, "serializer reused", "overlapping source loads", trace=encode(sorted(guard)))
+                break
+        guard = rows(name)
+        requests = [r for r in guard if r[2] == 0]
         across = next(((a, b) for a, b in zip(requests, requests[1:]) if a[4] != b[4]), None)
         if across:
             # Delay the last request on one beat until just after the

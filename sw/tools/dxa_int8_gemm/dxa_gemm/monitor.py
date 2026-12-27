@@ -296,17 +296,26 @@ def _guard(event, classes, source, last, beats, size):
     require(requests == [beats[::2], beats[1::2]] and pending == [None, None]
             and all(event[f"current{i}"] == f"{x:064x}" for i, x in enumerate(seen)),
             "unsettled source Guard ledger or incorrect lane beats")
-    # Use descriptor order, even if physical replies across slots arrive
-    # out of order. Two registers precede the serializer. The same slot
-    # can next reach the Guard three edges after the serializer loads.
-    reusable = [0, 0]
+    _serialize(admissions, payments, source["consume"], last, size)
+
+
+def _serialize(admissions, payments, consume, last, size):
+    # The file path starts with empty slots and an empty serializer.
+    # A slot freed by a load takes one edge to reissue and two more
+    # to reach the Guard. Its next admission reveals the load edge.
     end = 0
-    for i in range(len(beats)):
+    for i in range(len(admissions)):
         require(payments[i] >= admissions[i] + MIN_GUARD_CYCLES, "source Guard payment before response selection")
-        require(admissions[i] >= max(reusable[i % 2], source["consume"] + 3 + i),
-                "early source slot allocation or reuse")
-        start = max(end, payments[i] + 2)
-        reusable[i % 2] = start + 3
+        if i < 2:
+            require(admissions[i] == consume + 3 + i,
+                    "invalid source admission (early source slot allocation or late start)")
+        # Follow descriptor order even if payments on different beats
+        # arrive out of order. Only lower bounds exist for the final
+        # two loads, since their slots are never reused.
+        ready = max(end, payments[i] + 2)
+        start = admissions[i + 2] - 3 if i + 2 < len(admissions) else ready
+        require(start >= ready, "source serializer reused before the previous fragment drained or data arrived")
+        require(i != 0 or start == ready, "delayed first source serializer load")
         width = next(w for w in (8, 4, 2, 1) if w <= size)
         end = start + width
         size -= width

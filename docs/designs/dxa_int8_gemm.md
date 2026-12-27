@@ -280,6 +280,18 @@ Payments for the same physical beat are at least 14 cycles apart because
 the native reply releases the beat two cycles before the window payment.
 The checker permits replies for different beats in either order.
 
+In this path, the first two requests enter the Guard three and four
+cycles after source consumption begins. Two registers separate a Guard
+payment from the earliest serializer load. The first fragment loads as
+soon as it arrives. A load frees one reader slot, which reissues on
+the next edge when more input remains. The new request reaches the
+Guard two edges later. Thus admission of fragment `i+2` reveals the load
+of fragment `i` three cycles earlier. The next fragment cannot replace
+it until all its bytes have transferred, at most one per edge. An
+eight-byte fragment allows a gap of eight cycles or more between
+loads. Byte stalls can extend that gap. The last two slots have no
+later requests, so the checker can bound those loads only from below.
+
 The file runner uses a fixed schedule for the two configuration (CFG)
 sockets. Both requests follow the command by one cycle. During install,
 lane zero pays at +4 and lane one at +7. During disable the lanes pay in

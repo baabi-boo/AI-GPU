@@ -19,7 +19,7 @@ from dxa_int8_cases import (Case, check_member, check_packed, check_request, che
                             compare_dense, directed, need, random_cases, seeded, sha, smoke)
 from dxa_gemm import cli
 from dxa_gemm.model import check_stage_metadata, load_receipt
-from dxa_gemm.monitor import Events, _cfg_schedule, _error_revoke, _verify_token, fragments
+from dxa_gemm.monitor import Events, _cfg_schedule, _error_revoke, _serialize, _verify_token, fragments
 from dxa_gemm.reference import Mismatch, check_dense, check_tile
 from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
 from dxa_gemm.transport import run_child
@@ -259,6 +259,24 @@ def _aligned_fragments():
              and _verify_token(fragments(0x25f, 151), second) == 8*((fixed_first + second_odd + 10) % 8),
              f"wrong result read token for {n} source bytes")
     return 2*161
+
+
+def _serializer_controls():
+    # Five artificial eight-byte fragments. A late admission of slot
+    # one reveals a stall on the first fragment. It shifts the earliest
+    # edge on which the third fragment can replace the second.
+    def check(fourth, fifth, finish=106):
+        _serialize([23, 24, 44, fourth, fifth], [39, 53, 67, 82, 96], 20, finish, 40)
+
+    check(64, 73)
+    check(65, 73)
+    check(66, 74)
+    check(65, 73, 111)
+    _reject(lambda: check(66, 73), "serializer reused")
+    _reject(lambda: check(65, 73, 105), "last byte precedes")
+    _reject(lambda: _serialize([23, 24, 45], [39, 53, 67], 20, 100, 24), "delayed first")
+    _reject(lambda: _serialize([23, 25, 44], [39, 53, 67], 20, 100, 24), "invalid source admission")
+    return dict(allowed=4, rejected=4)
 
 
 def _cfg_controls():
@@ -551,6 +569,7 @@ def test_host(output, evidence):
     evidence["invalid_revoke_fields"] = _source_controls()
     evidence["invalid_cfg_schedules"] = _cfg_controls()
     evidence["checked_fragment_lists"] = _aligned_fragments()
+    evidence["serializer_controls"] = _serializer_controls()
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         scratch = Path(temporary)
         evidence["admission_refusals"] = _admission(scratch)
