@@ -183,9 +183,13 @@ class GovernanceReplayRecordsTests(unittest.TestCase):
                     self.validate()
 
     def test_rehashed_malformed_assertion_and_contradictory_diagnostics_fail_both_readers(self):
-        for extra, replacement in (("Build failed: 1 error, 0 warnings\n", "Import"),
-                                   ("", "Not an Import"), ("", "No Import"),
-                                   ("Import proof for assert: $5y when 1'1.\n", "Import")):
+        for extra, replacement in (
+            ("Build failed: 1 error, 0 warnings\n", "Import"),
+            ("Build completed: 1 failure\n", "Import"),
+            ("2. Executing SLANG frontend.\n", "Import"),
+            ("", "Not an Import"), ("", "No Import"),
+            ("Import proof for assert: $5y when 1'1.\n", "Import"),
+        ):
             with self.subTest(extra=extra, replacement=replacement):
                 self.started, self.summary, self.environment = records_fixture()
                 add_yosys(self.started, self.summary, self.environment)

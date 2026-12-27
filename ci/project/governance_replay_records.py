@@ -315,14 +315,15 @@ def _commands(report, output, tools, bootstrap):
         resource = str(PurePosixPath(yosys).parent / "../share/yosys/simcells.v")
         log = proof["stdout"]
         lines = log.splitlines()
-        _require(not proof["stderr"] and log.count("SAT proof finished") == 1
-                 and log.count("Import proof for assert:") == 1 and log.count("Build succeeded:") == 1
-                 and not re.search(r"ERROR:|Warning:|Build failed|Found and reported [1-9]", log, re.I)
-                 and all(marker in lines for marker in (
-            "1. Executing Verilog-2005 frontend: " + resource,
-            "2. Executing SLANG frontend.", "Build succeeded: 0 errors, 0 warnings",
-            "Found and reported 0 problems.", "Import proof for assert: $5y when 1'1.",
-            "SAT proof finished - no model found: SUCCESS!")), "missing Yosys proof evidence")
+        _require(not proof["stderr"]
+                 and lines.count("1. Executing Verilog-2005 frontend: " + resource) == 1
+                 and lines.count("2. Executing SLANG frontend.") == 1
+                 and [line for line in lines if line.startswith("Build ")] == ["Build succeeded: 0 errors, 0 warnings"]
+                 and "Found and reported 0 problems." in lines
+                 and [line for line in lines if "Import proof for assert:" in line] == ["Import proof for assert: $5y when 1'1."]
+                 and [line for line in lines if "SAT proof finished" in line] == ["SAT proof finished - no model found: SUCCESS!"]
+                 and not re.search(r"ERROR:|Warning:|Build failed|Found and reported [1-9]", log, re.I),
+                 "missing Yosys proof evidence")
         _require(not rejection["stdout"] and rejection["stderr"] ==
                  "ERROR: Assertion failed: selection is empty: t:$assert\nSelection contains:\n",
                  "Yosys rejection lacks the missing-assertion diagnostic")
