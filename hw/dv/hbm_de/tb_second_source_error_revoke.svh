@@ -17,13 +17,14 @@ assign error_permit_status = permit_status ^ permit_status_mask;
 
 second_source_error_verification verification (
     .clk, .reset, .independent_fault(independent_fault || protocol_fault || extra_fault),
-    .verify_event, .selected, .media_error, .data_quiet(source_phy_idle), .grant_live,
+    .verify_event, .selected, .media_error, .data_quiet(source_phy_idle && verify_event != 7), .grant_live,
     .lease_live(second_lease_confirmed), .lease_epoch(second_lease_epoch), .lease_prepare(second_lease_prepare),
     .source_fence_valid, .source_fence_epoch, .source_fence_prepare, .source_fence_tag,
     .source_installed, .source_revoked, .source_cfg_owed(cfg_owed), .source_guard_owed,
     .source_revoke_take(error_take), .source_revoke_active(error_active), .source_revoke_known(error_known),
     .source_revoke_permit(error_permit), .source_revoke_epoch(error_permit_epoch),
     .source_revoke_prepare(error_permit_prepare), .source_revoke_tag(permit_tag), .source_revoke_status(permit_status),
+    .source_revoke_fault_sample(error_fault_sample),
     .verify_owed(failure_owed), .quarantined(quarantine), .protocol_fault(failure_fault),
     .rsp_valid(failure_valid), .rsp_ready(failure_ready), .exact_receipt(exact_failure),
     .rsp_cleanup_fault(cleanup_fault)
@@ -410,12 +411,54 @@ task automatic four_state_errors;
 endtask
 `endif
 
+// A prior owner can discover collateral on the very edge that settles
+// the last native response. Both receipts must describe their own edge.
+task automatic observer_race(input logic [1:0] remaining, input logic duplicate);
+    both_owed(3);
+    if (remaining != 3) begin
+        discharge(~remaining);
+    end
+    cfg_terminal_allow = remaining;
+    verify_event = duplicate ? 7 : 0;
+    extra_fault = !duplicate;
+    #1;
+    check(error_fault_sample && cfg_native_rsp_take == remaining && actual_revoke_paid == remaining
+          && !error_rsp_valid && !error_protocol_fault && !failure_fault,
+          "current collateral suppressed an actual native payment or arrived too early");
+    tick();
+    verify_event = 0;
+    extra_fault = 0;
+    cfg_terminal_allow = 0;
+    stock_heads(0);
+    check(failure_fault && error_protocol_fault && error_known == 3 && error_revoked == 3
+          && payments[0] == 1 && payments[1] == 1 && !source_close_ack && !source_closed,
+          "final native payment lost collateral, invented credit or permitted reuse");
+    error_receipt(3, 3, 3, 1);
+    pay_error();
+endtask
+
 task automatic error_exercise;
     int prior_cases, prior_checks;
     prior_cases = cases;
     prior_checks = checks;
     split_payments(2'b01);
     split_payments(2'b10);
+    for (int pending = 1; pending <= 3; ++pending) begin
+        observer_race(2'(pending), 1'b0);
+        observer_race(2'(pending), 1'b1);
+    end
+    both_owed(3);
+    discharge(3);
+    hold_error(4);
+    verify_event = 7;
+    error_rsp_ready = 1;
+    #1;
+    error_receipt(3, 3, 3, 0);
+    tick();
+    verify_event = 0;
+    check(error_count == 1 && error_protocol_fault && failure_fault && !error_rsp_valid
+          && error_revoked == 3 && quarantine && !source_close_ack && !source_closed,
+          "late return changed the accepted report or escaped quarantine");
     stall_before_fault();
     command_error();
     error_scope_live = 0;

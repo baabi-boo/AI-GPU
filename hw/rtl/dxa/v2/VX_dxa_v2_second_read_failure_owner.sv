@@ -42,6 +42,7 @@ module VX_dxa_v2_second_read_failure_owner #(
     output wire [31:0] source_revoke_prepare,
     output wire [7:0] source_revoke_tag,
     output wire [2:0] source_revoke_status,
+    output wire source_revoke_fault_sample,
 
     input wire write_pay,
     input wire [31:0] write_epoch,
@@ -269,6 +270,10 @@ module VX_dxa_v2_second_read_failure_owner #(
         source_revoke_permit ? {epoch_q,prepare_q,source_tag_q,status_q} : '0;
     wire transfer = source_revoke_permit && source_revoke_take === 1'b1;
     wire bad_transfer = ENABLE_SOURCE_REVOKE && source_revoke_take !== 1'b0 && !transfer;
+    // Include collateral observed on the last native CFG edge in the
+    // closer's registered snapshot. Never feed this back to an actuator.
+    assign source_revoke_fault_sample = live && ENABLE_SOURCE_REVOKE && transferred_q
+        && (fault_q || fault_now || bad_transfer);
 
     assign verify_owed = live ? debt_q : '0;
     assign quarantined = live && error_q;
@@ -422,6 +427,8 @@ module VX_dxa_v2_second_read_failure_owner #(
             && source_revoke_status == MEDIA_ERROR && verify_owed == 0 && &quiet_q);
     assert property (@(posedge clk) disable iff (!live)
         transfer |=> transferred_q && !source_revoke_permit && quarantined);
+    assert property (@(posedge clk) disable iff (!live)
+        source_revoke_fault_sample |=> protocol_fault && quarantined);
     assert property (@(posedge clk) disable iff (!live)
         transferred_q |=> transferred_q && !source_revoke_permit && quarantined);
 `endif

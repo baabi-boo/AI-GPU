@@ -123,6 +123,7 @@ module formal_second_read_failure (
     wire [31:0] source_revoke_epoch, source_revoke_prepare;
     wire [7:0] source_revoke_tag;
     wire [2:0] source_revoke_status;
+    wire source_revoke_fault_sample;
     VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(1'b1)) dut (.*);
 
     wire [185:0] payload = {rsp_epoch,rsp_prepare,rsp_source_tag,rsp_desc,rsp_write_tag,rsp_read_tag,
@@ -263,7 +264,7 @@ module formal_second_read_failure (
                 end
             end else begin
                 idle_zero: assert (payload == 0 && {source_revoke_permit,source_revoke_epoch,
-                    source_revoke_prepare,source_revoke_tag,source_revoke_status} == '0);
+                    source_revoke_prepare,source_revoke_tag,source_revoke_status,source_revoke_fault_sample} == '0);
             end
             if (paid) begin
                 unique_terminal: assert (!rsp_valid && quarantined && verify_owed == 0);

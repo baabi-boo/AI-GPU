@@ -63,6 +63,7 @@ module tb_second_read_failure #(
     wire [31:0] source_revoke_epoch, source_revoke_prepare;
     wire [7:0] source_revoke_tag;
     wire [2:0] source_revoke_status;
+    wire source_revoke_fault_sample;
 
     VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(ENABLE_FAILURE)) dut (.*);
 
@@ -94,7 +95,7 @@ module tb_second_read_failure #(
             $fatal(1, "inactive failure owner drove an output");
         end
         if ({source_revoke_permit,source_revoke_epoch,source_revoke_prepare,
-             source_revoke_tag,source_revoke_status} !== '0) begin
+             source_revoke_tag,source_revoke_status,source_revoke_fault_sample} !== '0) begin
             $fatal(1, "disabled source revoke permission leaked");
         end
     endtask

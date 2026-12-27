@@ -23,18 +23,18 @@ PARAMETERS = (
     (OWNER, "ENABLE_FAILURE", "ENABLE_SOURCE_REVOKE", "source revoke requires the failure observer"),
     (CLOSE, "ENABLE_CLOSE", "ENABLE_ERROR_REVOKE", "error revoke requires the source closer"),
 )
-SYNTHETIC = "SECOND_SOURCE_ERROR_FOUR_PASS cases=45 checks=6888"
-STOCK = "SECOND_SOURCE_ERROR_STOCK_PASS cases=26 checks=3291"
+SYNTHETIC = "SECOND_SOURCE_ERROR_FOUR_PASS cases=52 checks=8194"
+STOCK = "SECOND_SOURCE_ERROR_STOCK_PASS cases=33 checks=4625"
 DEPTH = 102
 PROPERTIES = {
     "actual_book", "booked_once", "canonical_disable", "exact_status", "exact_time", "frozen_mask", "identity",
     "lane_one", "lane_zero", "matching_payment", "no_alias", "no_cutthrough", "no_early_result", "no_repeat",
     "no_unowned_issue", "ordinary_closed", "original_identity", "sealed", "stable", "tags",
-    "retained_offer", "independent_drain", "one_edge_offer",
+    "retained_offer", "independent_drain", "one_edge_offer", "sticky_late", "current_fault",
 }
 COVERS = {
     "both_owed", "collateral_veto", "denied_one", "denied_zero", "full_pay", "original_held", "partial_pay",
-    "stale_veto", "typed_hold", "wrong_head",
+    "stale_veto", "typed_hold", "wrong_head", "final_incident", "held_incident",
 }
 
 
@@ -74,17 +74,19 @@ def simulate(run, args):
 
     result(run, "controls", build("controls", sources(False)), SYNTHETIC)
     result(run, "stock", build("stock", sources(True)), STOCK)
-    # Reject both a shortened quarantine and a diagnostic consumed by
-    # VALID alone. All substitutions occur on private verification copies.
+    # Reject early handoff, payment on VALID alone and a stale outcome
+    # at the last native payment. Keep each private verification copy.
     for label, leaf, original, replacement, reason in (
         ("too-early", OWNER, "if (&quiet_q) begin", "if (quiet_q == 6'd62) begin",
          "source permission appeared before 64 quiet edges"),
         ("unstable", CLOSE, "wire error_pay = error_rsp_valid && error_rsp_ready === 1'b1;",
          "wire error_pay = error_rsp_valid;", "held error receipt changed before READY"),
+        ("stale-snapshot", CLOSE, "&& !fault_active && !error_incident ? OK : PROTOCOL;",
+         "&& !fault_active ? OK : PROTOCOL;", "held error result lost the original status or invented a release"),
     ):
         body = leaf.read_text()
         require(body.count(original) == 1, label + ": unexpected mutation site")
-        path = run.out / leaf.name
+        path = run.out / (label + "-" + leaf.name)
         path.write_text(body.replace(original, replacement))
         source = sources(True, observer=path) if leaf == OWNER else sources(True, closer=path)
         log = run.command(label, build(label, source), expect=1)

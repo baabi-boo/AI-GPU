@@ -594,7 +594,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [31:0] source_fence_epoch, source_fence_prepare;
     wire [7:0] source_fence_tag;
     wire [1:0] source_installed, source_revoked, source_guard_owed, source_cfg_owed;
-    wire source_revoke_permit;
+    wire source_revoke_permit, source_revoke_fault_sample;
     wire [31:0] source_revoke_epoch, source_revoke_prepare;
     wire [7:0] source_revoke_tag;
     wire [2:0] source_revoke_status;
@@ -919,7 +919,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     end
     if (!SECOND_READ_FAILURE_CONFIGURED) begin : g_second_read_failure_off
         assign {source_revoke_permit,source_revoke_epoch,source_revoke_prepare,
-                source_revoke_tag,source_revoke_status} = '0;
+                source_revoke_tag,source_revoke_status,source_revoke_fault_sample} = '0;
         assign {second_read_failure_verify_owed,second_read_failure_quarantined,
                 second_read_failure_protocol_fault,second_read_failure_rsp_valid,
                 second_read_failure_rsp_epoch,second_read_failure_rsp_prepare,
@@ -980,7 +980,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 second_source_error_rsp_known,second_source_error_rsp_revoked,second_source_error_rsp_cleanup_fault} = '0;
         wire unused_source_error = &{1'b0,second_source_error_cmd_epoch,second_source_error_cmd_prepare,
             second_source_error_cmd_tag,second_source_error_rsp_ready,source_revoke_permit,
-            source_revoke_epoch,source_revoke_prepare,source_revoke_tag,source_revoke_status};
+            source_revoke_epoch,source_revoke_prepare,source_revoke_tag,source_revoke_status,source_revoke_fault_sample};
         assign {source_fence_valid,source_fence_epoch,source_fence_prepare,source_fence_tag,
                 source_installed,source_revoked,source_guard_owed,source_cfg_owed} = '0;
         assign {second_source_cfg_reservations,
@@ -1354,12 +1354,16 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             // Keep the launch veto independent of post-mux CFG events.
             // The installer handoff and complete no-admission checks are
             // required at command acceptance, before a disable can issue.
+            // The paid result-row owner is already DONE. Its stale VALID
+            // and any unexpected C3 return must veto on this same edge,
+            // before the respective sticky diagnoses become visible.
             wire error_scope_live = {install_booked_q,unused_source_used,first_terminal_closed_observed,
                     write_close_complete,allocation_live,second_dest_grant_live,second_import_published,
                     second_writer_access,second_read_failure_quarantined,second_source_data_quiet} === '1
                 && {unused_install_pinned,install_owed,source_allow,second_source_data_active,
                     second_result_write_close_fenced,second_result_write_close_complete,second_tmem_retire_fenced,
-                    second_read_failure_protocol_fault,second_read_failure_verify_owed,second_read_failure_rsp_valid} === '0
+                    second_read_failure_protocol_fault,second_read_failure_verify_owed,second_read_failure_rsp_valid,
+                    guard_rsp_valid[3],second_result_readback_valid} === '0
                 && second_dest_grant_epoch === second_stock_lease_boot_id
                 && {second_dest_grant_base,second_dest_grant_end} === {64'h340,64'h380}
                 && close_reservations === second_source_cfg_reservations;
@@ -1423,6 +1427,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .error_permit_prepare(source_revoke_prepare),
                 .error_permit_tag(source_revoke_tag),
                 .error_permit_status(source_revoke_status),
+                .error_fault_sample(source_revoke_fault_sample),
                 .error_scope_live,
                 .error_handoff_ok(close_handoff_allowed),
                 .error_cmd_valid(second_source_error_cmd_valid),
@@ -1470,7 +1475,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             assert property (@(posedge clk) disable iff (reset !== 1'b0)
                 second_source_error_active |-> second_read_failure_quarantined && second_source_cfg_close_selected
                     && unused_close_pinned && !second_source_closed && !second_source_close_ack
-                    && !second_source_close_rsp_valid && !second_source_install_rsp_valid);
+                    && !second_source_close_rsp_valid && !second_source_install_rsp_valid
+                    && !second_host_cmd_ready && !second_host_result_valid && !host_result_valid
+                    && !rearm_request_ready && !second_tmem_retire_reuse_witness);
             for (genvar lane=0; lane<2; ++lane) begin : g_error_receipt
                 logic [7:0] installed_tag_q;
                 always_ff @(posedge clk) begin
@@ -1485,6 +1492,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                     |-> {second_source_cfg_enable[lane],second_source_cfg_read[lane],second_source_cfg_write[lane],
                          second_source_cfg_base[lane],second_source_cfg_end[lane]} === '0
                         && second_source_cfg_tag[lane] == (installed_tag_q ^ 8'h3d));
+                assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                    second_source_error_active && second_source_cfg_rsp_take[lane]
+                    |-> second_source_cfg_rsp_valid[lane] && second_source_error_cfg_owed[lane]);
                 assert property (@(posedge clk) disable iff (reset !== 1'b0)
                     second_source_error_active && second_source_actual_revoke[lane]
                     |-> second_source_cfg_rsp_take[lane] && second_source_error_cfg_owed[lane]
@@ -2498,6 +2508,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .source_revoke_prepare,
                 .source_revoke_tag,
                 .source_revoke_status,
+                .source_revoke_fault_sample,
                 .write_pay(paid_write),
                 .write_epoch(second_result_write_rsp_epoch),
                 .write_prepare(second_result_write_rsp_prepare_id),

@@ -64,6 +64,7 @@ module tb_second_source_window_close_owner;
     wire [31:0] error_permit_epoch, error_permit_prepare;
     wire [7:0] error_permit_tag;
     wire [2:0] error_permit_status;
+    wire error_fault_sample;
     logic error_scope_live, error_handoff_ok, error_cmd_valid, error_rsp_ready;
     logic [31:0] error_cmd_epoch, error_cmd_prepare;
     logic [7:0] error_cmd_tag;
@@ -83,6 +84,7 @@ module tb_second_source_window_close_owner;
     localparam bit TEST_ERROR_REVOKE = 1'b1;
 `else
     localparam bit TEST_ERROR_REVOKE = 1'b0;
+    assign error_fault_sample = 1'b0;
     assign {error_permit,error_permit_epoch,error_permit_prepare,error_permit_tag,error_permit_status} = '0;
 `endif
     logic [1:0] install_valid, install_rsp_ready, install_read, install_write, install_enable, allow_cfg, corrupt_disable;

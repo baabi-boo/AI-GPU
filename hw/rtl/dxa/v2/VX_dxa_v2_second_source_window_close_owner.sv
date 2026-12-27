@@ -102,6 +102,7 @@ module VX_dxa_v2_second_source_window_close_owner #(
     input wire [7:0] error_permit_tag,
     input wire [2:0] error_permit_status,
     input wire error_scope_live, error_handoff_ok,
+    input wire error_fault_sample,
     input wire error_cmd_valid,
     output wire error_cmd_ready,
     input wire [31:0] error_cmd_epoch, error_cmd_prepare,
@@ -211,6 +212,9 @@ module VX_dxa_v2_second_source_window_close_owner #(
     wire error_live = live && ENABLE_ERROR_REVOKE;
     wire error_close = ENABLE_ERROR_REVOKE && phase_q == ERROR_CLOSE;
     assign error_active = error_live && (error_close || phase_q == ERROR_REPORT || phase_q == ERROR_SEALED);
+    // Only sample this cross-owner input in state updates. In particular
+    // it cannot cancel a held CFG, change READY or edit an offered report.
+    wire error_incident = error_active && error_fault_sample !== 1'b0;
     wire close_phase = phase_q == CLOSE || error_close;
     wire [1:0] error_bad_head, error_bad_pay, error_ambiguous, error_unmapped;
     wire [1:0] unknown_after = error_unknown_q | error_ambiguous;
@@ -410,7 +414,7 @@ module VX_dxa_v2_second_source_window_close_owner #(
                 error_stalled_q <= reply_owned & ~revoke_pay;
                 error_head_status_q <= cfg_native_rsp_status;
             end
-            fault_q <= fault_active;
+            fault_q <= fault_active || error_incident;
             quiet_q <= phase_q == ARMED && safe_old && raw_cfg_idle && route_ok && p245_reuse_witness === 1'b1;
             ack_q <= 1'b0;
             held_q <= cfg_req_valid & ~revoke_book;
@@ -473,7 +477,7 @@ module VX_dxa_v2_second_source_window_close_owner #(
                 SETTLE: if (fault_active) phase_q <= PARK;
                     else begin phase_q <= SEALED; ack_q <= 1'b1; end
                 ERROR_CLOSE: if (done_after === 2'b11 && unmapped_after === 2'b00) begin
-                    status_q <= revoked_after === 2'b11 && !fault_active ? OK : PROTOCOL;
+                    status_q <= revoked_after === 2'b11 && !fault_active && !error_incident ? OK : PROTOCOL;
                     error_snapshot_q <= ~unknown_after;
                     phase_q <= ERROR_REPORT;
                 end
@@ -513,6 +517,10 @@ module VX_dxa_v2_second_source_window_close_owner #(
             && !source_closed && !source_close_ack && !source_fence_valid);
     assert property (@(posedge clk) disable iff (!live)
         error_active |=> error_active);
+    assert property (@(posedge clk) disable iff (!live)
+        error_incident |=> error_protocol_fault);
+    assert property (@(posedge clk) disable iff (!live)
+        error_close && error_incident |=> !error_rsp_valid || error_rsp_cleanup_fault);
     assert property (@(posedge clk) disable iff (!live)
         error_rsp_valid && !error_pay |=> error_rsp_valid && $stable({error_rsp_epoch,error_rsp_prepare,
             error_rsp_source_tag,error_rsp_install_tag,error_rsp_revoke_tag,error_rsp_read_status,

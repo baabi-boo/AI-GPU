@@ -7,7 +7,7 @@
 module formal_second_source_error_revoke (
     input wire clk,
     input wire [2:0] scenario,
-    input wire [1:0] requests_allowed, replies_allowed,
+    input wire [1:0] requests_allowed, replies_allowed, late_event,
     input wire report_ready
 );
     localparam logic [2:0] CLEAN = 0, STALE = 1, DENIED = 2, ALIAS = 3;
@@ -22,7 +22,12 @@ module formal_second_source_error_revoke (
     wire install_paid = step == 5;
     wire guard_read = step == 7;
     wire guard_paid = step == 8;
-    wire [3:0] verify_event = step >= 12 && step <= 22 ? 4'(step - 8'd11) : 4'd0;
+    // After both requests have been presented, the old observer can
+    // independently see a duplicate Guard response or a protocol fault
+    // at any edge, including on either payment or the typed response.
+    wire duplicate = mode == CLEAN && step >= 91 && late_event[0];
+    wire observer_fault = mode == CLEAN && step >= 91 && late_event[1];
+    wire [3:0] verify_event = step >= 12 && step <= 22 ? 4'(step - 8'd11) : (duplicate ? 4'd7 : 4'd0);
     wire selected = mode != UNSELECTED;
     wire media_error = mode != HEALTHY;
     wire lease = step >= 3;
@@ -36,21 +41,22 @@ module formal_second_source_error_revoke (
     wire [1:0] source_installed, source_revoked, source_guard_owed, cfg_owed;
     wire [1:0] error_booked, error_cfg_owed, error_known, error_revoked;
     wire [3:0] failure_owed;
-    wire failure_valid, quarantine, failure_fault, exact_failure, cleanup_fault;
+    wire failure_valid, quarantine, failure_fault, exact_failure, cleanup_fault, error_fault_sample;
     wire failure_ready = step >= 24 && mode != DENIED;
     wire error_cmd_valid = step == 89;
     wire claim = error_cmd_valid && error_cmd_ready;
     wire [7:0] claim_tag = mode == STALE ? (TAG ^ 8'h80) : TAG;
 
     second_source_error_verification verification (
-        .clk, .reset, .independent_fault(incident || protocol_fault),
-        .verify_event, .selected, .media_error, .data_quiet(1'b1), .grant_live(1'b1),
+        .clk, .reset, .independent_fault(incident || protocol_fault || observer_fault),
+        .verify_event, .selected, .media_error, .data_quiet(!duplicate), .grant_live(1'b1),
         .lease_live(lease), .lease_epoch(EPOCH), .lease_prepare(PREPARE),
         .source_fence_valid, .source_fence_epoch, .source_fence_prepare, .source_fence_tag,
         .source_installed, .source_revoked, .source_cfg_owed(cfg_owed), .source_guard_owed,
         .source_revoke_take(claim), .source_revoke_active(error_active), .source_revoke_known(error_known),
         .source_revoke_permit(permit), .source_revoke_epoch(permit_epoch), .source_revoke_prepare(permit_prepare),
         .source_revoke_tag(permit_tag), .source_revoke_status(permit_status),
+        .source_revoke_fault_sample(error_fault_sample),
         .verify_owed(failure_owed), .quarantined(quarantine), .protocol_fault(failure_fault),
         .rsp_valid(failure_valid), .rsp_ready(failure_ready), .exact_receipt(exact_failure),
         .rsp_cleanup_fault(cleanup_fault)
@@ -115,7 +121,7 @@ module formal_second_source_error_revoke (
         .source_installed, .source_revoked, .source_guard_owed,
         .error_permit(permit), .error_permit_epoch(permit_epoch), .error_permit_prepare(permit_prepare),
         .error_permit_tag(permit_tag), .error_permit_status(permit_status),
-        .error_scope_live(quarantine && !failure_fault), .error_handoff_ok(1'b1),
+        .error_scope_live(quarantine && !failure_fault && !duplicate), .error_handoff_ok(1'b1), .error_fault_sample,
         .error_cmd_valid, .error_cmd_ready, .error_cmd_epoch(EPOCH), .error_cmd_prepare(PREPARE),
         .error_cmd_tag(claim_tag), .error_active, .error_protocol_fault,
         .error_booked, .error_cfg_owed, .error_known, .error_revoked, .error_rsp_valid,
@@ -124,7 +130,7 @@ module formal_second_source_error_revoke (
         .error_rsp_known, .error_rsp_revoked, .error_rsp_cleanup_fault
     );
 
-    logic seen_failure, claimed, reported, stalled;
+    logic seen_failure, claimed, reported, stalled, late_seen, before_offer;
     logic [113:0] held;
     wire [1:0] proven_pay = pay & (mode == PARTIAL ? 2'b10 : 2'b11);
     wire report_pay = error_rsp_valid && report_ready;
@@ -134,7 +140,7 @@ module formal_second_source_error_revoke (
         end
         if (reset) begin
             mode <= scenario;
-            {issued,pending,proved,seen_failure,claimed,reported,stalled,held} <= '0;
+            {issued,pending,proved,seen_failure,claimed,reported,stalled,held,late_seen,before_offer} <= '0;
         end else begin
             issued <= issued | take;
             pending <= (pending | take) & ~pay;
@@ -144,6 +150,10 @@ module formal_second_source_error_revoke (
             reported <= reported || report_pay;
             stalled <= error_rsp_valid && !report_ready;
             held <= report;
+            late_seen <= late_seen || duplicate || observer_fault;
+            if (!reported && !error_rsp_valid && (duplicate || observer_fault)) begin
+                before_offer <= 1'b1;
+            end
             ordinary_closed: assert ({cmd_ready,rsp_valid,source_closed,source_close_ack} == 0);
             exact_time: assert (claim == (allowed && step == 89));
             no_cutthrough: assert (!permit || (seen_failure && step >= 89 && !claimed && quarantine));
@@ -162,14 +172,16 @@ module formal_second_source_error_revoke (
             no_early_result: assert (!error_rsp_valid || (claimed && issued == 3 && pending == 0 && !reported));
             one_edge_offer: assert (issued != 3 || pending != 0 || reported || error_rsp_valid);
             stable: assert (!stalled || (error_rsp_valid && report == held));
+            sticky_late: assert (!late_seen || (quarantine && failure_fault && error_protocol_fault));
+            current_fault: assert (!(duplicate || observer_fault) || error_fault_sample);
             no_repeat: assert (!reported || (!error_rsp_valid && cfg_req_valid == 0 && cfg_rsp_ready == 0));
             if (error_rsp_valid) begin
                 identity: assert ({error_rsp_epoch,error_rsp_prepare,error_rsp_source_tag,error_rsp_read_status}
                     == {EPOCH,PREPARE,TAG,3'd5});
                 tags: assert ({error_rsp_install_tag,error_rsp_revoke_tag} == {INSTALL,DISABLE});
                 frozen_mask: assert (error_rsp_booked == 3 && error_rsp_known == error_known
-                    && error_rsp_revoked == proved && error_rsp_cleanup_fault == (mode == PARTIAL));
-                exact_status: assert (mode == CLEAN ? (proved == 3 && error_known == 3 && !error_protocol_fault)
+                    && error_rsp_revoked == proved && error_rsp_cleanup_fault == (mode == PARTIAL || before_offer));
+                exact_status: assert (mode == CLEAN ? (proved == 3 && error_known == 3 && error_protocol_fault == late_seen)
                     : (mode == PARTIAL && proved == 2 && error_known == 2 && error_protocol_fault));
             end
             original_held: cover (mode == DENIED && step >= 94 && failure_valid && !claimed);
@@ -182,6 +194,8 @@ module formal_second_source_error_revoke (
             typed_hold: cover (mode == CLEAN && stalled && error_rsp_valid && !report_ready);
             partial_pay: cover (mode == PARTIAL && report_pay);
             full_pay: cover (mode == CLEAN && reported && error_active && proved == 3);
+            final_incident: cover (!late_seen && observer_fault && !duplicate && pay != 0 && (proved | pay) == 3);
+            held_incident: cover (stalled && error_rsp_valid && !error_rsp_cleanup_fault && late_seen);
         end
     end
 endmodule

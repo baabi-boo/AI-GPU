@@ -96,6 +96,7 @@ module tb_second_verify_stock_window;
         .source_revoke_prepare(),
         .source_revoke_tag(),
         .source_revoke_status(),
+        .source_revoke_fault_sample(),
         .data_quiet(!guard_req_valid && !fabric_valid && !read_valid && !read_rsp_valid),
         .lease_live(1'b1),
         .lease_epoch(32'd13),
