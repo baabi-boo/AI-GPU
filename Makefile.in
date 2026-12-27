@@ -4836,8 +4836,11 @@ wave16-dxa-second-source-windows:
 	  --source-off-binary "$(W16_P246_SOURCE_OFF_BINARY)" --source-off-build-receipt "$(W16_P246_SOURCE_OFF_RECEIPT)"
 
 W16_Z3 ?= z3
-.PHONY: wave16-dxa-second-source-owners wave16-dxa-second-read-failure-owner wave16-dxa-second-read-failure-formal
-wave16-dxa-second-source-owners wave16-dxa-second-read-failure-owner wave16-dxa-second-read-failure-formal:
+W16_COLD_OWNER_CHECKS := wave16-dxa-second-source-owners wave16-dxa-second-read-failure-owner \
+  wave16-dxa-second-read-failure-formal wave16-dxa-second-source-error-revoke-owner \
+  wave16-dxa-second-source-error-revoke-formal
+.PHONY: $(W16_COLD_OWNER_CHECKS)
+$(W16_COLD_OWNER_CHECKS):
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
 	@set -eu; dv="$(VORTEX_HOME)/hw/dv/hbm_de"; \
 	out=$$(mktemp -d "$(CURDIR)/$@.XXXXXX"); \
@@ -4845,15 +4848,29 @@ wave16-dxa-second-source-owners wave16-dxa-second-read-failure-owner wave16-dxa-
 	set -- --iverilog "$(W16_IVERILOG)" --vvp "$(W16_VVP)" --verilator "$(W16_VERILATOR)"; \
 	case "$@" in \
 	  *-source-owners) script=run_second_source_owners.py ;; \
+	  *-source-error-revoke-*) script=run_second_source_error_revoke.py ;; \
+	esac; \
+	case "$@" in \
 	  *-formal) set -- --formal --yosys "$(W16_YOSYS)" --z3 "$(W16_Z3)" ;; \
 	esac; \
 	exec python3 -I -S -B "$$dv/$$script" --output "$$out" "$$@"
 
-.PHONY: wave16-dxa-second-read-failure
-wave16-dxa-second-read-failure:
+W16_COLD_DIAGNOSTICS := wave16-dxa-second-read-failure wave16-dxa-second-source-error-revoke
+.PHONY: $(W16_COLD_DIAGNOSTICS)
+wave16-dxa-second-read-failure: export DXA_OFF_ELF := $(W16_P247_FAILURE_OFF_BINARY)
+wave16-dxa-second-read-failure: export DXA_OFF_RECORD := $(W16_P247_FAILURE_OFF_RECEIPT)
+wave16-dxa-second-source-error-revoke: export DXA_OFF_ELF := $(W16_P248_REVOKE_OFF_BINARY)
+wave16-dxa-second-source-error-revoke: export DXA_OFF_RECORD := $(W16_P248_REVOKE_OFF_RECEIPT)
+$(W16_COLD_DIAGNOSTICS):
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
-	@test -f "$(W16_P247_FAILURE_OFF_BINARY)" && test -f "$(W16_P247_FAILURE_OFF_RECEIPT)"
-	@set -eu; \
+	@test -f "$$DXA_OFF_ELF" && test -f "$$DXA_OFF_RECORD"
+	@set -eu; set --; \
+	if [ "$@" = wave16-dxa-second-source-error-revoke ]; then \
+	  label='P248 second source error revoke'; checker=second_source_error_revoke; off=revoke; \
+	  set -- --second-source-error-revoke; \
+	else \
+	  label='P247 second read failure'; checker=second_read_failure; off=failure; \
+	fi; \
 	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
@@ -4863,8 +4880,8 @@ wave16-dxa-second-read-failure:
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
 	  --second-result-write-close --second-host-result --second-tmem-lease-retire --second-source-windows \
-	  --second-read-failure --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
-	printf 'P247 second read failure simulator: %s\n' "$$elf"; \
-	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_read_failure.py" --binary "$$elf" \
+	  --second-read-failure "$$@" --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	printf '%s simulator: %s\n' "$$label" "$$elf"; \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_$$checker.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
-	  --failure-off-binary "$(W16_P247_FAILURE_OFF_BINARY)" --failure-off-build-receipt "$(W16_P247_FAILURE_OFF_RECEIPT)"
+	  --"$$off"-off-binary "$$DXA_OFF_ELF" --"$$off"-off-build-receipt "$$DXA_OFF_RECORD"
