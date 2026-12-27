@@ -86,7 +86,7 @@ def identity(args):
     require(all(files[str(p)] == roles[str(p)] for p in (PKG, DUT))
             and all(files[str(p)] == h for p, h in HEADERS.items()), "unexpected registered leaf inputs")
     tools = {}
-    for name, path in (("yosys", args.yosys), ("z3", args.z3), ("strace", STRACE)):
+    for name, path in (("yosys", args.yosys), ("z3", args.z3), ("strace", args.strace)):
         h = digest(path)
         require(h == TOOLS[name][0] and os.access(path, os.X_OK), f"unsupported {name} executable {path}")
         tools[name] = dict(path=str(path), sha256=h)
@@ -226,8 +226,8 @@ class Proof:
         command = (f"read_slang -DSYNTHESIS -DFORMAL -DVX_CFG_XLEN=64 -DVX_CFG_XLEN_64 -I{src}/hw/rtl "
                    f"--top {top} {src/PKG} {dut}; hierarchy -check -top {top}; proc; opt_clean; check -assert; "
                    f"dffunmap; write_json {net}; write_smt2 -stbv -wires {smt}")
-        log = self.step("emit-" + label, [STRACE, "-qq", "-f", "-e", "trace=open,openat,openat2", "-s", "1024",
-                                         "-o", opens, self.args.yosys, "-Q", "-p", command], 30)
+        trace = [self.args.strace, "-qq", "-f", "-e", "trace=open,openat,openat2", "-s", "1024", "-o", opens]
+        log = self.step("emit-" + label, [*trace, self.args.yosys, "-Q", "-p", command], 30)
         require(b"Build succeeded: 0 errors, 0 warnings" in log and b"Found and reported 0 problems." in log
                 and not re.search(rb"(?im)^\s*(?:warning|error):", log), "frontend diagnostics")
         for file in (net, smt, opens):
@@ -287,6 +287,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for field in ("source", "output", "yosys", "z3"):
         parser.add_argument("--" + field, type=Path, required=True)
+    parser.add_argument("--strace", type=Path, default=STRACE,
+                        help="Debian trixie 6.13+ds-1 amd64 executable (default /usr/bin/strace)")
     args = parser.parse_args()
     if Path(__file__) != ROOT / HERE / "prove.py":
         parser.error("use the committed registered_int8/prove.py entry point")
