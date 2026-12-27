@@ -88,7 +88,9 @@ def main():
             raise ValueError("build dxa-int8-gemm with wave16-dxa-int8-gemm before testing")
         with args.tool.open("rb") as stream:
             evidence["tool_sha256"] = file_digest(stream, "sha256").hexdigest()
-        sys.path[:0] = [str(args.tool), str(Path(__file__).resolve().parent)]
+        # Verification modules must come from the directory whose files we hash.
+        here = Path(__file__).resolve().parent
+        sys.path[:0] = [str(here), str(args.tool)]
         from dxa_gemm.model import CONTRACT
         evidence["client_build"] = {key: CONTRACT[key] for key in ("source_head", "source_tree", "dirty")}
         if args.host_only:
@@ -103,8 +105,19 @@ def main():
         else:
             from dxa_int8_rtl import test_rtl
             test_rtl(args, evidence)
+        for name in evidence["harness"]["sha256"]:
+            module = sys.modules["__main__" if name == Path(__file__).name else Path(name).stem]
+            if Path(module.__file__).resolve() != here / name:
+                raise ValueError(f"verification module came from another path: {name}")
+        for name, module in sys.modules.copy().items():
+            if name in ("dxa_gemm", "dxa_process") or name.startswith("dxa_gemm."):
+                if not Path(module.__file__).is_relative_to(args.tool):
+                    raise ValueError(f"expected {name} from the tested client archive")
         if _harness(args)["sha256"] != evidence["harness"]["sha256"]:
             raise ValueError("verification scripts changed during the trial")
+        with args.tool.open("rb") as stream:
+            if file_digest(stream, "sha256").hexdigest() != evidence["tool_sha256"]:
+                raise ValueError("tested client archive changed during the trial")
         evidence["outcome"] = "passed"
     except (OSError, ValueError) as error:
         detail = f"{type(error).__name__}: {error}"
