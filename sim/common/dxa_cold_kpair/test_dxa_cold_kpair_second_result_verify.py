@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
-import subprocess
 
 
 PREFIX = "DXA_COLD_KPAIR_"
@@ -214,14 +213,14 @@ def inert_second_host_role(build, manifest, sha, *, retire_extra=0, source_extra
     return 1
 
 
-def main():
+def main(argv=None, *, retained=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--build-receipt", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--verify-off-binary", type=Path,
                         help="optional independent P241-mode binary for byte-exact disabled replay")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     exe, build_path = map(lambda p: p.resolve(strict=True), (args.binary, args.build_receipt))
     home = Path(__file__).parent
     expected = runpy.run_path(str(home / "test_dxa_cold_kpair_second_result_write.py"))
@@ -254,7 +253,7 @@ def main():
     with exe.open("rb") as stream:
         need(stream.read(4) == b"\x7fELF", "expected a native ELF from the mounted build")
     out = args.output.resolve()
-    out.mkdir()
+    proof_io = runpy.run_path(str(Path(__file__).with_name("cold_pair_file_proof.py")))["FileProof"](out, retained)
     original = runpy.run_path(str(home / "test_dxa_cold_kpair_raw.py"))["cases_for"]("lz4")[0]
     changed_rows = bytes(byte ^ ((69 * i + 157) & 255) for i, byte in enumerate(original))
     original_frame = gzip.compress(original, mtime=0)
@@ -267,17 +266,15 @@ def main():
     need(first != second and decode_clean_hbm_beat(reference_codeword) == second,
          "the independent CPU outputs and their raw witness must be discriminating")
     first_input = out / "first.input"
-    first_input.write_bytes(original_frame)
+    proof_io.put(first_input, original_frame)
     cases = {}
 
     def run_case(label, frame, flags, expected_exit, program=exe):
         src, log, data = (out / (label + suffix) for suffix in (".input", ".log", ".output"))
-        src.write_bytes(frame)
+        proof_io.put(src, frame)
         argv = [str(program), "--binary-result", "--codec", "gzip", "--second-gzip-input", str(src),
                 *flags, str(first_input)]
-        process = subprocess.run(argv, cwd=out, capture_output=True, check=False, timeout=90)
-        log.write_bytes(process.stderr)
-        data.write_bytes(process.stdout)
+        process = proof_io.invoke(label, argv)
         need((process.returncode, process.stdout) == (expected_exit, first if expected_exit == 0 else b""),
              label + ": expected only the original computed host packet, or no payload on failure")
         cases[label] = dict(exit_code=expected_exit, input_sha256=sha(src), status_sha256=sha(log),
@@ -392,10 +389,12 @@ def main():
          and normal["PAYLOAD"] == first_report and b"SECOND_VERIFY_PHY " not in stderr
          and b"SECOND_RESULT_WRITE_PHY " not in stderr and b"SECOND_VERIFY_INSTALL " not in stderr,
          "ordinary file verification leaked the optional raw PHY audit")
-    (out / "receipt.json").write_text(json.dumps(dict(source_head=build["source_head"], source_tree=build["source_tree"], elf_sha256=sha(exe),
+    proof_io.receipt(json.dumps(dict(source_head=build["source_head"], source_tree=build["source_tree"], elf_sha256=sha(exe),
         build_receipt_sha256=sha(build_path), first_input_sha256=sha(first_input),
         first_cpu_bytes=first.hex(), second_cpu_bytes=second.hex(), independent_second_codeword=reference_codeword.hex(),
         cases=cases), sort_keys=True, indent=2) + "\n")
+    if retained is not None:
+        return proof_io.seen
     print("P242_SECOND_RESULT_VERIFY_FILE_PASS paid_read=1 paid_media_error=1 no_second_host=1 scope_controls=5")
 
 

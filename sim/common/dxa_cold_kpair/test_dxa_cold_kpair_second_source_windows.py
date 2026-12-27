@@ -350,13 +350,13 @@ def read_media_evidence(stderr,source_bytes):
          and retire["paid"]==retire["reuse"]=="0","result media error must not authorize clean retirement")
     return dict(summary=s,source_bytes=len(source_bytes),result_read_status=5,phy=source_phy_counts(found,number(q["count"])))
 
-def main():
+def main(argv=None, *, retained=None):
     import argparse
     import runpy
     p=argparse.ArgumentParser(description=__doc__)
     for role in ("binary","build-receipt","source-off-binary","source-off-build-receipt","output"):
         p.add_argument("--"+role,type=Path,required=True)
-    args=p.parse_args()
+    args=p.parse_args(argv)
     home=Path(__file__).resolve().parent
     source=home.parents[2]
     on,on_rec,off,off_rec,a,b,ref,proof=bind(args.binary,args.build_receipt,args.source_off_binary,
@@ -367,7 +367,7 @@ def main():
          and host["verify_build"](off,off_rec,True,sha,home,second_tmem=True)==b,
          "the same exact build must satisfy independent inherited checker provenance")
     out=args.output.absolute()
-    out.mkdir()
+    proof_io = runpy.run_path(str(Path(__file__).with_name("cold_pair_file_proof.py")))["FileProof"](out, retained)
     reference_first,reference_second=(ref.parent/name for name in ("first.input","second.input"))
     need(regular(out.parent/"build-receipt.json")==on_rec,"file proof must be adjacent to its own build receipt")
     fixtures={}
@@ -375,16 +375,15 @@ def main():
                          ("second.input",reference_second,"second_input_sha256")):
         need(sha(pre)==proof[key],"same-candidate predecessor inputs changed")
         file=out/name
-        file.write_bytes(pre.read_bytes())
+        proof_io.put(file, pre.read_bytes())
         fixtures[str(pre)]=str(file)
 
     seen={}
     def replay(case,exe,old_case,needed,extra=()):
         old_args=[fixtures.get(v,v) for v in proof["cases"][old_case]["argv"][1:]]
         argv=[str(exe),*old_args[:-1],*extra,old_args[-1]]
-        r=subprocess.run(argv,cwd=out,capture_output=True,check=False,timeout=90)
+        r = proof_io.invoke(case, argv)
         x,y=out/(case+".output"),out/(case+".log")
-        x.write_bytes(r.stdout);y.write_bytes(r.stderr)
         need(r.returncode==needed and (needed==0 or not r.stdout),case+": wrong exit or failure output")
         seen[case]=dict(argv=argv,exit_code=r.returncode,stdout_sha256=sha(x),stderr_sha256=sha(y))
         return r
@@ -413,12 +412,14 @@ def main():
     raw_cases["result_read_media_error"]=read_media_evidence(fail.stderr,second_content)
     denied=replay("compiled_off_refuses_source_windows",off,"framed",1,active)
     need(denied.stderr==USAGE,"OFF executable did not report the original exact unsupported CLI usage")
-    (out/"receipt.json").write_text(json.dumps(dict(
+    proof_io.receipt(json.dumps(dict(
         source_head=a["source_head"],source_tree=a["source_tree"],manifest_sha256=a["manifest_sha256"],
         on_elf_sha256=sha(on),off_elf_sha256=sha(off),on_build_sha256=sha(on_rec),off_build_sha256=sha(off_rec),
         predecessor_file_proof_sha256=sha(ref),first_input_sha256=sha(out/"first.input"),
         second_input_sha256=sha(out/"second.input"),cases=seen,actual_source_evidence=raw_cases),
         indent=2,sort_keys=True)+"\n")
+    if retained is not None:
+        return proof_io.seen
     print("P246_SECOND_SOURCE_WINDOWS_FILE_PASS real_install_lanes=2 real_revoke_lanes=2 read_media_error_preserved=1 raw_bytes=64 frame_bytes=200")
 
 if __name__=="__main__":

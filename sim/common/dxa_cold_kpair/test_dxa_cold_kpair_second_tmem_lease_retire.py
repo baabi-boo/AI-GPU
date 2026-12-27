@@ -5,7 +5,6 @@ import gzip
 import json
 from pathlib import Path
 import runpy
-import subprocess
 
 
 def need(ok, message):
@@ -92,11 +91,11 @@ def exact_retire_fault_observation(label, stock, observed, retire_clocks=()):
         need(all(stock[key] == "0" for key in alias_fields),label+": spurious public cookie check")
 
 
-def main():
+def main(argv=None, *, retained=None):
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ("binary","build-receipt","retire-off-binary","retire-off-build-receipt","output"):
         parser.add_argument("--"+name,type=Path,required=True)
-    args=parser.parse_args()
+    args=parser.parse_args(argv)
     root=Path(__file__).resolve().parent
     lower=runpy.run_path(str(root/"test_dxa_cold_kpair_second_host_result.py"))
     sha,i32,encode,decode,parse,raw=lower["get_sources"](root)
@@ -112,12 +111,13 @@ def main():
     h="dxa_cold_kpair_second_tmem_evidence.h"
     need(a["second_tmem_evidence_header"]=={str(Path("sim/common/dxa_cold_kpair")/h):sha(root/h)},
          "unbound P245 host audit layout")
-    out=args.output.resolve();out.mkdir()
+    out=args.output.resolve()
+    proof_io = runpy.run_path(str(Path(__file__).with_name("cold_pair_file_proof.py")))["FileProof"](out, retained)
     first_path,second_path=out/"first.input",out/"second.input"
     first=raw("lz4")[0]
     second=bytes(byte^((69*index+157)&255) for index,byte in enumerate(first))
-    first_path.write_bytes(gzip.compress(first,mtime=0))
-    second_path.write_bytes(gzip.compress(second,mtime=0))
+    proof_io.put(first_path, gzip.compress(first,mtime=0))
+    proof_io.put(second_path, gzip.compress(second,mtime=0))
     first_cpu,second_cpu=(i32(gzip.decompress(path.read_bytes())) for path in (first_path,second_path))
     need(first_cpu!=second_cpu and decode(encode(second_cpu))==second_cpu, "independent pair must discriminate")
     cases={}
@@ -127,9 +127,8 @@ def main():
         if second_input:
             cmd.extend(("--second-gzip-input",str(second_path)))
         cmd.extend((*flags,str(first_path)))
-        result=subprocess.run(cmd,cwd=out,capture_output=True,check=False,timeout=90)
+        result = proof_io.invoke(case, cmd)
         log,payload=out/(case+".log"),out/(case+".output")
-        log.write_bytes(result.stderr);payload.write_bytes(result.stdout)
         need(result.returncode==status,case+": unexpected exit")
         if status:
             need(not result.stdout,case+": failure leaked binary stdout")
@@ -249,10 +248,12 @@ def main():
                b"selectable profile: --codec gzip|lz4|snappy; raw codecs require --expected-crc32 HEX\n")
         wanted=usage if case=="compiled_off_refuses_retire" else b""
         need(rejected.stderr==wanted,"unsupported request must produce only its exact pre-startup diagnostic")
-    (out/"receipt.json").write_text(json.dumps(dict(source_head=a["source_head"],source_tree=a["source_tree"],
+    proof_io.receipt(json.dumps(dict(source_head=a["source_head"],source_tree=a["source_tree"],
         on_elf_sha256=sha(on),off_elf_sha256=sha(off),on_build_sha256=sha(on_receipt),off_build_sha256=sha(off_receipt),
         first_input_sha256=sha(first_path),second_input_sha256=sha(second_path),first=first_cpu.hex(),second=second_cpu.hex(),
         cases=cases),indent=2,sort_keys=True)+"\n")
+    if retained is not None:
+        return proof_io.seen
     print("P245_SECOND_TMEM_RETIRE_FILE_PASS live_setup=1 dealloc_paid=1 empty_query=1 typed_paid=1 paid_fault=1 no_third=1 off_replays=3")
 
 

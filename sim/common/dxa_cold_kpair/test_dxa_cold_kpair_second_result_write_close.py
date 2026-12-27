@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import re
 import runpy
-import subprocess
 
 
 def need(condition, explanation):
@@ -14,14 +13,14 @@ def need(condition, explanation):
         raise RuntimeError(explanation)
 
 
-def main():
+def main(argv=None, *, retained=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--build-receipt", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--close-off-binary", type=Path)
     parser.add_argument("--close-off-build-receipt", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     exe, build_path = (p.resolve(strict=True) for p in (args.binary, args.build_receipt))
     need(bool(args.close_off_binary) == bool(args.close_off_build_receipt),
          "the independent disabled binary and same-source build receipt must be provided together")
@@ -78,7 +77,7 @@ def main():
              "enable-off binary is not independent compilation of the exact same source")
 
     out = args.output.resolve()
-    out.mkdir()
+    proof_io = runpy.run_path(str(Path(__file__).with_name("cold_pair_file_proof.py")))["FileProof"](out, retained)
     original = runpy.run_path(str(home / "test_dxa_cold_kpair_raw.py"))["cases_for"]("lz4")[0]
     changed = bytes(byte ^ ((69 * i + 157) & 255) for i, byte in enumerate(original))
     first_frame, second_frame = gzip.compress(original, mtime=0), gzip.compress(changed, mtime=0)
@@ -88,18 +87,16 @@ def main():
     second = writer["independent_i32"](gzip.decompress(second_frame))
     need(len(first) == len(second) == 64 and first != second, "different independent original and second results")
     first_path = out / "first.input"
-    first_path.write_bytes(first_frame)
+    proof_io.put(first_path, first_frame)
     cases = {}
     close_labels = {"SECOND_WRITE_CLOSE_INSTALL", "SECOND_WRITE_CLOSE_REVOKE", "SECOND_RESULT_WRITE_CLOSE"}
 
     def run_case(label, frame, flags, expected_exit, program=exe):
         src, log, output = (out / (label + suffix) for suffix in (".input", ".log", ".output"))
-        src.write_bytes(frame)
+        proof_io.put(src, frame)
         argv = [str(program), "--binary-result", "--codec", "gzip", "--second-gzip-input",
                 str(src), *flags, str(first_path)]
-        result = subprocess.run(argv, cwd=out, capture_output=True, timeout=90, check=False)
-        log.write_bytes(result.stderr)
-        output.write_bytes(result.stdout)
+        result = proof_io.invoke(label, argv)
         need((result.returncode,result.stdout) == (expected_exit, first if expected_exit == 0 else b""),
              label + ": wrong outcome or leaked/changed an original-only binary response")
         events = parse_events(result.stderr)
@@ -176,11 +173,14 @@ def main():
          and fault["PAYLOAD"] == fresh["PAYLOAD"] and fault["SECOND_RESULT_VERIFY"] == fresh["SECOND_RESULT_VERIFY"],
          "accepted close fault must retire the real owed disable once, not invent success or undrained traffic")
 
+    rejections = {}
+
     def reject_new_flags(program, flags, name):
-        proc = subprocess.run([str(program),"--binary-result","--codec","gzip",*flags,str(first_path)],
-                              cwd=out,capture_output=True,timeout=90,check=False)
-        (out / (name + ".log")).write_bytes(proc.stderr)
-        (out / (name + ".output")).write_bytes(proc.stdout)
+        argv = [str(program), "--binary-result", "--codec", "gzip", *flags, str(first_path)]
+        proc = proof_io.invoke(name, argv, group="cli_rejections")
+        rejections[name] = dict(argv=argv, exit_code=proc.returncode,
+                                stdout_sha256=sha(out / (name + ".output")),
+                                stderr_sha256=sha(out / (name + ".log")))
         need(proc.returncode == 1 and not proc.stdout and b"DXA_COLD_KPAIR_SIM " not in proc.stderr,
              "invalid/disabled close flags must be rejected before a simulator run")
 
@@ -191,10 +191,13 @@ def main():
 
     receipt = dict(source_head=build["source_head"],source_tree=build["source_tree"],elf_sha256=sha(exe),
                    first_input_sha256=sha(first_path),first_cpu_bytes=first.hex(),second_cpu_bytes=second.hex(),
-                   build_receipt_sha256=sha(build_path),actual_close_off_compared=bool(off_exe),cases=cases)
+                   build_receipt_sha256=sha(build_path),actual_close_off_compared=bool(off_exe),
+                   cases=cases,cli_rejections=rejections)
     if off_exe:
         receipt.update(close_off_elf_sha256=sha(off_exe),close_off_build_receipt_sha256=sha(off_path))
-    (out/"receipt.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
+    proof_io.receipt(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
+    if retained is not None:
+        return proof_io.seen
     print("P243_SECOND_RESULT_WRITE_CLOSE_FILE_PASS actual_revoke=1 paid_diagnostic=1 data_delta=0 host_delta=0 "
           "negative_predecessors=6 compile_disabled=" + str(int(bool(off_exe))))
 

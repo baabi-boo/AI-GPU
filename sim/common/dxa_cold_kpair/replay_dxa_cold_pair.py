@@ -486,6 +486,36 @@ def signed_result(member):
                                   for i in range(4) for j in range(4)))
 
 
+def paid_transfer(events, case):
+    """Bind the ordinary first result and successful second write to distinct identities."""
+    summary = events["SIM"]
+    require(summary.get("undrained") == "0" and summary.get("media_idle") == summary.get("write_closed") == "1"
+            and int(summary["cycles"]) >= int(summary["phy_paid"])
+            and int(summary["phy_paid"]) == int(summary["phy_reads"]) + int(summary["phy_writes"]),
+            f"unsettled transfer or wrong PHY totals: {case}")
+    first, source = events["LEASE_CLOSE"], events["SOURCE_CLOSE"]
+    boot, lease = events["BOOT_REARM"], events["SECOND_LEASE"]
+    require(all(row.get("paid") == "1" and row.get("held") == "11" for row in (first, source, boot, lease))
+            and first.get("status") == lease.get("status") == "0"
+            and first.get("epoch") == source.get("epoch") == source.get("boot_id") == "367038513"
+            and first.get("prepare_id") == "506072042" and source.get("lease_boundary_live") == "1"
+            and boot.get("raw_paid") == boot.get("accepted") == lease.get("raw_paid") == lease.get("live") == "1"
+            and boot.get("raw_boot_id") == boot.get("boot_id") == "367038514"
+            and lease.get("raw_prepare_id") == lease.get("prepare_id") == "506072043",
+            f"wrong lease, source or rearm payment: {case}")
+    imported = events["SECOND_IMPORT"]
+    write = events["SECOND_RESULT_WRITE"]
+    row = events["SECOND_RESULT_READBACK"]
+    require(imported.get("epoch") == row.get("epoch") == write.get("epoch") == boot["boot_id"]
+            and row.get("prepare_id") == write.get("prepare_id") == lease["prepare_id"]
+            and row.get("desc") == write.get("desc") == "36" and write.get("dst") == "832"
+            and imported.get("status") == write.get("status") == write.get("write_status") == "0"
+            and imported.get("accepted") == imported.get("paid") == imported.get("lease_live") == "1"
+            and all(write.get(field) == "1" for field in
+                    ("accepted", "paid", "write_paid", "primary_commits", "second_accepted", "second_commits")),
+            f"missing paid second write or wrong generation: {case}")
+
+
 def check_payload(case, record, code, output, log, first, second):
     argv = record["argv"]
     raw, framed = "--binary-result" in argv, "--framed-results" in argv
@@ -529,12 +559,16 @@ def check_payload(case, record, code, output, log, first, second):
     require("SECOND_RESULT_WRITE" in events, f"missing second transfer evidence: {case}")
     read_error = "--fail-second-result-read" in argv
     if not code or read_error:
+        paid_transfer(events, case)
         row = events["SECOND_RESULT_READBACK"]
         require(row["accepted"] == row["paid"] == row["ld_paid"] == "1" and row["status"] == "0"
                 and row["row"] == second.hex(), f"wrong paid second TMEM row: {case}")
         if case != "verify_disabled":
             verify = events["SECOND_RESULT_VERIFY"]
             require(all(verify[k] == "1" for k in ("accepted", "paid", "read_paid", "cfg_install_paid", "cfg_revoke_paid"))
+                    and all(verify.get(k) == row[k] for k in ("epoch", "prepare_id", "desc"))
+                    and verify.get("write_tag") == events["SECOND_RESULT_WRITE"]["tag"]
+                    and verify.get("dst") == "832" and verify.get("held") == "11"
                     and verify["read_status"] == ("5" if read_error else "0")
                     and verify["verified_bytes"] == ("0" if read_error else "64")
                     and verify["data"] == ("" if read_error else second.hex()),
@@ -551,6 +585,30 @@ def check_payload(case, record, code, output, log, first, second):
             retire = events["SECOND_TMEM_LEASE_RETIRE"]
             require(retire["reuse"] == retire["stock_empty"] == ("0" if read_error else "1"),
                     f"incorrect TMEM retirement: {case}")
+
+
+def replay_oracle(run, stage, previous, proof):
+    """Recheck every original assertion and regenerate the full file receipt.
+
+    Only the typed stage and caller-verified model paths select the checker
+    and its arguments. No executable or file path from a log is invoked.
+    """
+    checker = {242: "result_verify", 243: "result_write_close", 244: "host_result",
+               245: "tmem_lease_retire", 246: "source_windows"}[stage.number]
+    args = ["--binary", str(run / ELF), "--build-receipt", str(run / BUILD),
+            "--output", str(run / "file-proof")]
+    if stage.off:
+        prefix = "--" + stage.off.lower() + "-off-"
+        args += [prefix + "binary", str(previous / ELF), prefix + "build-receipt", str(previous / BUILD)]
+    oracle = runpy.run_path(str(HERE / ("test_dxa_cold_kpair_second_" + checker + ".py")))
+    try:
+        seen = oracle["main"](args, retained=proof)
+    except (SystemExit, OSError, ValueError, KeyError, RuntimeError, TypeError, AssertionError) as error:
+        raise ValueError(f"{stage.name} retained oracle rejected: {error}") from error
+    expected = set(stage.cases)
+    if stage.number == 243:
+        expected.update(("probe_without_close", "close_without_second_input", "binary_close_disabled"))
+    require(seen == expected, f"incomplete retained oracle: {stage.name}")
 
 
 def check_cases(run, stage, previous):
@@ -589,7 +647,7 @@ def check_cases(run, stage, previous):
                     f"missing source or event fields: {case}")
         check_payload(case, record, code, output, log, first_cpu, second_cpu)
     if stage.number == 243:
-        # Three additional pre-startup CLI controls have raw files only.
+        # Three pre-startup controls have distinct typed exit and raw records.
         require(proof["actual_close_off_compared"] is True, "missing P242 compiled-off comparison")
         for stem, diagnostic in (("probe_without_close", b""),
                                  ("close_without_second_input", b"second import controls require --second-gzip-input\n"),
@@ -610,6 +668,7 @@ def check_cases(run, stage, previous):
                 and set(proof["actual_source_evidence"]) == {"paired_frame", "first_raw_with_pair", "result_read_media_error"},
                 "P246 requires the completed P245 predecessor, two paid results and the read failure")
     require({p.name for p in work.iterdir()} == names | {"receipt.json"}, "wrong raw proof population")
+    replay_oracle(run, stage, previous, proof)
     return proof, len(names)
 
 

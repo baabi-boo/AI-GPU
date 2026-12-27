@@ -212,6 +212,74 @@ class TestColdReplay(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong pre-startup refusal"):
             G["check_payload"]("compiled_off_refuses_source_windows", record, 1, output, log, first, second)
 
+    def test_retained_oracle_io_neither_launches_nor_rewrites(self):
+        files = runpy.run_path(str(G["HERE"] / "cold_pair_file_proof.py"))
+        command = [sys.executable, "-ISB", "-c", "import sys; print('record'); sys.exit(2)"]
+        folder = self.root / "cases"
+        live = files["FileProof"](folder, None)
+        source = folder / "first.input"
+        live.put(source, b"fixture")
+        process = live.invoke("trial", command)
+        self.assertEqual((process.returncode, process.stdout), (2, b"record\n"))
+        live.receipt('{"measured":true}\n')
+        saved = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in folder.iterdir()}
+        records = {"cases": {"trial": {"argv": command, "exit_code": 2}}}
+        kept = files["FileProof"](folder, records)
+        with mock.patch.object(G["subprocess"], "Popen", side_effect=AssertionError("ran a retained program")):
+            kept.put(source, b"fixture")
+            self.assertEqual(kept.invoke("trial", command).stdout, process.stdout)
+            kept.receipt('{"measured":true}\n')
+            with self.assertRaisesRegex(ValueError, "recomputed file proof differs"):
+                kept.put(source, b"changed")
+            with self.assertRaisesRegex(ValueError, "recomputed file proof differs"):
+                kept.receipt('{"measured":false}\n')
+            with self.assertRaisesRegex(ValueError, "repeated file case"):
+                kept.invoke("trial", command)
+            for wrong in (dict(argv=command, exit_code=True), dict(argv=command + ["--wrong"], exit_code=2)):
+                with self.assertRaisesRegex(ValueError, "retained command differs"):
+                    files["FileProof"](folder, {"cases": {"trial": wrong}}).invoke("trial", command)
+        self.assertEqual(saved, {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in folder.iterdir()})
+
+    def test_retained_oracle_requires_each_startup_refusal(self):
+        stage = STAGES[1]
+        cases = set(stage.cases)
+        check = mock.Mock(return_value=cases)
+        with mock.patch.object(runpy, "run_path", return_value={"main": check}):
+            with self.assertRaisesRegex(ValueError, "incomplete retained oracle"):
+                G["replay_oracle"](self.root, stage, self.config, {})
+            cases.update(("probe_without_close", "close_without_second_input", "binary_close_disabled"))
+            G["replay_oracle"](self.root, stage, self.config, {})
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(check.call_args.kwargs, {"retained": {}})
+        self.assertIn("--close-off-binary", check.call_args.args[0])
+
+    def test_paid_write_requires_the_live_same_generation_and_drained_phy(self):
+        def paid(**fields):
+            return dict(paid="1", held="11", **fields)
+
+        transfer = dict(epoch="367038514", prepare_id="506072043", desc="36")
+        events = {
+            "SIM": dict(media_idle="1", write_closed="1", undrained="0",
+                        cycles="1907", phy_paid="43", phy_reads="35", phy_writes="8"),
+            "LEASE_CLOSE": paid(epoch="367038513", status="0", prepare_id="506072042"),
+            "SOURCE_CLOSE": paid(epoch="367038513", boot_id="367038513", lease_boundary_live="1"),
+            "BOOT_REARM": paid(accepted="1", raw_paid="1", boot_id="367038514", raw_boot_id="367038514"),
+            "SECOND_LEASE": paid(prepare_id="506072043", raw_prepare_id="506072043", status="0", raw_paid="1", live="1"),
+            "SECOND_IMPORT": paid(accepted="1", epoch="367038514", lease_live="1", status="0"),
+            "SECOND_RESULT_READBACK": dict(transfer),
+            "SECOND_RESULT_WRITE": paid(**transfer, accepted="1", write_paid="1", dst="832", status="0",
+                                        write_status="0", primary_commits="1", second_accepted="1", second_commits="1"),
+        }
+        G["paid_transfer"](events, "control")
+        for role, field, wrong in (
+                ("SIM", "undrained", "1"), ("SIM", "media_idle", "0"), ("SIM", "cycles", "1"),
+                ("SIM", "phy_writes", "7"), ("SOURCE_CLOSE", "paid", "0"),
+                ("BOOT_REARM", "raw_paid", "0"), ("SECOND_LEASE", "prepare_id", "506072042"),
+                ("SECOND_RESULT_READBACK", "epoch", "0"), ("SECOND_RESULT_WRITE", "write_paid", "0")):
+            with self.subTest(role=role, field=field), mock.patch.dict(events[role], {field: wrong}):
+                with self.assertRaises(ValueError):
+                    G["paid_transfer"](events, "unpaid")
+
     def test_quarantine_is_an_optional_successor(self):
         self.assertEqual([step.number for step in G["SEQUENCE"]], [242, 243, 244, 245, 246, 247])
         last = G["FAILURE"]

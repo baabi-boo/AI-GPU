@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import runpy
 import struct
-import subprocess
 
 PREFIX = b"DXA_COLD_KPAIR_"
 FRAME_HEADER = struct.Struct("<8sHHI")
@@ -81,11 +80,11 @@ def verify_build(exe, path, on, sha, home, second_tmem=False, *, second_source=F
     return meta
 
 
-def main():
+def main(argv=None, *, retained=None):
     p = argparse.ArgumentParser(description=__doc__)
     for role in ("binary", "build-receipt", "host-off-binary", "host-off-build-receipt", "output"):
         p.add_argument("--" + role, type=Path, required=True)
-    args = p.parse_args()
+    args = p.parse_args(argv)
     home = Path(__file__).resolve().parent
     sha, i32, encode, decode, parse, raw_cases = get_sources(home)
     on, on_receipt, off, off_receipt = (x.resolve(strict=True) for x in (
@@ -95,17 +94,17 @@ def main():
          all(active[k] == disabled[k] for k in ("source_head", "source_tree", "manifest_sha256", "ordered_rtl", "cpp_roles")),
          "an exact independently compiled feature-off sibling is required")
     out = args.output.resolve()
-    out.mkdir()
+    proof_io = runpy.run_path(str(Path(__file__).with_name("cold_pair_file_proof.py")))["FileProof"](out, retained)
     first_input = out / "first.input"
     second_input = out / "second.input"
     bad_input = out / "bad-crc.input"
     first_operand = raw_cases("lz4")[0]
     second_operand = bytes(byte ^ ((69*i+157) & 255) for i, byte in enumerate(first_operand))
-    first_input.write_bytes(gzip.compress(first_operand, mtime=0))
-    second_input.write_bytes(gzip.compress(second_operand, mtime=0))
+    proof_io.put(first_input, gzip.compress(first_operand, mtime=0))
+    proof_io.put(second_input, gzip.compress(second_operand, mtime=0))
     bad = bytearray(second_input.read_bytes())
     bad[-8] ^= 1
-    bad_input.write_bytes(bad)
+    proof_io.put(bad_input, bad)
     first_cpu, second_cpu = (i32(gzip.decompress(path.read_bytes())) for path in (first_input, second_input))
     need(first_cpu != second_cpu and decode(encode(second_cpu)) == second_cpu, "fixture doesn't distinguish both independent results")
     cases = {}
@@ -115,10 +114,8 @@ def main():
         if source:
             argv.extend(("--second-gzip-input", str(source)))
         argv.extend((*opts, str(first_input)))
-        trial = subprocess.run(argv, cwd=out, capture_output=True, check=False, timeout=90)
+        trial = proof_io.invoke(name, argv, code_field="code")
         log, output = out / (name + ".log"), out / (name + ".output")
-        log.write_bytes(trial.stderr)
-        output.write_bytes(trial.stdout)
         need(trial.returncode == status and (payload is None or trial.stdout == payload),
              name + ": wrong process outcome or binary stdout")
         cases[name] = dict(argv=argv, code=trial.returncode, stdout_sha256=sha(output), stderr_sha256=sha(log),
@@ -246,10 +243,12 @@ def main():
         second_input, diagnostics=False)
     run("modes_are_exclusive", on, ["--binary-result","--framed-results"], ["--second-result-host"], 1, b"",
         second_input, diagnostics=False)
-    (out / "receipt.json").write_text(json.dumps(dict(source_head=active["source_head"], source_tree=active["source_tree"],
+    proof_io.receipt(json.dumps(dict(source_head=active["source_head"], source_tree=active["source_tree"],
         on_elf_sha256=sha(on), off_elf_sha256=sha(off), on_receipt_sha256=sha(on_receipt), off_receipt_sha256=sha(off_receipt),
         independent_first_bytes=first_cpu.hex(), independent_second_bytes=second_cpu.hex(), cases=cases),
         indent=2,sort_keys=True) + "\n")
+    if retained is not None:
+        return proof_io.seen
     print("P244_SECOND_HOST_FILE_PASS first_raw_bytes=64 second_bytes=64 frame_bytes=200 paid_late_drain=1 extra_native=0 live_lease=1 off_replays=3")
 
 
