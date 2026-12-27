@@ -33,6 +33,8 @@ packs inputs on the host. Each Verilated process computes two signed 4 × 4
 partials. The host checks them and sums across the reduction dimension.
 The [optional error path](docs/project/dxa-cold-second-source-error-revoke.md)
 can revoke source access while keeping a failed output quarantined.
+The [8 × 32 by 32 × 8 example](docs/project/dxa-cold-handoff.md) includes
+the expected output hash and measured tile and memory counts.
 Wave 16 remains in progress.
 
 ### Cumulative Verified Progress Snapshot (P246 release tree)

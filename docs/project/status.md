@@ -17,6 +17,15 @@ the [P247 error report](dxa-cold-second-read-failure.md) is accepted, the
 two source permissions. The write grant and TMEM lease stay fenced.
 For predecessor comparisons run the [full replay](dxa-cold-pair-replay.md).
 
+The [P248 handoff](dxa-cold-handoff.md) records 23 smoke-test model
+starts at [`d1676c431`](https://github.com/baabi-boo/AI-GPU/commit/d1676c431a04054cd7af164999d8a74dfa4e0bdd).
+Six healthy workloads returned all 200 cells correctly. Two injected
+read errors preserved the prior output. The committed ADR-007 tracker
+counted 147,948 production lines (29.59% of 500,000) and 342,441
+verification lines at that revision. It floors negative per-file deltas
+and classifies `sim/common` as SimX. This accounting establishes no
+stock processor timing or parity result.
+
 The [hosted checks at `3e7f3fb`](evidence/governance/history-yosys-p06.json)
 passed 5,905 governance tests without a skip. The separate P06 probe
 observed pending reads in both contexts and rejected the always-zero
