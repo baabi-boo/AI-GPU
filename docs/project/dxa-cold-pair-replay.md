@@ -101,3 +101,60 @@ For the wider numerical and negative corpus, run
 For the host-orchestrated integer network, use
 `make -j1 wave16-dxa-int8-gemm-network W16_DXA_MODEL="$ELF"`.
 Each target uses its own output directory.
+
+## Compare the historical SOURCE-OFF matrix
+
+For this **separate, opt-in** qualification, first complete P246 or later
+above. Keep its `STATE_SHA256` and the same checkout, configured directory,
+interpreter, profile and toolchain. The replay checks the original 35-byte
+and 151-byte gzip members before translating. A Python/zlib combination
+that changes the header fails this byte-exact comparison even if the
+decoded operands are identical.
+
+Allow several additional hours, several GiB for retained object files and
+room for retries. Run one invocation at a time from the same `$B`.
+
+```sh
+source_off() {
+  make -j1 wave16-dxa-cold-source-off W16_VERILATOR="$VERILATOR" \
+    W16_COLD_PROFILE=serial-extended W16_COLD_REPLAY_DIR="$B/evidence" \
+    W16_COLD_STATE_SHA256="${STATE_SHA256:?}" W16_COLD_OFF_DIR="$B/off" "$@"
+}
+source_off
+```
+
+The runner rechecks the accepted P242–P246 prefix and takes four OFF
+models from it. The P246 ON proof stays separate. It builds thirteen
+more configurations via their original named Make targets, from the
+default P219 through P241, with the same source-window option compiled
+out. A second journal retains successful and failed attempts. Every
+model must have the exact ordered 133-role closure, 139 actual opens
+and ten complete build steps. The checks cover the split compiler
+transcript, generated units, object file identities, dependency records,
+both thin archive inventories and the model paired with its own receipt.
+The P227 and P228 budget controls are additional checks.
+
+The comparison requires **17 distinct models, 129 typed cases and 374
+raw files**. It compares every raw file to the SHA-256 in the original
+named project evidence. Those documents publish full typed rows for 70
+cases through P242. The runner compares those rows directly, relocating
+the P242 run path only after the current argv has been checked. The
+remaining 59 cases use the current P243–P245 checkers and original raw
+file hashes. The historical digest records do not contain the original
+executables or complete typed rows for those last three profiles.
+
+Repeat `source_off` to resume. To rebuild a specific early stage and its
+successors, pass e.g. `W16_COLD_REBUILD_FROM=P235`. Repair any damaged
+paid prefix through the first command and retain its new independent
+state digest before proceeding. After a successful comparison, keep
+the printed `off_state_sha256` as `OFF_STATE_SHA256`. The following
+audit uses no model launches.
+
+```sh
+source_off W16_COLD_VERIFY_ONLY=1 W16_COLD_OFF_STATE_SHA256="${OFF_STATE_SHA256:?}"
+```
+
+The final line identifies a content-addressed comparison receipt under
+`$B/off`. Use its recorded head, tree and profile when citing results.
+This is a new qualification procedure. It does not reproduce a historical
+publication sign-off or imply a different wave status.
