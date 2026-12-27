@@ -426,15 +426,31 @@ def _receipt_controls(workspace, model):
         field("order", "ordered RTL", ("ordered_rtl",), [ordered[1], ordered[0], *ordered[2:]])
         role = next(path for path in original["actual_opens"] if path.endswith("/" + ordered[0]))
         field("changed-rtl", "actual RTL inputs", ("actual_opens", role), "0"*64)
+        shifted = dict(original["actual_opens"])
+        ver = next(name for name in shifted if name.endswith("/verilator_bin"))
+        shifted[ver + ".other/verilator_bin"] = shifted.pop(ver)
+        field("moved-tool-input", "Verilator component", ("actual_opens",), shifted)
         field("member-omission", "object inventory", ("model_members",), {})
+        member = next(iter(original["model_members"]))
+        field("zero-member", "object inventory", ("model_members", member), "0"*64)
+        field("zero-header", "object inventory", ("header_sha256",), "0"*64)
         field("boolean-exit", "unsuccessful build", ("commands", "link", "exit_code"), False)
         field("extra-object", "host link inputs", ("commands", "link", "argv", 1), "extra.o")
         main = ("commands", "compile-dxa_cold_kpair_sim_main", "argv")
         field("swapped-role", "compile role", (*main, -3), "wrong.cpp")
         argv = original["commands"][main[1]]["argv"]
         field("conflicting-define", "build flags", main, [*argv, "-DAIGPU_DXA_SECOND_HOST_RESULT=0"])
-        field("disabled-assertions", "assertion settings",
-              ("commands", "product-translate", "argv", 2), "--no-assert")
+        field("extra-include", "compile role", main, [*argv[:-4], "-include", "other.h", *argv[-4:]])
+        field("override-opt", "compile role", main, [*argv[:-4], "-O3", *argv[-4:]])
+        field("system-include", "compile role", (*main, argv.index("-isystem")+1), "/other/include")
+        translate = ("commands", "product-translate", "argv")
+        frontend = original["commands"][translate[1]]["argv"]
+        field("disabled-assertions", "assertion settings", (*translate, 2), "--no-assert")
+        field("split-size", "translation recipe", (*translate, frontend.index("--output-split")+1), "0")
+        field("x-init", "translation recipe", (*translate, frontend.index("--x-initial")+1), "fast")
+        make = original["commands"]["compile-product-rtl"]["argv"]
+        field("object-compiler", "product compilation",
+              ("commands", "compile-product-rtl", "argv", make.index("CXX=/usr/bin/g++")), "CXX=/usr/bin/clang++")
         if "resource_profile" in original:
             field("supervisor", "build supervisor", ("supervisor_sha256",), "0"*64)
             partial = {k: v for k, v in original.items() if k != "resource_profile"}

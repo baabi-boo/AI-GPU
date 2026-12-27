@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import time
@@ -16,13 +17,10 @@ HOME = Path(__file__).resolve().parent
 ROOT = HOME.parents[2]
 SIM = Path("sim/common/dxa_cold_kpair")
 IMPLICIT = ("hw/rtl/VX_scope.vh", "hw/rtl/VX_platform.vh", "hw/unittest/verilator.vlt.in")
-HOST = (
-    "sw/runtime/common/dxa_cold_kpair_client.cpp",
-    "sim/common/dxa_guarded/dxa_hbm_phy_media.cpp",
-    *(str(SIM / (name + ".cpp")) for name in ("dxa_cold_kpair_sim_main", "dxa_cold_kpair_sim_runner")),
-    *(str(SIM / (name + ".h")) for name in ("dxa_cold_kpair_second_host_frame", "dxa_cold_kpair_sim_runner",
-                                          "dxa_cold_kpair_second_tmem_evidence", "dxa_cold_kpair_second_source_evidence")),
-)
+HOST_ROLES = "sw/common/dxa_cold_product.py"
+HEADERS = tuple(str(SIM / (name + ".h")) for name in (
+    "dxa_cold_kpair_second_host_frame", "dxa_cold_kpair_sim_runner",
+    "dxa_cold_kpair_second_tmem_evidence", "dxa_cold_kpair_second_source_evidence"))
 
 
 def git(*args):
@@ -38,9 +36,16 @@ def read(role):
 
 def contract():
     head, tree = git("rev-parse", "HEAD", "HEAD^{tree}").splitlines()
+    table = read(HOST_ROLES)
+    roles = runpy.run_path(str(ROOT / HOST_ROLES))
+    cpp = tuple(map(str, roles["CPP_UNITS"]))
+    if len(cpp) != 4 or len({Path(p).stem for p in cpp}) != 4 or read(HOST_ROLES) != table:
+        raise ValueError("invalid or changing host role table")
     meta = dict(source_head=head, source_tree=tree, dirty=bool(git("status", "--porcelain", "-uall")),
+                cpp_units=cpp, client_include=str(roles["CLIENT_INCLUDE"]),
+                host_roles_sha256=sha256(table).hexdigest(),
                 implicit={role: sha256(read(role)).hexdigest() for role in IMPLICIT},
-                host={role: sha256(read(role)).hexdigest() for role in HOST})
+                host={role: sha256(read(role)).hexdigest() for role in (*cpp, *HEADERS)})
     for key, name in (("manifest", "product-rtl.json"), ("failure", "product-read-failure-rtl.json")):
         if key == "failure" and not (ROOT / SIM / name).exists():
             continue

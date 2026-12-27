@@ -60,13 +60,18 @@ make -j1 wave16-dxa-int8-gemm-smoke W16_DXA_MODEL="$ELF"
 
 The smoke target requires the actual ELF with its original adjacent
 `build-receipt.json` and ten build logs. The client checks the ELF digest,
-feature chain, RTL parameter and host define lists, ordered RTL roles,
-source hashes, implicit inputs, tool identity and build-stage results.
-It matches the recorded compile and link roles and both archive member
-lists. Current build receipts must include the shared supervisor
-digest and all resource fields. Older receipts without these fields
-are identified separately. Total reported build-stage time excludes
-work between stages.
+feature chain, ordered RTL roles, source hashes, implicit inputs, tool
+identity and build-stage results. It reconstructs the ten recorded
+argument lists, including the Verilator options, split build recipe,
+compiler flags, includes and link order. The client embeds the C++ role
+order and include path from `sw/common/dxa_cold_product.py` at build
+time. It checks both recorded object inventories against the archive
+member logs. This check needs no original object files. It does not
+recompute each object digest. Current build receipts must include the
+shared supervisor digest and all resource fields. Older receipts without
+these fields are identified separately. Total reported build-stage
+time excludes work between stages.
+
 A client and model built at different commits may share these exact
 inputs. The report records **both** source commit/tree pairs. Treat the
 model, source and build directory as trusted. Receipt checks detect
@@ -230,8 +235,10 @@ a late held-host fault where the selected model allows it, and failures
 in the middle and final pairs of an uneven workload. The extended run
 adds signed limits, basis vectors, cancellation, tail lanes and fresh
 deterministic random cases. It also challenges model admission using
-private copies of the receipt, logs and executable. These copies are
-never launched. Mutated diagnostics and receipt checks are host tests
+private copies of the receipt, logs and executable. Controls include
+an extra forced include, compiler override, altered split size and a
+misplaced Verilator binary role. These copies are never launched.
+Mutated diagnostics and receipt checks are host tests
 and contribute zero additional RTL launches.
 
 An additional `--qualify` trial launches two genuine pairs and swaps

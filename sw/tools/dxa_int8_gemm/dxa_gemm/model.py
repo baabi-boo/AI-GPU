@@ -15,8 +15,7 @@ from . import digest, require
 
 CONTRACT = json.loads(files(__package__).joinpath("contract.json").read_bytes())
 ARCHIVE = Path(__file__).parents[1]
-CPP_ORDER = ("dxa_cold_kpair_client", "dxa_cold_kpair_sim_runner",
-             "dxa_cold_kpair_sim_main", "dxa_hbm_phy_media")
+CPP_ORDER = tuple(Path(role).stem for role in CONTRACT["cpp_units"])
 COMPILERS = {"compile-" + stem for stem in CPP_ORDER}
 STAGES = COMPILERS | {"verilator-version", "product-translate", "compile-product-rtl",
                       "model-members", "runtime-members", "link"}
@@ -114,7 +113,18 @@ def check_profile(receipt):
     return Profile(*(name in active for name in extras)), active
 
 
-def check_roles(receipt, profile):
+def _digest_field(value):
+    return bool(re.fullmatch("[0-9a-f]{64}", value) and int(value, 16))
+
+
+def _recorded_path(text):
+    path = Path(text)
+    require(path.is_absolute() and ".." not in path.parts and "\0" not in text and str(path) == text,
+            "noncanonical build path")
+    return path
+
+
+def check_roles(receipt, profile, active):
     host = CONTRACT["host"]
     require(receipt["cpp_roles"] == {p: h for p, h in host.items() if p.endswith(".cpp")},
             "model host sources differ from this client's contract")
@@ -144,45 +154,64 @@ def check_roles(receipt, profile):
             and all(opened[root + name] == h for name, h in roles), "actual RTL inputs disagree")
     implicit = CONTRACT["implicit"]
     require(all(opened[root + role] == h for role, h in implicit.items()), "changed implicit RTL inputs")
-    tools = ("verilator_bin", "verilated_std.sv", "verilated_std_waiver.vlt")
-    extra = {Path(path).name: h for path, h in opened.items() if Path(path).name in tools}
-    require(extra.keys() == set(tools) and all(re.fullmatch("[0-9a-f]{64}", h) for h in extra.values()),
+    source = _recorded_path(root.removesuffix("/"))
+    ver, include = check_recipe(receipt["commands"], source, ordered, active)
+    tools = (ver.with_name("verilator_bin"), include / "verilated_std.sv",
+             include / "verilated_std_waiver.vlt")
+    require(all(str(p) in opened and _digest_field(opened[str(p)]) for p in tools),
             "missing Verilator component identity")
-    check_link(receipt["commands"], root, ordered[-1])
-    return extra["verilator_bin"]
+    return opened[str(tools[0])]
 
 
-def check_link(commands, root, top):
-    """Cross-check the original compile and link paths without requiring the build host."""
-    link = commands["link"]["argv"]
-    output = Path(link[-1])
-    require(output.is_absolute() and output.name == "dxa-cold-kpair-sim", "wrong recorded link destination")
+def check_recipe(commands, root, ordered, active):
+    """Reconstruct the ten invocations without requiring files from the original build host."""
+    def exact(name, argv, message):
+        require(commands[name]["argv"] == list(map(str, argv)), message)
+
+    output = _recorded_path(commands["link"]["argv"][-1])
+    require(output.name == "dxa-cold-kpair-sim", "wrong recorded link destination")
     build = output.parent
     obj = build / "obj"
-    module = Path(top).stem
+    module = Path(ordered[-1]).stem
     archive = "V" + module + "__ALL.a"
     translate = commands["product-translate"]["argv"]
-    require(commands["verilator-version"]["argv"] == [translate[0], "--version"]
-            and translate[translate.index("--Mdir")+1] == str(obj)
-            and translate[translate.index("--top-module")+1] == module,
-            "translation, version and link disagree")
-    compile_rtl = commands["compile-product-rtl"]["argv"]
-    require(compile_rtl[:4] == ["/usr/bin/make", "-C", str(obj), "-j1"]
-            and compile_rtl[-4:] == ["OPT_FAST=-O0", "OPT_SLOW=-O0", archive, "libverilated.a"],
-            "unexpected product compilation")
+    ver = _recorded_path(translate[0])
+    include = ver.parents[1] / "share/verilator/include"
+    cfg = _recorded_path(translate[14].removeprefix("-I"))
+    require(cfg.name == "hw", "wrong generated configuration include")
+    rtl = root / "hw/rtl"
+    features = [name.upper() for name in (*FEATURES, *active)]
+    params = ["-GENABLE_HOST_RESULT=1'b1", *(f"-GENABLE_{x}=1'b1" for x in features)]
+    params.insert(5, "-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+    defines = ["-DAIGPU_DXA_PAID_RESULT=1", *(f"-DAIGPU_DXA_{x}=1" for x in features),
+               "-DAIGPU_DXA_RAW_PROFILE=3"]
+    exact("verilator-version", [ver, "--version"], "translation and version disagree")
+    exact("product-translate", [
+        ver, "--cc", "--assert", "--language", "1800-2012", "--x-initial", "unique", "--x-assign", "unique",
+        "-Wall", "-DASSERTIONS", "-DSIMULATION", "-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64",
+        *("-I" + str(p) for p in (cfg, rtl, rtl / "libs", rtl / "tmem", rtl / "tcu/v2")),
+        root / "hw/unittest/verilator.vlt.in", "--Mdir", obj, "--top-module", module,
+        *params, "-GRAW_RECORD_PROFILE=3", "--output-split", "20000", *(root / p for p in ordered)],
+        "unexpected translation recipe or assertion settings")
+    exact("compile-product-rtl", [
+        "/usr/bin/make", "-C", obj, "-j1", "-f", "V" + module + ".mk", "-f", build / "split-no-pch.mk",
+        "VM_DEFAULT_RULES=0", "VM_PARALLEL_BUILDS=1", "OBJCACHE=", "CXX=/usr/bin/g++", "LINK=/usr/bin/g++",
+        "AR=/usr/bin/ar --thin", "OPT_FAST=-O0", "OPT_SLOW=-O0", archive, "libverilated.a"],
+        "unexpected product compilation")
     for name, lib in (("model-members", archive), ("runtime-members", "libverilated.a")):
-        require(commands[name]["argv"] == ["/usr/bin/ar", "t", "obj/" + lib],
-                f"unexpected archive for {name}")
-    cpp = {Path(p).stem: root + p for p in CONTRACT["host"] if p.endswith(".cpp")}
+        exact(name, ["/usr/bin/ar", "t", "obj/" + lib], f"unexpected archive for {name}")
     objects = []
-    for stem in CPP_ORDER:
-        argv = commands["compile-" + stem]["argv"]
-        target = str(build / (stem + ".o"))
-        require(argv[:7] == ["/usr/bin/g++", "-std=c++17", "-O0", "-Wall", "-Wextra", "-Werror", "-pedantic"]
-                and argv[-4:] == ["-c", cpp[stem], "-o", target], f"unexpected compile role for {stem}")
+    for stem, role in zip(CPP_ORDER, CONTRACT["cpp_units"], strict=True):
+        target = build / (stem + ".o")
+        exact("compile-" + stem, [
+            "/usr/bin/g++", "-std=c++17", "-O0", "-Wall", "-Wextra", "-Werror", "-pedantic",
+            *defines, "-I" + str(obj), "-I" + str(root / CONTRACT["client_include"]),
+            "-isystem", include, "-isystem", include / "vltstd", "-c", root / role, "-o", target],
+            f"unexpected compile role or build flags for {stem}")
         objects.append(target)
-    require(link == ["/usr/bin/g++", *objects, str(obj / archive), str(obj / "libverilated.a"),
-                     "-pthread", "-lpthread", "-latomic", "-o", str(output)], "unexpected host link inputs")
+    exact("link", ["/usr/bin/g++", *objects, obj / archive, obj / "libverilated.a",
+                   "-pthread", "-lpthread", "-latomic", "-o", output], "unexpected host link inputs")
+    return ver, include
 
 
 def check_members(directory, receipt):
@@ -194,8 +223,9 @@ def check_members(directory, receipt):
         members.extend(raw.decode("utf-8").splitlines())
     recorded = receipt["model_members"]
     require(len(members) == len(recorded) and recorded.keys() == set(members)
-            and all(name.endswith(".o") and re.fullmatch("[0-9a-f]{64}", h) for name, h in recorded.items())
-            and re.fullmatch("[0-9a-f]{64}", receipt["header_sha256"]),
+            and all(name == "obj/" + Path(name).name and name.endswith(".o") and _digest_field(h)
+                    for name, h in recorded.items())
+            and _digest_field(receipt["header_sha256"]),
             "incomplete or inconsistent model object inventory")
 
 
@@ -211,14 +241,8 @@ def check_stage_metadata(stage, name, profile):
     require(stage.keys() == keys, f"missing or unexpected stage fields for {name}")
 
 
-def check_commands(directory, commands, active, profile):
+def check_commands(directory, commands, profile):
     require(set(commands) == STAGES, "incomplete or unexpected model build stages")
-    features = [name.upper() for name in (*FEATURES, *active)]
-    params = ["-GENABLE_HOST_RESULT=1'b1", *(f"-GENABLE_{x}=1'b1" for x in features)]
-    params.insert(5, "-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
-    params.append("-GRAW_RECORD_PROFILE=3")
-    defines = ["-DAIGPU_DXA_PAID_RESULT=1", *(f"-DAIGPU_DXA_{x}=1" for x in features),
-               "-DAIGPU_DXA_RAW_PROFILE=3"]
     for name in sorted(STAGES):
         stage = commands[name]
         check_stage_metadata(stage, name, profile)
@@ -230,18 +254,6 @@ def check_commands(directory, commands, active, profile):
             require(os.fstat(log.fileno()).st_size <= 32 << 20
                     and file_digest(log, "sha256").hexdigest() == stage["output_sha256"],
                     f"changed build log for {name}")
-        if name == "product-translate":
-            require([x for x in argv if x.startswith("-G")] == params
-                    and [x for x in argv if x.startswith(("-D", "-U"))] == [
-                        "-DASSERTIONS", "-DSIMULATION", "-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64"]
-                    and argv.count("--assert") == argv.count("-Wall") == 1
-                    and "--no-assert" not in argv, "unexpected RTL parameters or assertion settings")
-        if name in COMPILERS:
-            require([x for x in argv if x.startswith(("-D", "-U"))] == defines,
-                    f"unexpected build flags for {name}")
-        if name not in COMPILERS and name != "product-translate":
-            require(not any(x.startswith(("-G", "-D", "-U")) for x in argv),
-                    f"unexpected feature override for {name}")
     version = read_bytes(directory / "verilator-version.log", 4096)
     require(version.startswith(b"Verilator 5.050 ")
             and digest(version) == commands["verilator-version"]["output_sha256"],
@@ -261,8 +273,8 @@ def open_model(path):
                 "invalid model source identity")
         require(rec["source_head"] != CONTRACT["source_head"] or rec["source_tree"] == CONTRACT["source_tree"],
                 "model source commit and tree disagree")
-        version = check_commands(path.parent, rec["commands"], active, rec.get("resource_profile"))
-        tool_digest = check_roles(rec, profile)
+        version = check_commands(path.parent, rec["commands"], rec.get("resource_profile"))
+        tool_digest = check_roles(rec, profile, active)
         check_members(path.parent, rec)
         claimed = rec["elf_sha256"]
     except (KeyError, IndexError, AttributeError, TypeError) as error:

@@ -117,7 +117,8 @@ def _run(args, argv):
     protected = model_files | {args.a, args.a.resolve(), args.b, args.b.resolve()}
     if args.trace_dir is not None:
         protected.update((args.trace_dir, args.trace_dir.resolve()))
-    tool = {k: CONTRACT[k] for k in ("source_head", "source_tree", "dirty", "builder_sha256", "supervisor_sha256")}
+    tool = {k: CONTRACT[k] for k in ("source_head", "source_tree", "dirty", "builder_sha256",
+                                     "host_roles_sha256", "supervisor_sha256")}
     tool.update(sha256=digest(read_bytes(ARCHIVE, 4 << 20)), python=sys.version,
                 zlib=zlib.ZLIB_RUNTIME_VERSION)
     report = dict(format="dxa-int8-gemm-v1", scope=__doc__, cwd=os.getcwd(), argv=[str(ARCHIVE), *argv],
