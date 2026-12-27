@@ -18,12 +18,17 @@ hardware acceptance or any physical gate.
 
 ## Experimental cold-pair qualification
 
-Use the [resumable replay and example](dxa-cold-pair-replay.md) to reproduce
-the P242–P246 sequence or add the opt-in [P247 failure report](dxa-cold-second-read-failure.md).
-The [matrix client](../designs/dxa_int8_gemm.md) consumes paired frames and
-performs host reduction. Failure reporting leaves the failed job quarantined
-until coordinated reset. Source eligibility, device ownership and data
-erasure are separate questions.
+The [resumable replay](dxa-cold-pair-replay.md) covers P242–P246 by
+default. Opt in to the [P247 failure report](dxa-cold-second-read-failure.md)
+and [P248 source revocation](dxa-cold-second-source-error-revoke.md) for
+the additional error cases. The one-model smoke command in the same
+guide omits the predecessor comparisons.
+
+The [matrix client](../designs/dxa_int8_gemm.md) consumes paired frames
+and performs host reduction. A failed read discards the affected multiply.
+Even when both source disables succeed, the failed job remains quarantined
+until coordinated reset. Source revocation provides no evidence of data
+erasure, TMEM retirement or a third job.
 
 ## P246: Install and close the paired second modeled source windows
 

@@ -9,11 +9,20 @@ The historical P246 release tree counted **143,988 / 500,000 production lines** 
 The configured paired second modeled source-window proof ran at [`e915253`](https://github.com/baabi-boo/AI-GPU/commit/e915253a19d17d2c3ae45cb45a05502bb7ffe9b1).
 The [paired second source windows](evidence/b2-wave-16/w16-dxa-cold-second-source-windows.json) paid two READ-only stock installs on the original reader slots before the second import took. Actual source reads delivered the exact input bytes. Both separate stock disables paid after the healthy modeled P245 retirement and empty witness. The existing later result media error still withheld retirement and source closure. The 64-byte first-only output and the explicit 200-byte pair stayed byte-identical. No third generation, additional host result, or physical memory qualification was established. See [the exact replay and scope](dxa-cold-second-source-windows.md).
 
-For current experimental work, use [the resumable cold-pair replay](dxa-cold-pair-replay.md),
-[the signed INT8 client](../designs/dxa_int8_gemm.md) and the opt-in
-[second read failure report](dxa-cold-second-read-failure.md). Qualification
-uses real model files and separate host checks. Wave 16 acceptance is open.
-P01-A03 still requires vendor XRT `hw_emu` evidence and P07 depends on that gate.
+For a new multiply, [build one P248 model and run the smoke test](dxa-cold-pair-replay.md#run-one-model-with-real-smoke-tests).
+The [signed INT8 client](../designs/dxa_int8_gemm.md) requires an actual
+two-result model. A failed second read blocks output publication. After
+the [P247 error report](dxa-cold-second-read-failure.md) is accepted, the
+[optional P248 path](dxa-cold-second-source-error-revoke.md) can revoke the
+two source permissions. The write grant and TMEM lease stay fenced.
+For predecessor comparisons run the [full replay](dxa-cold-pair-replay.md).
+
+The [hosted checks at `3e7f3fb`](evidence/governance/history-yosys-p06.json)
+passed 5,905 governance tests without a skip. The separate P06 probe
+observed pending reads in both contexts and rejected the always-zero
+control. These results apply to the recorded revision. Wave 16 acceptance
+is open. P01-A03 still requires vendor XRT `hw_emu` evidence and P07
+depends on that gate.
 
 The [paid second tensor-memory retirement](evidence/b2-wave-16/w16-dxa-cold-second-tmem-lease-retire.json) fenced one exact lease after the separate second host result paid. The modeled stock allocator paid a distinct DEALLOC and then an independent empty QUERY; the lower and public receipts paid separately. The retired-row replay raised an upper fault but the same owned stock cleanup paid, without a clean frame or reuse witness. The existing 64-byte first-only output and explicit 200-byte pair stayed byte-identical. No third setup, new host packet, new native data access, hardware approval, or zeroization was established. See [the exact replay and scope](dxa-cold-second-tmem-lease-retire.md).
 

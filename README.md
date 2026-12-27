@@ -25,9 +25,14 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 
 ### Run an experimental signed INT8 matrix
 
-[Build a verified cold pair, run a 7 × 19 × 5 example and check its output](docs/project/dxa-cold-pair-replay.md).
-The [matrix client](docs/designs/dxa_int8_gemm.md) packs signed inputs on
-the host and reduces tiles returned by separate two-job Verilated runs.
+[Configure an RV64 tile and run the 7 × 19 × 5 example](docs/project/dxa-cold-pair-replay.md).
+From that build directory, `make -j1 wave16-dxa-int8-gemm-demo` with the
+documented Verilator path builds one reusable model and tests both successful
+and rejected multiplies. The [matrix client](docs/designs/dxa_int8_gemm.md)
+packs inputs on the host. Each Verilated process computes two signed 4 × 4
+partials. The host checks them and sums across the reduction dimension.
+The [optional error path](docs/project/dxa-cold-second-source-error-revoke.md)
+can revoke source access while keeping a failed output quarantined.
 Wave 16 remains in progress.
 
 ### Cumulative Verified Progress Snapshot (P246 release tree)

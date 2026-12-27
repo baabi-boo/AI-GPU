@@ -1,0 +1,79 @@
+{
+  "scope": "Two GitHub push workflows on a single revision. Historical and phase acceptance remain unchanged.",
+  "revision": "3e7f3fb1f0c3a977c13837a4f2044523e9a9e6d9",
+  "source_tree": "4e6aec90b2ad61399075f94a21739fa1ca281694",
+  "project_governance": {
+    "run": "https://github.com/baabi-boo/AI-GPU/actions/runs/52085786528",
+    "job_id": 161052796267,
+    "attempt": 1,
+    "conclusion": "success",
+    "artifact_id": 17969060612,
+    "archive_bytes": 1491879,
+    "archive_sha256": "53a20d2e348bf9886c1794715fe893856c48a7f141c24738759625d3312fc64f",
+    "discovered": 5905,
+    "success": 5905,
+    "skipped": 0,
+    "successful_subtests": 41119,
+    "duration_seconds": 2636.619164,
+    "canonical_ids_sha256": "e0292b216a29853c3ca0d4855befca81dbc022cd1db62e8b8e0be71599b1ee88",
+    "yosys": {
+      "version": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)",
+      "sha256": "9011c9eb6af6df71dcedd4b8a35c4ffc28d882ac224907978e2fcea0380493bb",
+      "toolchain_revision": "6cff3efdc1b721e4fec9165801ecd405be34dd11",
+      "archive_sha256": "6c2287e720809dd1e873e14247439d9261a3e23ee13476ca7d5c11c3310ec361",
+      "data_sha256": "a232ac579c3b525225ed146c337d75503a885c3aa0f569574605e71b406c798d",
+      "data_files": 316,
+      "probe_sha256": "9db727575066d54aa304080eff4ad06ea1535549bac8cd1b92d7225fc16c1be1"
+    },
+    "canonical_replay": "Matched archive to trusted source and discovery without rerunning tests."
+  },
+  "p06_native_lifetime": {
+    "run": "https://github.com/baabi-boo/AI-GPU/actions/runs/52085786574",
+    "job_id": 161052796130,
+    "attempt": 1,
+    "conclusion": "success",
+    "artifact_id": 17967001814,
+    "archive_bytes": 11476886,
+    "archive_sha256": "dca66049d10f8bf16d83b252a52cb71c0ad230affb23e6adcc1508db44afc5ee",
+    "managed_report_bytes": 3539075,
+    "managed_report_sha256": "175cf4124d18633765dd699b9084d7e13f0682421607685ef018ae78c2c67422",
+    "managed": {
+      "processes": 4,
+      "launches": 132,
+      "checked_words": 4224
+    },
+    "pending_report_sha256": "bb6efa5c980d159ebfd69fc44cc77908046a20cab341198116d9bf9603550310",
+    "samples": [
+      {
+        "gp": 7,
+        "steps": 135,
+        "positive_samples": 23,
+        "max_pending": 1,
+        "readonly_checks": 137,
+        "stepped_reset_delta": 1,
+        "checked_reset_delta": 1,
+        "pending_final": 0,
+        "checked_gp": 7
+      },
+      {
+        "gp": -1,
+        "steps": 135,
+        "positive_samples": 23,
+        "max_pending": 1,
+        "readonly_checks": 137,
+        "stepped_reset_delta": 1,
+        "checked_reset_delta": 1,
+        "pending_final": 0,
+        "checked_gp": -1
+      }
+    ],
+    "native_exit": 0,
+    "always_zero_exit": 1,
+    "always_zero_diagnostic": "FAILED pending_reads native_probe: pending getter did not observe an outstanding read"
+  },
+  "limitations": [
+    "Checks the named push only. Descendant changes require separate qualification.",
+    "Counters describe native simulation. No accelerator throughput or physical hardware result.",
+    "No wave completion, external review or vendor qualification is asserted."
+  ]
+}
