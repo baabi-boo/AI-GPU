@@ -250,10 +250,13 @@ paid handshakes, and the raw second transfer audit including the clean
 SECDED codeword. Retirement and source modes additionally require their
 observed allocation, permission, byte-stream and transaction records.
 The paired source check reconstructs each lane's alternating fragments
-and first free Guard tag from the frozen classes. It permits independent
-backpressure on the two lanes. It rejects a request on the same lane
-and cycle as the previous response, skipped free tags and reordered beats
-within either lane.
+and first free Guard tag from the frozen classes. The file runner
+admits one descriptor at a time, starting with lane zero. Two fixed
+hops lead to the idle admission port of an eight-slot Guard. Other
+clients are fenced, and at most two slots are in use. The checker
+requires alternating admissions. Dispatch and reply stalls can still
+differ by lane. A request on the same lane and cycle as the previous
+response, skipped free tags and reordered beats are invalid.
 
 The second verification read must issue and return the predicted PHY
 token. Channel one carries the odd beats. Only two adjacent fragments
@@ -349,12 +352,16 @@ grants installed. A build with `--second-read-failure` records this
 quarantine in a separate paid `SECOND_READ_FAILURE` terminal and checks
 64 quiet cycles.
 
-The diagnostic's verification payment must follow the source handoff
+In every paired-window run, verification payment follows the handoff
 by at least 35 cycles and the source terminal by at least 116. The
 first bound covers the read, CFG install and disable, and held report.
 The second adds four earlier reports of at least 12 cycles each (input
 readback, writeback, result readback and authorization), 31 cycles for
-the guarded write and two command edges. These checks allow stalls.
+the guarded write and two command edges. A paid failure report gives
+the verification cycle directly. For the original failed read, the last
+clock supplies an upper bound. On success the second host payment
+requires at least 29 more cycles, including five edges for write close,
+two for the host and eleven held edges for each. These checks allow stalls.
 They validate selected timing constraints and cannot reconstruct every
 transfer.
 

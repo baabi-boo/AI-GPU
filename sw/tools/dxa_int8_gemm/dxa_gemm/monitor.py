@@ -268,7 +268,11 @@ def _guard(event, classes, source, last, beats, size):
             last_admission = cycle
             require(pending[lane] is None and tag == next(available[lane], None),
                     "unexpected source Guard tag or overlap")
-            position = 2 * len(requests[lane]) + lane
+            # One descriptor per edge, two fixed hops through idle
+            # adapters and an otherwise idle eight-slot Guard. Dispatch
+            # and response stalls happen after admission in this runner.
+            position = len(admissions)
+            require(lane == position % 2, "out-of-order source admission")
             admissions[position] = cycle
             pending[lane] = (tag, cycle, position)
             seen[lane] |= 1 << tag
@@ -289,8 +293,6 @@ def _guard(event, classes, source, last, beats, size):
             settled[physical] = debt[1], cycle
             payments[debt[2]] = cycle
             pending[lane] = None
-    # The fresh two-slot reader starts at lane zero and alternates allocation.
-    # Guard backpressure may change inter-lane order, never order within a lane.
     require(requests == [beats[::2], beats[1::2]] and pending == [None, None]
             and all(event[f"current{i}"] == f"{x:064x}" for i, x in enumerate(seen)),
             "unsettled source Guard ledger or incorrect lane beats")
@@ -311,6 +313,16 @@ def _guard(event, classes, source, last, beats, size):
     require(end <= last, "last byte precedes Guard serialization")
 
 
+def _earliest_verify(source, feed):
+    # Four serial reports precede the write. Verification also needs
+    # the source handoff and two CFG transactions around its read.
+    held = PAID["held"]
+    earliest_write = feed["terminal_cycle"] + 4 * (held + 1) + 1
+    write_cycles = 2 + MIN_GUARD_CYCLES + 2 + held
+    verify_cycles = 4 + MIN_GUARD_CYCLES + 4 + held
+    return max(source["handoff"], earliest_write + write_cycles + 1) + verify_cycles
+
+
 def _windows(e, profile, failed, member, stock, cycles):
     observed = 0 if failed else int
     revoked = not failed or profile.error_revoke
@@ -323,22 +335,23 @@ def _windows(e, profile, failed, member, stock, cycles):
                   terminal_cycle=int, terminal_status=0, terminal_tag=SOURCE_TAG,
                   terminal_bytes=len(member), terminal_corrected=0)
     disable_report = None if failed else (s["close_cmd"], s["close_paid"], s["close_held"])
-    if failed and profile.failure:
+    # Without the optional error report the last clock is only an
+    # upper bound. Success also pays the write close and the host.
+    latest_verify = cycles
+    if not failed:
+        close_cycles = 5 + PAID["held"]
+        host_cycles = 2 + PAID["held"]
+        latest_verify = stock["second_host_cycle"] - close_cycles - host_cycles
+    elif profile.failure:
         terminal = _failure(e, s)
-        # Four serial reports precede the write. Verification also needs
-        # the source handoff and two CFG transactions around its read.
-        held = PAID["held"]
-        earliest_write = feed["terminal_cycle"] + 4 * (held + 1) + 1
-        write_cycles = 2 + MIN_GUARD_CYCLES + 2 + held
-        verify_cycles = 4 + MIN_GUARD_CYCLES + 4 + held
-        earliest_verify = max(s["handoff"], earliest_write + write_cycles + 1)
-        require(terminal["verify_cycle"] >= earliest_verify + verify_cycles,
-                "second verification payment before stock result transfer")
+        latest_verify = terminal["verify_cycle"]
         if profile.error_revoke:
             terminal = _error_revoke(e, terminal)
             disable_report = (terminal["cmd_cycle"], terminal["paid_cycle"], terminal["held"])
         require(cycles == terminal["paid_cycle"] + terminal["quiet_tail_samples"],
                 "read failure did not end with the required quiet tail")
+    require(latest_verify >= _earliest_verify(s, feed),
+            "second verification payment before stock result transfer")
     cfg = e.take("SECOND_SOURCE_CFG", count=8 if revoked else 4, trace=str)
     classes = _permissions(_trace(cfg, 11), s, disable_report)
     beats = fragments(0x240, len(member))

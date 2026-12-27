@@ -480,15 +480,19 @@ def _mutations(path, profile, failed):
                   terminal_cycle=int(feed["last_cycle"])+1)
         challenge("SECOND_SOURCE", "invalid source admission", "early CFG handoff",
                   handoff=int(feed["terminal_cycle"])+1)
-        if failed and profile.failure:
+        if not failed:
+            verify = int(records["SECOND_TMEM_STOCK"]["second_host_cycle"]) - 29
+        elif profile.failure:
             verify = int(records["SECOND_READ_FAILURE"]["verify_cycle"])
-            challenge("SECOND_SOURCE", "verification payment before", "short verification",
-                      handoff=verify-34)
-            # Move the terminal and handoff together, keeping the held
-            # failure, optional disables and final quiet tail intact.
-            later = changed_stream(raw, "SECOND_SOURCE_FEED", terminal_cycle=verify-115)
-            challenge("SECOND_SOURCE", "verification payment before", "short result path",
-                      stream=later, handoff=verify-113)
+        else:
+            verify = int(records["SIM"]["cycles"])
+        challenge("SECOND_SOURCE", "verification payment before", "short verification",
+                  handoff=verify-34)
+        # Move the terminal and handoff together, leaving result transfers
+        # and any optional error-side transactions intact.
+        later = changed_stream(raw, "SECOND_SOURCE_FEED", terminal_cycle=verify-115)
+        challenge("SECOND_SOURCE", "verification payment before", "short result path",
+                  stream=later, handoff=verify-113)
         name = "SECOND_SOURCE_GUARD"
         guard = rows(name)
         # The first two stock requests occupy different slots, but share
@@ -518,6 +522,17 @@ def _mutations(path, profile, failed):
         challenge(name, "simultaneous stock", trace=encode(sorted(guard)))
         replies[1][0] = first_paid-1
         challenge(name, "reordered source Guard", trace=encode(sorted(guard)))
+        guard = rows(name)
+        requests = [r for r in guard if r[2] == 0]
+        across = next(((a, b) for a, b in zip(requests, requests[1:]) if a[4] != b[4]), None)
+        if across:
+            # Delay the last request on one beat until just after the
+            # next beat's request. Keep full tags and a legal read delay.
+            before, after = across
+            reply, = (r for r in guard if r[2] and r[3] == before[3])
+            before[0] = after[0]+1
+            reply[0] = before[0]+16
+            challenge(name, "out-of-order source admission", trace=encode(sorted(guard)))
         guard = rows(name)
         even = [r for r in guard if r[1] == 0]
         even[2][0] = even[1][0]  # Same edge as the preceding lane-zero response.
