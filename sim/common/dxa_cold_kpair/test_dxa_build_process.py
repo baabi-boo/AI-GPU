@@ -67,12 +67,19 @@ class StageTest(unittest.TestCase):
         copy = self.out / "sw/common/dxa_process.py"
         copy.parent.mkdir(parents=True)
         copy.write_bytes(BUILD["SUPERVISOR"].read_bytes())
+        roles = copy.with_name("dxa_cold_product.py")
+        roles.write_bytes(BUILD["HOST_PATH"].read_bytes())
         with self.assertRaisesRegex(ValueError, "exact product source"):
             BUILD["verify_supervisor"](self.out)
         shadow = self.out / "sim/common/dxa_cold_kpair" / BUILDER.name
         shadow.parent.mkdir(parents=True)
         shadow.write_bytes(BUILDER.read_bytes())
         verify = runpy.run_path(str(shadow))["verify_supervisor"]
+        verify(self.out)
+        roles.write_bytes(roles.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "loaded host role table"):
+            verify(self.out)
+        roles.write_bytes(BUILD["HOST_PATH"].read_bytes())
         verify(self.out)
         copy.write_bytes(copy.read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "exact product source"):

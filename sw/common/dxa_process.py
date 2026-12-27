@@ -102,12 +102,13 @@ def supervised(argv, *, stdin=subprocess.DEVNULL, **options):
             raise OSError(ctypes.get_errno(), "cannot restore Linux child subreaper")
 
 
-def run_logged(argv, *, cwd, output, timeout, env=None):
+def run_logged(argv, *, cwd, output, timeout, env=None, pass_fds=()):
     """Retain a combined tool log, including partial output on interruption."""
     deadline = time.monotonic() + timeout
     failure = None
     with output.open("xb") as stream:
-        with supervised(argv, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT) as (process, signals):
+        with supervised(argv, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                        pass_fds=pass_fds) as (process, signals):
             while process.poll() is None:
                 left = deadline - time.monotonic()
                 if left <= 0:

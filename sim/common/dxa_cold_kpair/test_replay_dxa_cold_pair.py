@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Inert controls for the replay driver. No DUT or native proof is claimed."""
+
+from contextlib import redirect_stdout
+from io import StringIO
+import os
+from pathlib import Path
+import runpy
+from tempfile import TemporaryDirectory
+import unittest
+from unittest import mock
+
+DATA = runpy.run_path(str(Path(__file__).with_name("replay_dxa_cold_pair.py")))
+G = DATA["main"].__globals__
+STAGES = G["STAGES"]
+
+
+class TestColdReplay(unittest.TestCase):
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.config = Path(scratch.name)
+        self.root = self.config / "evidence"
+        self.root.mkdir()
+        self.source = dict(config=str(self.config), profile="strict", verilator="/verified/bin/verilator")
+        stream = redirect_stdout(StringIO())
+        stream.__enter__()
+        self.addCleanup(stream.__exit__, None, None, None)
+
+    def test_exact_target_population_and_adjacent_off(self):
+        self.assertEqual([len(stage.cases) for stage in STAGES], [9, 22, 21, 16, 8])
+        self.assertEqual([stage.name for stage in STAGES], [f"P{i}" for i in range(242, 247)])
+        for step in STAGES:
+            argv = step.command(self.root, "/verilator", "strict", self.config)
+            self.assertIn("-j1", argv)
+            self.assertIn("W16_COLD_PROFILE=strict", argv)
+            self.assertEqual(len(argv), 11 if step.off else 9)
+            self.assertEqual(argv[3:5], ["-f", "Makefile"])
+            if step.off:
+                key = f"W16_{step.name}_{step.off}_OFF_"
+                self.assertEqual(argv[-2:], [key + "BINARY=" + str(self.config / G["ELF"]),
+                                              key + "RECEIPT=" + str(self.config / G["BUILD"])])
+                with self.assertRaises(ValueError):
+                    step.command(self.root, "/verilator", "strict", None)
+
+    def test_empty_or_ambiguous_outputs_are_never_discovered(self):
+        stage = STAGES[0]
+        target = self.root / stage.target
+        target.mkdir()
+        with self.assertRaises(ValueError):
+            G["find_result"](self.root, stage)
+        exact = target / "run.123XyZ"
+        exact.mkdir()
+        log = self.root / "make.log"
+        log.write_text(f"P242 test simulator: {exact / G['ELF']}\n")
+        with self.assertRaises(ValueError):
+            G["find_result"](self.root, stage)
+        log.write_text(log.read_text() + "P242_ZERO_FILE_PASS checks=0\n")
+        with self.assertRaises(ValueError):
+            G["find_result"](self.root, stage)
+        log.write_text(log.read_text().splitlines()[0] + "\n" + G["PASS_LINES"][242] + "\n")
+        self.assertEqual(G["find_result"](self.root, stage), exact)
+        (target / "run.012345").mkdir()
+        with self.assertRaises(ValueError):
+            G["find_result"](self.root, stage)
+
+    def test_configuration_and_artifact_indirection(self):
+        alias = self.config / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        for path in (alias, self.root / "sub", self.config / "..", self.config / "a b", Path("relative")):
+            with self.assertRaises(ValueError):
+                G["replay_root"](self.config, str(path), False)
+        dep = self.root / "bin.d"
+        dep.write_bytes(b"compiler dependency")
+        inventory = G["tree"](self.root)
+        dep.write_bytes(b"wrong!")
+        self.assertNotEqual(G["tree"](self.root), inventory)
+        (self.root / "other").symlink_to(dep)
+        with self.assertRaises(ValueError):
+            G["tree"](self.root)
+
+    def test_duplicate_or_nonfinite_receipt(self):
+        record = self.root / "data.json"
+        for raw in (b"", b'{"cases":{},"cases":{}}', b"[1e999]", b"[NaN]"):
+            record.write_bytes(raw)
+            with self.assertRaises(ValueError):
+                G["load"](record)
+
+    def test_verification_cannot_create_empty_success(self):
+        with self.assertRaises(ValueError):
+            G["replay"](self.root, self.source, "P242", None, True)
+        G["state_for"](self.root, self.source, False)
+        with self.assertRaises(ValueError):
+            G["replay"](self.root, self.source, "P242", None, True)
+        with self.assertRaises(ValueError):
+            G["replay"](self.root, self.source, "P243", "P243", False)
+
+    def test_drift_cannot_reuse_even_failed_attempts(self):
+        G["state_for"](self.root, self.source, False)
+        for field in ("config", "verilator", "profile", "manifest_sha256", "tree", "input_sha256"):
+            with self.assertRaises(ValueError):
+                G["state_for"](self.root, self.source | {field: "changed"}, False)
+
+    def test_refuse_unowned_prefix_or_indirect_attempt(self):
+        state = G["state_for"](self.root, self.source, False)
+        for bad in (dict(accepted=[0]), dict(accepted=[False]),
+                    dict(attempts=[dict(stage="P242", directory="../P242.attempt-0001")])):
+            G["save"](self.root / "state.json", state | bad)
+            with self.assertRaises(ValueError):
+                G["state_for"](self.root, self.source, False)
+
+    def test_interrupted_make_resumes_and_explicit_rebuild_invalidates_descendants(self):
+        # Inject an inert command and auditor to exercise only the state machine.
+        calls = []
+        def fake_make(argv, *, cwd, output, env, timeout, pass_fds):
+            name = output.parent.name
+            calls.append(name)
+            output.write_bytes(b"retained stream")
+            if len(calls) == 2:
+                return -15, "interrupted by signal 15"
+            return 0, None
+
+        def inspect(folder, stage, source, previous):
+            return dict(run=str(folder), cases=1, inventory=G["tree"](folder))
+
+        with mock.patch.dict(G["BUILDER"], RUN_LOGGED=fake_make), \
+                mock.patch.dict(G, identity=lambda *_: self.source, inspect_run=inspect):
+            with self.assertRaisesRegex(ValueError, "signal 15"):
+                G["replay"](self.root, self.source, "P244", None, False)
+            state = G["load"](self.root / "state.json")
+            self.assertEqual(state["accepted"], [0])
+            self.assertEqual(state["attempts"][1]["exit_code"], -15)
+            G["replay"](self.root, self.source, "P244", None, False)
+            self.assertEqual([s.split(".")[0] for s in calls], ["P242", "P243", "P243", "P244"])
+            G["replay"](self.root, self.source, "P244", None, True)
+            self.assertEqual(len(calls), 4)
+            old = self.root / calls[2] / "make.log"
+            old.write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "unverified predecessor"):
+                G["replay"](self.root, self.source, "P245", None, False)
+            self.assertEqual(len(calls), 4)
+            G["replay"](self.root, self.source, "P244", "P243", False)
+            self.assertEqual(G["load"](self.root / "state.json")["accepted"], [0, 4, 5])
+            self.assertEqual(old.read_bytes(), b"tampered")
+
+    def test_case_and_proof_fail_closed(self):
+        with self.assertRaises(FileNotFoundError):
+            G["check_cases"](self.root, STAGES[0], None)
+        proof = self.root / G["PROOF"]
+        proof.parent.mkdir()
+        G["save"](proof, {"cases": {}})
+        for stage in STAGES:
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                G["check_cases"](self.root, stage, None)
+
+    def test_wrong_hash_pair_and_feature_rejected(self):
+        build = self.root / G["BUILD"]
+        exe = self.root / G["ELF"]
+        exe.write_bytes(b"\x7fELF-test")
+        exe.chmod(0o700)
+        source = self.source | dict(head="A", tree="B", manifest_sha256="C", supervisor_sha256="D")
+        good = dict(source_head="A", source_tree="B", manifest_sha256="C", supervisor_sha256="D",
+                    resource_profile="strict", elf_sha256=G["sha"](exe))
+        for key in good:
+            G["save"](build, good | {key: "wrong"})
+            with self.assertRaisesRegex(ValueError, "wrong model"):
+                G["check_build"](self.root, STAGES[0], source)
+        for stage in STAGES:
+            switches = ("ENABLE_" + stage.feature.upper(), "AIGPU_DXA_" + stage.feature.upper())
+            receipt = {"product-translate": {"argv": ["-G" + switches[0] + "=1'b1"]}}
+            with self.assertRaises(ValueError):
+                G["WINDOW"]["flags"](receipt, switches, False)
+            receipt["product-translate"]["argv"].clear()
+            with self.assertRaises(ValueError):
+                G["WINDOW"]["flags"](receipt, switches, True)
+
+    def test_old_environment_does_not_leak(self):
+        with mock.patch.dict(os.environ, MAKEFLAGS="--touch", CXX="/untrusted", VERILATOR_BIN="foreign"):
+            for key in ("MAKEFLAGS", "CXX", "VERILATOR_BIN"):
+                self.assertNotIn(key, G["environment"]())
+
+
+if __name__ == "__main__":
+    unittest.main()

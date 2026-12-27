@@ -22,6 +22,9 @@ RTL=Path("hw/rtl")
 SUPERVISOR = Path(__file__).resolve().parents[3] / "sw/common/dxa_process.py"
 SUPERVISOR_SHA256 = sha256(SUPERVISOR.read_bytes()).hexdigest()
 RUN_LOGGED = runpy.run_path(str(SUPERVISOR))["run_logged"]
+HOST_PATH = SUPERVISOR.with_name("dxa_cold_product.py")
+HOST_SHA256 = sha256(HOST_PATH.read_bytes()).hexdigest()
+HOST_ROLES = runpy.run_path(str(HOST_PATH))
 COMPILE_LIMIT = {"strict": 900, "serial-extended": 1350}
 TRANSLATE_LIMIT = 230
 
@@ -52,6 +55,9 @@ def product_roles_ok(names,source_windows):
 
 
 def verify_supervisor(source):
+    host = source / "sw/common/dxa_cold_product.py"
+    if host != HOST_PATH or host.resolve(strict=True) != host or h(host) != HOST_SHA256:
+        raise ValueError("the loaded host role table must match the exact product source")
     path = source / "sw/common/dxa_process.py"
     if path != SUPERVISOR or path.resolve(strict=True) != path or h(path) != SUPERVISOR_SHA256:
         raise ValueError("the loaded DXA supervisor must match the exact product source")
@@ -272,17 +278,12 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
     if observed!=expected or invoked!=[" ".join(map(str,argv[1:]))]:
         raise ValueError("actual product RTL role set or argv changed")
     include=vr/"include"
-    cpp_roles=[
-        source/"sw/runtime/common/dxa_cold_kpair_client.cpp",
-        source/SIM/"dxa_cold_kpair_sim_runner.cpp",
-        source/SIM/"dxa_cold_kpair_sim_main.cpp",
-        source/"sim/common/dxa_guarded/dxa_hbm_phy_media.cpp",
-    ]
+    cpp_roles = [source / role for role in HOST_ROLES["CPP_UNITS"]]
     compiled=[]
     for cpp in cpp_roles:
         target=out/(cpp.stem+".o")
         run("compile-"+cpp.stem,["/usr/bin/g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",
-            *host_definitions,"-I"+str(obj),"-I"+str(source/"sw/runtime/include"),"-isystem",include,
+            *host_definitions,"-I"+str(obj),"-I"+str(source / HOST_ROLES["CLIENT_INCLUDE"]),"-isystem",include,
             "-isystem",include/"vltstd","-c",cpp,"-o",target])
         compiled.append(target)
     fragment=out/"split-no-pch.mk"
