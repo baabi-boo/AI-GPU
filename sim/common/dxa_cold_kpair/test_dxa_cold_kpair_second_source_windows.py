@@ -272,11 +272,36 @@ def source_phy_counts(found,guard_count):
          "real source PHY traffic must be paid and read-only")
     return p
 
+def file_cfg_schedule(s, rows, *, failed, cycles):
+    """The file driver imposes a particular order on otherwise independently stalled lanes."""
+    # Both idle ports take the registered requests together. The driver stalls
+    # each head twice, then holds the combined report for eleven cycles. It
+    # pays in reverse order during close. No input bytes travel on these edges.
+    expected=[]
+    for phase, first in (("install", 0), ("close", 1)):
+        if failed and phase == "close":
+            break
+        start=s[phase+"_cmd"]
+        need(start>0 and s[phase+"_held"]==11 and s[phase+"_paid"]==start+19,
+             "file driver CFG command, stalls or combined payment differ")
+        for delta,lane,kind in ((1,0,0),(1,1,0),(4,first,1),(7,1-first,1)):
+            # The first free install pair follows the earlier 0x9d/0xa0 grant.
+            tag=(0xa1,0xc1)[lane] ^ (0x3d if phase=="close" else 0)
+            expected.append((start+delta,lane,kind,tag))
+    need([row[:4] for row in rows]==expected, "file driver CFG lane, tag or edge differs")
+    if failed:
+        need(s["close_held"]==s["quiet_tail_samples"]==s["fault"]==s["timeout"]==0,
+             "file driver reported source close activity or a fault before the result read error")
+    else:
+        need(s["ack"]==s["close_paid"]+2 and cycles==s["ack"]+4,
+             "file driver close ACK or final quiet edges differ")
+
 def clean_evidence(stderr,source_bytes,exact_stock_trace):
     found=source_records(stderr)
     s={k:number(v) for k,v in found[""].items()}
     cfg=trace_rows(found["_CFG"],11)
     begin,installed,revoke,revoked,classes=exact_cfg(cfg)
+    file_cfg_schedule(s,cfg,failed=False,cycles=number(older_record(stderr,"SIM")["cycles"]))
     q=found["_GUARD"]
     retired=[ledger(q["retired"+str(i)]) for i in (0,1)]
     current=[ledger(q["current"+str(i)]) for i in (0,1)]
@@ -314,6 +339,7 @@ def read_media_evidence(stderr,source_bytes):
     s={k:number(v) for k,v in found[""].items()}
     cfg=trace_rows(found["_CFG"],11)
     need(len(cfg)==4,"failed result read must only contain the two earlier stock source installs")
+    file_cfg_schedule(s,cfg,failed=True,cycles=None)
     classes=[]
     paid=[]
     for lane in (0,1):

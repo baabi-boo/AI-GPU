@@ -22,6 +22,30 @@ class TestColdFailureIntegrity(unittest.TestCase):
         self.ver = self.root / "bin/verilator"
         self.commands = {"verilator-version": [str(self.ver), "--version"]}
 
+    def test_file_driver_requires_the_observed_cross_lane_schedule(self):
+        check = CHECK["PREV"]["file_cfg_schedule"]
+        summary = dict(install_cmd=100, install_paid=119, install_held=11, close_cmd=310, close_paid=329,
+                       close_held=11, ack=331, quiet_tail_samples=4, fault=0, timeout=0)
+        rows = [(101, 0, 0, 161), (101, 1, 0, 193), (104, 0, 1, 161), (107, 1, 1, 193),
+                (311, 0, 0, 156), (311, 1, 0, 252), (314, 1, 1, 252), (317, 0, 1, 156)]
+        error = summary | dict(close_cmd=0, close_paid=0, close_held=0, ack=0, quiet_tail_samples=0)
+        for failed, state, trace in ((False, summary, rows), (True, error, rows[:4])):
+            check(state, trace, failed=failed, cycles=335)
+            for i in range(2, len(trace), 4):
+                a, b = trace[i:i+2]
+                # These changes leave every response after its own request
+                # and before the typed payment, with the right per-lane tag.
+                for replacement in ([(a[0], *b[1:]), (b[0], *a[1:])], [(a[0]+1, *a[1:]), b]):
+                    with self.subTest(failed=failed, replacement=replacement), \
+                            self.assertRaisesRegex(ValueError, "file driver CFG"):
+                        check(state, trace[:i] + replacement + trace[i+2:], failed=failed, cycles=335)
+            for key in ("install_paid", "install_held", "close_held"):
+                with self.assertRaisesRegex(ValueError, "file driver"):
+                    check(state | {key: state[key]+1}, trace, failed=failed, cycles=335)
+        for ack, cycles in ((330, 334), (332, 336), (331, 336)):
+            with self.assertRaisesRegex(ValueError, "file driver close ACK"):
+                check(summary | {"ack": ack}, rows, failed=False, cycles=cycles)
+
     def test_exact_tool_inputs_and_version(self):
         table = CHECK["HOST_ROLES"]
         self.ver.parent.mkdir()
