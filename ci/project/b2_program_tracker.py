@@ -187,7 +187,9 @@ class HistoryUnavailable(RuntimeError):
     """The requested measurement has no trustworthy Git comparison."""
 
 
-def _git_output(repo_root: Path, *args: str) -> bytes:
+def _git_output(repo_root: Path, *args: str, strict_ref: bool = False) -> bytes:
+    if strict_ref:
+        args = ("-c", "core.warnAmbiguousRefs=true", *args)
     try:
         proc = subprocess.run(
             ["git", "--no-replace-objects", "--literal-pathspecs", *args],
@@ -198,6 +200,10 @@ def _git_output(repo_root: Path, *args: str) -> bytes:
         raise HistoryUnavailable(f"git {' '.join(args)}: {detail}") from exc
     except (OSError, ValueError) as exc:
         raise HistoryUnavailable(f"cannot run git: {exc}") from exc
+    # A conflicting branch and tag can warn, select the tag and still exit zero.
+    if strict_ref and proc.stderr.strip():
+        detail = proc.stderr.decode(errors="replace").strip()
+        raise HistoryUnavailable(f"Git ref may be ambiguous or shadowed; use a full ID or qualified ref. {detail}")
     return proc.stdout
 
 
@@ -216,7 +222,8 @@ def resolve_comparison(repo_root: Path, base_commit: str | Comparison) -> Compar
 
     def resolve(ref: str) -> str:
         oid = _git_output(
-            repo_root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"
+            repo_root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}",
+            strict_ref=True,
         ).strip()
         if not re.fullmatch(rb"[0-9a-f]{40}(?:[0-9a-f]{24})?", oid):
             raise HistoryUnavailable(f"cannot resolve {ref!r} to one commit")

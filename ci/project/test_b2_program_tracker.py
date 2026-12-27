@@ -146,6 +146,18 @@ class TestTrackerGitHistory(unittest.TestCase):
         self.git("branch", short, "HEAD")
         self.assert_unavailable(self.measure(short, "--verify"), "shadowed")
 
+    def test_ambiguous_branch_and_tag_require_explicit_namespace(self):
+        self.git("branch", "other", self.base)
+        self.git("tag", "other", "HEAD")
+        for setting in ("false", "true"):
+            self.git("config", "core.warnAmbiguousRefs", setting)
+            with self.subTest(setting=setting):
+                self.assert_unavailable(self.measure("other", "--verify"), "ambiguous")
+                for ref, count in (("refs/heads/other", 1), ("refs/tags/other", 0)):
+                    rc, result = self.measure(ref, "--verify")
+                    self.assertEqual(rc, 0, result)
+                    self.assertEqual(result["metrics"]["net_production_loc"], count)
+
     def test_names_are_byte_exact_and_literal_even_when_they_look_like_patterns(self):
         base = self.git("rev-parse", "HEAD")
         paths = {".github/ends with space ", "ci/project/*.py", "ci/project/a.py",
