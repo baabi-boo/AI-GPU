@@ -177,7 +177,7 @@ def linkage_digest(directory, members):
     return digest("".join(f"{sha(directory / name)}  {name}\n" for name in sorted(names)).encode())
 
 
-def inspect_build(binary, record, ident, active):
+def inspect_build(binary, record, ident, active, *, revoke=False):
     directory = binary.parent
     need(binary.name == "dxa-cold-kpair-sim" and record == directory / "build-receipt.json"
          and not (directory / "build-failure.json").exists(), "expected adjacent successful build")
@@ -205,6 +205,9 @@ def inspect_build(binary, record, ident, active):
         need(receipt(EXTRA) == [[OWNER, sha(ROOT / OWNER)]], "changed companion role")
         table.insert(-1, [OWNER, sha(ROOT / OWNER)])
         features.append("second_read_failure")
+    if revoke:
+        need(active, "error-side revocation requires the second read failure observer")
+        features.append("second_source_error_revoke")
     roster = [name for name, _ in table]
     need(len(set(roster)) == len(roster) == 133 + int(active)
          and digest(("\n".join(roster) + "\n").encode()) == (ORDER_SHA if active else PREV["ROLE_SHA"]),

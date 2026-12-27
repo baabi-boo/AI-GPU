@@ -76,6 +76,17 @@ class StageTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(b"invalid choice", result.stderr)
 
+    def test_revocation_requires_the_failure_profile_before_translation(self):
+        signature = inspect.signature(BUILD["build"])
+        self.assertIs(signature.parameters["second_source_error_revoke"].default, False)
+        with self.assertRaisesRegex(ValueError, "paid second read failure"):
+            BUILD["build"](self.out, self.out, self.out, self.out, False, False, False, 0,
+                           False, False, False, False, second_source_error_revoke=True)
+        with self.assertRaisesRegex(ValueError, "paired second source windows"):
+            BUILD["build"](self.out, self.out, self.out, self.out, False, False, False, 0,
+                           False, False, False, False, second_read_failure=True, second_source_error_revoke=True)
+        self.assertEqual(list(self.out.iterdir()), [])
+
     def test_foreign_supervisor(self):
         BUILD["verify_supervisor"](BUILDER.resolve().parents[3])
         copy = self.out / "sw/common/dxa_process.py"
