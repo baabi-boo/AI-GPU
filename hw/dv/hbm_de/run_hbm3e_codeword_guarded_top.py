@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 TOP = "VX_hbm3e_codeword_guarded_top"
 HBM = Path("hw/rtl/hbm3e")
@@ -96,6 +96,7 @@ def verify(args, output, env, receipt):
     if not re.match(r"Verilator 5\.050\b", receipt["verilator_version"]):
         raise RuntimeError("requires project-pinned Verilator 5.050")
     receipt["yosys_version"] = step("yosys", [yosys, "-V"]).strip()
+    slang_flags = select_slang(yosys, output, env, receipt, args.timeout)
     for label, counters in CASES.items():
         mode = counters[0]
         step("lint_" + label, [*common(mode, ROOT / TOP_RTL), "--lint-only"], strict=True)
@@ -103,7 +104,7 @@ def verify(args, output, env, receipt):
         counts = parse(label, step("simulate_" + label, [binary], strict=True))
         selection = "-G ECC_FORMAT=1" if mode else ""
         sources = " ".join(str(p) for p in CORE)
-        mapping = step("synthesize_" + label, [yosys, "-m", "slang", "-p",
+        mapping = step("synthesize_" + label, [yosys, *slang_flags, "-p",
             f"read_slang -D SYNTHESIS --top {TOP} {selection} {LEAVES[mode]} {sources} {TOP_RTL}; "
             f"hierarchy -check -top {TOP}; synth -top {TOP}; check -assert; stat"], cwd=ROOT)
         if not all(record in mapping for record in ("Executing SYNTH pass", "Found and reported 0 problems.", "End of script.")):

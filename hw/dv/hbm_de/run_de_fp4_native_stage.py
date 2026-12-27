@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 MODULE = "VX_de_fp4_native_stage"
 TOP = "tb_de_fp4_native_stage_top"
@@ -99,6 +99,7 @@ def verify(args, out, env, receipt):
     if not re.match(r"Verilator 5\.050\b", receipt["verilator_version"]):
         raise RuntimeError("requires project-pinned Verilator 5.050")
     receipt["yosys_version"] = step("yosys_version", [yosys, "-V"]).strip()
+    slang_flags = select_slang(yosys, out, env, receipt, args.timeout)
     receipt["cxx_version"] = step("cxx_version", [cxx, "--version"]).splitlines()[0]
     step("producer_build", [cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
         ROOT / SW / "af4s.cpp", ROOT / SW / "af4s_tool.cpp", "-o", producer])
@@ -133,7 +134,7 @@ def verify(args, out, env, receipt):
     receipt["binary_sha256"] = sha256(sim)
     stdout = step("simulate", [sim, *directories], strict=True)
     receipt["counts"] = result(stdout)
-    synth = step("stage_mapped_synth", [yosys, "-m", "slang", "-p",
+    synth = step("stage_mapped_synth", [yosys, *slang_flags, "-p",
         f"read_slang -D SYNTHESIS --top {MODULE} {' '.join(map(str, STAGE_RTL))}; hierarchy -check -top {MODULE}; "
         f"synth -top {MODULE}; check -assert; stat"], cwd=ROOT)
     if not all(word in synth for word in ("Executing SYNTH pass", "Found and reported 0 problems.", "End of script.")):

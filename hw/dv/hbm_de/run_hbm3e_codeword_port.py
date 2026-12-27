@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 TOP = "VX_hbm3e_codeword_port"
 HBM = Path("hw/rtl/hbm3e")
@@ -97,6 +97,7 @@ def verify(args, out, env, receipt):
     if not re.match(r"Verilator 5\.050\b", receipt["verilator_version"]):
         raise RuntimeError("requires project-pinned Verilator 5.050")
     receipt["yosys_version"] = step("yosys", [yosys, "-V"]).strip()
+    slang_flags = select_slang(yosys, out, env, receipt, args.timeout)
     for name, counters in CASES.items():
         mode, width = counters[:2]
         step(f"lint_{name}", [*common(mode, width, ROOT / RTL), "--lint-only"], strict=True)
@@ -105,7 +106,7 @@ def verify(args, out, env, receipt):
         receipt["cases"][name] = {"counts": parse(name, stdout), "binary_sha256": sha256(binary),
                                   "selected_leaf": str(LEAVES[mode])}
         select = " ".join("-G " + parameter for parameter in geometry(mode, width))
-        synth = step(f"mapped_synth_{name}", [yosys, "-m", "slang", "-p",
+        synth = step(f"mapped_synth_{name}", [yosys, *slang_flags, "-p",
              f"read_slang -D SYNTHESIS --top {TOP} {select} {LEAVES[mode]} {RTL}; "
              f"hierarchy -check -top {TOP}; synth -top {TOP}; check -assert; stat"], cwd=ROOT)
         if not all(summary in synth for summary in ("Executing SYNTH pass", "Found and reported 0 problems.", "End of script.")):
@@ -114,7 +115,7 @@ def verify(args, out, env, receipt):
 
     closed = receipt["unsupported_formats"] = {}
     for label, params in (("reserved_format", "-G ECC_FORMAT=2"), ("symbol_wrong_width", "-G ECC_FORMAT=1 -G DATA_BITS=128")):
-        status = step(label, [yosys, "-m", "slang", "-p",
+        status = step(label, [yosys, *slang_flags, "-p",
             f"read_slang -D SYNTHESIS --top {TOP} {params} {RTL}; prep -top {TOP}; "
             "sat -prove storage_format 3 -prove req_ready 0 -prove rsp_valid 0 -verify -show-ports"], cwd=ROOT)
         if "SAT proof finished - no model found: SUCCESS!" not in status:

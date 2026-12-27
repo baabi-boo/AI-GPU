@@ -48,6 +48,13 @@ W16_YOSYS ?= yosys
 W16_SLANG_PLUGIN ?=
 W16_SMTBMC ?=
 W16_BITWUZLA ?=
+
+.PHONY: wave16-slang-test
+wave16-slang-test:
+	@set -eu; test "$(VORTEX_HOME)" != "$(CURDIR)"; \
+	out=$$(mktemp -d "$(CURDIR)/wave16-slang-test.XXXXXX"); \
+	python3 -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_w16_slang.py" --out-dir "$$out" --yosys "$(W16_YOSYS)"
+
 W16_OUT ?= $(CURDIR)/wave16-a
 wave16-a:
 	@set -eu; mkdir -p "$(W16_OUT)"; evidence=$$(mktemp -d "$(W16_OUT)/run.XXXXXX"); \

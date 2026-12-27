@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 TOP = "VX_hbm3e_axi"
 HBM = Path("hw/rtl/hbm3e")
@@ -55,6 +55,7 @@ def verify(output, args, env, receipt):
     if not re.match(r"Verilator 5\.050\b", receipt["verilator"]):
         raise RuntimeError("Wave 16 AXI receipts require the project-pinned Verilator 5.050")
     receipt["yosys"] = step("yosys_version", [yosys, "-V"]).strip()
+    slang_flags = select_slang(yosys, output, env, receipt, args.timeout)
     inputs = {str(p): sha256(ROOT / p) for p in FILES}
     receipt["source_sha256"] = inputs
 
@@ -74,7 +75,7 @@ def verify(output, args, env, receipt):
         stdout = step(f"{target}.simulate", [str(binary)], no_simulator_diagnostics=True)
         receipt["targets"][target] = {"checks": counters(target, stdout), "binary_sha256": sha256(binary)}
 
-    synth = step("bridge.synthesize", [yosys, "-m", "slang", "-p",
+    synth = step("bridge.synthesize", [yosys, *slang_flags, "-p",
         f"read_slang -DSYNTHESIS --top {TOP} {BRIDGE}; synth -top {TOP}; check -assert; stat"], cwd=ROOT)
     if not all(item in synth for item in (
         "Executing SYNTH pass", "Found and reported 0 problems.", "End of script."

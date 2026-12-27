@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 HBM = Path("hw/rtl/hbm3e")
 DV = Path("hw/dv/hbm_de")
@@ -70,7 +70,7 @@ def verify(output, args, env, receipt):
         return stdout
 
     def y(name, script, *, cwd=output, slang=False, counterexample=False):
-        flags = ["-m", "slang"] if slang else []
+        flags = slang_flags if slang else []
         return step(name, [yosys, "-Q", "-T", *flags, "-p", script], cwd=cwd, counterexample=counterexample)
 
     def formal_elaborate(case, rtl, cwd):
@@ -88,6 +88,7 @@ def verify(output, args, env, receipt):
     if not re.match(r"Verilator 5\.050\b", receipt["verilator"]):
         raise RuntimeError("Wave 16 guard receipts require the project-pinned Verilator 5.050")
     receipt["yosys"] = step("yosys_version", [yosys, "-V"]).strip()
+    slang_flags = select_slang(yosys, output, env, receipt, args.timeout)
     inputs = {str(path): sha256(ROOT / path) for path in FILES}
     receipt["source_sha256"] = inputs
     obj = output / "guard.obj"

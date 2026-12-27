@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 TOP = "VX_hbm3e_controller"
 HERE = Path(__file__).resolve().parent.relative_to(ROOT)
@@ -61,6 +61,7 @@ def verify(args, output, env, receipt):
     receipt["yosys_version"] = run(
         [yosys, "-V"], output / "yosys.version", cwd=ROOT, env=env, timeout=10
     ).strip()
+    slang_flags = select_slang(yosys, output, env, receipt, args.timeout)
     receipt["counter_rejection_controls"] = check_counter_parser()
     inputs = {str(path): sha256(ROOT / path) for path in (*RTL, BENCH, *DRIVERS)}
     obj = output / "obj"
@@ -72,7 +73,7 @@ def verify(args, output, env, receipt):
         "build": [verilator, "--cc", "--exe", "--build", "-j", "1", "-MAKEFLAGS", "OBJCACHE=",
                   *options, "--Mdir", str(obj), *rtl, str(ROOT / BENCH)],
         "simulate": [str(binary)],
-        "synthesize": [yosys, "-m", "slang", "-p",
+        "synthesize": [yosys, *slang_flags, "-p",
                        f"read_slang -DSYNTHESIS --top {TOP} {' '.join(str(p) for p in RTL)}; "
                        f"synth -top {TOP}; check -assert; stat"],
     }
@@ -99,7 +100,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", required=True, type=Path, help="New/empty evidence directory outside the checkout")
     parser.add_argument("--verilator", default="verilator", help="Project-pinned Verilator 5.050 wrapper")
-    parser.add_argument("--yosys", default="yosys", help="Yosys with the Slang plugin")
+    parser.add_argument("--yosys", default="yosys", help="Slang-enabled Yosys")
     parser.add_argument("--timeout", type=int, default=360, help="Per-gate timeout in seconds")
     args = parser.parse_args()
     output = args.out_dir.resolve()

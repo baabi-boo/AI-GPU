@@ -13,6 +13,8 @@ import signal
 import subprocess
 import sys
 
+from run_w16_a import select_slang
+
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -161,7 +163,7 @@ def check_synth(args, out, name, top, sources, *, full, steps, env):
     script += f"; hierarchy -check -top {top}; "
     script += f"synth -noabc -top {top}; " if full else "proc; opt; memory_dff; memory_collect; "
     script += "check -assert; stat"
-    log = run([args.yosys, "-Q", "-m", "slang", "-p", script], out / f"{name}.synth.log",
+    log = run([args.yosys, "-Q", *args.slang_flags, "-p", script], out / f"{name}.synth.log",
               steps, env, args.timeout)
     if "Found and reported 0 problems." not in log or "End of script." not in log:
         raise RuntimeError(f"{name}: missing synth/check receipt")
@@ -200,7 +202,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", required=True, type=Path, help="Empty or new evidence directory outside the repo")
     parser.add_argument("--verilator", default="verilator", help="Pinned Verilator 5.050")
-    parser.add_argument("--yosys", default="yosys", help="Yosys with the Slang plugin")
+    parser.add_argument("--yosys", default="yosys", help="Slang-enabled Yosys")
     parser.add_argument("--legacy-base", default=DEFAULT_LEGACY_BASE, help="Reviewed legacy ABI source baseline")
     parser.add_argument("--timeout", default=240, type=int, help="Per-command timeout in seconds")
     args = parser.parse_args()
@@ -221,7 +223,7 @@ def main():
     steps = receipt["steps"]
     dxa_cpp, hbm_cpp = DV / "tb_dxa_v2.cpp", DV / "tb_dxa_v2_hbm.cpp"
     inputs = sorted(set(INTEGRATED_RTL + [DXA / "README.md", dxa_cpp, hbm_cpp, SMOKE,
-                                         DV / "run_dxa_v2.py"]))
+                                         DV / "run_dxa_v2.py", DV / "run_w16_a.py"]))
     try:
         receipt["legacy_abi"] = legacy = verify_legacy(args.legacy_base)
         receipt["source_sha256"] = source_hashes = {str(path): sha256(ROOT / path) for path in inputs}
@@ -231,6 +233,7 @@ def main():
         if not re.search(r"\bVerilator 5\.050\b", receipt["verilator_version"]):
             raise RuntimeError("DXA evidence requires the project-pinned Verilator 5.050")
         receipt["yosys_version"] = run([args.yosys, "-V"], out / "yosys.version", steps, env, 15).strip()
+        args.slang_flags = select_slang(args.yosys, out, env, receipt, args.timeout)
         receipt["targets"]["dxa"] = vedir(args, out, "dxa", "VX_dxa_v2_top", BASE_RTL, dxa_cpp, steps,
                                            env, params=DUT_PARAMS)
         receipt["targets"]["native_hbm"] = vedir(

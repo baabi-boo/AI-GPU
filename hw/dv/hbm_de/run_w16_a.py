@@ -48,6 +48,68 @@ def executable(name):
     return str(Path(path).absolute())
 
 
+def _check_slang_netlist(path):
+    if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 65536:
+        return False
+    try:
+        design = json.loads(path.read_bytes())
+        module = design["modules"]["frontend"]
+        ports = module["ports"]
+        (cell,) = module["cells"].values()
+        a, b, y = (ports[p]["bits"] for p in ("a", "b", "y"))
+        return (set(design["modules"]) == {"frontend"} and set(ports) == {"a", "b", "y"}
+                and [ports[p]["direction"] for p in ("a", "b", "y")] == ["input", "input", "output"]
+                and all(len(bits) == 1 and type(bits[0]) is int for bits in (a, b, y))
+                and len(set(a + b + y)) == 3 and cell["type"] == "$xor"
+                and cell["connections"] in ({"A": a, "B": b, "Y": y}, {"A": b, "B": a, "Y": y}))
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError, RecursionError):
+        return False
+
+
+def select_slang(yosys, output, env, receipt, timeout):
+    """Probe only a fixed design. Actual DUT elaboration is never retried."""
+    probe = output / "slang-probe"
+    probe.mkdir()
+    source = probe / "frontend.sv"
+    source.write_text("module frontend(input logic a, b, output logic y);\n"
+                      "    always_comb y = a ^ b;\nendmodule\n", encoding="ascii")
+    identity = sha256(Path(yosys))
+    evidence = receipt["slang"] = {
+        "executable": yosys, "executable_sha256": identity, "source_sha256": sha256(source),
+        "helper_sha256": sha256(Path(__file__)), "attempts": {}, "selected": None,
+    }
+    # Keep the explicit plugin invocation where supported. A direct command
+    # can also be provided by the tool itself or by a suite's auto-loader.
+    for name, flags in (("plugin", ["-m", "slang"]), ("direct", [])):
+        netlist = probe / f"{name}.json"
+        log = probe / f"{name}.log"
+        script = (f"read_slang --top frontend {source.name}; hierarchy -check -top frontend; "
+                  f"proc; opt; check -assert; select -assert-count 1 t:$xor; write_json {netlist.name}")
+        command = [yosys, "-Q", *flags, "-p", script]
+        with log.open("xb") as handle:
+            try:
+                result = subprocess.run(command, cwd=probe, env=env, stdout=handle,
+                                        stderr=subprocess.STDOUT, timeout=min(timeout, 15), check=False)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError(f"Slang {name} probe timed out") from exc
+        text = log.read_text(encoding="utf-8", errors="replace")
+        ok = (result.returncode == 0 and "Found and reported 0 problems." in text
+              and "End of script." in text and _check_slang_netlist(netlist))
+        record = evidence["attempts"][name] = {
+            "argv": command, "exit_code": result.returncode, "log_sha256": sha256(log),
+            "supported": ok,
+        }
+        if ok:
+            record["netlist_sha256"] = sha256(netlist)
+            if evidence["selected"] is None:
+                evidence.update(selected=name, flags=flags)
+    if sha256(Path(yosys)) != identity or sha256(source) != evidence["source_sha256"]:
+        raise RuntimeError("Slang probe inputs changed")
+    if evidence["selected"] is None:
+        raise RuntimeError(f"no working read_slang frontend (plugin or direct), see {probe}")
+    return evidence["flags"]
+
+
 def read_counters(case, stdout):
     # Reject missing, duplicate, sparse or wrong-target records instead of
     # treating the absence of a reported failure as evidence of a pass.
@@ -81,7 +143,7 @@ def verify_leaf(case, args, output, env):
         ],
         "simulate": [str(binary)],
         "synthesize": [
-            args.yosys, "-m", "slang", "-p",
+            args.yosys, *args.slang_flags, "-p",
             f"read_slang -DSYNTHESIS --top {top} {rtl}; "
             f"hierarchy -check -top {top}; synth -top {top}; check -assert; stat",
         ],
@@ -92,7 +154,9 @@ def verify_leaf(case, args, output, env):
         logs[step] = run(command, log, cwd=output if step == "simulate" else ROOT, env=env, timeout=args.timeout)
         if step != "synthesize" and VERILATOR_DIAGNOSTIC.search(logs[step]):
             raise RuntimeError(f"{log.name} contains a simulator warning or error")
-    if "Found and reported 0 problems." not in logs["synthesize"] or "End of script." not in logs["synthesize"]:
+    if not all(marker in logs["synthesize"] for marker in (
+        "Executing SYNTH pass", "Found and reported 0 problems.", "End of script."
+    )):
         raise RuntimeError(f"{case}: missing successful synthesis/check receipt")
     if any(sha256(ROOT / path) != digest for path, digest in inputs.items()):
         raise RuntimeError(f"{case}: input changed during verification; rerun against a stable snapshot")
@@ -147,6 +211,7 @@ def main():
         receipt["yosys_version"] = run(
             [args.yosys, "-V"], output / "yosys.version", cwd=ROOT, env=env, timeout=10
         ).strip()
+        args.slang_flags = select_slang(args.yosys, output, env, receipt, args.timeout)
         for case in CASES:
             receipt["targets"][case] = verify_leaf(case, args, output, env)
     except (OSError, RuntimeError) as error:

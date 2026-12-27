@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, sha256
+from run_w16_a import ROOT, VERILATOR_DIAGNOSTIC, executable, run, select_slang, sha256
 
 TOP = "VX_de_fp4_plane_store"
 RTL = Path("hw/rtl/de")
@@ -102,6 +102,7 @@ def verify(args, out, env, receipt):
     if not re.match(r"Verilator 5\.050\b", receipt["verilator_version"]):
         raise RuntimeError("FP4 plane receipts require project-pinned Verilator 5.050")
     receipt["yosys_version"] = step("yosys", [yosys, "-V"]).strip()
+    slang_flags = select_slang(yosys, out, env, receipt, args.timeout)
     step("fixtures", [sys.executable, ROOT / VECTORS, vector_file])
     receipt["corpus_sha256"] = sha256(vector_file)
     step("lint", [*common, "--lint-only", ROOT / DECODER, ROOT / ADAPTER], no_verilator_diagnostics=True)
@@ -112,7 +113,7 @@ def verify(args, out, env, receipt):
     stdout = step("simulate", [binary, vector_file], no_verilator_diagnostics=True)
     receipt["counts"] = check_result(stdout)
 
-    synth = step("mapped_synth", [yosys, "-m", "slang", "-p",
+    synth = step("mapped_synth", [yosys, *slang_flags, "-p",
         f"read_slang -D SYNTHESIS --top {TOP} {DECODER} {ADAPTER}; hierarchy -check -top {TOP}; "
         f"synth -top {TOP}; check -assert; stat"], cwd=ROOT)
     if not all(result in synth for result in ("Executing SYNTH pass", "Found and reported 0 problems.", "End of script.")):
