@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate the file runner's held transfers, physical beats and lifecycle records."""
 
-from collections import Counter
 import re
 
 from . import require
@@ -17,7 +16,8 @@ SOURCE_TAG = 0xE3 ^ 0x40
 
 
 def number(s):
-    require(re.fullmatch(r"0|[1-9][0-9]{0,19}", s), "invalid unsigned decimal in model diagnostics")
+    require(re.fullmatch(r"0|[1-9][0-9]{0,19}", s) and int(s) < 2**64,
+            "invalid unsigned decimal in model diagnostics")
     return int(s)
 
 
@@ -90,7 +90,7 @@ def _receipts(e, image):
            corrected=0, rows=image.hex())
 
 
-def _result(e, payload, failed):
+def _result(e, payload, failed, cycles):
     writeback = e.take("SECOND_WRITEBACK", **PAID, epoch=SECOND.epoch, desc=SECOND.desc, status=0,
                        st_paid=1, st_status=0, mask=0xFF, tile=str)
     data = hexadecimal(writeback["tile"], 128)
@@ -123,9 +123,10 @@ def _result(e, payload, failed):
            alias_denied=0, fault_retired=0, data="" if failed else data.hex())
     e.take("SECOND_WRITE_CLOSE_REVOKE", inactive=failed, paid=1, status=1, tag=SECOND.close, enable=0,
            read=0, write=0, base=0, end=0)
-    e.take("SECOND_RESULT_WRITE_CLOSE", inactive=failed, **PAID, **JOB, **TAGS, **QUIET, base=0x340,
-           end=0x380, status=0, cfg_paid=1, cfg_status=1, fenced=1, closed=1, allocation_live=1,
-           fault_retired=0, probe=0, maintenance=int, host_packets=0)
+    close = e.take("SECOND_RESULT_WRITE_CLOSE", inactive=failed, **PAID, **JOB, **TAGS, **QUIET, base=0x340,
+                   end=0x380, status=0, cfg_paid=1, cfg_status=1, fenced=1, closed=1, allocation_live=1,
+                   fault_retired=0, probe=0, maintenance=int, host_packets=0)
+    require(close["maintenance"] <= 2 * cycles, "impossible two-lane maintenance count")
     e.take("SECOND_HOST", inactive=failed, **PAID, **JOB, **TAGS, **QUIET, visible=1,
            dst=SECOND.destination, read_revoke_paid=1, write_revoke_paid=1, write_close_paid=1,
            allocation_live=1, replay_blocked=4, alias_denied=0, probe=0, fault_retired=0)
@@ -183,17 +184,20 @@ def _retire(e, failed, cycles):
 def _trace(event, width):
     rows = [tuple(map(number, line.split(":"))) for line in event["trace"].split(",")]
     require(event["count"] == len(rows) and all(len(r) == width and r[0] > 0 for r in rows)
-            and rows == sorted(rows, key=lambda r: r[0]), "wrong or unordered native trace")
+            and all(a[:2] < b[:2] for a, b in zip(rows, rows[1:])),
+            "duplicate lane edge or unordered native trace")
     return rows
 
 
 def _permissions(rows, source, failed):
     classes = set()
+    tags = []
     for lane in (0, 1):
         edges = [r for r in rows if r[1] == lane]
         require(len(edges) == (2 if failed else 4), "missing or extra source permission edge")
         take, paid = edges[:2]
         tag = take[3]
+        tags.append(tag)
         require(tag <= 255 and source["install_cmd"] <= take[0] < paid[0] < source["install_paid"]
                 and take[2:] == (0, tag, 0, 1, 1, 0, 0x240, 0x300, 0)
                 and paid[2:] == (1, tag, 0, 0, 0, 0, 0, 0, 1), "unpaid read-only source install")
@@ -204,40 +208,47 @@ def _permissions(rows, source, failed):
             require(source["close_cmd"] <= take[0] < paid[0] < source["close_paid"]
                     and take[2:] == (0, disable, 0, 0, 0, 0, 0, 0, 0)
                     and paid[2:] == (1, disable, 1, 0, 0, 0, 0, 0, 4), "unpaid source disable")
+    # The runner offers paired install tags (0xa0+i, 0xc0+i) for i in [0, 32).
+    require(0xa0 <= tags[0] < 0xc0 and tags[1] == tags[0] + 0x20,
+            "source install tags outside runner sequence")
     require(len(classes) == 4 and classes.isdisjoint({0, 0x35, 0x08, 0x62, 0x55, 0x15, 0x75, 0x52}),
             "source permission tag aliases a reserved class")
     return classes
 
 
-def _guard(event, classes, source, last, beats):
+def _guard(event, classes, source, last, beats, size):
     retired = [int.from_bytes(hexadecimal(event[f"retired{i}"], 64), "big") for i in range(2)]
-    require(any(retired), "missing retired Guard tags")
-    for old in retired:
-        require(all(not ((old >> t) & 1) and not ((old >> (128 + t)) & 1) for t in classes),
-                "configuration alias with a retired Guard tag")
+    # The first two-slot feeder necessarily uses both lanes for a gzip member
+    # and the stock export service leaves READ_TAG at its 0xd0 default.
+    require(retired == [1 << 0xd0] * 2 and 0x50 not in classes, "wrong retired Guard tags or CFG alias")
+    # Each lane chooses the first free class of its parity without wraparound.
+    available = []
+    for lane in range(2):
+        free = [c + 128 for c in range(1 if lane else 2, 128, 2) if c != 0x50 and c not in classes]
+        require(len(free) >= size//8 + 6, "source Guard class budget exhausted")
+        available.append(iter(free))
     seen = [0, 0]
-    previous = [0, 0]
     pending = [None, None]
-    requests = []
+    requests = [[], []]
     for cycle, lane, response, tag, beat in _trace(event, 5):
         require(lane in (0, 1) and 128 <= tag < 256 and tag & 1 == lane
                 and source["consume"] < cycle <= last, "invalid source transfer or lifetime")
         if response == 0:
-            cls = tag & 127
-            require(pending[lane] is None and cls > previous[lane] and cls not in classes
-                    and not (retired[lane] & ((1 << cls) | (1 << tag))), "source tag alias or overlap")
+            require(pending[lane] is None and tag == next(available[lane], None),
+                    "unexpected source Guard tag or overlap")
             pending[lane] = (tag, cycle)
-            previous[lane] = cls
             seen[lane] |= 1 << tag
-            requests.append(beat)
+            requests[lane].append(beat)
         else:
             debt = pending[lane]
             require(response == 1 and beat == 0 and debt and tag == debt[0] and cycle > debt[1],
                     "unmatched source Guard payment")
             pending[lane] = None
-    require(Counter(requests) == Counter(beats) and pending == [None, None]
+    # The fresh two-slot reader starts at lane zero and alternates allocation.
+    # Guard backpressure may change inter-lane order, never order within a lane.
+    require(requests == [beats[::2], beats[1::2]] and pending == [None, None]
             and all(event[f"current{i}"] == f"{x:064x}" for i, x in enumerate(seen)),
-            "unsettled source Guard ledger or missing source beat")
+            "unsettled source Guard ledger or incorrect lane beats")
 
 
 def _windows(e, failed, member, stock, cycles):
@@ -255,7 +266,7 @@ def _windows(e, failed, member, stock, cycles):
     beats = fragments(0x240, len(member))
     guard = e.take("SECOND_SOURCE_GUARD", count=2*len(beats), trace=str,
                    retired0=str, retired1=str, current0=str, current1=str)
-    _guard(guard, classes, s, feed["last_cycle"], beats)
+    _guard(guard, classes, s, feed["last_cycle"], beats, len(member))
     e.take("SECOND_SOURCE_PHY", source_reads=len(beats), source_writes=0, source_paid=len(beats))
     require(stock["setup_paid_cycle"] < s["install_cmd"] < s["install_paid"] < s["consume"]
             < feed["last_cycle"] < feed["terminal_cycle"] < s["handoff"] <= cycles,
@@ -295,7 +306,7 @@ def check_events(stderr, profile, members, second_image, payload, failed):
     cycles = summary["cycles"]
     require(0 < cycles <= 20000, "model cycles outside the file-runner budget")
     _receipts(e, second_image)
-    _result(e, payload, failed)
+    _result(e, payload, failed, cycles)
     if profile.retire:
         stock = _retire(e, failed, cycles)
         if profile.windows:

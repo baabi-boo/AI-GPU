@@ -178,8 +178,7 @@ New trace and example directories must not
 already exist. `--trace-dir` retains both gzip inputs, `stdout.bin` and
 `stderr.log` under `pair-0001` and subsequent directories. Each pair's
 input files are checked against the submitted bytes after the child exits.
-Reports and
-traces can contain input and result data. Protect them accordingly.
+Reports and traces can contain input and result data. Protect them accordingly.
 
 The file runner's epochs and tags restart in every child. Within one
 invocation the client checks the entire 200-byte `DXARSLT1` envelope,
@@ -187,6 +186,11 @@ its exact record identities and order, both signed payloads, held and
 paid handshakes, and the raw second transfer audit including the clean
 SECDED codeword. Retirement and source modes additionally require their
 observed allocation, permission, byte-stream and transaction records.
+The paired source check reconstructs each lane's alternating fragments
+and first free Guard tag from the frozen classes. It permits independent
+backpressure on the two lanes. It rejects a request on the same lane
+and cycle as the previous response, skipped free tags and reordered beats
+within either lane.
 The first-only 64-byte format is refused by the matrix decoder. The
 manifest uses a fresh run ID plus slot to connect origins, dimensions,
 input digests and payload digests. The wire carries neither coordinates
@@ -199,8 +203,8 @@ result cell again across the full K dimension. The command stages and
 flushes C, writes the report, then atomically replaces C. These are two
 separate files. A closed console pipe at this point suppresses the
 optional success notice and preserves exit zero. After interruption
-require exit zero, a complete report
-and an output matching its SHA-256 before consuming C. The command
+require exit zero, a complete report and an output matching its SHA-256
+before consuming C. The command
 leaves prior C untouched on rejection and writes a failed report where
 the report path is safe and writable. Syntax errors and unsafe report
 paths are diagnosed on stderr. Exit 64 denotes syntax, exit 1 a rejected

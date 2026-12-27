@@ -396,6 +396,49 @@ def _mutations(path, profile, failed):
         changed = "".join(line.replace(f" {key}={old}", f" {key}={new}") if line.startswith(prefix)
                           else line for line in lines)
         reject(changed.encode("ascii"), field)
+
+    def challenge(event, reason, **updates):
+        def line(row):
+            return ("DXA_COLD_KPAIR_" + event + " " + " ".join(f"{k}={v}" for k, v in row.items()) + "\n").encode()
+
+        original = records[event]
+        reject(raw.replace(line(original), line(original | updates)), reason)
+        fields.append(reason)
+
+    if not failed:
+        challenge("SECOND_RESULT_WRITE_CLOSE", "maintenance count", maintenance=2*int(records["SIM"]["cycles"])+1)
+        challenge("SECOND_RESULT_WRITE_CLOSE", "unsigned decimal", maintenance=2**64)
+    if profile.windows:
+        def rows(event):
+            return [list(map(int, item.split(":"))) for item in records[event]["trace"].split(",")]
+
+        def encode(entries):
+            return ",".join(":".join(map(str, row)) for row in entries)
+
+        cfg = rows("SECOND_SOURCE_CFG")
+        for entry in cfg:
+            if entry[1] == 0:
+                entry[3] ^= 128  # Same low-seven class, disable derivation and matching payments.
+        challenge("SECOND_SOURCE_CFG", "outside runner sequence", trace=encode(cfg))
+        name = "SECOND_SOURCE_GUARD"
+        guard = rows(name)
+        even = [r for r in guard if r[1] == 0]
+        even[2][0] = even[1][0]  # Same edge as the preceding lane-zero response.
+        challenge(name, "duplicate lane edge", trace=encode(sorted(guard)))
+        guard = rows(name)
+        takes = [r for r in guard if r[1:3] == [0, 0]]
+        if takes[0][4] != takes[-1][4]:
+            takes[0][4], takes[-1][4] = takes[-1][4], takes[0][4]
+            challenge(name, "incorrect lane beats", trace=encode(guard))
+        guard = rows(name)
+        old = takes[-1][3]
+        mask = int(records[name]["current0"], 16)
+        for entry in guard:
+            if entry[3] == old:
+                entry[3] += 2
+        mask ^= (1 << old) | (1 << (old+2))
+        challenge(name, "unexpected source Guard tag", trace=encode(guard), current0=f"{mask:064x}")
+        challenge(name, "wrong retired Guard tags", retired1="0"*64)
     return ["duplicate", "omission", *fields]
 
 
