@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
-    localparam logic [1:0][7:0] INSTALL_TAGS = {8'hdb,8'hd8};
-    localparam logic [1:0][7:0] DISABLE_TAGS = {8'he6,8'he5};
+    localparam logic [15:0] INSTALL_TAGS = {8'hdb,8'hd8};
+    localparam logic [15:0] DISABLE_TAGS = {8'he6,8'he5};
     localparam logic [127:0] FOUR_CLASSES =
         (128'd1 << 7'h58) | (128'd1 << 7'h5b) | (128'd1 << 7'h65) | (128'd1 << 7'h66);
     logic clk=0, reset, independent_fault;
@@ -192,8 +192,12 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
         check(cfg_req_valid===lanes && {cfg_req_enable,cfg_req_read,cfg_req_write,cfg_req_base,cfg_req_end}==='0
               && !source_allow && !source_used && !close_handoff_allowed && cfg_pinned,
               "permission-removing rollback only for possible native live grants");
-        if (lanes[0]) check(cfg_req_tag[0]===DISABLE_TAGS[0],"exact same C0 rollback tag");
-        if (lanes[1]) check(cfg_req_tag[1]===DISABLE_TAGS[1],"exact same C1 rollback tag");
+        if (lanes[0]) begin
+            check(cfg_req_tag[0] === DISABLE_TAGS[7:0], "exact same C0 rollback tag");
+        end
+        if (lanes[1]) begin
+            check(cfg_req_tag[1] === DISABLE_TAGS[15:8], "exact same C1 rollback tag");
+        end
     endtask
 
 `ifndef P246_REAL_INSTALL

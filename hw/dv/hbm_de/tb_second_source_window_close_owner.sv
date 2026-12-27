@@ -60,8 +60,8 @@ module tb_second_source_window_close_owner;
     logic [1:0][31:0] install_base, install_end;
     logic [1:0][7:0] install_tag;
     wire [1:0] selected_cfg_valid, selected_cfg_rsp_ready, physical_cfg_ready;
-    localparam logic [1:0][7:0] ORIGINAL_INSTALL = {8'hdb,8'hd8};
-    localparam logic [1:0][7:0] EXPECTED_REVOKE = {8'he6,8'he5};
+    localparam logic [15:0] ORIGINAL_INSTALL = {8'hdb,8'hd8};
+    localparam logic [15:0] EXPECTED_REVOKE = {8'he6,8'he5};
     localparam logic [127:0] HELD_CLASSES =
         (128'd1<<7'h58)|(128'd1<<7'h5b)|(128'd1<<7'h65)|(128'd1<<7'h66);
     wire [115:0] report = {rsp_epoch,rsp_prepare,rsp_source_tag,rsp_p245_desc,

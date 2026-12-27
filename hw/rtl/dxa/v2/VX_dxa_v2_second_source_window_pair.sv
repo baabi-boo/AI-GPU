@@ -114,10 +114,13 @@ module VX_dxa_v2_second_source_window_pair #(
         assign cfg_native_enable = owner_cfg_enable[selected_q] & bound_cfg_valid;
         assign cfg_native_read = owner_cfg_read[selected_q] & bound_cfg_valid;
         assign cfg_native_write = owner_cfg_write[selected_q] & bound_cfg_valid;
+        wire [1:0][31:0] selected_cfg_base = owner_cfg_base[selected_q];
+        wire [1:0][31:0] selected_cfg_end = owner_cfg_end[selected_q];
+        wire [1:0][7:0] selected_cfg_tag = owner_cfg_tag[selected_q];
         for (genvar g=0; g<2; ++g) begin : g_lane
-            assign cfg_native_base[g] = bound_cfg_valid[g] ? owner_cfg_base[selected_q][g] : '0;
-            assign cfg_native_end[g] = bound_cfg_valid[g] ? owner_cfg_end[selected_q][g] : '0;
-            assign cfg_native_tag[g] = bound_cfg_valid[g] ? owner_cfg_tag[selected_q][g] : '0;
+            assign cfg_native_base[g] = bound_cfg_valid[g] ? selected_cfg_base[g] : '0;
+            assign cfg_native_end[g] = bound_cfg_valid[g] ? selected_cfg_end[g] : '0;
+            assign cfg_native_tag[g] = bound_cfg_valid[g] ? selected_cfg_tag[g] : '0;
             assign client_rsp_op[g] = client_rsp_valid[g] ? raw_client_op[g] : '0;
             assign client_rsp_tag[g] = client_rsp_valid[g] ? raw_client_tag[g] : '0;
             assign client_rsp_data[g] = client_rsp_valid[g] ? raw_client_data[g] : '0;
