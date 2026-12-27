@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import resource
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -21,8 +22,15 @@ TOP = "VX_de_gzip"
 CPP = HERE / "tb_dxa_int8_gzip.cpp"
 RTL = tuple("hw/rtl/de/VX_de_" + suffix + ".sv" for suffix in ("lz_parser", "deflate_parser", "top", "gzip"))
 sys.path.insert(0, str(HERE))
-from dxa_int8_cases import check_packed, check_tail, directed, need, random_cases, sha, smoke
-from run_de_gzip import VERILATOR_TOOL_SHA256, digest
+# -B still reads old caches. No bytecode cache can exist under a regular file.
+previous_cache, previous_write = sys.pycache_prefix, sys.dont_write_bytecode
+try:
+    sys.pycache_prefix = str(Path(__file__).resolve())
+    sys.dont_write_bytecode = True
+    from dxa_int8_cases import check_member, check_packed, directed, need, random_cases, sha, smoke
+    from run_de_gzip import VERILATOR_TOOL_SHA256, digest
+finally:
+    sys.pycache_prefix, sys.dont_write_bytecode = previous_cache, previous_write
 
 
 def corpus(path, *, tail=False):
@@ -52,13 +60,13 @@ def corpus(path, *, tail=False):
             check_packed(case, origin, image)
             for codec in codecs:
                 member = gzip_member(image, codec)
+                blocks = tuple(check_member(image, member, codec))
                 append(member, image, 0, (case.name, origin, codec))
                 if case.name == "fixed-repeat" and codec == "fixed":
                     small = member, image
                 if case.name == "columns" and codec == "stored":
                     large = member, image
                 if codec == "tail":
-                    blocks = tuple(check_tail(image, member))
                     forms.add(blocks)
                     if len(blocks) == 2:
                         mixed = member, image
@@ -117,12 +125,23 @@ def verify_inputs(obj, command, expected):
     return digest(manifest)
 
 
+def check_launcher(path, contract, table):
+    need(digest(table) == contract["host_roles_sha256"], "client host role table changed")
+    roles = runpy.run_path(str(table))
+    pins = {str(Path(k).relative_to("verilator")): v for k, v in VERILATOR_TOOL_SHA256.items()}
+    need(pins == roles["VERILATOR_INPUTS"] == contract["verilator_inputs"], "Verilator input sets differ")
+    need(digest(path) == roles["VERILATOR_WRAPPER"], "unpinned Verilator launcher")
+    return roles["VERILATOR_VERSION"]
+
+
 def run(args, receipt):
     from dxa_gemm.model import CONTRACT
     from dxa_process import run_logged
     out = args.out
     obj = out / "obj"
     ver = args.verilator
+    table = ROOT / "sw/common/dxa_cold_product.py"
+    pinned_version = check_launcher(ver, CONTRACT, table)
     expected = {ROOT / role: dict(CONTRACT["manifest"]["rows"])[role] for role in RTL}
     expected.update({ver.parents[1] / Path(path).relative_to("verilator"): h
                      for path, h in VERILATOR_TOOL_SHA256.items()})
@@ -130,7 +149,7 @@ def run(args, receipt):
     head, tree = subprocess.check_output([*git, "rev-parse", "HEAD", "HEAD^{tree}"], text=True).splitlines()
     receipt.update(source_head=head, source_tree=tree,
                    dirty=bool(subprocess.check_output([*git, "status", "--porcelain", "-uall"])))
-    sources = {path: digest(path) for path in (ver, CPP, Path(__file__), HERE / "dxa_int8_cases.py",
+    sources = {path: digest(path) for path in (ver, table, CPP, Path(__file__), HERE / "dxa_int8_cases.py",
                                               HERE / "run_de_gzip.py", args.tool,
                                               Path("/usr/bin/make"), Path("/usr/bin/g++").resolve())}
     need(all(digest(path) == h for path, h in expected.items()), "unpinned decoder RTL or Verilator inputs")
@@ -156,7 +175,7 @@ def run(args, receipt):
         return log.read_bytes()
 
     version = step("version", [ver, "--version"], 10)
-    need(version.startswith(b"Verilator 5.050 "), "expected pinned Verilator 5.050")
+    need(version == pinned_version, "expected pinned Verilator 5.050")
     command = list(map(str, [ver, "--assert", "-DASSERTIONS", "-Wall", "--top-module", TOP,
                              "--cc", "--exe", "--output-split", "0", "--Mdir", obj,
                              "-CFLAGS", "-std=c++17", *(ROOT / name for name in RTL), CPP]))

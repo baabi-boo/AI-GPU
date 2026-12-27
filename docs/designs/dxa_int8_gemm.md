@@ -151,6 +151,12 @@ two-mode test retains 468 members per schedule. In the configured
 build directory the equivalent extended leaf command is
 `make -j1 wave16-dxa-int8-gemm-gzip-tail W16_VERILATOR="$VERILATOR"`.
 
+The standalone leaf driver checks the exact 5.050 launcher, version
+and translation inputs against the client source contract. Exercise
+its host-only stale-cache and wrong-launcher controls with
+`python3 -I -S -B "$SRC/hw/dv/hbm_de/test_dxa_int8_gzip_loading.py"`.
+This command does not start a simulator.
+
 ## Run a matrix
 
 ```sh

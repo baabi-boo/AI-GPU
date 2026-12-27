@@ -4571,6 +4571,7 @@ wave16-dxa-int8-gemm-test $(W16_DXA_MODEL_CHECKS): wave16-dxa-int8-gemm
 	  --tool "$(CURDIR)/dxa-int8-gemm" --out "$$out/results" "$$@"
 
 $(W16_DXA_GZIP_CHECKS): wave16-dxa-int8-gemm
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_int8_gzip_loading.py"
 	@set -eu; out=$$(mktemp -d "$(CURDIR)/$@.XXXXXX"); \
 	exec python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_int8_gzip.py" \
 	  --tool "$(CURDIR)/dxa-int8-gemm" --verilator "$(W16_VERILATOR)" --out "$$out/results" \
