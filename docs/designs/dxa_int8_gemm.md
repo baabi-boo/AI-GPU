@@ -230,9 +230,16 @@ revokes the second read grant while retaining the write grant and
 allocation. In source-window mode both source grants remain installed.
 The failed process must end before a fresh reset.
 
-Smoke includes independent compact and legacy replays, CRC rejection,
-a late held-host fault where the selected model allows it, and failures
-in the middle and final pairs of an uneven workload. The extended run
+Smoke compares the compact replay against all ordinary records of the
+audited run. The five optional pin records are absent from compact
+mode. The legacy `--binary-result` replay returns exactly the first
+64 bytes of payload and still pays boot rearm and the second lease.
+Its second lease is live. There is no second import or host payment.
+Odd workloads use the checked two-record padding policy.
+
+Smoke also covers a corrupted second CRC, a late held-host fault
+where the selected model allows it, and failures in the middle and
+final pairs of an uneven workload. The extended run
 adds signed limits, basis vectors, cancellation, tail lanes and fresh
 deterministic random cases. It also challenges model admission using
 private copies of the receipt, logs and executable. Controls include

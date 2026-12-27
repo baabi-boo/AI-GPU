@@ -296,8 +296,39 @@ def _host_column_swap(args, evidence, case, model, identities):
     evidence["host_perturbation"] = mutation
 
 
+def _direct_events(name, actual, audited):
+    shared = {"PAYLOAD", "IMPORT", "LEASE_CLOSE", "SOURCE_CLOSE", "BOOT_REARM", "SECOND_LEASE"}
+    pins = {"SECOND_RESULT_WRITE_PHY", "SECOND_VERIFY_INSTALL", "SECOND_VERIFY_REVOKE",
+            "SECOND_VERIFY_PHY", "SECOND_HOST_DATA"}
+    need(all(actual.get(key) == audited[key] for key in shared),
+         name+" first payment or second setup changed")
+    sim = actual["SIM"]
+    need(sim["media_idle"] == "1" and sim["undrained"] == sim["timed_out"] == "0"
+         and actual["PAYLOAD"]["paid"] == "1", name+" terminal")
+    if name == "binary":
+        need(actual.keys() == shared | {"SIM"} and sim["outcome"] == "complete"
+             and sim["verified_bytes"] == "64" and sim["write_closed"] == "1"
+             and actual["BOOT_REARM"]["paid"] == actual["SECOND_LEASE"]["live"] == "1",
+             "legacy binary mode changed its lifecycle")
+    elif name == "compact":
+        need(sim["outcome"] == "complete" and "SECOND_HOST" in actual
+             and actual == {k: v for k, v in audited.items() if k not in pins},
+             "compact payment differs from the audited replay")
+    elif name == "late-host":
+        host = actual["SECOND_HOST"]
+        need(sim["outcome"] == "protocol_fault" and host["held"] == "11"
+             and host["probe"] == host["paid"] == host["fault_retired"] == "1", name+" revocation")
+    else:
+        source = actual["SECOND_IMPORT"]
+        need(name == "bad-crc" and sim["outcome"] == "device_failure"
+             and source["status"] == source["paid"] == "1" and source["tmem_paid"] == source["write_mask"] == "0"
+             and actual["SECOND_HOST"]["paid"] == "0" and "SECOND_READ_FAILURE" not in actual,
+             name+" CRC containment")
+
+
 def _direct(args, evidence, model, first):
     reference = (first / "stdout.bin").read_bytes()
+    audited = _fields((first / "stderr.log").read_bytes())
     options = ["--framed-results", "--codec", "gzip", "--second-gzip-input", "second.gz", *model.profile.options()]
     controls = [("compact", options, 0, reference),
                 ("binary", ["--binary-result", "--codec", "gzip"], 0, reference[44:108]),
@@ -320,24 +351,11 @@ def _direct(args, evidence, model, first):
         need(child.exit_code == status and child.stdout == expected and not child.failure,
              f"{name}: unexpected direct run ({child.exit_code}, {child.failure}, {len(child.stdout)} bytes)")
         events = _fields(child.stderr)
-        sim = events["SIM"]
-        need(sim["media_idle"] == "1" and sim["undrained"] == sim["timed_out"] == "0"
-             and events["PAYLOAD"]["paid"] == "1", name+" terminal")
-        if status == 0:
-            need(sim["outcome"] == "complete" and
-                 (("SECOND_HOST" in events) is (name == "compact")), name+" host mode")
-        elif name == "late-host":
-            host = events["SECOND_HOST"]
-            need(sim["outcome"] == "protocol_fault" and host["held"] == "11"
-                 and host["probe"] == host["paid"] == host["fault_retired"] == "1", name+" revocation")
-        else:
-            source = events["SECOND_IMPORT"]
-            need(sim["outcome"] == "device_failure" and source["status"] == source["paid"] == "1"
-                 and source["tmem_paid"] == source["write_mask"] == "0" and events["SECOND_HOST"]["paid"] == "0",
-                 name+" CRC containment")
+        _direct_events(name, events, audited)
         evidence["direct"].append(dict(name=name, argv=child.argv, exit_code=child.exit_code,
                                        stdout_bytes=len(child.stdout), stdout_sha256=sha(child.stdout),
-                                       stderr_sha256=sha(child.stderr), elapsed_ns=child.elapsed_ns, sim=sim))
+                                       stderr_sha256=sha(child.stderr), elapsed_ns=child.elapsed_ns,
+                                       sim=events["SIM"], records=sorted(events)))
 
 
 def _mutations(path, profile, failed):
