@@ -34,6 +34,7 @@ HOST_SHA256 = sha(HOST_PATH)
 HOST_ROLES = runpy.run_path(str(HOST_PATH))
 SOURCES = tuple(ROOT / path for path in HOST_ROLES["CPP_UNITS"])
 PROFILES = {"strict": 900, "serial-extended": 1350}
+CASE_LIMIT = 90
 FEATURES = ("paid_lease_retire paid_source_retire paid_boot_rearm second_stock_lease second_import "
             "second_readback second_compute second_writeback second_result_readback second_result_auth "
             "second_result_write second_result_verify second_result_write_close second_host_result "
@@ -59,6 +60,23 @@ def receipt(path):
 def equal(left, right):
     # Python normally equates True and 1 in maps.
     return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
+
+
+def within_limit(elapsed_ns, seconds):
+    return type(elapsed_ns) is int and 0 < elapsed_ns <= seconds * 1_000_000_000
+
+
+def pinned_frontend(ver, version):
+    """Check the installation against the source pins without running the wrapper."""
+    need(ver.name == "verilator" and ver.parent.name == "bin" and os.access(ver, os.X_OK)
+         and version == HOST_ROLES["VERILATOR_VERSION"] and sha(ver) == HOST_ROLES["VERILATOR_WRAPPER"],
+         "expected the pinned Verilator wrapper and exact version")
+    inputs = {}
+    for role, expected in HOST_ROLES["VERILATOR_INPUTS"].items():
+        path = ver.parent.parent / role
+        need(sha(path) == expected, "changed pinned Verilator input: " + role)
+        inputs[str(path)] = expected
+    return inputs
 
 
 def roles(paths):
@@ -122,20 +140,47 @@ def inspect_generated(directory, commands, opens):
             invocation.append(shlex.split(line))
     need(observed == opens and invocation == [["C", " ".join(commands["product-translate"][1:])]],
          "generated source records disagree with exact opens or literal invocation")
-    members = {}
-    for label in ("model-members", "runtime-members"):
-        argv = commands[label]
+    return inspect_archives(directory, commands)
+
+
+def inspect_archives(directory, commands):
+    obj = directory / "obj"
+    include = Path(commands["verilator-version"][0]).parents[1] / "share/verilator/include"
+    classes = bounded(obj / (MODEL + "_classes.mk"), 4 << 20).decode()
+    expected = HOST_ROLES["split_objects"](classes, MODEL)
+    members, identities = {}, set()
+    for label in ("model", "runtime"):
+        argv = commands[label + "-members"]
         with regular(directory / argv[-1]).open("rb") as archive:
             need(archive.read(8) == b"!<thin>\n", "expected the split thin archive")
-        listing = bounded(directory / (label + ".log"), 4 << 20)
-        need(listing and subprocess.check_output(argv, cwd=directory, timeout=30) == listing,
+        listing = bounded(directory / (label + "-members.log"), 4 << 20)
+        need(listing == "".join(name + "\n" for name in expected[label]).encode(),
+             label + " archive members differ from generated classes")
+        need(subprocess.check_output(argv, cwd=directory, timeout=30) == listing,
              "archive contents differ from retained inventory")
-        for name in listing.decode().splitlines():
+        for name in expected[label]:
             obj_file = regular(directory / name)
+            stat_info = obj_file.stat()
+            identity = (stat_info.st_dev, stat_info.st_ino)
             need(obj_file.parent == obj and obj_file.suffix == ".o" and name not in members
-                 and name == str(obj_file.relative_to(directory)), "invalid linked object")
-            members[name] = sha(obj_file.with_suffix(".d"))
+                 and name == str(obj_file.relative_to(directory)) and identity not in identities,
+                 "invalid or aliased linked object")
+            identities.add(identity)
+            with obj_file.open("rb") as stream:
+                need(stream.read(4) == b"\x7fELF", "missing linked object: " + name)
+            dependency = obj_file.with_suffix(".d")
+            target, source, *_ = bounded(dependency, 4 << 20).decode().replace("\\\n", " ").split()
+            unit = obj_file.with_suffix(".cpp").name
+            need(target == obj_file.name + ":" and source == (unit if label == "model" else str(include / unit)),
+                 "wrong dependency ownership: " + name)
+            members[name] = sha(dependency)
     return members
+
+
+def linkage_digest(directory, members):
+    """Include each object payload, since a thin archive records paths only."""
+    names = [*members, *(p.stem + ".o" for p in SOURCES), "obj/" + MODEL + "__ALL.a", "obj/libverilated.a"]
+    return digest("".join(f"{sha(directory / name)}  {name}\n" for name in sorted(names)).encode())
 
 
 def inspect_build(binary, record, ident, active):
@@ -151,7 +196,7 @@ def inspect_build(binary, record, ident, active):
     need(profile in PROFILES, "invalid serial build profile")
     ver = regular(Path(stages["verilator-version"]["argv"][0]))
     version = bounded(directory / "verilator-version.log", 4096)
-    need(ver.name == "verilator" and version.startswith(b"Verilator 5.050 "), "expected pinned Verilator")
+    tool_inputs = pinned_frontend(ver, version)
     include = (ver.parent / "../share/verilator/include").resolve(strict=True)
     cfg_arg = stages["product-translate"]["argv"][14]
     cfg = Path(cfg_arg.removeprefix("-I")).parent
@@ -171,9 +216,9 @@ def inspect_build(binary, record, ident, active):
          and digest(("\n".join(roster) + "\n").encode()) == (ORDER_SHA if active else PREV["ROLE_SHA"]),
          "wrong ordered product manifest")
     opens = {str(ROOT / name): want for name, want in table}
-    for path in (ROOT / "hw/rtl/VX_scope.vh", ROOT / "hw/rtl/VX_platform.vh", ROOT / "hw/unittest/verilator.vlt.in",
-                 ver.with_name("verilator_bin"), include / "verilated_std.sv", include / "verilated_std_waiver.vlt"):
+    for path in (ROOT / "hw/rtl/VX_scope.vh", ROOT / "hw/rtl/VX_platform.vh", ROOT / "hw/unittest/verilator.vlt.in"):
         opens[str(path)] = sha(path)
+    opens.update(tool_inputs)
     expected = recipe(directory, (ver, cfg), include, features, roster)
     need(set(stages) == set(expected) and sha(directory / "split-no-pch.mk") == SPLIT_SHA,
          "wrong build stages or split recipe")
@@ -182,9 +227,11 @@ def inspect_build(binary, record, ident, active):
     for name, argv in expected.items():
         stage = stages[name]
         log = regular(directory / (name + ".log"))
+        limit = limits.get(name, 180)
         need(log.stat().st_size <= 32 << 20 and all(type(stage[key]) is int and stage[key] > 0 for key in metrics)
+             and within_limit(stage["elapsed_ns"], limit)
              and equal(stage, dict(argv=argv, exit_code=0, output_sha256=sha(log),
-                                   timeout_seconds=limits.get(name, 180), **{k: stage[k] for k in metrics})),
+                                   timeout_seconds=limit, **{k: stage[k] for k in metrics})),
              "wrong invocation, status or build log: " + name)
     need(not re.search(rb"(?im)^\s*%(?:warning|error)", bounded(directory / "product-translate.log", 32 << 20)),
          "unresolved product translation diagnostics")
@@ -205,6 +252,7 @@ def inspect_build(binary, record, ident, active):
     return dict(elf_sha256=data["elf_sha256"], build_sha256=sha(record), profile=profile,
                 configured_sha256=sha(cfg / "config.mk"), tool_sha256=sha(ver.with_name("verilator_bin")),
                 generated_sha256=sha(directory / "obj" / (MODEL + "__verFiles.dat")),
+                linkage_sha256=linkage_digest(directory, data["model_members"]),
                 roles=len(roster), opens=len(opens), members=len(data["model_members"]))
 
 
@@ -621,7 +669,7 @@ def collect(on, off, out, bound, saved=None):
                 (out / "failure.json").write_text(json.dumps(failed, indent=2) + "\n")
                 raise
         elapsed = saved["cases"][name]["elapsed_ns"]
-        need(type(elapsed) is int and elapsed > 0 and name not in cases, "invalid retained case timing or name")
+        need(within_limit(elapsed, CASE_LIMIT) and name not in cases, "invalid retained case timing or name")
         stdout = bounded(out / (name + ".output"), 65536)
         stderr = bounded(out / (name + ".log"), 65536)
         need(not status or not stdout, name + ": retained failure leaked stdout")

@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Inert P247 evidence tests. No model is built, linked or executed."""
+
+from pathlib import Path
+import runpy
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECK = runpy.run_path(str(ROOT / "sim/common/dxa_cold_kpair/test_dxa_cold_kpair_second_read_failure.py"))
+MODEL = CHECK["MODEL"]
+
+
+class TestColdFailureIntegrity(unittest.TestCase):
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.ver = self.root / "bin/verilator"
+        self.commands = {"verilator-version": [str(self.ver), "--version"]}
+
+    def test_exact_tool_inputs_and_version(self):
+        table = CHECK["HOST_ROLES"]
+        self.ver.parent.mkdir()
+        self.ver.write_bytes(b"test wrapper, never executed")
+        self.ver.chmod(0o700)
+        tools = {}
+        for key in table["VERILATOR_INPUTS"]:
+            path = self.root / key
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_text(key)
+            tools[key] = CHECK["sha"](path)
+        self.assertEqual(len(tools), 3)
+        pin = CHECK["pinned_frontend"]
+        version = table["VERILATOR_VERSION"]
+        with mock.patch.dict(table, VERILATOR_INPUTS=tools, VERILATOR_WRAPPER=CHECK["sha"](self.ver)):
+            self.assertEqual(pin(self.ver, version), {str(self.root / key): sha for key, sha in tools.items()})
+            for bad in (b"Verilator 5.050 wrong\n", version + b"extra\n", version.rstrip()):
+                with self.assertRaisesRegex(ValueError, "exact version"):
+                    pin(self.ver, bad)
+            for key in tools:
+                path = self.root / key
+                path.write_text("changed")
+                with self.assertRaisesRegex(ValueError, "pinned Verilator input"):
+                    pin(self.ver, version)
+                path.write_text(key)
+            self.ver.write_bytes(b"other wrapper")
+            with self.assertRaisesRegex(ValueError, "pinned Verilator wrapper"):
+                pin(self.ver, version)
+
+    def test_elapsed_is_typed_and_bounded(self):
+        for limit in (CHECK["CASE_LIMIT"], 180, 230, *CHECK["PROFILES"].values()):
+            upper = limit * 1_000_000_000
+            for value in (1, upper):
+                self.assertTrue(CHECK["within_limit"](value, limit))
+            for value in (True, 1.0, None, -1, 0, upper + 1):
+                self.assertFalse(CHECK["within_limit"](value, limit))
+
+    def test_crossed_archives_and_dependency_aliases(self):
+        obj = self.root / "obj"
+        obj.mkdir()
+        model = (MODEL, MODEL + "__Syms__Slow")
+        runtime = ("verilated", "verilated_threads")
+        classes = obj / (MODEL + "_classes.mk")
+        classes.write_text(f"VM_CLASSES_FAST += {model[0]}\nVM_SUPPORT_FAST +=\nVM_CLASSES_SLOW +=\n"
+                           f"VM_SUPPORT_SLOW += {model[1]}\nVM_GLOBAL_FAST += {' '.join(runtime)}\nVM_GLOBAL_SLOW +=\n")
+        for name in model + runtime:
+            # Ordinary ELF files serve only as distinct, non-executed archive members.
+            (obj / (name + ".o")).write_bytes(Path("/usr/bin/true").read_bytes())
+            source = name + ".cpp"
+            if name in runtime:
+                source = str(self.root / "share/verilator/include" / source)
+            (obj / (name + ".d")).write_text(f"{name}.o: {source}\n")
+
+        def archive(label, roles):
+            path = "obj/" + (MODEL + "__ALL.a" if label == "model" else "libverilated.a")
+            (self.root / path).unlink(missing_ok=True)
+            cmd = ["/usr/bin/ar", "t", path]
+            self.commands[label + "-members"] = cmd
+            subprocess.run([cmd[0], "rcT", path, *("obj/" + name + ".o" for name in roles)],
+                           cwd=self.root, check=True)
+            (self.root / (label + "-members.log")).write_bytes(subprocess.check_output(cmd, cwd=self.root))
+
+        check = CHECK["inspect_archives"]
+        archive("model", model)
+        archive("runtime", runtime)
+        members = check(self.root, self.commands)
+        self.assertEqual(len(members), 4)
+        for role in CHECK["SOURCES"]:
+            (self.root / (role.stem + ".o")).write_text(role.stem)
+        baseline = CHECK["linkage_digest"](self.root, members)
+        with (obj / (MODEL + ".o")).open("ab") as stream:
+            stream.write(b"changed object")
+        self.assertEqual(check(self.root, self.commands), members)
+        self.assertNotEqual(CHECK["linkage_digest"](self.root, members), baseline)
+        for bad in (runtime[:1], runtime[::-1], runtime + model[1:]):
+            archive("runtime", bad)
+            with self.assertRaisesRegex(ValueError, "runtime archive members"):
+                check(self.root, self.commands)
+        archive("runtime", runtime)
+        archive("model", (model[0], runtime[0]))
+        with self.assertRaisesRegex(ValueError, "model archive members"):
+            check(self.root, self.commands)
+        archive("model", model)
+        dep = obj / (MODEL + ".d")
+        for text in (f"other.o: {MODEL}.cpp", f"{MODEL}.o: elsewhere/{MODEL}.cpp"):
+            dep.write_text(text)
+            with self.assertRaisesRegex(ValueError, "dependency ownership"):
+                check(self.root, self.commands)
+        dep.write_text(f"{MODEL}.o: {MODEL}.cpp")
+        runtime_dep = obj / "verilated.d"
+        content = runtime_dep.read_bytes()
+        runtime_dep.write_text("verilated.o: verilated.cpp")
+        with self.assertRaisesRegex(ValueError, "dependency ownership"):
+            check(self.root, self.commands)
+        runtime_dep.write_bytes(content)
+        alias = obj / (model[1] + ".o")
+        alias.unlink()
+        alias.hardlink_to(obj / (MODEL + ".o"))
+        with self.assertRaisesRegex(ValueError, "aliased linked object"):
+            check(self.root, self.commands)
+
+
+if __name__ == "__main__":
+    unittest.main()
