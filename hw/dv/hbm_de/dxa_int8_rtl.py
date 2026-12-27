@@ -405,13 +405,13 @@ def _mutations(path, profile, failed):
                           else line for line in lines)
         reject(changed.encode("ascii"), field)
 
-    def challenge(event, reason, **updates):
+    def challenge(event, reason, control=None, **updates):
         def line(row):
             return ("DXA_COLD_KPAIR_" + event + " " + " ".join(f"{k}={v}" for k, v in row.items()) + "\n").encode()
 
         original = records[event]
         reject(raw.replace(line(original), line(original | updates)), reason)
-        fields.append(reason)
+        fields.append(control or reason)
 
     challenge("SIM", "model cycles outside", cycles=1)
     if not failed:
@@ -429,6 +429,10 @@ def _mutations(path, profile, failed):
             if entry[1] == 0:
                 entry[3] ^= 128  # Same low-seven class, disable derivation and matching payments.
         challenge("SECOND_SOURCE_CFG", "outside runner sequence", trace=encode(cfg))
+        cfg = rows("SECOND_SOURCE_CFG")
+        for entry in cfg:
+            entry[3] ^= 3  # Offer 0xa2, 0xc2 with matching revokes and responses.
+        challenge("SECOND_SOURCE_CFG", "outside runner sequence", "skipped CFG candidate", trace=encode(cfg))
         name = "SECOND_SOURCE_GUARD"
         guard = rows(name)
         even = [r for r in guard if r[1] == 0]

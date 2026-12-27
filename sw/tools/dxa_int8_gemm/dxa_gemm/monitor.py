@@ -190,14 +190,16 @@ def _trace(event, width):
 
 
 def _permissions(rows, source, failed):
+    # The pinned runner tries (0xa0+i, 0xc0+i) in order. The first job paid
+    # install tag 0x9d and its 0xa0 revoke, so the first free pair uses i=1.
+    require([(r[1], r[3]) for r in rows[:2]] == [(0, 0xa1), (1, 0xc1)],
+            "source install tags outside runner sequence")
     classes = set()
-    tags = []
     for lane in (0, 1):
         edges = [r for r in rows if r[1] == lane]
         require(len(edges) == (2 if failed else 4), "missing or extra source permission edge")
         take, paid = edges[:2]
         tag = take[3]
-        tags.append(tag)
         require(tag <= 255 and source["install_cmd"] <= take[0] < paid[0] < source["install_paid"]
                 and take[2:] == (0, tag, 0, 1, 1, 0, 0x240, 0x300, 0)
                 and paid[2:] == (1, tag, 0, 0, 0, 0, 0, 0, 1), "unpaid read-only source install")
@@ -208,9 +210,6 @@ def _permissions(rows, source, failed):
             require(source["close_cmd"] <= take[0] < paid[0] < source["close_paid"]
                     and take[2:] == (0, disable, 0, 0, 0, 0, 0, 0, 0)
                     and paid[2:] == (1, disable, 1, 0, 0, 0, 0, 0, 4), "unpaid source disable")
-    # The runner offers paired install tags (0xa0+i, 0xc0+i) for i in [0, 32).
-    require(0xa0 <= tags[0] < 0xc0 and tags[1] == tags[0] + 0x20,
-            "source install tags outside runner sequence")
     require(len(classes) == 4 and classes.isdisjoint({0, 0x35, 0x08, 0x62, 0x55, 0x15, 0x75, 0x52}),
             "source permission tag aliases a reserved class")
     return classes
