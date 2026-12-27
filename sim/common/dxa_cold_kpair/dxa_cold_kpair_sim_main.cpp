@@ -67,6 +67,28 @@ void emit_second_source(std::FILE* stream,const sim::SecondSourceAudit& a) {
         static_cast<unsigned long long>(a.source_phy_paid));
 }
 #endif
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+void emit_second_read_failure(const sim::SecondReadFailureAudit& audit) {
+  if (!audit.sampled) {
+    return;
+  }
+  const auto& r = *audit.sampled;
+  std::fprintf(stderr, "DXA_COLD_KPAIR_SECOND_READ_FAILURE epoch=%u prepare_id=%u source_tag=%u "
+               "desc=%u write_tag=%u read_tag=%u dst=%llu op=%u read_status=%u installed=%u revoked=%u "
+               "cfg_owed=%u guard_owed=%u verify_owed=%u data_fenced=%u read_revoked=%u write_grant_live=%u "
+               "host_visible=%u tmem_live=%u reuse=%u reset_required=%u ownership_known=%u cleanup_fault=%u "
+               "verify_cycle=%u offer_cycle=%u paid_cycle=%u held=%u paid=%u timeout=%u quiet_tail_samples=%u\n",
+               unsigned(r.epoch), unsigned(r.prepare_id), unsigned(r.source_tag), unsigned(r.desc),
+               unsigned(r.write_tag), unsigned(r.read_tag), static_cast<unsigned long long>(r.destination),
+               unsigned(r.op), unsigned(r.read_status), unsigned(r.installed), unsigned(r.revoked),
+               unsigned(r.cfg_owed), unsigned(r.guard_owed), unsigned(r.verify_owed), unsigned(r.data_fenced),
+               unsigned(r.read_revoked), unsigned(r.write_grant_live), unsigned(r.host_visible),
+               unsigned(r.tmem_live), unsigned(r.reuse), unsigned(r.reset_required), unsigned(r.ownership_known),
+               unsigned(r.cleanup_fault), unsigned(audit.verify_cycle), unsigned(audit.offer_cycle),
+               unsigned(audit.paid_cycle), audit.held, unsigned(audit.paid), unsigned(audit.timed_out),
+               audit.quiet_tail_samples);
+}
+#endif
 } // namespace
 
 int main(int argc,char** argv) {
@@ -79,6 +101,9 @@ int main(int argc,char** argv) {
     bool stale_tmem_cookie=false, probe_tmem_booked=false;
     bool slot_audit=false;
     [[maybe_unused]] bool second_source_windows=false;
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    bool read_failure = false, deny_read_failure = false;
+#endif
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
     frame_check.codec=sim::configured_frame_codec();
@@ -93,6 +118,16 @@ int main(int argc,char** argv) {
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+        if (!read_failure && std::strcmp(token, "--second-read-failure") == 0) {
+            read_failure = true;
+            continue;
+        }
+        if (!deny_read_failure && std::strcmp(token, "--second-read-failure-deny-control") == 0) {
+            deny_read_failure = true;
+            continue;
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_IMPORT
 #ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
         if(!second_source_windows && std::strcmp(token,"--second-source-windows")==0) {
@@ -288,6 +323,16 @@ int main(int argc,char** argv) {
         return 1;
     }
 #endif
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    if (read_failure && (!second_source_windows || !second_input || !framed_results)) {
+        std::fputs("second read failure reporting requires paired source windows and framed results\n", stderr);
+        return 1;
+    }
+    if (deny_read_failure && (!read_failure || !inject_second_read)) {
+        std::fputs("denial control requires the paired failure report and injected second read error\n", stderr);
+        return 1;
+    }
+#endif
     std::ifstream in(argv[i],std::ios::binary);
     std::array<std::uint8_t,max_frame_bytes+1> frame{};
     if(!in.is_open()) {
@@ -341,6 +386,10 @@ int main(int argc,char** argv) {
             return 1;
         }
         second=sim::SecondImportCase{next_frame.data(),std::size_t(count),FrameCheck{},second_retired_tag,readback,compute,abort_compute,writeback,result_readback,authorize_result,write_result,verify_result,close_result_write,deliver_result,retire_tmem,second_source_windows};
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+        second->read_failure = read_failure;
+        second->deny_read_failure = deny_read_failure;
+#endif
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
         return 1;
@@ -641,6 +690,11 @@ int main(int argc,char** argv) {
     }
 #ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
     if(second_source_windows) emit_second_source(status_stream,result.second_source);
+#endif
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    if (read_failure) {
+        emit_second_read_failure(result.second_read_failure);
+    }
 #endif
     if(imported)
         std::fprintf(status_stream,"DXA_COLD_KPAIR_IMPORT status=%u de_status=%u gzip_status=%u tmem_paid=%u rows=%u\n",

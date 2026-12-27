@@ -2,6 +2,10 @@
 #ifndef AIGPU_DXA_COLD_KPAIR_SIM_RUNNER_H
 #define AIGPU_DXA_COLD_KPAIR_SIM_RUNNER_H
 
+#if defined(AIGPU_DXA_SECOND_READ_FAILURE) && !defined(AIGPU_DXA_SECOND_SOURCE_WINDOWS)
+#error "second read failure reporting requires paired source windows"
+#endif
+
 #include "experimental/dxa_cold_kpair_client.h"
 #include "../dxa_guarded/dxa_hbm_phy_media.h"
 #include "dxa_cold_kpair_second_tmem_evidence.h"
@@ -13,6 +17,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+#include <tuple>
+#endif
 
 namespace vortex::dxa::cold_kpair::sim {
 
@@ -50,6 +57,10 @@ struct SecondImportCase {
     bool deliver_result=false;
     bool retire_tmem=false;
     bool source_windows=false;
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    bool read_failure = false;
+    bool deny_read_failure = false;
+#endif
 };
 struct SecondImportReceipt {
     std::uint32_t epoch;
@@ -143,6 +154,33 @@ struct SecondVerifyCfgPayment {
     std::uint8_t status, tag;
     bool enable, allow_read, allow_write;
 };
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+struct SecondReadFailureReceipt {
+  std::uint32_t epoch, prepare_id;
+  std::uint8_t source_tag, desc, write_tag, read_tag;
+  std::uint64_t destination;
+  std::uint8_t op, read_status, installed, revoked, cfg_owed, guard_owed, verify_owed;
+  bool data_fenced, read_revoked, write_grant_live, host_visible, tmem_live;
+  bool reuse, reset_required, ownership_known, cleanup_fault;
+
+  auto fields() const {
+    return std::tie(epoch, prepare_id, source_tag, desc, write_tag, read_tag, destination,
+                    op, read_status, installed, revoked, cfg_owed, guard_owed, verify_owed,
+                    data_fenced, read_revoked, write_grant_live, host_visible, tmem_live,
+                    reuse, reset_required, ownership_known, cleanup_fault);
+  }
+  bool operator==(const SecondReadFailureReceipt& other) const {
+    return fields() == other.fields();
+  }
+};
+
+struct SecondReadFailureAudit {
+  std::optional<SecondReadFailureReceipt> sampled;
+  std::uint32_t verify_cycle = 0, offer_cycle = 0, paid_cycle = 0;
+  unsigned held = 0, quiet_tail_samples = 0;
+  bool paid = false, timed_out = false;
+};
+#endif
 struct SecondGuardedWriteCloseReceipt {
     std::uint32_t epoch, prepare_id;
     std::uint64_t base, end;
@@ -288,6 +326,9 @@ struct RunResult {
     bool second_tmem_retire_probe=false, second_tmem_retire_fault_retired=false;
 #ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
     SecondSourceAudit second_source{};
+#endif
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    SecondReadFailureAudit second_read_failure{};
 #endif
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
