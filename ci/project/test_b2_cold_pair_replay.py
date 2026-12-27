@@ -358,6 +358,70 @@ VM_GLOBAL_SLOW +=
                 with self.assertRaises(ValueError):
                     G["paid_transfer"](events, "unpaid")
 
+    def test_rehashed_pair_cannot_skip_intermediate_payments(self):
+        second = G["signed_result"](G["fixtures"]()[1])
+        rows = G["gzip"].decompress(G["fixtures"]()[1]).hex()
+
+        def record(**fields):
+            return {k: str(v) for k, v in fields.items()}
+
+        def paid(**fields):
+            return record(accepted=1, paid=1, held=11, epoch=367038514, timeout=0, **fields)
+
+        def result(**fields):
+            return paid(desc=36, prepare_id=506072043, **fields)
+
+        events = {
+            "SIM": record(prepare_held=11, boot_held=11, verify_held=11, verified_bytes=64, commands=23,
+                          cycles=1907, host_paid=16, phy_reads=35, phy_writes=8, phy_paid=43),
+            "IMPORT": record(status=0, de_status=0, gzip_status=0, tmem_paid=3, rows=3),
+            "SECOND_IMPORT": paid(tag=163, status=0, lease_live=1, tmem_paid=3, write_mask=65535),
+            "SECOND_READBACK": paid(prepare_id=506072043, status=0, tag=64, stock_paid=3, corrected=0, rows=rows),
+            "SECOND_WRITEBACK": paid(desc=36, status=0, st_paid=1, st_status=0, mask=255, tile=second.hex()),
+            "SECOND_RESULT_READBACK": result(tag=82, status=0, ld_paid=1, ld_status=0, ce=0, ue=0, row=second.hex()),
+            "SECOND_RESULT_AUTH": result(tag=181, status=0, cfg_paid=1, cfg_status=0),
+            "SECOND_RESULT_WRITE": result(tag=98, dst=832, status=0, write_paid=1, write_status=0, primary_commits=1,
+                                          second_accepted=1, second_commits=1, second_errors=0),
+            "SECOND_RESULT_VERIFY": result(write_tag=98, read_tag=85, status=0, corrected=0),
+        }
+        argv = ["--second-result-verify"]
+        check = G["paired_work"]
+        check(events, "fresh", argv, 0, second)
+        for role, field, bad in (
+                ("IMPORT", "tmem_paid", "0"), ("SECOND_IMPORT", "tag", "35"),
+                ("SECOND_IMPORT", "write_mask", "0"), ("SECOND_READBACK", "rows", "00"*128),
+                ("SECOND_READBACK", "paid", "0"), ("SECOND_WRITEBACK", "st_paid", "0"),
+                ("SECOND_WRITEBACK", "tile", "00"*64), ("SECOND_RESULT_AUTH", "cfg_paid", "0"),
+                ("SECOND_RESULT_READBACK", "tag", "210"), ("SECOND_RESULT_WRITE", "timeout", "1"),
+                ("SIM", "host_paid", "0"), ("SIM", "verified_bytes", "0")):
+            with self.subTest(role=role, field=field), mock.patch.dict(events[role], {field: bad}):
+                with self.assertRaises(ValueError):
+                    check(events, "fresh", argv, 0, second)
+        for missing in events.keys() - {"SIM"}:
+            incomplete = events.copy()
+            del incomplete[missing]
+            with self.assertRaises(ValueError):
+                check(incomplete, "fresh", argv, 0, second)
+        with self.assertRaisesRegex(ValueError, "host trace"):
+            check(events | {"SECOND_HOST": {"paid": "1"}}, "fresh", argv, 0, second)
+
+        # A paid write error is one extra completion without a committed beat.
+        events["SIM"].update(record(verified_bytes=0, commands=22, host_paid=15,
+                                    phy_reads=34, phy_writes=7, phy_paid=42))
+        events["SECOND_RESULT_WRITE"].update(record(status=1, write_status=5, second_commits=0, second_errors=1))
+        events["SECOND_RESULT_VERIFY"] = record(accepted=0, paid=0)
+        check(events, "write_media_error", argv + ["--fail-second-result-write"], 2, second)
+        events["SIM"]["phy_paid"] = "41"
+        with self.assertRaisesRegex(ValueError, "pair totals"):
+            check(events, "write_media_error", argv + ["--fail-second-result-write"], 2, second)
+
+    def test_oversized_retained_stream_rejected_at_first_read(self):
+        path = self.root / "case.log"
+        with path.open("wb") as stream:
+            stream.truncate(65537)
+        with self.assertRaisesRegex(ValueError, "oversized raw case"):
+            G["raw_case"](path)
+
     def test_quarantine_is_an_optional_successor(self):
         self.assertEqual([step.number for step in G["SEQUENCE"]], [242, 243, 244, 245, 246, 247])
         last = G["FAILURE"]

@@ -562,10 +562,89 @@ def paid_transfer(events, case):
             f"missing paid second write or wrong generation: {case}")
 
 
+def paired_work(events, case, argv, code, second):
+    """Check paid work up to the actual stop point, including a failed import or write."""
+    def expect(role, **fields):
+        row = events.get(role, {})
+        for key, value in fields.items():
+            require(row.get(key) == str(value), f"wrong {role}.{key}: {case}")
+
+    total = events["SIM"]
+    expect("SIM", prepare_held=11, boot_held=11, verify_held=11, verified_bytes=0 if code else 64)
+    # phy_writes counts committed beats. The injected write error also
+    # consumes a PHY response without committing another beat.
+    uncommitted = int("--fail-second-result-write" in argv)
+    require(int(total["commands"]) == int(total["host_paid"]) + 7
+            and int(total["phy_paid"]) == int(total["phy_reads"]) + int(total["phy_writes"]) + uncommitted
+            and int(total["cycles"]) >= int(total["phy_paid"]) > 0
+            and all(event.get("timeout", "0") == "0" for event in events.values()),
+            f"inconsistent pair totals or timeout: {case}")
+    expect("IMPORT", status=0, de_status=0, gzip_status=0, tmem_paid=3, rows=3)
+    host = "--second-result-host" in argv or "--second-tmem-lease-retire" in argv
+    require(("SECOND_HOST" in events) == host
+            and ("SECOND_HOST_DATA" in events) == ("--audit-second-host-pins" in argv),
+            f"unexpected host trace: {case}")
+    phases = ("SECOND_IMPORT", "SECOND_READBACK", "SECOND_WRITEBACK",
+              "SECOND_RESULT_READBACK", "SECOND_RESULT_AUTH", "SECOND_RESULT_WRITE")
+
+    def inactive(start):
+        for role in phases[start:]:
+            expect(role, accepted=0, paid=0, held=0, status=0)
+        expect("SECOND_RESULT_WRITE", second_commits=0, second_accepted=0, write_paid=0)
+
+    if "--second-retired-tag-control" in argv:
+        inactive(0)
+        return
+    paid = dict(accepted=1, paid=1, held=11, epoch=367038514, timeout=0)
+    bad_crc = case.endswith("bad_crc")
+    expect("SECOND_IMPORT", **paid, tag=163, status=int(bad_crc), lease_live=1,
+           tmem_paid=0 if bad_crc else 3, write_mask=0 if bad_crc else 65535)
+    if bad_crc:
+        inactive(1)
+        return
+    expect("SECOND_READBACK", **paid, prepare_id=506072043, status=0, tag=64, stock_paid=3, corrected=0,
+           rows=gzip.decompress(fixtures()[1]).hex())
+    if "--second-compute-abort-control" in argv:
+        expect("SECOND_WRITEBACK_CANCEL", epoch=367038514, desc=36, status=2, held=11,
+               abort_accepted=1, fault_canceled=0, native_commits=0)
+        expect("SECOND_WRITEBACK", accepted=1, paid=0, st_paid=0, mask=0, tile="")
+        inactive(3)
+        return
+    expect("SECOND_WRITEBACK", **paid, desc=36, status=0, st_paid=1, st_status=0, mask=255, tile=second.hex())
+    result = dict(paid, desc=36, prepare_id=506072043)
+    expect("SECOND_RESULT_READBACK", **result, status=0, tag=82, ld_paid=1, ld_status=0, ce=0, ue=0,
+           row=second.hex())
+    expect("SECOND_RESULT_AUTH", **result, tag=181, status=0, cfg_paid=1, cfg_status=0)
+    write_error = "--fail-second-result-write" in argv
+    read_error = "--fail-second-result-read" in argv
+    expect("SECOND_RESULT_WRITE", **result, tag=98, dst=832, status=int(write_error), write_paid=1,
+           write_status=5 if write_error else 0, primary_commits=1, second_accepted=1,
+           second_commits=int(not write_error), second_errors=int(write_error or read_error))
+    if not code or read_error:
+        # A completed read, including a paid error, accounts for exactly
+        # one more host command than a write-only run. Close and retirement
+        # are downstream of successful verification.
+        windows = int("--second-source-windows" in argv)
+        retire = int("--second-tmem-lease-retire" in argv)
+        verify = int("--second-result-write" not in argv)
+        close = int(host or "--second-result-write-close" in argv)
+        commands = 22 + verify + windows + (0 if read_error else close + int(host) + retire + windows)
+        expect("SIM", commands=commands, host_paid=commands - 7, phy_reads=34 + verify, phy_writes=8)
+        if verify:
+            expect("SECOND_RESULT_VERIFY", **result, write_tag=98, read_tag=85, status=int(read_error), corrected=0)
+
+
+def raw_case(path):
+    with regular(path).open("rb") as stream:
+        data = stream.read(65537)
+    require(len(data) <= 65536, f"oversized raw case: {path.name}")
+    return data
+
+
 def check_payload(case, record, code, output, log, first, second):
     argv = record["argv"]
     raw, framed = "--binary-result" in argv, "--framed-results" in argv
-    data, diagnostics = output.read_bytes(), log.read_bytes()
+    data, diagnostics = raw_case(output), raw_case(log)
     if code:
         require(not data, f"result leaked on failure: {case}")
     if case in REFUSED or case == "compiled_off_refuses_source_windows":
@@ -603,6 +682,7 @@ def check_payload(case, record, code, output, log, first, second):
     if "--second-gzip-input" not in argv:
         return
     require("SECOND_RESULT_WRITE" in events, f"missing second transfer evidence: {case}")
+    paired_work(events, case, argv, code, second)
     read_error = "--fail-second-result-read" in argv
     if not code or read_error:
         paid_transfer(events, case)
@@ -674,7 +754,7 @@ def check_cases(run, stage, previous):
         if stage.number == 244:
             expected["bad-crc.input"] = corrupt
     for name, content in expected.items():
-        require(regular(work / name).read_bytes() == content, f"wrong fixture: {name}")
+        require(raw_case(work / name) == content, f"wrong fixture: {name}")
     first_cpu, second_cpu = signed_result(first), signed_result(second)
     names = set(expected)
     for case, wanted in stage.cases.items():
@@ -684,6 +764,8 @@ def check_cases(run, stage, previous):
         names.update((output.name, log.name))
         argv = case_command(stage, case, run, previous)
         code = record["code" if stage.number == 244 else "exit_code"]
+        require(output.stat().st_size <= 65536 and log.stat().st_size <= 65536,
+                f"oversized retained stream: {case}")
         require(argv == record["argv"]
                 and type(code) is int and code == wanted and sha(output) == record["stdout_sha256"]
                 and sha(log) == record["status_sha256" if stage.number == 242 else "stderr_sha256"],
@@ -699,11 +781,11 @@ def check_cases(run, stage, previous):
                                  ("close_without_second_input", b"second import controls require --second-gzip-input\n"),
                                  ("binary_close_disabled", WINDOW["USAGE"])):
             names.update((stem + ".log", stem + ".output"))
-            require(not regular(work / (stem + ".output")).read_bytes()
-                    and regular(work / (stem + ".log")).read_bytes() == diagnostic,
+            require(not raw_case(work / (stem + ".output"))
+                    and raw_case(work / (stem + ".log")) == diagnostic,
                     f"unexpected CLI startup: {stem}")
     if stage.number == 246:
-        evidence = {key: WINDOW["clean_evidence"]((work / (key + ".log")).read_bytes(), second,
+        evidence = {key: WINDOW["clean_evidence"](raw_case(work / (key + ".log")), second,
                                                  RETIRE["exact_stock_trace"])
                     for key in ("paired_frame", "first_raw_with_pair")}
         evidence["result_read_media_error"] = WINDOW["read_media_evidence"](
