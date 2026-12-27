@@ -51,7 +51,7 @@ PATH_FILTERS = {
     ".github/ISSUE_TEMPLATE/**",
     ".github/pull_request_template.md", "ci/project/**", "ci/gen_config.py", "python/**",
     "setup.py", "pyproject.toml", "MANIFEST.in", "sw/runtime/ai/**", "sw/runtime/common/**",
-    "sw/runtime/include/**", "sw/common/ai_matmul*.h", "sw/kernel/ai/**",
+    "sw/runtime/include/**", "sw/common/ai_matmul*.h", "sw/common/dxa_process.py", "sw/kernel/ai/**",
     "tests/regression/ai_matmul/**", "tests/regression/ai_mlp/**",
     "tests/regression/ai_bench_common/**", "tests/regression/ai_bench_matmul/**",
     "tests/regression/ai_bench_mlp/**", "tests/regression/ai_workspace/**",
