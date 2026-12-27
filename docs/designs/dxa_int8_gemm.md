@@ -73,7 +73,11 @@ make -j1 wave16-dxa-int8-gemm-compare W16_DXA_MODEL="$ELF"
 ```
 
 The smoke target requires the actual ELF with its original adjacent
-`build-receipt.json` and ten build logs. The client checks the ELF digest,
+`build-receipt.json` and ten build logs. Any adjacent `build-failure.json`
+entry, even a dangling symlink, makes the build ineligible. The client
+checks for it at admission, after model use and just before renaming C.
+Use a fresh successful build if the two markers conflict.
+The client checks the ELF digest,
 feature chain, ordered RTL roles, source hashes, implicit inputs, tool
 identity and build-stage results. It reconstructs the ten recorded
 argument lists, including the Verilator options, split build recipe,

@@ -292,9 +292,19 @@ def check_commands(directory, commands, profile):
     return version.decode("ascii").strip()
 
 
+def require_no_failure_marker(directory):
+    marker = directory / "build-failure.json"
+    try:
+        marker.lstat()  # A dangling link is still an entry in this build.
+    except FileNotFoundError:
+        return
+    raise ValueError(f"model build failure marker present: {marker}")
+
+
 @contextmanager
 def open_model(path):
     require(path.name == "dxa-cold-kpair-sim", "provide the dxa-cold-kpair-sim ELF with its build receipt")
+    require_no_failure_marker(path.parent)
     raw = read_bytes(path.parent / "build-receipt.json", 4 << 20)
     rec = load_receipt(raw)
     try:
@@ -332,3 +342,4 @@ def open_model(path):
                         build_stages_elapsed_ns=sum(s["elapsed_ns"] for s in stages.values()),
                         build_peak_child_kib=max(s["peak_child_kib_so_far"] for s in stages.values()))
         yield Model(path, elf.fileno(), profile, data)
+        require_no_failure_marker(path.parent)

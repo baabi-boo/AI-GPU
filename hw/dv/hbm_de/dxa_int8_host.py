@@ -342,6 +342,15 @@ def _admission(directory):
         refusal("regular file", b=pipe)
         refusal("symlink", a=link)
         refusal("File exists", **{"trace-dir": used_trace})
+        failure = data / "build-failure.json"
+        for create in (failure.touch, lambda: failure.symlink_to(sidecar),
+                       lambda: failure.symlink_to("missing"), lambda: os.mkfifo(failure)):
+            create()
+            refusal("build failure marker")
+            failure.unlink()
+        failure.mkdir()
+        refusal("build failure marker")
+        failure.rmdir()
         refusal("build-receipt.json")
         for path in (a, b):
             initial = path.read_bytes()
@@ -367,6 +376,12 @@ def _publication(directory):
         _reject(lambda: publish(b"replacement", ready=failed_report), "report unavailable", OSError)
     need(destination.read_bytes() == b"keep prior C" and before.st_ino == destination.stat().st_ino,
          "report failure changed committed output")
+    failure = directory / "build-failure.json"
+    with cli._destination(destination, set(), model_build=directory) as publish:
+        _reject(lambda: publish(b"replacement", ready=failure.touch), "build failure marker")
+    failure.unlink()
+    need(destination.read_bytes() == b"keep prior C" and before.st_ino == destination.stat().st_ino,
+         "late build failure changed committed output")
     with cli._destination(destination, set()) as publish:
         destination.write_bytes(b"concurrent update")
         _reject(lambda: publish(b"replacement"), "destination changed")

@@ -19,7 +19,7 @@ import zlib
 
 from . import digest, require
 from .client import DeviceFailure, accounting, execute, operands
-from .model import ARCHIVE, CONTRACT, CPP_ORDER, STAGES, read_bytes
+from .model import ARCHIVE, CONTRACT, CPP_ORDER, STAGES, read_bytes, require_no_failure_marker
 from .reference import Mismatch, check_dense, generate
 from .tiles import Shape
 
@@ -96,7 +96,7 @@ def _stamp(path):
 
 
 @contextmanager
-def _destination(path, protected):
+def _destination(path, protected, *, model_build=None):
     require(path == path.resolve() and _disjoint(path, protected), f"overlap or unsafe path: {path}")
     previous = _stamp(path)
     with tempfile.TemporaryDirectory(dir=path.parent, ignore_cleanup_errors=True) as directory:
@@ -109,6 +109,8 @@ def _destination(path, protected):
             if ready is not None:
                 ready()
             require(_stamp(path) == previous and path == path.resolve(), f"destination changed: {path}")
+            if model_build is not None:
+                require_no_failure_marker(model_build)
             os.replace(stream.name, path)
             if ready is None:
                 previous = _stamp(path)
@@ -159,7 +161,7 @@ def _run(args, argv):
             shape = _dimensions(args)
             _isolate_inputs(args, model_files)
             require(args.encoding in ("stored", "fixed"), "choose gzip encoding stored or fixed")
-            with _destination(args.out, protected | {args.report}) as publish:
+            with _destination(args.out, protected | {args.report}, model_build=args.model.parent) as publish:
                 with _traces(args) as directory:
                     output = execute(args, shape, directory, report)
                 report.update(outcome="complete", output_sha256=digest(output), output_bytes=len(output),

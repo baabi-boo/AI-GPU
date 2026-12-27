@@ -531,6 +531,20 @@ def _receipt_controls(workspace, model):
                 need(reason in str(exc), f"wrong rejection for {label}: {exc!r}")
                 rejections.append(dict(control=label, reason=reason))
 
+        failure = directory / "build-failure.json"
+        failure.touch()
+        reject("failed-build", "build failure marker")
+        failure.unlink()
+        try:
+            with open_model(path):
+                failure.touch()
+        except ValueError as exc:
+            need("build failure marker" in str(exc) and failure.exists(), "wrong late marker rejection")
+            rejections.append(dict(control="late-failed-build", reason="build failure marker"))
+        else:
+            raise AssertionError("accepted a model with a late build failure marker")
+        failure.unlink()
+
         def field(label, reason, keys, value):
             changed = json.loads(raw)
             target = changed
