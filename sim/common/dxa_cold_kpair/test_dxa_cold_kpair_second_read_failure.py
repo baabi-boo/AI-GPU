@@ -283,7 +283,7 @@ def command(binary, first, second=None, mode=None, options=()):
 
 
 def stored_cases(on, off, first, second):
-    # The previous source proof replays the P245 command with one extra flag.
+    # Source-window evidence extends the retirement command by one flag.
     result = {}
     flags = ["--second-tmem-lease-retire", *AUDITS]
     for label, exe in (("on", on), ("off", off)):

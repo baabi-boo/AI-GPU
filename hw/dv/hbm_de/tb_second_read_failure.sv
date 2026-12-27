@@ -65,7 +65,11 @@ module tb_second_read_failure #(
     wire [2:0] source_revoke_status;
     wire source_revoke_fault_sample;
 
-    VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(ENABLE_FAILURE)) dut (.*);
+    VX_dxa_v2_second_read_failure_owner #(
+        .ENABLE_FAILURE (ENABLE_FAILURE)
+    ) dut (
+        .*
+    );
 
     int unsigned seed, rng, cases, payments, checks;
     logic [185:0] stalled;

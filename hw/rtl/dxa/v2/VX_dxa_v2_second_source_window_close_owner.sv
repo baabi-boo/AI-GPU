@@ -4,7 +4,7 @@
 // all earlier client/data handshakes passively. This owner can only issue
 // a canonical disable on each already-installed native CFG transport.
 module VX_dxa_v2_second_source_window_close_owner #(
-    parameter bit ENABLE_CLOSE = 1'b0,
+    parameter bit ENABLE_CLOSE        = 1'b0,
     parameter bit ENABLE_ERROR_REVOKE = 1'b0
 ) (
     input wire clk, reset, independent_fault,
@@ -83,40 +83,52 @@ module VX_dxa_v2_second_source_window_close_owner #(
     output wire [1:0][7:0] rsp_install_tag, rsp_revoke_tag,
     output wire [1:0] rsp_status, rsp_native_revoked,
     output wire source_closed, source_close_ack, protocol_fault,
-    output wire [31:0] second_closed_epoch, second_closed_prepare,
+    output wire [31:0]     second_closed_epoch,
+    output wire [31:0]     second_closed_prepare,
 
     // Passive evidence of the spent data path while the same lease is
     // still held. Neither this witness nor a quiet PHY permits a close.
-    output wire source_fence_valid,
-    output wire [31:0] source_fence_epoch,
-    output wire [31:0] source_fence_prepare,
-    output wire [7:0] source_fence_tag,
-    output wire [1:0] source_installed,
-    output wire [1:0] source_revoked,
-    output wire [1:0] source_guard_owed,
+    output wire            source_fence_valid,
+    output wire [31:0]     source_fence_epoch,
+    output wire [31:0]     source_fence_prepare,
+    output wire [7:0]      source_fence_tag,
+    output wire [1:0]      source_installed,
+    output wire [1:0]      source_revoked,
+    output wire [1:0]      source_guard_owed,
 
     // The independent failure observer and the explicit command must
-    // both identify this spent source. Neither authorizes a P245 close.
-    input wire error_permit,
-    input wire [31:0] error_permit_epoch, error_permit_prepare,
-    input wire [7:0] error_permit_tag,
-    input wire [2:0] error_permit_status,
-    input wire error_scope_live, error_handoff_ok,
-    input wire error_fault_sample,
-    input wire error_cmd_valid,
-    output wire error_cmd_ready,
-    input wire [31:0] error_cmd_epoch, error_cmd_prepare,
-    input wire [7:0] error_cmd_tag,
-    output wire error_active, error_protocol_fault,
-    output wire [1:0] error_booked, error_cfg_owed, error_known, error_revoked,
-    output wire error_rsp_valid,
-    input wire error_rsp_ready,
-    output wire [31:0] error_rsp_epoch, error_rsp_prepare,
-    output wire [7:0] error_rsp_source_tag,
-    output wire [1:0][7:0] error_rsp_install_tag, error_rsp_revoke_tag,
-    output wire [2:0] error_rsp_read_status,
-    output wire [1:0] error_rsp_booked, error_rsp_known, error_rsp_revoked,
-    output wire error_rsp_cleanup_fault
+    // identify this spent source. Neither permits a healthy retirement.
+    input  wire            error_permit,
+    input  wire [31:0]     error_permit_epoch,
+    input  wire [31:0]     error_permit_prepare,
+    input  wire [7:0]      error_permit_tag,
+    input  wire [2:0]      error_permit_status,
+    input  wire            error_scope_live,
+    input  wire            error_handoff_ok,
+    input  wire            error_fault_sample,
+    input  wire            error_cmd_valid,
+    output wire            error_cmd_ready,
+    input  wire [31:0]     error_cmd_epoch,
+    input  wire [31:0]     error_cmd_prepare,
+    input  wire [7:0]      error_cmd_tag,
+    output wire            error_active,
+    output wire            error_protocol_fault,
+    output wire [1:0]      error_booked,
+    output wire [1:0]      error_cfg_owed,
+    output wire [1:0]      error_known,
+    output wire [1:0]      error_revoked,
+    output wire            error_rsp_valid,
+    input  wire            error_rsp_ready,
+    output wire [31:0]     error_rsp_epoch,
+    output wire [31:0]     error_rsp_prepare,
+    output wire [7:0]      error_rsp_source_tag,
+    output wire [1:0][7:0] error_rsp_install_tag,
+    output wire [1:0][7:0] error_rsp_revoke_tag,
+    output wire [2:0]      error_rsp_read_status,
+    output wire [1:0]      error_rsp_booked,
+    output wire [1:0]      error_rsp_known,
+    output wire [1:0]      error_rsp_revoked,
+    output wire            error_rsp_cleanup_fault
 );
     localparam logic [31:0] SOURCE_BASE = 32'h240, SOURCE_END = 32'h300;
     localparam logic [1:0] READ = 2'd0, INSTALLED = 2'd0, REVOKED = 2'd1;

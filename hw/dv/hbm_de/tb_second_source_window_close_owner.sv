@@ -105,10 +105,11 @@ module tb_second_source_window_close_owner;
     wire retained_scope;
 `endif
     VX_dxa_v2_second_source_window_close_owner #(
-        .ENABLE_CLOSE(1'b1), .ENABLE_ERROR_REVOKE(TEST_ERROR_REVOKE)
+        .ENABLE_CLOSE        (1'b1),
+        .ENABLE_ERROR_REVOKE (TEST_ERROR_REVOKE)
     ) dut (
 `ifdef P248_REAL_VERIFY
-        .error_scope_live(retained_scope),
+        .error_scope_live (retained_scope),
 `endif
         .*
     );
@@ -183,14 +184,35 @@ module tb_second_source_window_close_owner;
         .rsp_prepare(off_prepare), .rsp_source_tag(off_source), .rsp_p245_desc(off_desc),
         .rsp_install_tag(off_install), .rsp_revoke_tag(off_revoked), .rsp_status(off_status),
         .rsp_native_revoked(off_seen), .source_closed(off_closed), .source_close_ack(off_ack),
-        .protocol_fault(off_fault), .second_closed_epoch(off_closed_epoch), .second_closed_prepare(off_closed_prepare),
-        .source_fence_valid(off_fence_valid), .source_fence_epoch(off_fence_epoch), .source_fence_prepare(off_fence_prepare),
-        .source_fence_tag(off_fence_tag), .source_installed(off_installed), .source_revoked(off_revoked_history),
-        .source_guard_owed(off_guard_owed),
-        .error_cmd_ready(),.error_active(),.error_protocol_fault(),.error_booked(),.error_cfg_owed(),
-        .error_known(),.error_revoked(),.error_rsp_valid(),.error_rsp_epoch(),.error_rsp_prepare(),
-        .error_rsp_source_tag(),.error_rsp_install_tag(),.error_rsp_revoke_tag(),.error_rsp_read_status(),
-        .error_rsp_booked(),.error_rsp_known(),.error_rsp_revoked(),.error_rsp_cleanup_fault(),.*
+        .protocol_fault          (off_fault),
+        .second_closed_epoch     (off_closed_epoch),
+        .second_closed_prepare   (off_closed_prepare),
+        .source_fence_valid      (off_fence_valid),
+        .source_fence_epoch      (off_fence_epoch),
+        .source_fence_prepare    (off_fence_prepare),
+        .source_fence_tag        (off_fence_tag),
+        .source_installed        (off_installed),
+        .source_revoked          (off_revoked_history),
+        .source_guard_owed       (off_guard_owed),
+        .error_cmd_ready         (),
+        .error_active            (),
+        .error_protocol_fault    (),
+        .error_booked            (),
+        .error_cfg_owed          (),
+        .error_known             (),
+        .error_revoked           (),
+        .error_rsp_valid         (),
+        .error_rsp_epoch         (),
+        .error_rsp_prepare       (),
+        .error_rsp_source_tag    (),
+        .error_rsp_install_tag   (),
+        .error_rsp_revoke_tag    (),
+        .error_rsp_read_status   (),
+        .error_rsp_booked        (),
+        .error_rsp_known         (),
+        .error_rsp_revoked       (),
+        .error_rsp_cleanup_fault (),
+        .*
     );
     always @(negedge clk)
         if ({off_ready,off_c_req,off_c_ready,off_c_tag,off_c_en,off_c_read,off_c_write,off_c_base,off_c_end,

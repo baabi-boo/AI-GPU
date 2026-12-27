@@ -356,8 +356,7 @@ def check_archives(run, build):
             "retained compiler input or object changed")
 
 
-# These thresholds describe the original *named* cold configurations.
-# P235 first combines the import-origin guard with an actual second import.
+# The named import profile combines the origin guard and second import.
 EARLY_FEATURES = (
     (224, "result_egress"), (227, "paid_lease_retire"), (228, "paid_source_retire"),
     (230, "paid_boot_rearm"), (231, "second_stock_lease"), (235, "require_import_write_origin"),
@@ -466,8 +465,8 @@ def check_build(run, stage, source):
     exe = regular(run / ELF)
     with exe.open("rb") as stream:
         require(stream.read(4) == b"\x7fELF" and os.access(exe, os.X_OK), "not an executable model")
-    # Before P242 the builder recorded HEAD but did not emit a separate
-    # tree field. identity() binds the checked-out tree in both cases.
+    # Only result verification and its successors emit a separate tree
+    # field. The journal also binds the tree for HEAD-only receipts.
     require(build["source_head"] == source["head"]
             and (stage.number < 242 or build["source_tree"] == source["tree"])
             and build["manifest_sha256"] == source["manifest_sha256"] and build["elf_sha256"] == sha(exe)

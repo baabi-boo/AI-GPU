@@ -108,9 +108,8 @@ def simulate(run, args):
     result(run, "restored", build("restored", sources(True)), STOCK)
 
     flags = "OBJCACHE= CXX=/usr/bin/g++ LINK=/usr/bin/g++ OPT_FAST=-O0 OPT_SLOW=-O0 VM_PARALLEL_BUILDS=0"
-    # Keep the original simulator comparison. Separately replace the
-    # scripted C3 with a real verifier, a third stock window and a P239
-    # readback owner. Both profiles must pass all original stock cases.
+    # Exercise both scripted and native C3 responses. The native route
+    # adds a verifier, a third stock window and a result readback owner.
     for prefix, extra in (("", ()), ("row-", ("-DP248_REAL_VERIFY", *STOCK_VERIFY))):
         obj = run.out / (prefix + "obj")
         build_name, label = prefix + "native-build", prefix + "assertions"

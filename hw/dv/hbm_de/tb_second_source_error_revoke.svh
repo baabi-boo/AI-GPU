@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Appended to the unchanged P246 cases. The stock profile exercises the
-// same two real window ports and the same feeder as the ordinary close.
+// The stock profile shares both window ports and the feeder with
+// ordinary close so each disable must reach the installed window.
 logic [3:0] verify_event;
 logic selected, media_error, grant_live, failure_ready, extra_fault;
 logic [7:0] permit_tag_mask;
@@ -24,21 +24,48 @@ assign error_permit_tag = permit_tag ^ permit_tag_mask;
 assign error_permit_status = permit_status ^ permit_status_mask;
 
 second_source_error_verification verification (
-    .clk, .reset, .independent_fault(independent_fault || protocol_fault || extra_fault),
+    .clk,
+    .reset,
+    .independent_fault          (independent_fault || protocol_fault || extra_fault),
 `ifdef P248_REAL_VERIFY
-    .row_begin, .row_replay, .return_alias, .row_paid, .row_fault,
+    .row_begin,
+    .row_replay,
+    .return_alias,
+    .row_paid,
+    .row_fault,
 `endif
-    .verify_event, .selected, .media_error, .data_quiet(source_phy_idle && verify_event != 7), .grant_live,
-    .lease_live(second_lease_confirmed), .lease_epoch(second_lease_epoch), .lease_prepare(second_lease_prepare),
-    .source_fence_valid, .source_fence_epoch, .source_fence_prepare, .source_fence_tag,
-    .source_installed, .source_revoked, .source_cfg_owed(cfg_owed), .source_guard_owed,
-    .source_revoke_take(error_take), .source_revoke_active(error_active), .source_revoke_known(error_known),
-    .source_revoke_permit(error_permit), .source_revoke_epoch(error_permit_epoch),
-    .source_revoke_prepare(error_permit_prepare), .source_revoke_tag(permit_tag), .source_revoke_status(permit_status),
-    .source_revoke_fault_sample(error_fault_sample),
-    .verify_owed(failure_owed), .quarantined(quarantine), .protocol_fault(failure_fault),
-    .rsp_valid(failure_valid), .rsp_ready(failure_ready), .exact_receipt(exact_failure),
-    .rsp_cleanup_fault(cleanup_fault)
+    .verify_event,
+    .selected,
+    .media_error,
+    .data_quiet                 (source_phy_idle && verify_event != 7),
+    .grant_live,
+    .lease_live                 (second_lease_confirmed),
+    .lease_epoch                (second_lease_epoch),
+    .lease_prepare              (second_lease_prepare),
+    .source_fence_valid,
+    .source_fence_epoch,
+    .source_fence_prepare,
+    .source_fence_tag,
+    .source_installed,
+    .source_revoked,
+    .source_cfg_owed            (cfg_owed),
+    .source_guard_owed,
+    .source_revoke_take         (error_take),
+    .source_revoke_active       (error_active),
+    .source_revoke_known        (error_known),
+    .source_revoke_permit       (error_permit),
+    .source_revoke_epoch        (error_permit_epoch),
+    .source_revoke_prepare      (error_permit_prepare),
+    .source_revoke_tag          (permit_tag),
+    .source_revoke_status       (permit_status),
+    .source_revoke_fault_sample (error_fault_sample),
+    .verify_owed                (failure_owed),
+    .quarantined                (quarantine),
+    .protocol_fault             (failure_fault),
+    .rsp_valid                  (failure_valid),
+    .rsp_ready                  (failure_ready),
+    .exact_receipt              (exact_failure),
+    .rsp_cleanup_fault          (cleanup_fault)
 );
 
 always @(posedge clk) begin
@@ -474,8 +501,8 @@ endtask
 
 `ifdef P248_REAL_VERIFY
 task automatic stock_payment_boundaries;
-    // Exercise the launch edge and the exact consumer stall pattern
-    // used by the C++ driver, with real C3 payments in the prefix.
+    // Stall the physical return and the verifier receipt separately
+    // so neither can discharge the other obligation.
     error_source();
     c3_history(1, 6);
     repeat (17) begin

@@ -110,8 +110,8 @@ def off_plan(references):
     by_number = {profile.number: profile for profile in EARLY}
 
     def audit(folder, stage, source, previous):
-        # Each earlier target builds its own ELF. There is no OFF binary
-        # argument until P243. The journal still checks all earlier attempts.
+        # These targets each build their own ELF without an OFF argument.
+        # The journal still checks all predecessors.
         profile = by_number[stage.number]
         return inspect(folder, profile, source, references[profile.key])
 

@@ -41,8 +41,8 @@ class Profile:
         return EVIDENCE / ("w16-dxa-" + self.document + ".json")
 
 
-# P234 qualified the write origin separately. The documented "second"
-# comparison is the earlier P231 stock-lease model, then P235 adds both.
+# The stock-lease profile alone does not exercise the write-origin
+# guard. The import profile exercises both features together.
 EARLY = (
     Profile(219, "default", "guarded-cold-host-sim-check", "cold-kpair-host-sim"),
     Profile(224, "selectable", "guarded-cold-selectable-codec", "selectable-cold-codec-record"),
@@ -59,7 +59,7 @@ EARLY = (
     Profile(241, "write", "second-guarded-result-write", "cold-second-guarded-result-write", "guarded_result_write"),
 )
 
-# The final four are rechecked directly in the accepted P246 chain.
+# Recheck these four profiles against the accepted paid replay.
 PAID = (
     Profile(242, "verify", "", "cold-second-guarded-result-verify", "result_verification"),
     Profile(243, "close", "", "cold-second-guarded-result-write-close", "result_write_window_close"),
