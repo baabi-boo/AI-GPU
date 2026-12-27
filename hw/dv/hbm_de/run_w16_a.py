@@ -7,12 +7,17 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
+import time
 import sys
 
 
 ROOT = Path(__file__).resolve().parents[3]
+SUPERVISOR = ROOT / "sw/common/dxa_process.py"
+SUPERVISOR_SHA256 = hashlib.sha256(SUPERVISOR.read_bytes()).hexdigest()
+RUN_LOGGED = runpy.run_path(str(SUPERVISOR))["run_logged"]
 CASES = ("scheduler", "secded")
 VERILATOR_DIAGNOSTIC = re.compile(r"%(?:Warning|Error|Fatal)\b", re.IGNORECASE)
 COUNTERS = re.compile(
@@ -67,9 +72,12 @@ def _check_slang_netlist(path):
         connections = cell["connections"]
         return (set(design["modules"]) == {"frontend"} and set(ports) == {"a", "b", "y"}
                 and [ports[p]["direction"] for p in ("a", "b", "y")] == ["input", "input", "output"]
-                and all(type(bits) is list and len(bits) == 1 and type(bits[0]) is int
+                and all(type(bits) is list and len(bits) == 1 and type(bits[0]) is int and bits[0] >= 2
                         for bits in (a, b, y, *connections.values()))
                 and len(set(a + b + y)) == 3 and cell["type"] == "$xor"
+                and cell["port_directions"] == {"A": "input", "B": "input", "Y": "output"}
+                and cell["parameters"] == {key: format(int(key.endswith("_WIDTH")), "032b")
+                                           for key in ("A_WIDTH", "B_WIDTH", "Y_WIDTH", "A_SIGNED", "B_SIGNED")}
                 and connections in ({"A": a, "B": b, "Y": y}, {"A": b, "B": a, "Y": y}))
     except (AttributeError, KeyError, TypeError, ValueError, IndexError, RecursionError):
         return False
@@ -85,7 +93,8 @@ def select_slang(yosys, output, env, receipt, timeout):
     identity = sha256(Path(yosys))
     evidence = receipt["slang"] = {
         "executable": yosys, "executable_sha256": identity, "source_sha256": sha256(source),
-        "helper_sha256": sha256(Path(__file__)), "attempts": {}, "selected": None,
+        "helper_sha256": sha256(Path(__file__)), "supervisor_sha256": SUPERVISOR_SHA256,
+        "attempts": {}, "selected": None,
     }
     # Keep the explicit plugin invocation where supported. A direct command
     # can also be provided by the tool itself or by a suite's auto-loader.
@@ -95,25 +104,45 @@ def select_slang(yosys, output, env, receipt, timeout):
         script = (f"read_slang --top frontend {source.name}; hierarchy -check -top frontend; "
                   f"proc; opt; check -assert; select -assert-count 1 t:$xor; write_json {netlist.name}")
         command = [yosys, "-Q", *flags, "-p", script]
-        with log.open("xb") as handle:
-            try:
-                result = subprocess.run(command, cwd=probe, env=env, stdout=handle,
-                                        stderr=subprocess.STDOUT, timeout=min(timeout, 15), check=False)
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(f"Slang {name} probe timed out") from exc
-        text = log.read_text(encoding="utf-8", errors="replace")
-        ok = (result.returncode == 0 and "Found and reported 0 problems." in text
-              and "End of script." in text and _check_slang_netlist(netlist))
+        limit = min(timeout, 15)
         record = evidence["attempts"][name] = {
-            "argv": command, "exit_code": result.returncode, "log_sha256": sha256(log),
-            "supported": ok,
+            "argv": command, "exit_code": None, "log_sha256": None, "timeout_seconds": limit, "supported": False,
         }
-        if ok:
-            record["netlist_sha256"] = sha256(netlist)
+        # An unsupported launcher may have written into the next probe's path.
+        if os.path.lexists(netlist) or os.path.lexists(log):
+            record["failure"] = "output already present"
+            raise RuntimeError(f"Slang {name} probe output already present")
+        start = time.monotonic_ns()
+        try:
+            code, failure = RUN_LOGGED(command, cwd=probe, env=env, output=log, timeout=limit)
+            record["exit_code"] = code
+            if failure:
+                raise RuntimeError(f"Slang {name} probe {failure}")
+            if code < 0:
+                raise RuntimeError(f"Slang {name} probe killed by signal {-code}")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            record["failure"] = str(error)
+            raise RuntimeError(str(error)) from error
+        finally:
+            record["elapsed_ns"] = time.monotonic_ns() - start
+            if log.is_file() and not log.is_symlink():
+                record["log_sha256"] = sha256(log)
+        if (log.is_symlink() or sha256(source) != evidence["source_sha256"]
+                or sha256(Path(yosys)) != identity or sha256(SUPERVISOR) != SUPERVISOR_SHA256):
+            raise RuntimeError("Slang probe inputs or log changed")
+        text = log.read_text(encoding="utf-8", errors="replace")
+        if (code == 0 and "Found and reported 0 problems." in text
+                and "End of script." in text and _check_slang_netlist(netlist)):
+            record.update(supported=True, netlist_sha256=sha256(netlist))
+    for name, record in evidence["attempts"].items():
+        if sha256(probe / f"{name}.log") != record["log_sha256"]:
+            raise RuntimeError(f"Slang {name} log changed during probe")
+        if record["supported"]:
+            netlist = probe / f"{name}.json"
+            if not _check_slang_netlist(netlist) or sha256(netlist) != record["netlist_sha256"]:
+                raise RuntimeError(f"Slang {name} result changed during probe")
             if evidence["selected"] is None:
-                evidence.update(selected=name, flags=flags)
-    if sha256(Path(yosys)) != identity or sha256(source) != evidence["source_sha256"]:
-        raise RuntimeError("Slang probe inputs changed")
+                evidence.update(selected=name, flags=["-m", "slang"] if name == "plugin" else [])
     if evidence["selected"] is None:
         raise RuntimeError(f"no working read_slang frontend (plugin or direct), see {probe}")
     return evidence["flags"]
