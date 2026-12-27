@@ -89,6 +89,9 @@ def main():
         with args.tool.open("rb") as stream:
             evidence["tool_sha256"] = file_digest(stream, "sha256").hexdigest()
         # Verification modules must come from the directory whose files we hash.
+        # -B alone can still read a stale timestamp-matching bytecode file.
+        sys.dont_write_bytecode = True
+        sys.pycache_prefix = str(args.out / "unused-cache")
         here = Path(__file__).resolve().parent
         sys.path[:0] = [str(here), str(args.tool)]
         from dxa_gemm.model import CONTRACT
