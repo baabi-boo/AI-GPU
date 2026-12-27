@@ -304,7 +304,10 @@ def check_events(stderr, profile, members, second_image, payload, failed):
                      phy_paid=reads + 8, media_idle=1, undrained=0, verified_bytes=0 if failed else 64,
                      write_closed=1, prepare_held=11, boot_held=11, verify_held=11, timed_out=0)
     cycles = summary["cycles"]
-    require(0 < cycles <= 20000, "model cycles outside the file-runner budget")
+    # These serial jobs must transfer both full members, each through a
+    # one-byte input. Neither PHY lane can complete twice on one cycle.
+    require(max(12, sum(map(len, members))) <= cycles <= 20000 and summary["phy_paid"] <= 2 * cycles,
+            "model cycles outside the file-runner budget")
     _receipts(e, second_image)
     _result(e, payload, failed, cycles)
     if profile.retire:

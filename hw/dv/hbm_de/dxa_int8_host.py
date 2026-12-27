@@ -18,6 +18,7 @@ from unittest.mock import patch
 from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, seeded, sha, smoke
 from dxa_gemm import cli
 from dxa_gemm.model import check_stage_metadata, load_receipt
+from dxa_gemm.monitor import fragments
 from dxa_gemm.reference import Mismatch, check_dense, check_tile
 from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
 from dxa_gemm.transport import run_child
@@ -180,6 +181,22 @@ def _reduction():
     _reject(lambda: Shape(True, 1, 1), "positive")
     _reject(lambda: load_receipt(b'{"x":true,"x":true}'), "duplicate")
     _reject(lambda: load_receipt(b'{"x":NaN}'), "unexpected JSON")
+
+
+def _aligned_fragments():
+    # A complete group costs one eight-byte read, with one extra read per
+    # residual size bit. Beat 9 has 33 bytes left at the first source offset.
+    def count(size):
+        return size//8 + (size % 8).bit_count()
+
+    for n in range(1, 162):
+        first = ([9] * (1 + count(min(n-1, 32))) + [10] * count(min(max(n-33, 0), 64))
+                 + [11] * count(max(n-97, 0)))
+        second = ([9] * count(min(n, 64)) + [10] * count(min(max(n-64, 0), 64))
+                  + [11] * count(max(n-128, 0)))
+        need(fragments(0x25f, n) == first and fragments(0x240, n) == second,
+             f"wrong aligned transaction list for {n} source bytes")
+    return 2*161
 
 
 def _resource_metadata():
@@ -405,6 +422,7 @@ def test_host(output, evidence):
     evidence["mutations"] = _framing() | _secded()
     _reduction()
     _resource_metadata()
+    evidence["checked_fragment_lists"] = _aligned_fragments()
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         scratch = Path(temporary)
         evidence["admission_refusals"] = _admission(scratch)

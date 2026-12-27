@@ -80,6 +80,13 @@ def _launch(model, path, members, run, totals, deadline):
     return child
 
 
+def verified_write_digest(shape, a, b, tile, events):
+    """Check the earlier paid second write even if its later read failed."""
+    data = bytes.fromhex(events["SECOND_WRITEBACK"]["tile"])
+    check_tile(shape, a, b, tile, TILE_VALUES.unpack(data))
+    return digest(data)
+
+
 def _pair(shape, a, b, tiles, model, directory, reduction, report, deadline):
     images = tuple(pack(shape, a, b, t) for t in tiles)
     members = tuple(gzip_member(image, report["encoding"]) for image in images)
@@ -93,22 +100,25 @@ def _pair(shape, a, b, tiles, model, directory, reduction, report, deadline):
     child = _launch(model, directory / name, members, run, totals, deadline)
     run["outcome"] = "invalid_response"
     failed = child.exit_code == 2
-    if failed:
-        require(not child.stdout, "device failure leaked binary output")
-        payload = None
-    else:
-        values = decode_frame(child.stdout)
-        for i, (tile, cells) in enumerate(zip(tiles, values, strict=True)):
-            slots[i]["payload_sha256"] = digest(TILE_VALUES.pack(*cells))
-            try:
+    try:
+        if failed:
+            require(not child.stdout, "device failure leaked binary output")
+            payload = None
+        else:
+            values = decode_frame(child.stdout)
+            for i, (tile, cells) in enumerate(zip(tiles, values, strict=True)):
+                slots[i]["payload_sha256"] = digest(TILE_VALUES.pack(*cells))
                 check_tile(shape, a, b, tile, cells)
-            except Mismatch as error:
-                run["outcome"] = "tile_mismatch"
-                error.detail.update(pair=pair, slot=i+1, packed_hex=images[i].hex(),
-                                    gzip_pair_hex=[m.hex() for m in members], argv=child.argv)
-                raise
-        payload = child.stdout[136:]
-    events = check_events(child.stderr, model.profile, members, images[1], payload, failed)
+            payload = child.stdout[136:]
+        events = check_events(child.stderr, model.profile, members, images[1], payload, failed)
+        if failed:
+            i = 1
+            run["audited_write_sha256"] = verified_write_digest(shape, a, b, tiles[i], events)
+    except Mismatch as error:
+        run["outcome"] = "write_audit_mismatch" if failed else "tile_mismatch"
+        error.detail.update(pair=pair, slot=i+1, packed_hex=images[i].hex(),
+                            gzip_pair_hex=[m.hex() for m in members], argv=child.argv)
+        raise
     del run["unverified_stdout_hex"], run["diagnostic_tail"]
     run["events"] = events
     totals["confirmed_resets"] += 1

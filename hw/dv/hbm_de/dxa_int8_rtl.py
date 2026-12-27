@@ -18,8 +18,10 @@ from unittest.mock import patch
 
 from dxa_int8_cases import ANCHORS, Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
 from dxa_gemm import cli
+from dxa_gemm.client import verified_write_digest
 from dxa_gemm.model import CONTRACT, open_model, read_bytes
 from dxa_gemm.monitor import check_events
+from dxa_gemm.reference import Mismatch
 from dxa_gemm.tiles import Shape
 from dxa_gemm.transport import run_child
 
@@ -138,7 +140,13 @@ def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
             need(len(raw) < 151 and raw[10] & 7 == 3, label+" missing fixed compression")
         total += len(raw)
         want = check_packed(case, origin, image)
-        if not failed:
+        if failed:
+            need("payload_sha256" not in slot, label+" failed transfer counted as a payload")
+            if i == 1:
+                row = bytes.fromhex(actual["SECOND_WRITEBACK"]["tile"])
+                need(struct.unpack("<16i", row) == want and sha(row) == run.get("audited_write_sha256"),
+                     label+" wrong prior paid write on failed read")
+        else:
             offset = 16 + 92*i
             need(struct.unpack_from("<6BHIIQHH", frame, offset) == IDENTITIES[i], label+" wire identity")
             raw_result = frame[offset+28:offset+92]
@@ -405,6 +413,7 @@ def _mutations(path, profile, failed):
         reject(raw.replace(line(original), line(original | updates)), reason)
         fields.append(reason)
 
+    challenge("SIM", "model cycles outside", cycles=1)
     if not failed:
         challenge("SECOND_RESULT_WRITE_CLOSE", "maintenance count", maintenance=2*int(records["SIM"]["cycles"])+1)
         challenge("SECOND_RESULT_WRITE_CLOSE", "unsigned decimal", maintenance=2**64)
@@ -440,6 +449,43 @@ def _mutations(path, profile, failed):
         challenge(name, "unexpected source Guard tag", trace=encode(guard), current0=f"{mask:064x}")
         challenge(name, "wrong retired Guard tags", retired1="0"*64)
     return ["duplicate", "omission", *fields]
+
+
+def _stale_failed_write(first, failed, case, pair, profile):
+    """Replace a complete paid write audit with a different real one in memory."""
+    prior = (first / "stderr.log").read_bytes()
+    raw = (failed / "stderr.log").read_bytes()
+    members = tuple((failed / name).read_bytes() for name in ("first.gz", "second.gz"))
+    image = gzip.decompress(members[1])
+    shape = Shape(*case.dims)
+    index = 2*pair - 1
+    tile = list(shape.plan())[index]
+    origin = case.positions()[index]
+    expected = check_packed(case, origin, image)
+    good = check_events(raw, profile, members, image, None, True)
+    need(verified_write_digest(shape, case.a, case.b, tile, good) == sha(struct.pack("<16i", *expected)),
+         "failed read did not preserve the actual preceding write")
+    changed = raw
+    for name in ("SECOND_WRITEBACK", "SECOND_RESULT_READBACK", "SECOND_RESULT_WRITE_PHY"):
+        prefix = ("DXA_COLD_KPAIR_" + name + " ").encode()
+        old, = (line for line in raw.splitlines() if line.startswith(prefix))
+        other, = (line for line in prior.splitlines() if line.startswith(prefix))
+        need(old != other, "stale row control did not change "+name)
+        changed = changed.replace(old, other)
+    # Transport and ECC still agree. Only comparison to the original operands
+    # can show that these transaction records concern another job.
+    stale = check_events(changed, profile, members, image, None, True)
+    observed = struct.unpack("<16i", bytes.fromhex(stale["SECOND_WRITEBACK"]["tile"]))
+    i = next(i for i in range(16) if expected[i] != observed[i])
+    try:
+        verified_write_digest(shape, case.a, case.b, tile, stale)
+    except Mismatch as error:
+        need(error.detail["expected"] == expected[i] and error.detail["observed"] == observed[i]
+             and error.detail["row"] == origin[0] + i//4 and error.detail["column"] == origin[1] + i%4,
+             "stale write rejected at the wrong cell")
+        return dict(scope="host mutation of a retained failed-read audit", model_starts=0,
+                    pair=pair, native_sha256=sha(raw), changed_sha256=sha(changed), mismatch=error.detail)
+    raise AssertionError("accepted a different paid write on a failed read")
 
 
 def _receipt_controls(workspace, model):
@@ -583,6 +629,8 @@ def test_rtl(args, evidence):
             for pair in (4, 2):
                 failed = _workload(args, evidence, cases[2], model, identities, pair)
             evidence["host_mutations"]["device_failure"] = _mutations(failed / "pair-0002", model.profile, True)
+            evidence["failed_write_control"] = _stale_failed_write(
+                first, failed / "pair-0002", cases[2], 2, model.profile)
             if args.qualify:
                 evidence["host_mutations"]["build_receipt"] = _receipt_controls(args.out, model)
                 _host_column_swap(args, evidence, cases[1], model, identities)

@@ -251,6 +251,16 @@ revokes the second read grant while retaining the write grant and
 allocation. In source-window mode both source grants remain installed.
 The failed process must end before a fresh reset.
 
+The second write precedes the failed read. Its paid TMEM row, readback
+and physical codeword must agree. The client also recomputes the sixteen
+signed cells directly from A and B before it labels a read failure as
+checked. It reports `audited_write_sha256` for those diagnostic bytes.
+They never enter the K reduction or accepted payload counts. A different
+row with a matching codeword produces exit 1 and the first mismatching
+cell in the report. Smoke tests this by substituting three related audit
+records from a different real transfer in memory. The original captures
+remain intact.
+
 Smoke compares the compact replay against all ordinary records of the
 audited run. The five optional pin records are absent from compact
 mode. The legacy `--binary-result` replay returns exactly the first
