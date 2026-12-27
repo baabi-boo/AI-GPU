@@ -33,11 +33,15 @@ exercises X/Z inputs, bounded denial of lower responses, stable stalls,
 aliases, stale generations, contradictory and late payments, reset and
 a sealed tail. The stock C3 composition uses a real verifier and guarded
 window with fixture source and lease witnesses and a driven Guard peer.
+It injects duplicate errors, late successes and high-bit aliases at eight
+boundaries from client payment through the sealed tail. An X or Z on
+verification READY must hold the original error until payment.
 The [formal monitor](../../hw/dv/hbm_de/formal_second_read_failure.sv)
-checks 22 assertions at the public diagnostic boundary for 20 steps.
-The only assumption is reset at the initial step. Its six cover traces
+checks 27 assertions at the public diagnostic boundary for 20 steps.
+The only assumption is reset at the initial step. Its ten cover traces
 include three stalled samples, a paid error with a concurrent fault,
-a late completion and a denied CFG response. The proof does not include
+a late completion, a denied CFG response, restoration after a transient
+scope loss and collisions with real payments. The proof does not include
 the entire tile, unbounded liveness or physical memory.
 
 ## Replay through P247
@@ -95,10 +99,11 @@ python3 -I -S -B "$SRC/sim/common/dxa_cold_kpair/test_dxa_cold_kpair_second_read
 ```
 
 The [full checker](../../sim/common/dxa_cold_kpair/test_dxa_cold_kpair_second_read_failure.py)
-uses 41 native launches, including eight startup controls. It compares
+uses 45 native launches, including ten startup controls. It compares
 the unselected command against the independently compiled predecessor.
 It also selects the diagnostic on a healthy pair, on an injected read
-failure, and with the diagnostic consumer denied. The
+failure, with the diagnostic consumer denied and with an additional
+protocol fault during each of two held responses. The
 fixtures include the inherited pair, a new stored-block pair and a new
 compressed pair. Every injected read follows the matching paid source,
 CPU-checked result row and actual modeled C2 write. The checker requires
@@ -123,3 +128,14 @@ so exit 1 accompanies an explicitly unpaid and timed-out terminal.
 Removing the injection restores normal paired execution. Removing only
 the report flag preserves the original read failure with no new record.
 A direct run alone cannot establish the compiled-off comparison.
+
+To test an additional fault, keep the injection and add one of
+`--second-read-failure-collateral-control` or
+`--second-read-failure-held-fault-control`. Each reoffers the paid
+result-row command after the first stalled sample of the verification
+or the diagnostic response, respectively. Each must produce exit 1,
+empty stdout, one paid diagnostic with the original read status 5, no
+timeout and a `DXA_COLD_KPAIR_SECOND_READ_FAILURE_FAULT` record.
+The first case reports lost grant visibility in the diagnostic snapshot.
+The second keeps the clean snapshot fixed and reports `late=1` in the
+additional record. Neither case pays a physical write revoke.

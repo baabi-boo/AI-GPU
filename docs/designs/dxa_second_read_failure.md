@@ -68,10 +68,21 @@ lease. The data error requires all of the following in order.
    diagnostic keeps the original media error and marks `cleanup_fault`.
 
 `second_read_failure_verify_owed[3:0]` exposes the outstanding Guard,
-client, CFG and public verification payments, respectively. An unexpected
-or ambiguous transfer during tracking parks the observer with the last
-proven debt. A permanently denied predecessor can prevent the terminal
-indefinitely. There is no timeout-based release.
+client, CFG and public verification payments, respectively. A malformed
+head against an in-flight reservation parks the observer with the last
+proven debt. An additional Guard return **after** the matched error enters
+the stock adapter with no Guard debt. The observer records the extra
+fault while preserving simultaneous client, disable and verification
+payments. Unknown READY on the public verification or diagnostic port
+holds the packet. A permanently denied predecessor can prevent the
+terminal indefinitely. There is no timeout-based release.
+
+The shared PHY can legitimately be busy on C3. While it is busy, the
+spent source identity stays visible independently of the data fence.
+The observer checks source epoch, prepare ID, full source tag, grants and
+debts throughout verification. A transient loss of scope invalidates
+ownership even if all evidence recovers before the terminal. The data
+fence itself still requires shared PHY idle.
 
 The first sample of `second_read_failure_rsp_valid` is one edge after the
 public payment. The payload stays fixed across stalls. The only payment
@@ -105,10 +116,20 @@ the original interface. The new record carries its own payment count.
 
 With a denied consumer the simulator watches 128 stalled samples, records
 `paid=0 timeout=1` with the terminal still owned and exits with a protocol
-fault. With a paid diagnostic the original device failure remains. Both
-paths return zero binary bytes. These bounds concern the terminal after
+fault. With a cleanly paid diagnostic the original device failure remains.
+An additional fault leads to a protocol failure with the original error
+and a separate sticky fault record. All three paths return zero binary
+bytes. These bounds concern the terminal after
 public verification payment. They impose no progress guarantee on earlier
 Guard, CFG or client responders.
+
+Two adversarial controls hold a retired result-row command on its actual
+input pins. The row owner denies the command and faults. The public C2
+grant goes low without a lower disable. During a stalled verification
+this is part of the published diagnostic, with `ownership_known=0` and
+`cleanup_fault=1`. During a stalled diagnostic the original payload stays
+fixed. The separate fault record names the later observation and reports
+current grant visibility, physical write revoke, lease and reuse evidence.
 
 The harness starts each process with fresh media and resets both endpoint
 scopes together for four clocks with the platform disabled and no job or
