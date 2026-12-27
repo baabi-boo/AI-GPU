@@ -65,8 +65,10 @@ def main():
         parser.error("use dxa-int8-gemm in a configured directory outside the source tree")
     meta = contract()
     meta["builder_sha256"] = sha256(read(HOME / "build.py")).hexdigest()
+    supervisor = read("sw/common/dxa_process.py")
+    meta["supervisor_sha256"] = sha256(supervisor).hexdigest()
     files = {"__main__.py": b"from dxa_gemm.cli import main\nraise SystemExit(main())\n",
-             "dxa_process.py": read("sw/common/dxa_process.py"),
+             "dxa_process.py": supervisor,
              "dxa_gemm/contract.json": json.dumps(meta, sort_keys=True).encode()}
     for name in ("__init__", "cli", "client", "model", "monitor", "reference", "tiles", "transport", "wire"):
         role = f"dxa_gemm/{name}.py"

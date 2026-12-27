@@ -15,12 +15,12 @@ from . import digest, require
 
 CONTRACT = json.loads(files(__package__).joinpath("contract.json").read_bytes())
 ARCHIVE = Path(__file__).parents[1]
-COMPILERS = {
-    "compile-dxa_cold_kpair_client", "compile-dxa_cold_kpair_sim_main",
-    "compile-dxa_cold_kpair_sim_runner", "compile-dxa_hbm_phy_media",
-}
+CPP_ORDER = ("dxa_cold_kpair_client", "dxa_cold_kpair_sim_runner",
+             "dxa_cold_kpair_sim_main", "dxa_hbm_phy_media")
+COMPILERS = {"compile-" + stem for stem in CPP_ORDER}
 STAGES = COMPILERS | {"verilator-version", "product-translate", "compile-product-rtl",
                       "model-members", "runtime-members", "link"}
+COMPILE_LIMIT = {"strict": 900, "serial-extended": 1350}
 FEATURES = (
     "paid_lease_retire", "paid_source_retire", "paid_boot_rearm", "second_stock_lease",
     "second_import", "second_readback", "second_compute", "second_writeback",
@@ -105,6 +105,11 @@ def check_profile(receipt):
     }
     keys.update(("second_tmem_evidence_header", "second_source_evidence_header",
                  "second_read_failure_manifest_sha256")[:len(active)])
+    if "resource_profile" in receipt:
+        keys.update(("resource_profile", "supervisor_sha256"))
+        require(receipt["resource_profile"] in COMPILE_LIMIT and
+                receipt.get("supervisor_sha256") == CONTRACT["supervisor_sha256"],
+                "unknown resource profile or mismatched build supervisor")
     require(receipt.keys() == keys, "missing or unexpected fields in paired build receipt")
     return Profile(*(name in active for name in extras)), active
 
@@ -143,10 +148,70 @@ def check_roles(receipt, profile):
     extra = {Path(path).name: h for path, h in opened.items() if Path(path).name in tools}
     require(extra.keys() == set(tools) and all(re.fullmatch("[0-9a-f]{64}", h) for h in extra.values()),
             "missing Verilator component identity")
+    check_link(receipt["commands"], root, ordered[-1])
     return extra["verilator_bin"]
 
 
-def check_commands(directory, commands, active):
+def check_link(commands, root, top):
+    """Cross-check the original compile and link paths without requiring the build host."""
+    link = commands["link"]["argv"]
+    output = Path(link[-1])
+    require(output.is_absolute() and output.name == "dxa-cold-kpair-sim", "wrong recorded link destination")
+    build = output.parent
+    obj = build / "obj"
+    module = Path(top).stem
+    archive = "V" + module + "__ALL.a"
+    translate = commands["product-translate"]["argv"]
+    require(commands["verilator-version"]["argv"] == [translate[0], "--version"]
+            and translate[translate.index("--Mdir")+1] == str(obj)
+            and translate[translate.index("--top-module")+1] == module,
+            "translation, version and link disagree")
+    compile_rtl = commands["compile-product-rtl"]["argv"]
+    require(compile_rtl[:4] == ["/usr/bin/make", "-C", str(obj), "-j1"]
+            and compile_rtl[-4:] == ["OPT_FAST=-O0", "OPT_SLOW=-O0", archive, "libverilated.a"],
+            "unexpected product compilation")
+    for name, lib in (("model-members", archive), ("runtime-members", "libverilated.a")):
+        require(commands[name]["argv"] == ["/usr/bin/ar", "t", "obj/" + lib],
+                f"unexpected archive for {name}")
+    cpp = {Path(p).stem: root + p for p in CONTRACT["host"] if p.endswith(".cpp")}
+    objects = []
+    for stem in CPP_ORDER:
+        argv = commands["compile-" + stem]["argv"]
+        target = str(build / (stem + ".o"))
+        require(argv[:7] == ["/usr/bin/g++", "-std=c++17", "-O0", "-Wall", "-Wextra", "-Werror", "-pedantic"]
+                and argv[-4:] == ["-c", cpp[stem], "-o", target], f"unexpected compile role for {stem}")
+        objects.append(target)
+    require(link == ["/usr/bin/g++", *objects, str(obj / archive), str(obj / "libverilated.a"),
+                     "-pthread", "-lpthread", "-latomic", "-o", str(output)], "unexpected host link inputs")
+
+
+def check_members(directory, receipt):
+    members = []
+    for name in ("model-members", "runtime-members"):
+        raw = read_bytes(directory / (name + ".log"), 1 << 20)
+        require(raw and digest(raw) == receipt["commands"][name]["output_sha256"],
+                f"missing or inconsistent {name}")
+        members.extend(raw.decode("utf-8").splitlines())
+    recorded = receipt["model_members"]
+    require(len(members) == len(recorded) and recorded.keys() == set(members)
+            and all(name.endswith(".o") and re.fullmatch("[0-9a-f]{64}", h) for name, h in recorded.items())
+            and re.fullmatch("[0-9a-f]{64}", receipt["header_sha256"]),
+            "incomplete or inconsistent model object inventory")
+
+
+def check_stage_metadata(stage, name, profile):
+    keys = {"argv", "exit_code", "output_sha256"}
+    if profile is not None:
+        limits = {"compile-product-rtl": COMPILE_LIMIT[profile], "product-translate": 230}
+        keys.update(("timeout_seconds", "elapsed_ns", "peak_child_kib_so_far", "disk_free_after"))
+        require(stage.get("timeout_seconds") == limits.get(name, 180)
+                and all(type(stage.get(k)) is int and stage[k] > 0 for k in ("elapsed_ns", "peak_child_kib_so_far"))
+                and type(stage.get("disk_free_after")) is int and stage["disk_free_after"] >= 0,
+                f"invalid resource measurements or lifetime for {name}")
+    require(stage.keys() == keys, f"missing or unexpected stage fields for {name}")
+
+
+def check_commands(directory, commands, active, profile):
     require(set(commands) == STAGES, "incomplete or unexpected model build stages")
     features = [name.upper() for name in (*FEATURES, *active)]
     params = ["-GENABLE_HOST_RESULT=1'b1", *(f"-GENABLE_{x}=1'b1" for x in features)]
@@ -156,6 +221,7 @@ def check_commands(directory, commands, active):
                "-DAIGPU_DXA_RAW_PROFILE=3"]
     for name in sorted(STAGES):
         stage = commands[name]
+        check_stage_metadata(stage, name, profile)
         argv = stage["argv"]
         require(type(stage["exit_code"]) is int and stage["exit_code"] == 0
                 and isinstance(argv, list) and argv and all(type(x) is str for x in argv),
@@ -190,12 +256,14 @@ def open_model(path):
     rec = load_receipt(raw)
     try:
         profile, active = check_profile(rec)
-        require(all(re.fullmatch("[0-9a-f]{40}", rec[key]) for key in ("source_head", "source_tree")),
+        require(all(re.fullmatch("[0-9a-f]{40}", rec[key]) and int(rec[key], 16)
+                    for key in ("source_head", "source_tree")),
                 "invalid model source identity")
         require(rec["source_head"] != CONTRACT["source_head"] or rec["source_tree"] == CONTRACT["source_tree"],
                 "model source commit and tree disagree")
-        version = check_commands(path.parent, rec["commands"], active)
+        version = check_commands(path.parent, rec["commands"], active, rec.get("resource_profile"))
         tool_digest = check_roles(rec, profile)
+        check_members(path.parent, rec)
         claimed = rec["elf_sha256"]
     except (KeyError, IndexError, AttributeError, TypeError) as error:
         raise ValueError(f"malformed or incomplete paired model receipt ({error})") from error
@@ -209,7 +277,13 @@ def open_model(path):
         data.update(build_receipt_sha256=digest(raw), profile="aigpu-b2-tile", xlen=64,
                     options=profile.options(), verilator=version, verilator_bin_sha256=tool_digest,
                     rtl_files=len(rec["ordered_rtl"]), actual_opens=len(rec["actual_opens"]),
-                    successful_build_stages=len(STAGES))
+                    object_inventory_entries=len(rec["model_members"]), successful_build_stages=len(STAGES))
         if profile.failure:
             data["second_read_failure_manifest_sha256"] = rec["second_read_failure_manifest_sha256"]
+        data["resource_profile"] = rec.get("resource_profile", "legacy")
+        if "resource_profile" in rec:
+            stages = rec["commands"]
+            data.update(supervisor_sha256=rec["supervisor_sha256"],
+                        build_stages_elapsed_ns=sum(s["elapsed_ns"] for s in stages.values()),
+                        build_peak_child_kib=max(s["peak_child_kib_so_far"] for s in stages.values()))
         yield Model(path, elf.fileno(), profile, data)

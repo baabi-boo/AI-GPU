@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, seeded, sha, smoke
 from dxa_gemm import cli
-from dxa_gemm.model import load_receipt
+from dxa_gemm.model import check_stage_metadata, load_receipt
 from dxa_gemm.reference import Mismatch, check_dense, check_tile
 from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
 from dxa_gemm.transport import run_child
@@ -182,6 +182,22 @@ def _reduction():
     _reject(lambda: load_receipt(b'{"x":NaN}'), "unexpected JSON")
 
 
+def _resource_metadata():
+    # Only the metadata schema is exercised here. No logs, ELF or execution are supplied.
+    fields = dict(argv=[], exit_code=None, output_sha256=None)
+    check_stage_metadata(fields, "compile-product-rtl", None)
+    _reject(lambda: check_stage_metadata(fields | {"timeout_seconds": 900}, "compile-product-rtl", None),
+            "unexpected stage fields")
+    for profile, seconds in (("strict", 900), ("serial-extended", 1350)):
+        for name, limit in (("product-translate", 230), ("compile-product-rtl", seconds), ("link", 180)):
+            metadata = dict(**fields, timeout_seconds=limit, elapsed_ns=1, peak_child_kib_so_far=1,
+                            disk_free_after=0)
+            check_stage_metadata(metadata, name, profile)
+            for bad in ({"timeout_seconds": limit+1}, {"elapsed_ns": 0}, {"peak_child_kib_so_far": False},
+                        {"disk_free_after": -1}):
+                _reject(lambda: check_stage_metadata(metadata | bad, name, profile), "resource measurements")
+
+
 def _cli(args, rc, expected):
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
@@ -217,6 +233,16 @@ def _admission(directory):
     hard.hardlink_to(b)
     pipe = data / "pipe"
     os.mkfifo(pipe)
+    used_trace = data / "trace"
+    used_trace.mkdir()
+    sidecar = data / "product-translate.log"
+    sidecar.write_bytes(case.a)
+    alias = data / "sidecar-link"
+    alias.hardlink_to(sidecar)
+    symbolic = data / "sidecar-symlink"
+    symbolic.symlink_to(sidecar)
+    objects = data / "obj"
+    objects.mkdir()
     options = dict(a=a, b=b, out=out, report=report, model=dummy, m=4, k=16, n=8, seed=246)
     failed = []
 
@@ -253,16 +279,26 @@ def _admission(directory):
         refusal("overlap", report=out, unsafe=True)
         refusal("overlap", report=a, unsafe=True)
         refusal("overlap", report=cli.ARCHIVE, unsafe=True)
+        refusal("overlap", report=sidecar, unsafe=True)
         refusal("overlap", out=data / "build-receipt.json")
-        refusal("overlap", out=data / "product-translate.log")
+        refusal("overlap", out=objects / "generated.o")
+        refusal("overlap", out=sidecar)
+        refusal("unsafe destination", out=alias)
+        refusal("unsafe destination", report=alias, unsafe=True)
+        refusal("overlap", out=symbolic)
+        refusal("overlap", a=symbolic)
+        refusal("hard-linked", a=alias)
+        refusal("overlap", a=sidecar)
+        refusal("overlap", model=a)
         refusal("overlap", out=dummy)
         refusal("overlap", **{"trace-dir": out})
+        refusal("overlap", **{"trace-dir": data / "build-failure.json"})
         refusal("overlap", out=link)
         refusal("unsafe destination", out=hard)
         refusal("unsafe destination", out=pipe)
         refusal("regular file", b=pipe)
         refusal("symlink", a=link)
-        refusal("File exists", **{"trace-dir": data})
+        refusal("File exists", **{"trace-dir": used_trace})
         refusal("build-receipt.json")
         for path in (a, b):
             initial = path.read_bytes()
@@ -271,6 +307,8 @@ def _admission(directory):
                 refusal("expected exactly")
             path.write_bytes(initial)
     need((a.read_bytes(), b.read_bytes()) == (case.a, case.b), "failure changed inputs")
+    need(sidecar.read_bytes() == case.a and symbolic.is_symlink() and sidecar.samefile(alias),
+         "changed protected model sidecar")
     return failed
 
 
@@ -350,6 +388,7 @@ def test_host(output, evidence):
          "no actual compression exercised")
     evidence["mutations"] = _framing() | _secded()
     _reduction()
+    _resource_metadata()
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         scratch = Path(temporary)
         evidence["admission_refusals"] = _admission(scratch)

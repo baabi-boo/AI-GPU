@@ -18,7 +18,7 @@ import zlib
 
 from . import digest, require
 from .client import DeviceFailure, accounting, execute, operands
-from .model import ARCHIVE, CONTRACT, STAGES, read_bytes
+from .model import ARCHIVE, CONTRACT, CPP_ORDER, STAGES, read_bytes
 from .reference import Mismatch, check_dense, generate
 from .tiles import Shape
 
@@ -44,14 +44,30 @@ def _alias(path):
     return Path(os.path.abspath(path))
 
 
-def _protected(args):
-    paths = {args.a, args.b, args.model, ARCHIVE}
-    for build in (args.model.parent, args.model.resolve().parent):
-        paths.add(build / "build-receipt.json")
+def _model_files(model):
+    paths = {model, ARCHIVE}
+    for build in (model.parent, model.resolve().parent):
+        paths.update(build / name for name in ("dxa-cold-kpair-sim", "build-receipt.json",
+                     "build-failure.json", "split-no-pch.mk", "obj", "file-proof"))
         paths.update(build / (name + ".log") for name in STAGES)
+        paths.update(build / (name + ".o") for name in CPP_ORDER)
+    return paths | {p.resolve() for p in paths}
+
+
+def _disjoint(path, protected):
+    return path not in protected and protected.isdisjoint(path.parents)
+
+
+def _isolate_inputs(args, model_files):
+    for path in (args.a, args.b):
+        require(_disjoint(path, model_files) and _disjoint(path.resolve(), model_files),
+                f"operand overlaps the model or client: {path}")
+        if path.is_file() and path.stat().st_nlink > 1:
+            require(not any(p.exists() and path.samefile(p) for p in model_files),
+                    f"operand hard-linked to a model or client file: {path}")
     if args.trace_dir is not None:
-        paths.add(args.trace_dir)
-    return {_alias(p) for p in paths} | {p.resolve() for p in paths}
+        require(_disjoint(args.trace_dir, model_files | {args.a, args.b, args.out, args.report}),
+                "trace directory overlaps an input, output or model file")
 
 
 def _stamp(path):
@@ -65,7 +81,7 @@ def _stamp(path):
 
 @contextmanager
 def _destination(path, protected):
-    require(path == path.resolve() and path not in protected, f"overlap or unsafe path: {path}")
+    require(path == path.resolve() and _disjoint(path, protected), f"overlap or unsafe path: {path}")
     previous = _stamp(path)
     with tempfile.TemporaryDirectory(dir=path.parent, ignore_cleanup_errors=True) as directory:
         def publish(data, *, ready=None):
@@ -97,8 +113,11 @@ def _traces(args):
 
 def _run(args, argv):
     start = time.monotonic_ns()
-    protected = _protected(args)
-    tool = {k: CONTRACT[k] for k in ("source_head", "source_tree", "dirty", "builder_sha256")}
+    model_files = _model_files(args.model)
+    protected = model_files | {args.a, args.a.resolve(), args.b, args.b.resolve()}
+    if args.trace_dir is not None:
+        protected.update((args.trace_dir, args.trace_dir.resolve()))
+    tool = {k: CONTRACT[k] for k in ("source_head", "source_tree", "dirty", "builder_sha256", "supervisor_sha256")}
     tool.update(sha256=digest(read_bytes(ARCHIVE, 4 << 20)), python=sys.version,
                 zlib=zlib.ZLIB_RUNTIME_VERSION)
     report = dict(format="dxa-int8-gemm-v1", scope=__doc__, cwd=os.getcwd(), argv=[str(ARCHIVE), *argv],
@@ -108,6 +127,7 @@ def _run(args, argv):
         save_report(_json(report))
         try:
             shape = _dimensions(args)
+            _isolate_inputs(args, model_files)
             require(args.encoding in ("stored", "fixed"), "choose gzip encoding stored or fixed")
             with _destination(args.out, protected | {args.report}) as publish:
                 with _traces(args) as directory:
