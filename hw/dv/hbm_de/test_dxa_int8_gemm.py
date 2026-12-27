@@ -36,6 +36,7 @@ def main():
     scope.add_argument("--host-only", action="store_true")
     extra = parser.add_mutually_exclusive_group()
     extra.add_argument("--qualify", action="store_true", help="exercise more real inputs")
+    extra.add_argument("--network", action="store_true", help="run two layers and a blocked dependency")
     extra.add_argument("--inject-pair", type=_unsigned, help="one-based pair for a real second read error")
     for dim in ("m", "k", "n", "seed"):
         parser.add_argument("--"+dim, type=_unsigned)
@@ -47,10 +48,12 @@ def main():
     if args.inject_pair is not None:
         if args.model is None or None in custom:
             parser.error("--inject-pair needs --model --a --b --m --k --n")
-    elif any(x is not None for x in (*custom, args.seed, args.encoding)):
-        parser.error("workload options require --inject-pair")
-    if args.host_only and args.qualify:
-        parser.error("--qualify needs --model")
+    elif any(x is not None for x in (*custom, args.seed)):
+        parser.error("custom workload options require --inject-pair")
+    elif args.encoding and not args.network:
+        parser.error("--encoding needs --inject-pair or --network")
+    if args.host_only and (args.qualify or args.network):
+        parser.error("--qualify and --network each require --model")
     args.out.mkdir(mode=0o700)
     start = time.monotonic_ns()
     evidence = dict(scope="host-only" if args.host_only else "paired RTL model",
@@ -67,6 +70,9 @@ def main():
         if args.host_only:
             from dxa_int8_host import test_host
             test_host(args.out, evidence)
+        elif args.network:
+            from dxa_int8_network import test_network
+            test_network(args, evidence)
         else:
             from dxa_int8_rtl import test_rtl
             test_rtl(args, evidence)

@@ -243,3 +243,37 @@ The sum is unchanged. The client must still identify the first wrong
 cell, provide the replay bytes, exit 1 and preserve prior C. This
 is a host checker test with successful model transfers. Its separate
 evidence is under `host_perturbation`.
+
+## Host-orchestrated integer network
+
+```sh
+python3 -I -S -B "$DV" --tool "$PWD/dxa-int8-gemm" --model "$ELF" \
+  --out network --network
+```
+
+This example calls the same public command twice. The first layer
+computes `X[5,19] × W1[19,9]` over six fresh pair processes. The host
+adds a per-column bias, divides by 256 with floor rounding and clamps
+each value to [0,127]. The second command reads that exact `H.i8` file
+and computes `H[5,9] × W2[9,5]` over two more pair processes. The host
+adds the final per-column bias. All bias additions use wide Python
+integers with a signed INT32 range check. Only the matrix products use
+the RTL model. The two GEMMs include host tiling and K reduction.
+
+Each input starts its own Python `Random` stream. `X`, `W1` and `W2`
+draw signed bytes with seeds 4127, 8129 and 12239 respectively. `b1`
+uses seed 16381 and inclusive bounds [−4096,4096]. `b2` uses seed
+20507 and bounds [−8192,8192]. A separate scalar implementation
+checks all 45 preactivations, 45 hidden values and 25 signed logits
+from the original inputs. Inspect `network/receipt.json` and
+`network/healthy/logits.i32le`. Use `--encoding fixed` for a second
+transport trial in a fresh directory.
+
+The control run places a valid prior product at the first layer's
+destination, then triggers a real second read error on pair six.
+It requires the prior bytes and inode to survive, the client to exit
+2 and the host to stop before producing `H`, invoking the second
+layer or publishing logits. These six additional model starts test
+failure containment. This example uses deterministic synthetic
+weights and host activation. It provides no training, framework or
+stock ISA evidence.
