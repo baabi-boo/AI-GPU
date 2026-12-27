@@ -22,6 +22,24 @@ encode, digest, save = (REPLAY[name] for name in ("encode", "digest", "save"))
 ELF, BUILD = REPLAY["ELF"], REPLAY["BUILD"]
 
 
+FILE_PASS = {
+    219: "P219_STOCK_COLD_CLIENT_FILE_PASS cases=2 valid_verify_bytes=64 crc_downstream_commands=0",
+    224: "P224_SELECTABLE_CODEC_FILE_PASS success_profiles=3 rejected_blocks=3 invalid_cli=4",
+    227: "P227_PAID_COLD_LEASE_CLOSE_FILE_PASS successful_receipts=3 rejected_inputs=3",
+    228: "P228_PAID_COLD_SOURCE_CLOSE_FILE_PASS successful_receipts=3 rejected_inputs=3",
+    230: "P230_PAID_SOURCE_BOOT_REARM_FILE_PASS successful_images=3 rejected_inputs=3",
+    231: "P231_SECOND_STOCK_LEASE_FILE_PASS successful_leases=3 rejected_inputs=3",
+    235: "P235_SECOND_IMPORT_FILE_PASS fresh=1 retired_tag_rejected=1 crc_failed=1",
+    236: "P236_SECOND_READBACK_FILE_PASS rows=2 bytes=128 rejected_imports=2",
+    237: "P237_SECOND_COMPUTE_FILE_PASS math_words=16 abort_paid=1 rejected_imports=2",
+    238: "P238_SECOND_WRITEBACK_FILE_PASS full_banks=8 abort_paid=1 rejected_imports=2",
+    239: "P239_SECOND_RESULT_READBACK_FILE_PASS bytes=64 abort_paid=1 rejected_imports=2",
+    240: "P240_SECOND_RESULT_AUTH_FILE_PASS stock_cfg=1 second_writes=0 abort_paid=1 rejected_imports=2",
+    241: "P241_SECOND_RESULT_WRITE_FILE_PASS committed=1 media_error_paid=1 protocol_drains=2 "
+         "codeword_bits=576 abort_paid=1 rejected_imports=2",
+}
+
+
 def matched_cases(actual, expected):
     require(set(actual) == set(expected), "case population differs from the named predecessor")
     for key, row in expected.items():
@@ -64,8 +82,9 @@ def inspect(folder, profile, source, reference):
     run = REPLAY["unique_run"](folder, stage)
     log = REPLAY["regular"](folder / "make.log").read_text()
     labels = re.findall(rf"^{stage.name} .+ simulator: (.+)$", log, re.M)
-    markers = re.findall(rf"^{stage.name}_\w+_FILE_PASS .+$", log, re.M)
-    require(labels == [str(run / ELF)] and len(markers) == 1, "missing or duplicate historical checker completion")
+    markers = [line for line in log.splitlines() if "_FILE_PASS" in line]
+    require(labels == [str(run / ELF)] and markers == [FILE_PASS[profile.number]],
+            "missing, changed or duplicate historical checker completion")
     if profile.number in (227, 228):
         path, expected = {
             227: ("close-budget.log", "P227_LEASE_CLOSE_BUDGET_PASS cycles=968 original_paid=1 close_paid=0 timeout=1"),

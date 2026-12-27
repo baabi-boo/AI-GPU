@@ -46,6 +46,19 @@ class TestCompatibility(unittest.TestCase):
                          + [(7, 24), (9, 28), (22, 73), (21, 45), (16, 34)])
         self.assertEqual(len(self.references["selectable"]["extra"]["invalid_cli_invocations"]), 4)
 
+    def test_zero_or_duplicate_success_markers_are_rejected(self):
+        self.assertEqual(set(OFF["FILE_PASS"]), {p.number for p in OFF["EARLY"]})
+        profile = OFF["EARLY"][0]
+        run = self.root / self.plan.stages[0].target / "run.123ABC"
+        run.mkdir(parents=True)
+        heading = f"P219 test simulator: {run / R['ELF']}\n"
+        marker = OFF["FILE_PASS"][219]
+        for text in ("", "P219_WRONG_FILE_PASS cases=0", marker + "\n" + marker,
+                     marker.replace("cases=2", "cases=1"), OFF["FILE_PASS"][224]):
+            (self.root / "make.log").write_text(heading + text + "\n")
+            with self.assertRaisesRegex(ValueError, "checker completion"):
+                OFF["inspect"](self.root, profile, self.source, self.references[profile.key])
+
     def test_off_journal_cannot_replace_the_paid_chain(self):
         state = R["state_for"](self.root, self.source, False, self.plan)
         with self.assertRaises(ValueError):
