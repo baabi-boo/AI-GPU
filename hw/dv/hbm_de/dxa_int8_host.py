@@ -15,7 +15,8 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, seeded, sha, smoke
+from dxa_int8_cases import (Case, check_member, check_packed, check_request, check_slot, check_tail,
+                            compare_dense, directed, need, random_cases, seeded, sha, smoke)
 from dxa_gemm import cli
 from dxa_gemm.model import check_stage_metadata, load_receipt
 from dxa_gemm.monitor import _cfg_schedule, fragments
@@ -65,6 +66,9 @@ def _case(case):
                      and struct.unpack("<II", member[-8:]) == (binascii.crc32(image), 128),
                      f"{case.name}: invalid member")
             saved, fixed = members
+            check_member(image, saved, "stored")
+            check_member(image, fixed, "fixed")
+            check_tail(image, gzip_member(image, "tail"))
             need(len(saved) == 151 and saved[10:15] == bytes.fromhex("0180007fff")
                  and saved[15:-8] == image, "stored gzip bytes changed")
             compressed += len(fixed)
@@ -81,6 +85,55 @@ def _case(case):
     return dict(name=case.name, m=case.m, k=case.k, n=case.n, seed=case.seed,
                 sha256=sha(output), useful_tiles=shape.count, padding_tiles=len(plan) - shape.count,
                 fixed_member_bytes=compressed, smaller_fixed_blocks=fixed_blocks)
+
+
+def _tails():
+    # Every zero-run length, including both edges of the 64-byte segment.
+    forms = {"stored": 0, "fixed": 0, "stored+fixed": 0}
+    for count in range(129):
+        image = bytes(range(1, 129-count)) + bytes(count)
+        member = gzip_member(image, "tail")
+        need(member == gzip_member(image, "tail"), "unstable tail encoding")
+        forms["+".join(check_tail(image, member))] += 1
+    need(all(forms.values()), "missing tail encoding path")
+    image = bytes(range(1, 65)) + bytes(64)
+    for wrong in ("stored", "tail"):
+        _reject(lambda: check_member(image, gzip_member(image, wrong), "fixed"), "wrong fixed", AssertionError)
+    for other in ("stored", "fixed"):
+        _reject(lambda: check_tail(image, gzip_member(image, other)), "stored prefix", AssertionError)
+    _reject(lambda: check_tail(image, gzip_member(image, "tail") + b"\0"), "trailing bytes", AssertionError)
+    return forms
+
+
+def _accounting():
+    case = Case("metadata", 1, 1, 1, b"\0", b"\0")
+    image, payload = bytes(128), bytes(64)
+    command = (1, 114, 0, 155, 135, 0, 0, 367038513, 0, 768, 64, 0)
+    member = gzip_member(image, "stored")
+    slot = dict(origin=dict(row=0, col=0, depth=0), logical=dict(m=1, k=1, n=1),
+                identity=dict(slot=1, desc=114, install=0, write=155, read=135, close=0,
+                              epoch=367038513, prepare=0, destination=768),
+                source_begin=607, input_sha256=sha(image), gzip_sha256=sha(member), padding=False,
+                gzip_bytes=len(member), deflate_type=0, useful_ops=2, payload_sha256=sha(payload))
+
+    def inspect(fields):
+        check_slot(case, (0, 0, 0), fields, command, image, member, payload)
+
+    inspect(slot)
+    mutations = dict(logical=dict(m=99, k=0, n=40), identity={}, deflate_type=False, useful_ops=0,
+                     origin=dict(row=False, col=0, depth=0))
+    for key, value in mutations.items():
+        _reject(lambda: inspect(slot | {key: value}), "inconsistent slot metadata", AssertionError)
+    argv = ["--encoding", "stored"]
+    request = dict(argv=argv, encoding="stored", seed=None, shape=slot["logical"],
+                   operands=dict(a_sha256=sha(case.a), b_sha256=sha(case.b), a_bytes=1, b_bytes=1),
+                   runs=[dict(elapsed_ns=11)], elapsed_host_ns=12, observed=dict(elapsed_children_ns=11))
+    check_request(case, argv, request, 13)
+    for wrong in (dict(argv=[]), dict(encoding="fixed")):
+        _reject(lambda: check_request(case, argv, request | wrong, 13), "caller identity", AssertionError)
+    for wrong in (dict(runs=[dict(elapsed_ns=True)]), dict(elapsed_host_ns=14),
+                  dict(observed=dict(elapsed_children_ns=10))):
+        _reject(lambda: check_request(case, argv, request | wrong, 13), "timing", AssertionError)
 
 
 def _framing():
@@ -451,6 +504,8 @@ def test_host(output, evidence):
     cases.extend(Case(f"outer-{i:03d}", 32, 1, 256, bytes(range(i, i+32)), bytes(range(256)))
                  for i in range(0, 256, 32))
     evidence["differential"] = [_case(case) for case in cases]
+    evidence["zero_suffix_lengths"] = _tails()
+    _accounting()
     need(sum(c["smaller_fixed_blocks"] for c in evidence["differential"]) > 0,
          "no actual compression exercised")
     evidence["mutations"] = _framing() | _secded()

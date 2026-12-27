@@ -16,7 +16,8 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from dxa_int8_cases import ANCHORS, Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
+from dxa_int8_cases import (ANCHORS, Case, check_packed, check_request, check_slot, compare_dense,
+                            directed, need, random_cases, sha, smoke)
 from dxa_gemm import cli
 from dxa_gemm.client import verified_write_digest
 from dxa_gemm.model import CONTRACT, open_model, read_bytes
@@ -125,18 +126,13 @@ def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
     total = useful = useful_ops = 0
     for i, slot in enumerate(run["slots"]):
         origin = positions[2*(pair-1)+i]
-        entry = slot["origin"]
-        logged = (entry["row"], entry["col"], entry["depth"]) if entry else None
         raw = (directory / ("second.gz" if i else "first.gz")).read_bytes()
         image = gzip.decompress(raw)
-        need(logged == origin and slot["padding"] is (origin is None)
-             and slot["source_begin"] == (0x240 if i else 0x25f) and slot["gzip_bytes"] == len(raw)
-             and slot["input_sha256"] == sha(image) and slot["gzip_sha256"] == sha(raw)
-             and slot["deflate_type"] == ((raw[10] >> 1) & 3)
-             and len(raw) <= 161 and len(image) == 128, label+" manifest input")
-        if case.encoding == "stored":
-            need(len(raw) == 151 and raw[10:15] == bytes.fromhex("0180007fff"), label+" stored transport")
-        elif case.name == "fixed-repeat":
+        offset = 16 + 92*i
+        raw_result = None if failed else frame[offset+28:offset+92]
+        need(len(raw) <= 161 and len(image) == 128, label+" manifest input")
+        check_slot(case, origin, slot, IDENTITIES[i], image, raw, raw_result)
+        if case.name == "fixed-repeat":
             need(len(raw) < 151 and raw[10] & 7 == 3, label+" missing fixed compression")
         total += len(raw)
         want = check_packed(case, origin, image)
@@ -147,11 +143,8 @@ def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
                 need(struct.unpack("<16i", row) == want and sha(row) == run.get("audited_write_sha256"),
                      label+" wrong prior paid write on failed read")
         else:
-            offset = 16 + 92*i
             need(struct.unpack_from("<6BHIIQHH", frame, offset) == IDENTITIES[i], label+" wire identity")
-            raw_result = frame[offset+28:offset+92]
-            need(struct.unpack("<16i", raw_result) == want and sha(raw_result) == slot["payload_sha256"],
-                 label+f" bad signed payload slot {i+1}")
+            need(struct.unpack("<16i", raw_result) == want, label+f" bad signed payload slot {i+1}")
             if origin:
                 row, col, depth = origin
                 useful += 1
@@ -184,9 +177,11 @@ def _workload(args, evidence, case, model, identities, inject=None):
     (directory / "client.out").write_bytes(stdout)
     (directory / "client.err").write_bytes(stderr)
     need(receipt.is_file(), f"{name}: client exit {code} without report, stderr {stderr[-1024:]!r}")
-    report = json.loads(receipt.read_bytes())
+    encoded_report = receipt.read_bytes()
+    report = json.loads(encoded_report)
     observed = report["observed"]
     evidence["model_starts"] += observed["starts"]
+    check_request(case, argv, report, call_ns)
     need(code == (2 if inject else 0) and report["outcome"] == ("device_failure" if inject else "complete"),
          f"{name}: unexpected client exit {code}, stderr {stderr[-1024:]!r}")
     need(report["tool"]["sha256"] == evidence["tool_sha256"] and report["model"] == model.identity
@@ -228,7 +223,7 @@ def _workload(args, evidence, case, model, identities, inject=None):
         compare_dense(case, output)
     evidence["workloads"].append(dict(name=name, shape=case.dims, seed=case.seed, expected_exit=code,
                                       encoding=case.encoding, injection_pair=inject,
-                                      output_sha256=report["output_sha256"], report_sha256=sha(receipt.read_bytes()),
+                                      output_sha256=report["output_sha256"], report_sha256=sha(encoded_report),
                                       call_wall_ns=call_ns, elapsed_host_ns=report["elapsed_host_ns"],
                                       observed=observed))
     print(f"{name} exit={code} starts={starts} cycles={observed['cycles']} sha256={report['output_sha256']}",

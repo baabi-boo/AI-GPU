@@ -73,6 +73,23 @@ def gzip_member(image, encoding):
     require(len(image) == 128, "a tile requires exactly two 64-byte rows")
     if encoding == "stored":
         block = b"\x01\x80\x00\x7f\xff" + image
+    elif encoding == "tail":
+        # Preserve very small streams (four aligned 64-bit words). Where
+        # the upper segment is all zero, avoid bit-serial literal decoding
+        # in the prefix but keep a backreference for the long zero run.
+        fixed = gzip_member(image, "fixed")
+        if len(fixed) <= 32:
+            return fixed
+        if any(image[64:]):
+            return gzip_member(image, "stored")
+        count = len(image.rstrip(b"\0")) + 1
+        prefix = image[:count]
+        # The dictionary is precisely the output of the preceding block
+        # in this member. The decoder needs no external history.
+        encoder = zlib.compressobj(level=9, wbits=-15, strategy=zlib.Z_FIXED, zdict=prefix)
+        end = encoder.compress(image[count:]) + encoder.flush()
+        require(end and end[0] & 7 == 3, "expected a final fixed zero-run block")
+        block = struct.pack("<BHH", 0, count, count ^ 0xffff) + prefix + end
     elif encoding == "fixed":
         encoder = zlib.compressobj(level=9, wbits=-15, strategy=zlib.Z_FIXED)
         block = encoder.compress(image) + encoder.flush()

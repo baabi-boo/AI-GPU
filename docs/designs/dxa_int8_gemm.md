@@ -144,6 +144,11 @@ and byte totals. This test has no TMEM, host result, K reduction or
 matrix-model launches. The independent `wave16-de-gzip` gate keeps
 its existing corpus and library requirements.
 
+Append `--tail` and use a fresh output directory to include the third
+encoding. Each stall schedule then covers 702 members, including 12
+malformed streams and their immediate recovery trials. The original
+two-mode test retains 468 members per schedule.
+
 ## Run a matrix
 
 ```sh
@@ -189,6 +194,18 @@ Each image uses one gzip member of at most 161 bytes. The default
 the same deterministic wrapper. The encoder can still select a stored
 block for incompressible data. The first member starts at `0x25f` and the
 rearmed second member at `0x240` inside `[0x240,0x300)`.
+
+`--encoding tail` selects a deterministic strategy for each tile. It
+keeps an ordinary fixed-strategy member of at most 32 bytes. Otherwise
+it stores the entire image when any byte in the second row is nonzero.
+For the remaining tiles, a nonfinal stored block carries the prefix
+through the first byte of the trailing zero run. A final fixed block
+compresses the remaining zeros using that prefix as history. The
+decoder sees one standard gzip member with no external dictionary.
+Each tail slot records the ordered `deflate_blocks` and the first
+`deflate_type`. The thresholds aim to reduce literal decoding on this
+RTL and can cost extra bytes or cycles on other distributions. Keep
+the same zlib version for byte-for-byte comparisons.
 
 ## Evidence and failure handling
 
@@ -440,3 +457,30 @@ cycles and paid PHY transactions separately. `accepted_payload_bytes`
 counts accepted 64-byte records. `useful_partial_bytes` excludes edge
 padding while including each depth contribution. `dense_output_bytes`
 counts only the final published matrix.
+
+### Compare the tail strategy
+
+```sh
+python3 -I -S -B "$DV" --tool "$PWD/dxa-int8-gemm" --model "$ELF" \
+  --out tails --compare-tails
+```
+
+This separate test runs 75 fresh model processes. It uses signed
+M×K×N shapes 4×5×8, 3×7×5 and 4×19×8 with seeds 0x63a8, 0x7324
+and 0xa179, plus a 4×16×8 control with both operands set to −128.
+Each case runs in all three modes once, then three more times in
+rotating order. A fifth round injects one real final-pair read
+error per case and mode. The same checks on the native records,
+dense output and whole-output rejection apply. Each mode must
+reproduce its submitted bytes across all rounds. All modes must
+agree on decoded tiles, accepted partials and final output within
+the healthy and injected groups.
+
+`tails/receipt.json` contains the raw counters for all trials.
+In `warm_summary`, `tail_minus_lower` subtracts the lower of stored
+and fixed for that metric in the same round. `change_percent` divides
+that difference by the same baseline and multiplies by 100. A
+negative cycle change means fewer modeled cycles than both controls.
+The choice of control can differ between metrics. The comparison
+keeps host tiling and reduction, one fresh process per pair and
+the same RTL and assertion configuration throughout.

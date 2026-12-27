@@ -6,7 +6,7 @@ from random import Random
 import struct
 import time
 
-from dxa_int8_cases import Case, need, sha
+from dxa_int8_cases import Case, check_request, need, sha
 from dxa_int8_rtl import _exercise_error, _inspect_pair, _public_command
 from dxa_gemm.model import open_model
 
@@ -73,13 +73,14 @@ def _layer(args, evidence, model, trials, identities, directory, left, right, sh
     (directory / "client.out").write_bytes(stdout)
     (directory / "client.err").write_bytes(stderr)
     need(receipt.is_file(), f"{name}: no report, exit={code} stderr={stderr[-512:]!r}")
-    report = json.loads(receipt.read_bytes())
+    encoded_report = receipt.read_bytes()
+    report = json.loads(encoded_report)
     observed = report["observed"]
     evidence["model_starts"] += observed["starts"]
-    trial.update(observed=observed, report_sha256=sha(receipt.read_bytes()), output_sha256=report["output_sha256"])
-    need(report["tool"]["sha256"] == evidence["tool_sha256"] and report["model"] == model.identity
-         and report["argv"] == argv and report["operands"]["a_sha256"] == sha(case.a)
-         and report["operands"]["b_sha256"] == sha(case.b), name+" invocation identity")
+    trial.update(observed=observed, report_sha256=sha(encoded_report), output_sha256=report["output_sha256"])
+    check_request(case, argv, report, trial["command_ns"])
+    need(report["tool"]["sha256"] == evidence["tool_sha256"] and report["model"] == model.identity,
+         name+" invocation identity")
     positions = case.positions()
     pairs = len(positions)//2
     need(code in (0, 2) and len(positions) % 2 == 0 and len(report["runs"]) == pairs

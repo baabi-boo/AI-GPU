@@ -3,8 +3,10 @@
 
 from dataclasses import dataclass
 import hashlib
+import json
 from random import Random
 import struct
+import zlib
 
 
 def need(condition, detail):
@@ -14,6 +16,45 @@ def need(condition, detail):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def _fixed(image, **options):
+    encoder = zlib.compressobj(level=9, wbits=-15, strategy=zlib.Z_FIXED, **options)
+    return encoder.compress(image) + encoder.flush()
+
+
+def check_member(image, member, encoding):
+    """Bind the claimed strategy to the full submitted bytes, including stored fallbacks."""
+    if encoding == "tail":
+        return check_tail(image, member)
+    need(encoding in ("stored", "fixed") and len(image) == 128, "invalid DEFLATE mode or image")
+    body = _fixed(image) if encoding == "fixed" else bytes.fromhex("0180007fff") + image
+    frame = bytes.fromhex("1f8b08000000000000ff") + body + struct.pack("<II", zlib.crc32(image), 128)
+    need(member == frame, f"wrong {encoding} gzip member")
+    return ["fixed" if body[0] & 7 == 3 else "stored"]
+
+
+def check_tail(image, member):
+    """Classify a real member and check the selected block boundaries independently."""
+    need(len(image) == 128 and 18 < len(member) <= 161
+         and member[:10] == bytes.fromhex("1f8b08000000000000ff"), "tail member header or length")
+    stream = zlib.decompressobj(31)
+    need(stream.decompress(member) == image and stream.eof and not stream.unused_data,
+         "tail member decoded incorrectly or has trailing bytes")
+    raw = member[10:-8]
+    standard = _fixed(image)
+    if len(standard) + 18 <= 32:
+        need(raw == standard and raw[0] & 7 == 3, "expected one compact fixed block")
+        return ["fixed"]
+    if image[-64:] != bytes(64):
+        need(raw == bytes.fromhex("0180007fff") + image, "expected one stored block")
+        return ["stored"]
+    last = max(i for i, value in enumerate(image) if value)
+    n = last + 2
+    need(len(raw) > 5+n and raw[0] == 0 and struct.unpack_from("<HH", raw, 1) == (n, 65535-n)
+         and raw[5:5+n] == image[:n] and raw[5+n] & 7 == 3, "expected stored prefix and final fixed block")
+    need(raw[5+n:] == _fixed(image[n:], zdict=image[:n]), "wrong fixed zero suffix")
+    return ["stored", "fixed"]
 
 
 @dataclass(frozen=True)
@@ -73,6 +114,43 @@ def check_packed(case, origin, image):
             want = struct.unpack("16b", expected.ljust(16, b"\0"))
             need(vector == want, f"{case.name}/{origin}: vector {index} {vector} != {want}")
     return tuple(sum(x*y for x, y in zip(a, b, strict=True)) for a in vectors[:4] for b in vectors[4:])
+
+
+def check_slot(case, origin, slot, identity, image, member, payload):
+    """Derive slot accounting from the actual request and paid data, including dummy and error slots."""
+    rows = depth = cols = 0
+    address = None
+    if origin is not None:
+        row, col, step = origin
+        address = dict(row=row, col=col, depth=step)
+        rows, depth, cols = min(4, case.m-row), min(16, case.k-step), min(4, case.n-col)
+    fields = ("slot", "desc", "install", "write", "read", "close", "epoch", "prepare", "destination")
+    command = dict(zip(fields, identity[:6] + identity[7:10], strict=True))
+    blocks = check_member(image, member, case.encoding)
+    expected = dict(identity=command, source_begin=0x25f if identity[0] == 1 else 0x240,
+                    origin=address, padding=origin is None, logical=dict(m=rows, k=depth, n=cols),
+                    useful_ops=2*rows*depth*cols, input_sha256=sha(image), gzip_bytes=len(member),
+                    gzip_sha256=sha(member), deflate_type=int(blocks[0] == "fixed"))
+    if case.encoding == "tail":
+        expected["deflate_blocks"] = blocks
+    if payload is not None:
+        expected["payload_sha256"] = sha(payload)
+    # Python's numeric equality alone would admit False as zero.
+    need(json.dumps(slot, sort_keys=True) == json.dumps(expected, sort_keys=True),
+         f"{case.name}: inconsistent slot metadata")
+
+
+def check_request(case, argv, report, call_ns):
+    expected = dict(argv=argv, encoding=case.encoding, seed=case.seed, shape=dict(m=case.m, k=case.k, n=case.n),
+                    operands=dict(a_sha256=sha(case.a), b_sha256=sha(case.b), a_bytes=len(case.a), b_bytes=len(case.b)))
+    actual = {key: report[key] for key in expected}
+    need(json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True), case.name+" caller identity")
+    observed = report["observed"]
+    need(all(type(v) is int and v >= 0 for v in observed.values()), case.name+" counter type")
+    times = [r["elapsed_ns"] for r in report["runs"]]
+    host = report["elapsed_host_ns"]
+    need(times and all(type(t) is int and t > 0 for t in [host, *times])
+         and sum(times) == observed["elapsed_children_ns"] <= host <= call_ns, case.name+" timing")
 
 
 def seeded(name, m, k, n, seed, encoding="stored"):

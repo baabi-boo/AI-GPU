@@ -94,6 +94,9 @@ def _pair(shape, a, b, tiles, model, directory, reduction, report, deadline):
     name = f"pair-{pair:04d}"
     slots = [_slot(shape, *args) for args in zip(
         tiles, images, members, (FIRST, SECOND), (0x25f, 0x240), strict=True)]
+    if report["encoding"] == "tail":
+        for slot, member in zip(slots, members, strict=True):
+            slot["deflate_blocks"] = {0: ["stored", "fixed"], 1: ["stored"], 3: ["fixed"]}[member[10] & 7]
     run = dict(pair=pair, run_id=uuid.uuid4().hex, slots=slots, outcome="launch_error")
     report["runs"].append(run)
     totals = report["observed"]

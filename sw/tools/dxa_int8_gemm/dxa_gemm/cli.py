@@ -160,7 +160,7 @@ def _run(args, argv):
         try:
             shape = _dimensions(args)
             _isolate_inputs(args, model_files)
-            require(args.encoding in ("stored", "fixed"), "choose gzip encoding stored or fixed")
+            require(args.encoding in ("stored", "fixed", "tail"), "choose gzip encoding stored, fixed or tail")
             with _destination(args.out, protected | {args.report}, model_build=args.model.parent) as publish:
                 with _traces(args) as directory:
                     output = execute(args, shape, directory, report)
@@ -239,7 +239,7 @@ def main(argv=None):
     paths = ["dir"] if command == "example" else ["a", "b", "out"]
     if command is None:
         paths.extend(("model", "report"))
-        parser.add_argument("--encoding", action=_Once, help="stored (default) or fixed")
+        parser.add_argument("--encoding", action=_Once, help="stored (default), fixed or tail")
         parser.add_argument("--trace-dir", action=_Once, type=_path, help="new directory to retain raw streams")
     for role in paths:
         parser.add_argument("--" + role, action=_Once, type=_path, required=True)

@@ -34,7 +34,7 @@ def _harness(args):
              "dxa_int8_host.py" if args.host_only else "dxa_int8_rtl.py"]
     if args.network:
         names.append("dxa_int8_network.py")
-    if args.compare_encodings:
+    if args.compare_encodings or args.compare_tails:
         names.append("dxa_int8_compare.py")
     data = dict(sha256={name: sha256((here / name).read_bytes()).hexdigest() for name in names})
     if (here.parent.parent.parent / ".git").exists():
@@ -60,12 +60,14 @@ def main():
     extra.add_argument("--network", action="store_true", help="run two layers and a blocked dependency")
     extra.add_argument("--compare-encodings", action="store_true",
                        help="alternate gzip modes over the same decoded data (100 model starts)")
+    extra.add_argument("--compare-tails", action="store_true",
+                       help="rotate stored, fixed and tail encodings with real read errors (75 model starts)")
     extra.add_argument("--inject-pair", type=_unsigned, help="one-based pair for a real second read error")
     for dim in ("m", "k", "n", "seed"):
         parser.add_argument("--"+dim, type=_unsigned)
     for matrix in ("a", "b"):
         parser.add_argument("--"+matrix, type=_path)
-    parser.add_argument("--encoding", choices=("stored", "fixed"))
+    parser.add_argument("--encoding", choices=("stored", "fixed", "tail"))
     args = parser.parse_args()
     custom = (args.a, args.b, args.m, args.k, args.n)
     if args.inject_pair is not None:
@@ -77,6 +79,8 @@ def main():
         parser.error("--encoding needs --inject-pair or --network")
     if args.host_only and (args.qualify or args.network or args.compare_encodings):
         parser.error("--qualify, --network and --compare-encodings each require --model")
+    if args.host_only and args.compare_tails:
+        parser.error("--compare-tails requires --model")
     args.out.mkdir(mode=0o700)
     start = time.monotonic_ns()
     evidence = dict(scope="host-only" if args.host_only else "paired RTL model",
@@ -105,6 +109,9 @@ def main():
         elif args.compare_encodings:
             from dxa_int8_compare import compare_encodings
             compare_encodings(args, evidence)
+        elif args.compare_tails:
+            from dxa_int8_compare import compare_tails
+            compare_tails(args, evidence)
         else:
             from dxa_int8_rtl import test_rtl
             test_rtl(args, evidence)

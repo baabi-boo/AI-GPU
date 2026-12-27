@@ -21,17 +21,19 @@ TOP = "VX_de_gzip"
 CPP = HERE / "tb_dxa_int8_gzip.cpp"
 RTL = tuple("hw/rtl/de/VX_de_" + suffix + ".sv" for suffix in ("lz_parser", "deflate_parser", "top", "gzip"))
 sys.path.insert(0, str(HERE))
-from dxa_int8_cases import check_packed, directed, need, random_cases, sha, smoke
+from dxa_int8_cases import check_packed, check_tail, directed, need, random_cases, sha, smoke
 from run_de_gzip import VERILATOR_TOOL_SHA256, digest
 
 
-def corpus(path):
+def corpus(path, *, tail=False):
     from dxa_gemm.tiles import Shape, gzip_member, pack
     cases = [*smoke(), *directed(), *random_cases(8)]
     jobs = []
     labels = []
     stream = bytearray()
-    small = large = None
+    small = large = mixed = None
+    codecs = ("stored", "fixed", "tail") if tail else ("stored", "fixed")
+    forms = set()
 
     def append(member, image, status, label):
         need(20 <= len(member) <= 161, "member length outside file contract")
@@ -48,15 +50,24 @@ def corpus(path):
         for tile, origin in zip(shape.plan(), positions, strict=True):
             image = pack(shape, case.a, case.b, tile)
             check_packed(case, origin, image)
-            for codec in ("stored", "fixed"):
+            for codec in codecs:
                 member = gzip_member(image, codec)
                 append(member, image, 0, (case.name, origin, codec))
                 if case.name == "fixed-repeat" and codec == "fixed":
                     small = member, image
                 if case.name == "columns" and codec == "stored":
                     large = member, image
+                if codec == "tail":
+                    blocks = tuple(check_tail(image, member))
+                    forms.add(blocks)
+                    if len(blocks) == 2:
+                        mixed = member, image
     need(len(small[0]) < 151 and small[0][10] & 7 == 3, "missing compressed fixed block")
-    for codec, (member, image) in (("stored", large), ("fixed", small)):
+    controls = [("stored", large), ("fixed", small)]
+    if tail:
+        need(forms == {("stored",), ("fixed",), ("stored", "fixed")}, "incomplete tail control coverage")
+        controls.append(("tail", mixed))
+    for codec, (member, image) in controls:
         for index, status, label in ((0, 2, "magic"), (3, 3, "flags"), (-8, 5, "crc"), (-4, 6, "isize")):
             bad = bytearray(member)
             bad[index] ^= 1
@@ -67,7 +78,7 @@ def corpus(path):
     return jobs
 
 
-def verify_trace(raw, jobs):
+def verify_trace(raw, jobs, *, tail=False):
     lines = raw.decode("ascii").splitlines()
     need(len(lines) == len(jobs), "missing or extra gzip terminal")
     counts = Counter()
@@ -84,7 +95,8 @@ def verify_trace(raw, jobs):
         counts.update(request_cycles=cycles, input_bytes=sent, input_stalls=stalled, output_stalls=blocked,
                       last_stalls=last, terminal_stalls=held, paid=1, successful=int(status == 0),
                       provisional_bytes=128 if image != "-" else 0, verified_bytes=128 if status == 0 else 0)
-    need(counts["input_stalls"] > 0 and counts["successful"] == len(jobs)-8, "missing stall or rejection")
+    errors = 12 if tail else 8
+    need(counts["input_stalls"] > 0 and counts["successful"] == len(jobs)-errors, "missing stall or rejection")
     return dict(counts)
 
 
@@ -125,7 +137,10 @@ def run(args, receipt):
     receipt.update(client_build={k: CONTRACT[k] for k in ("source_head", "source_tree", "dirty")},
                    input_sha256={str(p): h for p, h in (expected | sources).items()})
     frames = out / "members.bin"
-    jobs = corpus(frames)
+    jobs = corpus(frames, tail=args.tail)
+    if args.tail:
+        need(len(jobs) == 702, "unexpected number of extended gzip members")
+        receipt["tail"] = True
     receipt.update(corpus_sha256=digest(frames), cases_sha256=digest(frames.with_suffix(".json")),
                    members_per_run=len(jobs))
 
@@ -156,7 +171,7 @@ def run(args, receipt):
     for seed in (17, 246):
         log = step(f"simulate-{seed}", [binary, frames, seed], 60)
         receipt["runs"].append(dict(stall_seed=seed, reset_edges=4, quiet_edges_per_request=4,
-                                    **verify_trace(log, jobs)))
+                                    **verify_trace(log, jobs, tail=args.tail)))
     need(receipt["stages"]["simulate-17"]["log_sha256"] != receipt["stages"]["simulate-246"]["log_sha256"],
          "stall schedules did not differ")
     need(all(digest(p) == h for p, h in (expected | sources).items()) and digest(binary) == receipt["elf_sha256"]
@@ -169,6 +184,7 @@ def run(args, receipt):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--tail", action="store_true", help="also exercise mixed blocks and their error recovery")
     for name in ("tool", "verilator", "out"):
         parser.add_argument("--" + name, required=True, type=Path)
     args = parser.parse_args()
