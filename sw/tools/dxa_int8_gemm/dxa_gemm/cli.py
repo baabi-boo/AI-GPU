@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import stat
 import subprocess
 import sys
@@ -58,12 +59,27 @@ def _disjoint(path, protected):
     return path not in protected and protected.isdisjoint(path.parents)
 
 
+def _model_alias(path, model_files):
+    def failed(error):
+        raise error
+
+    for entry in model_files:
+        if entry.name in ("obj", "file-proof") and entry.is_dir():
+            require(not entry.is_symlink(), f"unsafe model directory: {entry}")
+            for base, _, names in os.walk(entry, onerror=failed):
+                if any(path.samefile(Path(base) / name) for name in names):
+                    return True
+        elif entry.exists() and path.samefile(entry):
+            return True
+    return False
+
+
 def _isolate_inputs(args, model_files):
     for path in (args.a, args.b):
         require(_disjoint(path, model_files) and _disjoint(path.resolve(), model_files),
                 f"operand overlaps the model or client: {path}")
         if path.is_file() and path.stat().st_nlink > 1:
-            require(not any(p.exists() and path.samefile(p) for p in model_files),
+            require(not _model_alias(path, model_files),
                     f"operand hard-linked to a model or client file: {path}")
     if args.trace_dir is not None:
         require(_disjoint(args.trace_dir, model_files | {args.a, args.b, args.out, args.report}),
@@ -111,6 +127,19 @@ def _traces(args):
         yield args.trace_dir
 
 
+def _notice(message):
+    # C and its report are committed. Avoid a buffered write that could change
+    # the exit status at interpreter shutdown if the console pipe is closed.
+    try:
+        fd = sys.stdout.fileno()
+        ready = select.poll()
+        ready.register(fd, select.POLLOUT)
+        if ready.poll(0):
+            os.write(fd, (message + "\n").encode("ascii"))
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
 def _run(args, argv):
     start = time.monotonic_ns()
     model_files = _model_files(args.model)
@@ -147,8 +176,8 @@ def _run(args, argv):
             save_report(_json(report))
             print(f"dxa-int8-gemm: {report['error']} (see {args.report})", file=sys.stderr)
             return 2 if failed else 1
-    print(f"host tiling and K reduction: {shape.count} useful tiles, {shape.pairs} separate model "
-          f"processes, output sha256={report['output_sha256']}")
+    _notice(f"host tiling and K reduction: {shape.count} useful tiles, {shape.pairs} separate model "
+            f"processes, output sha256={report['output_sha256']}")
     return 0
 
 

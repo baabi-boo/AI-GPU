@@ -244,6 +244,11 @@ def _admission(directory):
     symbolic.symlink_to(sidecar)
     objects = data / "obj"
     objects.mkdir()
+    nested = objects / "nested"
+    nested.mkdir()
+    (nested / "private.o").write_bytes(case.a)
+    hidden = data / "object-link"
+    hidden.hardlink_to(nested / "private.o")
     options = dict(a=a, b=b, out=out, report=report, model=dummy, m=4, k=16, n=8, seed=246)
     failed = []
 
@@ -289,6 +294,7 @@ def _admission(directory):
         refusal("overlap", out=symbolic)
         refusal("overlap", a=symbolic)
         refusal("hard-linked", a=alias)
+        refusal("hard-linked", a=hidden)
         refusal("overlap", a=sidecar)
         refusal("overlap", model=a)
         refusal("overlap", out=dummy)
@@ -329,6 +335,15 @@ def _publication(directory):
         destination.write_bytes(b"concurrent update")
         _reject(lambda: publish(b"replacement"), "destination changed")
     need(destination.read_bytes() == b"concurrent update", "overwrote a concurrent writer")
+    for closed in (False, True):
+        read, write = os.pipe()
+        if closed:
+            os.close(read)
+        with os.fdopen(write, "w") as stream, redirect_stdout(stream):
+            cli._notice("complete")
+        if not closed:
+            with os.fdopen(read, "rb") as stream:
+                need(stream.read() == b"complete\n", "missing publication notice")
 
 
 def _supervise(directory):
@@ -394,7 +409,8 @@ def test_host(output, evidence):
         scratch = Path(temporary)
         evidence["admission_refusals"] = _admission(scratch)
         _publication(scratch)
-        evidence["publication_controls"] = ["failed report", "intervening output change"]
+        evidence["publication_controls"] = ["failed report", "intervening output change",
+                                            "normal notice", "closed stdout"]
         evidence["transport"] = _supervise(scratch)
     print(f"host-only: {len(cases)} differential cases, {sum(evidence['mutations'].values())} "
           f"mutations, {len(evidence['admission_refusals'])} preflight refusals, zero model starts")

@@ -172,10 +172,13 @@ Use private, stable directories and regular files without symlinks.
 C and the report must have distinct paths and cannot alias operands,
 the client, the model or its build files. The model directory's
 `obj` and `file-proof` subtrees are reserved. Operands can share a
-read-only input. An existing destination must have one hard link.
+read-only input but must not be hard-linked into reserved build files.
+An existing destination must have one hard link.
 New trace and example directories must not
 already exist. `--trace-dir` retains both gzip inputs, `stdout.bin` and
-`stderr.log` under `pair-0001` and subsequent directories. Reports and
+`stderr.log` under `pair-0001` and subsequent directories. Each pair's
+input files are checked against the submitted bytes after the child exits.
+Reports and
 traces can contain input and result data. Protect them accordingly.
 
 The file runner's epochs and tags restart in every child. Within one
@@ -194,7 +197,9 @@ A Python integer accumulator accepts each declared depth exactly once
 and checks INT32 range before serialization. The host checks every
 result cell again across the full K dimension. The command stages and
 flushes C, writes the report, then atomically replaces C. These are two
-separate files. After interruption require exit zero, a complete report
+separate files. A closed console pipe at this point suppresses the
+optional success notice and preserves exit zero. After interruption
+require exit zero, a complete report
 and an output matching its SHA-256 before consuming C. The command
 leaves prior C untouched on rejection and writes a failed report where
 the report path is safe and writable. Syntax errors and unsafe report

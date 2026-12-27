@@ -48,8 +48,10 @@ def _slot(shape, tile, image, member, identity, begin):
 
 def _launch(model, path, members, run, totals, deadline):
     path.mkdir(mode=0o700)
-    for name, member in zip(("first.gz", "second.gz"), members, strict=True):
-        (path / name).write_bytes(member)
+    inputs = tuple(zip(("first.gz", "second.gz"), members, strict=True))
+    for name, member in inputs:
+        with (path / name).open("xb") as stream:
+            stream.write(member)
     argv = [str(model.path), "--framed-results", "--codec", "gzip", "--second-gzip-input", "second.gz",
             *model.profile.options(), "--audit-second-host-pins", "--audit-second-verify-pins",
             "--audit-second-write-pins", "first.gz"]
@@ -64,8 +66,11 @@ def _launch(model, path, members, run, totals, deadline):
                stderr_bytes=len(child.stderr), stderr_sha256=digest(child.stderr),
                unverified_stdout_hex=child.stdout.hex(),
                diagnostic_tail=child.stderr[-2048:].decode("ascii", errors="backslashreplace"))
-    (path / "stdout.bin").write_bytes(child.stdout)
-    (path / "stderr.log").write_bytes(child.stderr)
+    for name, data in (("stdout.bin", child.stdout), ("stderr.log", child.stderr)):
+        with (path / name).open("xb") as stream:
+            stream.write(data)
+    for name, member in inputs:
+        require(read_bytes(path / name, len(member), exact=True) == member, f"changed submitted member: {name}")
     if child.failure:
         run["outcome"] = "transport_error"
         raise ValueError(child.failure)
