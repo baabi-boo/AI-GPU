@@ -30,12 +30,14 @@ python3 -I -S -B ci/project/b2_release_evidence.py \
   --review-sha256 "${REVIEW_PIN:?}"
 ```
 
-Exit zero returns a JSON inventory, immutable source IDs, the existing
-ledger status and explicit limits. A missing file or invalid proof returns
-nonzero. A documentation-only child needs its tested parent's clean
-checkout. The reader rejects short IDs, `HEAD`, dirty files, hidden index
-entries and an unavailable or unrelated ADR-007 base. It reads the program
-ledger committed to the tested tree. There is no ledger override.
+Supply each option exactly once. A repeated option is an invocation error
+even if both values agree. Exit zero returns a JSON inventory, immutable
+source IDs, the existing ledger status and explicit limits. A missing file
+or invalid proof returns nonzero. A documentation-only child needs its
+tested parent's clean checkout. The reader rejects short IDs, `HEAD`,
+dirty files, hidden index entries and an unavailable or unrelated ADR-007
+base. It reads the program ledger committed to the tested tree. There is
+no ledger override.
 
 ## Build the packet in dependency order
 
@@ -55,13 +57,17 @@ needed. The four measured gates are `verilator_lint_clean`,
 `rtlsim_unit_pass`, `sva_zero_failures` and `yosys_synth_clean`.
 
 1. In `plan.json`, put the distinct author identifiers in `implementers`
-   and a map of the four measured gates in `populations`. Each gate maps
+   and a map of the four measured gates in `populations`. Author and reviewer
+   IDs must identify people or agents. The reader rejects template markers
+   such as `REPLACE_WITH_REVIEWER` and pending identities. Each gate maps
    named units, cases, assertions or synthesis tops to their planned,
    positive integer check counts. Declare the expected population before
    running. A count of zero, a missing member or a skipped case fails.
-2. For each gate retain a nonempty text transcript `<gate>.log` and a
-   record `<gate>.json`. Include the identity fields, `gate`,
-   `plan_sha256`, the real argument list `argv`, absolute working
+2. For each gate retain a UTF-8 transcript `<gate>.log` with no NULs and
+   at least one printable non-whitespace character. If the tool uses a
+   different encoding, retain the original bytes and digest alongside a
+   lossless UTF-8 transcript. Include the identity fields in `<gate>.json`,
+   along with `gate`, `plan_sha256`, the real argument list `argv`, absolute working
    directory `cwd`, nonempty `configuration`, `tool_sha256`, `log_sha256`,
    positive integer `elapsed_ns` and the observed `counts` map. It must
    match the entire planned population. The integers `exit_code`,
@@ -83,6 +89,9 @@ needed. The four measured gates are `verilator_lint_clean`,
    `pro`, `independent` true, `decision` of `approved`, zero integer
    `unresolved_findings`, `report_sha256` and `summary_sha256`. Changing
    a measured record after review invalidates this chain of digests.
+   The report must contain visible UTF-8 text. A lone placeholder such as
+   `REPLACE_WITH_REVIEW`, `not_reviewed` or `Review pending.` fails.
+   A review can still discuss other pending work.
 
 JSON and review text files are limited to 2 MiB each. Keep packet files
 as ordinary files with the listed names, outside any symlinked path.

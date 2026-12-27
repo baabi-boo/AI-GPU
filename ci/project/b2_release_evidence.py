@@ -9,6 +9,7 @@ It neither runs those tests nor authenticates the supplier of the pins.
 """
 
 import argparse
+import codecs
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -29,6 +30,7 @@ MACHINE = {"verilator_lint_clean", "rtlsim_unit_pass", "sva_zero_failures", "yos
 REVIEW = "pro_rtl_review"
 EXPECTED = MACHINE | {REVIEW}
 INVALID_NAMES = {"pending", "unknown", "none", "null", "advisory", "na", "tbd", "unassigned", "self"}
+NO_REVIEW = {"not_reviewed", "not-reviewed", "not reviewed", "review pending", "pending review"}
 
 
 def require(condition, message):
@@ -48,6 +50,7 @@ def pin(value):
 
 def named(value):
     return (isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._@+-]{0,127}", value)
+            and "replace_with" not in value.lower() and value.lower() not in NO_REVIEW
             and not INVALID_NAMES.intersection(re.split(r"[^a-z0-9]", value.lower())))
 
 
@@ -110,6 +113,26 @@ def bind(obj, common, extra, role):
     require(all(obj[k] == v for k, v in common.items()), f"wrong source or plan in {role}")
 
 
+def has_visible_text(value):
+    return any(c.isprintable() and not c.isspace() for c in value)
+
+
+def transcript(data):
+    # Validate the full transcript without retaining a second 128 MiB string.
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    visible = False
+    try:
+        for offset in range(0, len(data), 65536):
+            end = offset + 65536
+            chunk = decoder.decode(data[offset:end], final=end >= len(data))
+            if "\0" in chunk:
+                return False
+            visible = visible or has_visible_text(chunk)
+    except UnicodeDecodeError:
+        return False
+    return visible
+
+
 def measured(reader, common, gate, expected, identity):
     require(isinstance(expected, dict) and expected and all(
         k.strip() == k and 0 < len(k) <= 512 and k.isprintable() and positive(v) for k, v in expected.items()),
@@ -127,11 +150,9 @@ def measured(reader, common, gate, expected, identity):
     counts = row["counts"]
     require(isinstance(counts, dict) and counts == expected and all(positive(n) for n in counts.values()),
             f"gate {gate} did not cover its independently planned population")
-    # Inspect one bounded command log at a time. Binary and empty artifacts
-    # cannot take the place of the retained check transcript.
     log = reader.read_bytes(gate + ".log", 128 << 20)
-    require(log and not log.isspace() and b"\0" not in log and digest(log) == pin(row["log_sha256"]),
-            f"missing or stale log for {gate}")
+    require(digest(log) == pin(row["log_sha256"]), f"stale log for {gate}")
+    require(transcript(log), f"expected a nonempty UTF-8 text log for {gate}")
 
 
 def verify(root, directory, *, revision, plan_sha256, summary_sha256, review_sha256):
@@ -179,9 +200,11 @@ def verify(root, directory, *, revision, plan_sha256, summary_sha256, review_sha
                 type(review["unresolved_findings"]) is int and review["unresolved_findings"] == 0,
                 "expected a completed independent pro review of this candidate")
         report = reader.read_bytes("review.md", 2 << 20)
-        body = report.decode("utf-8").strip()
-        require(text(body) and body and body.lower() not in INVALID_NAMES and digest(report) == pin(review["report_sha256"]),
-                "missing or stale review report")
+        require(digest(report) == pin(review["report_sha256"]), "stale review report")
+        body = report.decode("utf-8-sig").strip()
+        marker = body.lower().removesuffix(".")
+        require(text(body) and has_visible_text(body) and marker not in INVALID_NAMES | NO_REVIEW
+                and not re.fullmatch(r"replace_with_[a-z0-9_]+", marker), "missing or placeholder review report")
         reader.recheck()
         require(candidate(root, revision) == (base, ledger, status), "candidate changed while checking evidence")
         return dict(base, ok=True, scope="W16 ledger packet integrity only", ledger_status=status,
@@ -190,12 +213,19 @@ def verify(root, directory, *, revision, plan_sha256, summary_sha256, review_sha
                     publication_authorized=False, wave_status_changed=False)
 
 
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, "must be supplied exactly once")
+        setattr(namespace, self.dest, values)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--directory", type=Path, required=True)
-    parser.add_argument("--revision", required=True)
+    parser.add_argument("--directory", type=Path, required=True, action=Once)
+    parser.add_argument("--revision", required=True, action=Once)
     for name in ("plan", "summary", "review"):
-        parser.add_argument(f"--{name}-sha256", required=True)
+        parser.add_argument(f"--{name}-sha256", required=True, action=Once)
     args = parser.parse_args()
     try:
         result = verify(legacy.REPO_ROOT, **vars(args))

@@ -25,6 +25,23 @@ def encoded(record):
     return json.dumps(record, sort_keys=True, allow_nan=False).encode()
 
 
+class CommandLineTests(unittest.TestCase):
+    def test_repeated_options_cannot_override_external_expectations(self):
+        flags = {"--directory": "/fixture", "--revision": "a"*40, "--plan-sha256": "1"*64,
+                 "--summary-sha256": "2"*64, "--review-sha256": "3"*64}
+        command = [sys.executable, "-I", "-S", "-B", str(HERE / "b2_release_evidence.py")]
+        for flag, value in flags.items():
+            command.extend([flag, value])
+        for flag, value in flags.items():
+            other = "/other" if flag == "--directory" else "b" * len(value)
+            for repeat in (value, other):
+                with self.subTest(flag=flag, repeat=repeat):
+                    proc = subprocess.run([*command, f"{flag}={repeat}"], capture_output=True, timeout=15)
+                    self.assertEqual(proc.returncode, 2)
+                    self.assertIn(flag.encode(), proc.stderr)
+                    self.assertIn(b"exactly once", proc.stderr)
+
+
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -148,7 +165,8 @@ class ReleaseTests(unittest.TestCase):
             release.candidate(self.source, self.git("rev-parse", "HEAD"))
 
     def test_bad_summary_fields_fail_even_under_new_pins(self):
-        for key, value in (("reviewer", "PENDING-review"), ("generated_utc", False), ("notes", ["untrusted"]),
+        for key, value in (("reviewer", "PENDING-review"), ("reviewer", "REPLACE_WITH_REVIEWER"),
+                           ("reviewer", "not_reviewed"), ("generated_utc", False), ("notes", ["untrusted"]),
                            ("loc_metrics", {"silicon_measured": True}), ("source_commit", self.commit[:12]),
                            ("foundry_signoff", True), ("preserved_blockers", {}), ("status", "in_progress")):
             old = self.summary[key]
@@ -173,9 +191,10 @@ class ReleaseTests(unittest.TestCase):
 
     def test_inert_log_cannot_be_empty_even_with_its_exact_digest(self):
         gate = self.gates[0]
-        for content in (b"", b"\0", b" \t\r\n"):
+        for content in (b"", b"\0", b" \t\r\n", b"\xff\xfe", b"\x01\x02", "\u00a0\n".encode(),
+                        b"a" * 65536 + b"\xe2\x82"):
             self.records[gate]["log_sha256"] = self.put(gate+".log", content)
-            with self.subTest(content=content), self.assertRaisesRegex(ValueError, "log"):
+            with self.subTest(prefix=content[:8], size=len(content)), self.assertRaisesRegex(ValueError, "log"):
                 self.check(**self.seal())
 
     def test_malformed_invocation_or_missing_review_text(self):
@@ -187,7 +206,8 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(key=key, bad=bad), self.assertRaises(ValueError):
                 self.check(**self.seal())
             row[key] = old
-        for raw in (b"\0", b" \n", b"pending\n"):
+        for raw in (b"\0", b" \n", b"pending\n", b"\x01\x02", b"Review pending.\n", b"not_reviewed",
+                    b"REPLACE_WITH_REVIEW\n"):
             self.approval["report_sha256"] = self.put("review.md", raw)
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 self.check(**self.seal())
@@ -195,6 +215,10 @@ class ReleaseTests(unittest.TestCase):
     def test_ordinary_argv_and_case_names_round_trip(self):
         gate = self.gates[0]
         counts = {"tests/unit.py::name[0]": 8}
+        self.summary["reviewer"] = self.approval["reviewer"] = "fixture_auditor_1"
+        self.approval["report_sha256"] = self.put("review.md", b"Fixture reviewed. Publication is pending.")
+        log = b"a" * 65535 + "\u2713\n".encode()
+        self.records[gate]["log_sha256"] = self.put(gate+".log", log)
         self.plan["populations"][gate] = counts
         self.records[gate].update(argv=["/path with spaces/check", "--argument", ""], counts=counts)
         self.summary["plan_sha256"] = self.put("plan.json", self.plan)
