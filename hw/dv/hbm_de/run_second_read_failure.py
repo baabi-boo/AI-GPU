@@ -114,7 +114,8 @@ def simulate(run, args):
     completion(run, "assertions", [binary], 1, SEEDS, 65, 268)
 
 
-def formal(run, args):
+def bounded_proof(run, args, files, profiles, depth, properties, covers, assumptions, *, packed_state=True):
+    """Synthesize each requested leaf and check a complete named assertion and cover inventory."""
     yosys = tool(args.yosys)
     z3 = tool(args.z3)
     smtbmc = tool(str(yosys.with_name("yosys-smtbmc")))
@@ -126,10 +127,10 @@ def formal(run, args):
         log = run.command(label, [exe, option])
         require(re.match(pattern, log), f"unexpected {label} version")
         run.steps[label]["tool_sha256"] = sha(exe)
-    run.track((OWNER, FORMAL))
+    run.track(files)
     # read_slang consumes literal strings. Use digest-checked copies with
     # simple names so the synthesis scripts never interpolate user paths.
-    for path in (OWNER, FORMAL):
+    for path in files:
         target = run.out / path.name
         shutil.copyfile(path, target)
         require(sha(target) == sha(path), f"copy differs: {path}")
@@ -142,51 +143,59 @@ def formal(run, args):
                 f"{name}: missing structural check")
         run.steps[name]["script_sha256"] = sha(recipe)
 
-    for profile in ("default", "enabled"):
-        parameter = "-G ENABLE_FAILURE=1 " if profile == "enabled" else ""
-        execute("synth-" + profile, f"""read_slang --threads 1 --top {OWNER.stem} {parameter}-DSYNTHESIS {OWNER.name}
-hierarchy -check -top {OWNER.stem}
-prep -top {OWNER.stem}
+    for profile, owner, parameter in profiles:
+        execute("synth-" + profile, f"""read_slang --threads 1 --top {owner.stem} {parameter}-DSYNTHESIS {owner.name}
+hierarchy -check -top {owner.stem}
+prep -top {owner.stem}
 select -assert-none t:$dlatch*
 check -assert
 stat
-synth -top {OWNER.stem}
+synth -top {owner.stem}
 check -assert
 stat
 """)
-    execute("formal-elaborate", f"""read_slang --threads 1 --top {FORMAL.stem} {OWNER.name} {FORMAL.name}
-prep -flatten -top {FORMAL.stem}
+    top = files[-1].stem
+    names = " ".join(path.name for path in files)
+    state = "-stbv " if packed_state else ""
+    logic = "QF_BV" if packed_state else "QF_UFBV"
+    execute("formal-elaborate", f"""read_slang --threads 1 --top {top} {names}
+prep -flatten -top {top}
 check -assert
 async2sync
 dffunmap
 opt_clean
 check -assert
-write_smt2 -stbv -wires design.smt2
+write_smt2 {state}-wires design.smt2
 """)
     model = run.out / "design.smt2"
     text = model.read_text()
     stage = run.steps["formal-elaborate"]
     stage.update(smt2_sha256=sha(model), smtbmc_sha256=sha(smtbmc))
-    for kind, labels in (("assert", PROPERTIES), ("cover", COVERS), ("assume", {"initial_reset"})):
+    for kind, labels in (("assert", properties), ("cover", covers), ("assume", assumptions)):
         actual = re.findall(rf"^; yosys-smt2-{kind} [0-9]+ (\S+)$", text, re.M)
         require(sorted(actual) == sorted(labels), f"unexpected {kind} population: {actual}")
         stage[kind] = sorted(actual)
-    command = [smtbmc, "-s", "z3", "--logic", "QF_BV", "--noprogress", "--presat", "-t", str(DEPTH)]
+    command = [smtbmc, "-s", "z3", "--logic", logic, "--noprogress", "--presat", "-t", str(depth)]
     for mode, options in (("safety", ["--dump-vcd", "failure.vcd"]),
                           ("reachability", ["-c", "--dump-vcd", "reached%.vcd"])):
         log = run.command(mode, [*command, *options, model], search_path=search_path, timeout=360)
         require(log.rstrip().endswith("Status: PASSED") and "Solver: z3" in log, f"{mode}: invalid solver log")
-        run.steps[mode]["depth"] = DEPTH
+        run.steps[mode]["depth"] = depth
         if mode == "safety":
             for kind in ("assumptions", "assertions"):
                 steps = re.findall(rf"Checking {kind} in step ([0-9]+)\.\.", log)
-                require(list(map(int, steps)) == list(range(DEPTH)), f"{mode}: incomplete {kind} checks")
+                require(list(map(int, steps)) == list(range(depth)), f"{mode}: incomplete {kind} checks")
         else:
-            reached = re.findall(r"Reached cover statement in step ([0-9]+) at " + FORMAL.stem + r": (\S+)", log)
-            require(sorted(name for _, name in reached) == sorted(COVERS), "missing reachable cover")
+            reached = re.findall(r"Reached cover statement in step ([0-9]+) at " + top + r": (\S+)", log)
+            require(sorted(name for _, name in reached) == sorted(covers), "missing reachable cover")
             vcd = {p.name: sha(p) for p in run.out.glob("reached*.vcd") if p.stat().st_size}
-            require(len(vcd) == len(COVERS), "missing cover witness")
+            require(len(vcd) == len(covers), "missing cover witness")
             run.steps[mode].update(reached={k: int(n) for n, k in reached}, traces=vcd)
+
+
+def formal(run, args):
+    profiles = (("default", OWNER, ""), ("enabled", OWNER, "-G ENABLE_FAILURE=1 "))
+    bounded_proof(run, args, (OWNER, FORMAL), profiles, DEPTH, PROPERTIES, COVERS, {"initial_reset"})
     print(f"Z3 bounded safety at depth {DEPTH}, {len(PROPERTIES)} assertions, {len(COVERS)} covers, initial reset only")
 
 

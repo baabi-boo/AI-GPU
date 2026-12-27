@@ -56,6 +56,13 @@ module tb_second_read_failure #(
         rsp_verify_owed,rsp_data_fenced,rsp_read_revoked,rsp_write_grant_live,rsp_host_visible,
         rsp_tmem_live,rsp_reuse,rsp_reset_required,rsp_ownership_known,rsp_cleanup_fault};
     wire idle = {verify_owed,quarantined,protocol_fault,rsp_valid,payload} === '0;
+    wire source_revoke_take = 1'b0;
+    wire source_revoke_active = 1'b0;
+    wire [1:0] source_revoke_known = '0;
+    wire source_revoke_permit;
+    wire [31:0] source_revoke_epoch, source_revoke_prepare;
+    wire [7:0] source_revoke_tag;
+    wire [2:0] source_revoke_status;
 
     VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(ENABLE_FAILURE)) dut (.*);
 
@@ -85,6 +92,10 @@ module tb_second_read_failure #(
         #1;
         if ((!ENABLE_FAILURE || disabled) && !idle) begin
             $fatal(1, "inactive failure owner drove an output");
+        end
+        if ({source_revoke_permit,source_revoke_epoch,source_revoke_prepare,
+             source_revoke_tag,source_revoke_status} !== '0) begin
+            $fatal(1, "disabled source revoke permission leaked");
         end
     endtask
 

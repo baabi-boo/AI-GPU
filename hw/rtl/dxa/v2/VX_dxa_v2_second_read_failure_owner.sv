@@ -4,7 +4,8 @@
 // second destination. This owner has no data, grant, release or reuse
 // actuator. Each input ending in _take or _pay is an accepted transfer.
 module VX_dxa_v2_second_read_failure_owner #(
-    parameter bit ENABLE_FAILURE = 1'b0
+    parameter bit ENABLE_FAILURE = 1'b0,
+    parameter bit ENABLE_SOURCE_REVOKE = 1'b0
 ) (
     input wire clk,
     input wire reset,
@@ -30,6 +31,17 @@ module VX_dxa_v2_second_read_failure_owner #(
     input wire [63:0] write_grant_end,
     input wire host_valid,
     input wire reuse_witness,
+
+    // The closer owns both CFG sockets. It can claim this permission
+    // only with a separate, matching command after the quiet interval.
+    input wire source_revoke_take,
+    input wire source_revoke_active,
+    input wire [1:0] source_revoke_known,
+    output wire source_revoke_permit,
+    output wire [31:0] source_revoke_epoch,
+    output wire [31:0] source_revoke_prepare,
+    output wire [7:0] source_revoke_tag,
+    output wire [2:0] source_revoke_status,
 
     input wire write_pay,
     input wire [31:0] write_epoch,
@@ -137,6 +149,9 @@ module VX_dxa_v2_second_read_failure_owner #(
     localparam logic [1:0] DEVICE_ERROR = 2'd1;
     localparam logic [1:0] PROTOCOL = 2'd3;
     localparam logic [2:0] MEDIA_ERROR = 3'd5;
+    if (ENABLE_SOURCE_REVOKE && !ENABLE_FAILURE) begin : g_invalid_revoke
+        initial $fatal(1, "source revoke requires the failure observer");
+    end
 
     typedef enum logic [3:0] {
         ARMED, INSTALL, INSTALL_WAIT, CLIENT, NATIVE, NATIVE_WAIT, CLIENT_WAIT,
@@ -151,6 +166,8 @@ module VX_dxa_v2_second_read_failure_owner #(
     logic [3:0] debt_q;
     logic [1:0] installed_q, source_revoked_q, cfg_owed_q, guard_owed_q;
     logic fenced_q, grant_q, host_q, lease_q, known_q, cleanup_fault_q, ownership_lost_q;
+    logic [5:0] quiet_q;
+    logic permit_q, transferred_q;
 
     function automatic bit known(input logic parity);
         return parity === 1'b0 || parity === 1'b1;
@@ -227,10 +244,31 @@ module VX_dxa_v2_second_read_failure_owner #(
             === {epoch_q,prepare_q,source_tag_q}
         && {source_installed,source_revoked,source_cfg_owed,source_guard_owed} === 8'hc0
         && (source_fence_valid === 1'b1 || (source_fence_valid === 1'b0 && data_quiet === 1'b0));
-    wire lost = !scope_intact || !source_held || (phase_q >= VERIFY_WAIT && !fenced);
+    // Only the registered transfer can explain a departure from
+    // WAIT_RETIRE. The original identity, no-data fence, grant and lease
+    // stay live while the closer independently pays its two CFG debts.
+    wire revoke_owned = source_revoke_active === 1'b1 && source_revoke_known === 2'b11
+        && source_fence_valid === 1'b0 && data_quiet === 1'b1
+        && {source_fence_epoch,source_fence_prepare,source_fence_tag} === {epoch_q,prepare_q,source_tag_q}
+        && source_installed === 2'b11 && source_guard_owed === 2'b00
+        && known(^{source_cfg_owed,source_revoked}) && (source_cfg_owed & source_revoked) === 2'b00;
+    wire lost = !scope_intact || (ENABLE_SOURCE_REVOKE && transferred_q
+        ? !revoke_owned : (!source_held || (phase_q >= VERIFY_WAIT && !fenced)));
     wire ownership_known = !ownership_lost_q && scope_intact && fenced;
     wire fault_now = independent_fault !== 1'b0 || lost || event_bad || stray_return
-        || (verified_error && verify_status === PROTOCOL);
+        || (verified_error && verify_status === PROTOCOL)
+        || (ENABLE_SOURCE_REVOKE && source_revoke_active !== transferred_q);
+
+    // Count 64 intact edges strictly after payment of the original
+    // failure. A newly observed fault vetoes even an already held token.
+    wire eligible = live && ENABLE_SOURCE_REVOKE && phase_q == SEALED && !transferred_q
+        && !fault_q && !fault_now && !cleanup_fault_q && ownership_known && known_q
+        && error_q && status_q == MEDIA_ERROR && revoked_q && debt_q == '0;
+    assign source_revoke_permit = permit_q && eligible;
+    assign {source_revoke_epoch,source_revoke_prepare,source_revoke_tag,source_revoke_status} =
+        source_revoke_permit ? {epoch_q,prepare_q,source_tag_q,status_q} : '0;
+    wire transfer = source_revoke_permit && source_revoke_take === 1'b1;
+    wire bad_transfer = ENABLE_SOURCE_REVOKE && source_revoke_take !== 1'b0 && !transfer;
 
     assign verify_owed = live ? debt_q : '0;
     assign quarantined = live && error_q;
@@ -251,13 +289,29 @@ module VX_dxa_v2_second_read_failure_owner #(
     always_ff @(posedge clk) begin
         if (reset === 1'b1) begin
             phase_q <= ARMED;
+            {quiet_q,permit_q,transferred_q} <= '0;
             {write_seen_q,write_ok_q,error_q,corrected_q,revoked_q,fault_q,host_seen_q,epoch_q,prepare_q,
              desc_q,source_tag_q,write_tag_q,read_tag_q,native_tag_q,operation_q,status_q,debt_q,
              installed_q,source_revoked_q,cfg_owed_q,guard_owed_q,fenced_q,grant_q,host_q,lease_q,
              known_q,cleanup_fault_q,ownership_lost_q} <= '0;
         end else if (live) begin
-            if (tracking) begin
+            if (eligible && !permit_q) begin
+                if (&quiet_q) begin
+                    permit_q <= 1'b1;
+                end else begin
+                    quiet_q <= quiet_q + 6'd1;
+                end
+            end
+            if (transfer) begin
+                permit_q <= 1'b0;
+                transferred_q <= 1'b1;
+            end
+            if (bad_transfer) begin
+                fault_q <= 1'b1;
+            end else if (tracking) begin
                 fault_q <= fault_q || fault_now;
+            end
+            if (tracking) begin
                 host_seen_q <= host_seen_q || host_valid !== 1'b0;
                 ownership_lost_q <= ownership_lost_q || lost;
             end
@@ -363,5 +417,12 @@ module VX_dxa_v2_second_read_failure_owner #(
     assert property (@(posedge clk) disable iff (!live) response |-> debt_q[2] && !debt_q[3]);
     assert property (@(posedge clk) disable iff (!live) installed || revoked |-> debt_q[1]);
     assert property (@(posedge clk) disable iff (!live) verified_error |=> rsp_valid && verify_owed == '0);
+    assert property (@(posedge clk) disable iff (!live)
+        source_revoke_permit |-> quarantined && !rsp_valid && !protocol_fault && fenced && scope_intact
+            && source_revoke_status == MEDIA_ERROR && verify_owed == 0 && &quiet_q);
+    assert property (@(posedge clk) disable iff (!live)
+        transfer |=> transferred_q && !source_revoke_permit && quarantined);
+    assert property (@(posedge clk) disable iff (!live)
+        transferred_q |=> transferred_q && !source_revoke_permit && quarantined);
 `endif
 endmodule

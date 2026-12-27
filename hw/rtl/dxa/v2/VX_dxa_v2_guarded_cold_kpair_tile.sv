@@ -32,6 +32,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     parameter bit ENABLE_SECOND_TMEM_LEASE_RETIRE = 1'b0,
     parameter bit ENABLE_SECOND_SOURCE_WINDOWS = 1'b0,
     parameter bit ENABLE_SECOND_READ_FAILURE = 1'b0,
+    parameter bit ENABLE_SECOND_SOURCE_ERROR_REVOKE = 1'b0,
     localparam integer ADDR_WIDTH = 48
 ) (
     input  wire clk,
@@ -481,7 +482,25 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     output wire second_read_failure_rsp_reuse,
     output wire second_read_failure_rsp_reset_required,
     output wire second_read_failure_rsp_ownership_known,
-    output wire second_read_failure_rsp_cleanup_fault
+    output wire second_read_failure_rsp_cleanup_fault,
+
+    // Optional removal of spent source permissions only. This command
+    // follows the paid read failure and leaves the allocation quarantined.
+    input wire second_source_error_cmd_valid,
+    output wire second_source_error_cmd_ready,
+    input wire [31:0] second_source_error_cmd_epoch, second_source_error_cmd_prepare,
+    input wire [7:0] second_source_error_cmd_tag,
+    output wire second_source_error_active, second_source_error_protocol_fault,
+    output wire [1:0] second_source_error_booked, second_source_error_cfg_owed,
+    output wire [1:0] second_source_error_known, second_source_error_revoked,
+    output wire second_source_error_rsp_valid,
+    input wire second_source_error_rsp_ready,
+    output wire [31:0] second_source_error_rsp_epoch, second_source_error_rsp_prepare,
+    output wire [7:0] second_source_error_rsp_source_tag,
+    output wire [1:0][7:0] second_source_error_rsp_install_tag, second_source_error_rsp_revoke_tag,
+    output wire [2:0] second_source_error_rsp_read_status,
+    output wire [1:0] second_source_error_rsp_booked, second_source_error_rsp_known, second_source_error_rsp_revoked,
+    output wire second_source_error_rsp_cleanup_fault
 );
     wire [63:0] auth_span_base, auth_span_end, booked_destination;
     wire result_slot_protocol_fault;
@@ -575,6 +594,11 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     wire [31:0] source_fence_epoch, source_fence_prepare;
     wire [7:0] source_fence_tag;
     wire [1:0] source_installed, source_revoked, source_guard_owed, source_cfg_owed;
+    wire source_revoke_permit;
+    wire [31:0] source_revoke_epoch, source_revoke_prepare;
+    wire [7:0] source_revoke_tag;
+    wire [2:0] source_revoke_status;
+    wire source_revoke_take = second_source_error_cmd_valid === 1'b1 && second_source_error_cmd_ready;
     wire stock_prepare_ready, setup_scope_open, terminal_take, terminal_ready;
     wire [31:0] terminal_epoch;
     wire retire_valid, retire_ready, retire_drained, retire_rsp_valid, retire_rsp_ready;
@@ -885,10 +909,17 @@ module VX_dxa_v2_guarded_cold_kpair_tile
     localparam bit SECOND_TMEM_LEASE_RETIRE_CONFIGURED = ENABLE_SECOND_TMEM_LEASE_RETIRE && SECOND_HOST_RESULT_CONFIGURED;
     localparam bit SECOND_SOURCE_WINDOWS_CONFIGURED = ENABLE_SECOND_SOURCE_WINDOWS && SECOND_TMEM_LEASE_RETIRE_CONFIGURED;
     localparam bit SECOND_READ_FAILURE_CONFIGURED = ENABLE_SECOND_READ_FAILURE && SECOND_SOURCE_WINDOWS_CONFIGURED;
+    localparam bit SECOND_SOURCE_ERROR_REVOKE_CONFIGURED =
+        ENABLE_SECOND_SOURCE_ERROR_REVOKE && SECOND_READ_FAILURE_CONFIGURED;
+    if (ENABLE_SECOND_SOURCE_ERROR_REVOKE && !SECOND_SOURCE_ERROR_REVOKE_CONFIGURED) begin : g_bad_source_error
+        initial $fatal(1, "source error revoke requires paired second read failure reporting");
+    end
     if (ENABLE_SECOND_READ_FAILURE && !SECOND_READ_FAILURE_CONFIGURED) begin : g_bad_second_read_failure
         initial $fatal(1, "second read failure reporting requires paired source windows");
     end
     if (!SECOND_READ_FAILURE_CONFIGURED) begin : g_second_read_failure_off
+        assign {source_revoke_permit,source_revoke_epoch,source_revoke_prepare,
+                source_revoke_tag,source_revoke_status} = '0;
         assign {second_read_failure_verify_owed,second_read_failure_quarantined,
                 second_read_failure_protocol_fault,second_read_failure_rsp_valid,
                 second_read_failure_rsp_epoch,second_read_failure_rsp_prepare,
@@ -905,7 +936,7 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 second_read_failure_rsp_cleanup_fault} = '0;
         wire unused_failure_options = &{1'b0,second_read_failure_enable,second_read_failure_rsp_ready,
             source_fence_valid,source_fence_epoch,source_fence_prepare,source_fence_tag,
-            source_installed,source_revoked,source_guard_owed,source_cfg_owed};
+            source_installed,source_revoked,source_guard_owed,source_cfg_owed,source_revoke_take};
     end
     if (ENABLE_SECOND_SOURCE_WINDOWS && !SECOND_SOURCE_WINDOWS_CONFIGURED) begin : g_bad_second_source_windows
         initial $fatal(1, "second source stock windows require the full paid second retirement chain");
@@ -941,6 +972,15 @@ module VX_dxa_v2_guarded_cold_kpair_tile
         initial $fatal(1,"second import requires the paid lifecycle, stock origin and selectable codec");
     end
     if (!SECOND_SOURCE_WINDOWS_CONFIGURED) begin : g_second_source_windows_off
+        assign {second_source_error_cmd_ready,second_source_error_active,second_source_error_protocol_fault,
+                second_source_error_booked,second_source_error_cfg_owed,second_source_error_known,
+                second_source_error_revoked,second_source_error_rsp_valid,second_source_error_rsp_epoch,
+                second_source_error_rsp_prepare,second_source_error_rsp_source_tag,second_source_error_rsp_install_tag,
+                second_source_error_rsp_revoke_tag,second_source_error_rsp_read_status,second_source_error_rsp_booked,
+                second_source_error_rsp_known,second_source_error_rsp_revoked,second_source_error_rsp_cleanup_fault} = '0;
+        wire unused_source_error = &{1'b0,second_source_error_cmd_epoch,second_source_error_cmd_prepare,
+            second_source_error_cmd_tag,second_source_error_rsp_ready,source_revoke_permit,
+            source_revoke_epoch,source_revoke_prepare,source_revoke_tag,source_revoke_status};
         assign {source_fence_valid,source_fence_epoch,source_fence_prepare,source_fence_tag,
                 source_installed,source_revoked,source_guard_owed,source_cfg_owed} = '0;
         assign {second_source_cfg_reservations,
@@ -1311,7 +1351,21 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 && {first_terminal_closed_observed,write_close_complete,second_tmem_retire_fenced,
                     second_result_write_close_fenced,second_result_write_close_complete} === 5'b11111;
 
-            VX_dxa_v2_second_source_window_close_owner #(.ENABLE_CLOSE(1'b1)) u_source_close (
+            // Keep the launch veto independent of post-mux CFG events.
+            // The installer handoff and complete no-admission checks are
+            // required at command acceptance, before a disable can issue.
+            wire error_scope_live = {install_booked_q,unused_source_used,first_terminal_closed_observed,
+                    write_close_complete,allocation_live,second_dest_grant_live,second_import_published,
+                    second_writer_access,second_read_failure_quarantined,second_source_data_quiet} === '1
+                && {unused_install_pinned,install_owed,source_allow,second_source_data_active,
+                    second_result_write_close_fenced,second_result_write_close_complete,second_tmem_retire_fenced,
+                    second_read_failure_protocol_fault,second_read_failure_verify_owed,second_read_failure_rsp_valid} === '0
+                && second_dest_grant_epoch === second_stock_lease_boot_id
+                && {second_dest_grant_base,second_dest_grant_end} === {64'h340,64'h380}
+                && close_reservations === second_source_cfg_reservations;
+            VX_dxa_v2_second_source_window_close_owner #(
+                .ENABLE_CLOSE(1'b1), .ENABLE_ERROR_REVOKE(SECOND_SOURCE_ERROR_REVOKE_CONFIGURED)
+            ) u_source_close (
                 .clk,.reset,.independent_fault(external_fault_q || ns_fault || pair_fault || install_fault),
                 .first_source_close_take(first_source_pay),.first_closed_boot_id(source_retire_rsp_boot_id),
                 .first_closed_epoch(source_retire_rsp_epoch),.second_boot_take(second_mount),.second_boot_id(boot_rsp_id),
@@ -1363,7 +1417,37 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .source_fence_tag,
                 .source_installed,
                 .source_revoked,
-                .source_guard_owed
+                .source_guard_owed,
+                .error_permit(source_revoke_permit),
+                .error_permit_epoch(source_revoke_epoch),
+                .error_permit_prepare(source_revoke_prepare),
+                .error_permit_tag(source_revoke_tag),
+                .error_permit_status(source_revoke_status),
+                .error_scope_live,
+                .error_handoff_ok(close_handoff_allowed),
+                .error_cmd_valid(second_source_error_cmd_valid),
+                .error_cmd_ready(second_source_error_cmd_ready),
+                .error_cmd_epoch(second_source_error_cmd_epoch),
+                .error_cmd_prepare(second_source_error_cmd_prepare),
+                .error_cmd_tag(second_source_error_cmd_tag),
+                .error_active(second_source_error_active),
+                .error_protocol_fault(second_source_error_protocol_fault),
+                .error_booked(second_source_error_booked),
+                .error_cfg_owed(second_source_error_cfg_owed),
+                .error_known(second_source_error_known),
+                .error_revoked(second_source_error_revoked),
+                .error_rsp_valid(second_source_error_rsp_valid),
+                .error_rsp_ready(second_source_error_rsp_ready),
+                .error_rsp_epoch(second_source_error_rsp_epoch),
+                .error_rsp_prepare(second_source_error_rsp_prepare),
+                .error_rsp_source_tag(second_source_error_rsp_source_tag),
+                .error_rsp_install_tag(second_source_error_rsp_install_tag),
+                .error_rsp_revoke_tag(second_source_error_rsp_revoke_tag),
+                .error_rsp_read_status(second_source_error_rsp_read_status),
+                .error_rsp_booked(second_source_error_rsp_booked),
+                .error_rsp_known(second_source_error_rsp_known),
+                .error_rsp_revoked(second_source_error_rsp_revoked),
+                .error_rsp_cleanup_fault(second_source_error_rsp_cleanup_fault)
             );
 
             // CFG remains physically owned after retirement. Its selector
@@ -1380,6 +1464,33 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             assert property (@(posedge clk) disable iff (reset!==1'b0)
                 second_source_closed |-> second_source_cfg_close_selected && !second_source_data_active
                     && source_guard_req_valid===2'b00 && second_source_actual_revoke===2'b00);
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                source_revoke_take |-> error_scope_live && close_handoff_allowed && source_fence_valid
+                    && source_revoke_permit && !second_real_retire_take && source_cfg_owed == 0);
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                second_source_error_active |-> second_read_failure_quarantined && second_source_cfg_close_selected
+                    && unused_close_pinned && !second_source_closed && !second_source_close_ack
+                    && !second_source_close_rsp_valid && !second_source_install_rsp_valid);
+            for (genvar lane=0; lane<2; ++lane) begin : g_error_receipt
+                logic [7:0] installed_tag_q;
+                always_ff @(posedge clk) begin
+                    if (reset === 1'b1) begin
+                        installed_tag_q <= '0;
+                    end else if (second_source_actual_install[lane]) begin
+                        installed_tag_q <= second_source_cfg_rsp_tag[lane];
+                    end
+                end
+                assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                    second_source_error_active && second_source_cfg_req_take[lane]
+                    |-> {second_source_cfg_enable[lane],second_source_cfg_read[lane],second_source_cfg_write[lane],
+                         second_source_cfg_base[lane],second_source_cfg_end[lane]} === '0
+                        && second_source_cfg_tag[lane] == (installed_tag_q ^ 8'h3d));
+                assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                    second_source_error_active && second_source_actual_revoke[lane]
+                    |-> second_source_cfg_rsp_take[lane] && second_source_error_cfg_owed[lane]
+                        && second_source_cfg_rsp_tag[lane] == (installed_tag_q ^ 8'h3d)
+                        && second_source_cfg_rsp_status[lane] == 1);
+            end
 `endif
             wire unused_source_aux = &{1'b0,switch_ready,close_reservations};
         end else begin : g_legacy_second_source
@@ -2355,7 +2466,9 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 && second_source_data_quiet === 1'b1;
             wire no_late_data = no_other_data && {second_tmem_raw_access_active,guard_rsp_valid[3]} === '0;
             wire data_quiet = transport_quiet && no_late_data;
-            VX_dxa_v2_second_read_failure_owner #(.ENABLE_FAILURE(1'b1)) u_failure (
+            VX_dxa_v2_second_read_failure_owner #(
+                .ENABLE_FAILURE(1'b1), .ENABLE_SOURCE_REVOKE(SECOND_SOURCE_ERROR_REVOKE_CONFIGURED)
+            ) u_failure (
                 .clk,
                 .reset,
                 .independent_fault(protocol_fault),
@@ -2377,6 +2490,14 @@ module VX_dxa_v2_guarded_cold_kpair_tile
                 .write_grant_end(second_dest_grant_end),
                 .host_valid(second_host_result_valid),
                 .reuse_witness(second_tmem_retire_reuse_witness),
+                .source_revoke_take,
+                .source_revoke_active(second_source_error_active),
+                .source_revoke_known(second_source_error_known),
+                .source_revoke_permit,
+                .source_revoke_epoch,
+                .source_revoke_prepare,
+                .source_revoke_tag,
+                .source_revoke_status,
                 .write_pay(paid_write),
                 .write_epoch(second_result_write_rsp_epoch),
                 .write_prepare(second_result_write_rsp_prepare_id),
@@ -2475,6 +2596,12 @@ module VX_dxa_v2_guarded_cold_kpair_tile
             // aggregate busy indication includes every Guard return.
             assert property (@(posedge clk) disable iff (reset !== 1'b0)
                 second_read_failure_quarantined |-> no_admission && no_other_data && (no_late_data || c3_response));
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                second_read_failure_quarantined && !second_source_error_active
+                    |-> {second_source_cfg_req_take,second_source_cfg_rsp_valid,second_source_cfg_rsp_take} === '0);
+            assert property (@(posedge clk) disable iff (reset !== 1'b0)
+                source_revoke_take |=> second_source_error_active && second_read_failure_quarantined
+                    && second_read_failure_verify_owed == 0 && !source_revoke_permit);
             assert property (@(posedge clk) disable iff (reset !== 1'b0)
                 second_read_failure_quarantined && c3_response
                     |=> window_fault && second_read_failure_protocol_fault && !second_read_failure_verify_owed[3]);

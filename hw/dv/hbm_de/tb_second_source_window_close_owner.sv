@@ -60,6 +60,31 @@ module tb_second_source_window_close_owner;
     wire [31:0] source_fence_epoch, source_fence_prepare;
     wire [7:0] source_fence_tag;
     wire [1:0] source_installed, source_revoked, source_guard_owed;
+    wire error_permit, error_cmd_ready, error_active, error_protocol_fault;
+    wire [31:0] error_permit_epoch, error_permit_prepare;
+    wire [7:0] error_permit_tag;
+    wire [2:0] error_permit_status;
+    logic error_scope_live, error_handoff_ok, error_cmd_valid, error_rsp_ready;
+    logic [31:0] error_cmd_epoch, error_cmd_prepare;
+    logic [7:0] error_cmd_tag;
+    wire [1:0] error_booked, error_cfg_owed, error_known, error_revoked;
+    wire error_rsp_valid, error_rsp_cleanup_fault;
+    wire [31:0] error_rsp_epoch, error_rsp_prepare;
+    wire [7:0] error_rsp_source_tag;
+    wire [1:0][7:0] error_rsp_install_tag, error_rsp_revoke_tag;
+    wire [2:0] error_rsp_read_status;
+    wire [1:0] error_rsp_booked, error_rsp_known, error_rsp_revoked;
+    wire [113:0] error_report = {error_rsp_epoch,error_rsp_prepare,error_rsp_source_tag,
+        error_rsp_install_tag,error_rsp_revoke_tag,error_rsp_read_status,error_rsp_booked,
+        error_rsp_known,error_rsp_revoked,error_rsp_cleanup_fault};
+    wire error_idle = {error_cmd_ready,error_active,error_protocol_fault,error_booked,error_cfg_owed,
+        error_known,error_revoked,error_rsp_valid,error_report} === '0;
+`ifdef P248_SOURCE_ERROR
+    localparam bit TEST_ERROR_REVOKE = 1'b1;
+`else
+    localparam bit TEST_ERROR_REVOKE = 1'b0;
+    assign {error_permit,error_permit_epoch,error_permit_prepare,error_permit_tag,error_permit_status} = '0;
+`endif
     logic [1:0] install_valid, install_rsp_ready, install_read, install_write, install_enable, allow_cfg, corrupt_disable;
     logic [1:0][31:0] install_base, install_end;
     logic [1:0][7:0] install_tag;
@@ -74,12 +99,20 @@ module tb_second_source_window_close_owner;
     int checks=0, cases=0, presentations=0, paid_reports=0, acknowledgements=0;
     int requests[2], payments[2], reads[2];
 
-    VX_dxa_v2_second_source_window_close_owner #(.ENABLE_CLOSE(1'b1)) dut (.*);
+    VX_dxa_v2_second_source_window_close_owner #(
+        .ENABLE_CLOSE(1'b1), .ENABLE_ERROR_REVOKE(TEST_ERROR_REVOKE)
+    ) dut (.*);
     assign cfg_req_ready = physical_cfg_ready & allow_cfg & {2{cfg_route_pinned}};
     assign selected_cfg_valid = cfg_route_pinned ? cfg_req_valid & allow_cfg : install_valid;
     assign selected_cfg_rsp_ready = cfg_route_pinned ? cfg_rsp_ready : install_rsp_ready;
+`ifdef P246_REAL_SOURCE
     assign cfg_native_take = selected_cfg_valid & physical_cfg_ready;
     assign cfg_native_rsp_take = cfg_native_rsp_valid & selected_cfg_rsp_ready;
+`else
+    logic [1:0] extra_request, extra_payment, dropped_payment;
+    assign cfg_native_take = (selected_cfg_valid & physical_cfg_ready) | extra_request;
+    assign cfg_native_rsp_take = (cfg_native_rsp_valid & selected_cfg_rsp_ready & ~dropped_payment) | extra_payment;
+`endif
     assign cfg_native_tag = cfg_route_pinned ? cfg_req_tag : install_tag;
     assign cfg_native_enable = cfg_route_pinned ? cfg_req_enable : install_enable;
     assign cfg_native_read = cfg_route_pinned ? cfg_req_read : install_read;
@@ -143,7 +176,11 @@ module tb_second_source_window_close_owner;
         .protocol_fault(off_fault), .second_closed_epoch(off_closed_epoch), .second_closed_prepare(off_closed_prepare),
         .source_fence_valid(off_fence_valid), .source_fence_epoch(off_fence_epoch), .source_fence_prepare(off_fence_prepare),
         .source_fence_tag(off_fence_tag), .source_installed(off_installed), .source_revoked(off_revoked_history),
-        .source_guard_owed(off_guard_owed), .*
+        .source_guard_owed(off_guard_owed),
+        .error_cmd_ready(),.error_active(),.error_protocol_fault(),.error_booked(),.error_cfg_owed(),
+        .error_known(),.error_revoked(),.error_rsp_valid(),.error_rsp_epoch(),.error_rsp_prepare(),
+        .error_rsp_source_tag(),.error_rsp_install_tag(),.error_rsp_revoke_tag(),.error_rsp_read_status(),
+        .error_rsp_booked(),.error_rsp_known(),.error_rsp_revoked(),.error_rsp_cleanup_fault(),.*
     );
     always @(negedge clk)
         if ({off_ready,off_c_req,off_c_ready,off_c_tag,off_c_en,off_c_read,off_c_write,off_c_base,off_c_end,
@@ -166,6 +203,9 @@ module tb_second_source_window_close_owner;
     endtask
     task automatic tick;
         @(posedge clk); #1;
+        if (!TEST_ERROR_REVOKE && !error_idle) begin
+            $fatal(1, "disabled error-side owner drove a pin");
+        end
     endtask
     task automatic fresh;
         cases++;
@@ -184,9 +224,15 @@ module tb_second_source_window_close_owner;
         p245_region=4'd1; p245_owner=5'd2; p245_status=0; p245_seen=3; p245_lower_paid=1;
         p245_stock_empty=0; p245_reuse_witness=0; previous_routes_fenced=0;
         cmd_valid=0; cmd_epoch=second_boot_id; cmd_prepare=second_lease_prepare; cmd_source_tag=consume_tag; rsp_ready=0;
+        error_scope_live=1; error_handoff_ok=1; error_cmd_valid=0; error_rsp_ready=0;
+        error_cmd_epoch=second_boot_id; error_cmd_prepare=second_lease_prepare; error_cmd_tag=consume_tag;
+`ifdef P248_SOURCE_ERROR
+        reset_error_driver();
+`endif
 `ifdef P246_REAL_SOURCE
         feed_offer=0; allow_bytes=0; allow_terminal=0; probe_active=0; probe_valid=0; probe_ready=0; probe_write=0;
 `else
+        extra_request=0; extra_payment=0; dropped_payment=0;
         fixture_rsp_valid=0; fixture_rsp_tag=0; fixture_rsp_status=0;
         consume_take=0; source_byte_take=0; source_byte_last=0; source_terminal_take=0;
         source_terminal_tag=8'h72; source_terminal_status=0; source_terminal_bytes=4; source_terminal_corrected=0;
@@ -444,7 +490,11 @@ module tb_second_source_window_close_owner;
         check(source_fence_valid && !cmd_ready && !source_closed && !cfg_route_pinned,
               "a quiet PHY restores the passive fence without granting closure");
 
+`ifdef P248_SOURCE_ERROR
+        error_exercise();
+`else
         $display("P246 second source close four-state PASS: %0d checks, %0d cases",checks,cases);
+`endif
         $finish;
     end
 `endif
@@ -476,16 +526,16 @@ module tb_second_source_window_close_owner;
     assign feed_out_ready = allow_bytes || !source_byte_last;
     assign source_byte_take = feed_out_valid && feed_out_ready;
     assign source_terminal_take = feed_rsp_valid && allow_terminal;
-    assign source_slot_idle = ~u_feed.reader_slot_busy;
+    wire [1:0] reader_slot_busy;
+    assign source_slot_idle = ~reader_slot_busy;
     assign source_phy_idle = p246_model_guard_quiet;
     assign guard_req_take = guard_req_valid & guard_ready;
     assign guard_rsp_take = guard_rsp_valid & peripheral_rsp_ready;
     assign guard_rsp_op='0;
     assign guard_rsp_error='0;
     assign guard_rsp_corrected='0;
-    wire [1:0] unused_reader_busy;
     VX_dxa_v2_hbm_two_slot_frame_feed #(.READ_TAG(8'hc0)) u_feed (
-        .reader_slot_busy(unused_reader_busy),
+        .reader_slot_busy,
         .clk,.reset,.cmd_valid(feed_offer),.cmd_ready(feed_ready),.cmd_tag(consume_tag),
         .cmd_base(consume_base),.cmd_bytes(consume_bytes),.cmd_window_base(32'h240),.cmd_window_end(32'h300),
         .out_valid(feed_out_valid),.out_ready(feed_out_ready),.out_data(feed_byte),.out_last(source_byte_last),
@@ -637,8 +687,15 @@ module tb_second_source_window_close_owner;
         check(!source_closed && requests[0]==1 && requests[1]==1 && payments[0]==1 && payments[1]==1
               && protocol_fault, "paid physical disable under fault is not a third-boot handoff");
 
+`ifdef P248_SOURCE_ERROR
+        error_exercise();
+`else
         $display("P246 exact two-slot source/stock adapter composition PASS: %0d checks, %0d cases",checks,cases);
+`endif
         $finish;
     end
+`endif
+`ifdef P248_SOURCE_ERROR
+    `include "tb_second_source_error_revoke.svh"
 `endif
 endmodule

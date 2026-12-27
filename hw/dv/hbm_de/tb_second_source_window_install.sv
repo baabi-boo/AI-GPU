@@ -446,7 +446,14 @@ module tb_second_source_window_install #(parameter bit CHECK_NO_ROLLBACK=1'b0);
         .source_fence_tag,
         .source_installed,
         .source_revoked,
-        .source_guard_owed
+        .source_guard_owed,
+        .error_permit(1'b0),.error_permit_epoch(32'd0),.error_permit_prepare(32'd0),
+        .error_permit_tag(8'd0),.error_permit_status(3'd0),.error_scope_live(1'b0),.error_handoff_ok(1'b0),
+        .error_cmd_valid(1'b0),.error_cmd_ready(),.error_cmd_epoch(32'd0),.error_cmd_prepare(32'd0),.error_cmd_tag(8'd0),
+        .error_active(),.error_protocol_fault(),.error_booked(),.error_cfg_owed(),.error_known(),.error_revoked(),
+        .error_rsp_valid(),.error_rsp_ready(1'b0),.error_rsp_epoch(),.error_rsp_prepare(),.error_rsp_source_tag(),
+        .error_rsp_install_tag(),.error_rsp_revoke_tag(),.error_rsp_read_status(),.error_rsp_booked(),
+        .error_rsp_known(),.error_rsp_revoked(),.error_rsp_cleanup_fault()
     );
     for (genvar g=0;g<2;++g) begin : g_media
         logic pending_q;

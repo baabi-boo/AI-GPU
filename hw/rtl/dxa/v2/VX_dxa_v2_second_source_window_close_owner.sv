@@ -4,7 +4,8 @@
 // all earlier client/data handshakes passively. This owner can only issue
 // a canonical disable on each already-installed native CFG transport.
 module VX_dxa_v2_second_source_window_close_owner #(
-    parameter bit ENABLE_CLOSE = 1'b0
+    parameter bit ENABLE_CLOSE = 1'b0,
+    parameter bit ENABLE_ERROR_REVOKE = 1'b0
 ) (
     input wire clk, reset, independent_fault,
     input wire first_source_close_take,
@@ -92,14 +93,40 @@ module VX_dxa_v2_second_source_window_close_owner #(
     output wire [7:0] source_fence_tag,
     output wire [1:0] source_installed,
     output wire [1:0] source_revoked,
-    output wire [1:0] source_guard_owed
+    output wire [1:0] source_guard_owed,
+
+    // The independent failure observer and the explicit command must
+    // both identify this spent source. Neither authorizes a P245 close.
+    input wire error_permit,
+    input wire [31:0] error_permit_epoch, error_permit_prepare,
+    input wire [7:0] error_permit_tag,
+    input wire [2:0] error_permit_status,
+    input wire error_scope_live, error_handoff_ok,
+    input wire error_cmd_valid,
+    output wire error_cmd_ready,
+    input wire [31:0] error_cmd_epoch, error_cmd_prepare,
+    input wire [7:0] error_cmd_tag,
+    output wire error_active, error_protocol_fault,
+    output wire [1:0] error_booked, error_cfg_owed, error_known, error_revoked,
+    output wire error_rsp_valid,
+    input wire error_rsp_ready,
+    output wire [31:0] error_rsp_epoch, error_rsp_prepare,
+    output wire [7:0] error_rsp_source_tag,
+    output wire [1:0][7:0] error_rsp_install_tag, error_rsp_revoke_tag,
+    output wire [2:0] error_rsp_read_status,
+    output wire [1:0] error_rsp_booked, error_rsp_known, error_rsp_revoked,
+    output wire error_rsp_cleanup_fault
 );
     localparam logic [31:0] SOURCE_BASE = 32'h240, SOURCE_END = 32'h300;
     localparam logic [1:0] READ = 2'd0, INSTALLED = 2'd0, REVOKED = 2'd1;
     localparam logic [1:0] OK = 2'd0, PROTOCOL = 2'd3;
     localparam logic [7:0] REVOKE_XOR = 8'h3d;
+    if (ENABLE_ERROR_REVOKE && !ENABLE_CLOSE) begin : g_invalid_revoke
+        initial $fatal(1, "error revoke requires the source closer");
+    end
     typedef enum logic [3:0] {WAIT_FIRST, WAIT_BOOT, WAIT_LEASE, WAIT_INSTALL, WAIT_CONSUME,
-        STREAMING, WAIT_RETIRE, ARMED, CLOSE, REPORT, SETTLE, SEALED, PARK} phase_t;
+        STREAMING, WAIT_RETIRE, ARMED, CLOSE, REPORT, SETTLE, SEALED, PARK,
+        ERROR_CLOSE, ERROR_REPORT, ERROR_SEALED} phase_t;
     phase_t phase_q;
     logic [31:0] first_boot_q, first_epoch_q, epoch_q, prepare_q;
     logic [31:0] source_bytes_q, bytes_q;
@@ -109,6 +136,10 @@ module VX_dxa_v2_second_source_window_close_owner #(
     logic [1:0][7:0] install_tag_q;
     logic [1:0] status_q;
     logic source_last_q, fault_q, quiet_q, pinned_q, ack_q;
+    logic error_rejected_q;
+    logic [2:0] error_status_q;
+    logic [1:0] error_unknown_q, error_unmapped_q, error_stalled_q, error_snapshot_q;
+    logic [1:0][1:0] error_head_status_q;
 
     function automatic bit known(input logic parity);
         return parity === 1'b0 || parity === 1'b1;
@@ -177,7 +208,19 @@ module VX_dxa_v2_second_source_window_close_owner #(
     wire namespace_ok = complete_exclusions && (excluded_cfg_classes & reservations) === '0;
     wire raw_cfg_idle = {cfg_native_take,cfg_native_rsp_valid,cfg_native_rsp_take} === '0;
     wire route_ok = cfg_route_owned === 2'b11;
-    wire close_phase = phase_q == CLOSE;
+    wire error_live = live && ENABLE_ERROR_REVOKE;
+    wire error_close = ENABLE_ERROR_REVOKE && phase_q == ERROR_CLOSE;
+    assign error_active = error_live && (error_close || phase_q == ERROR_REPORT || phase_q == ERROR_SEALED);
+    wire close_phase = phase_q == CLOSE || error_close;
+    wire [1:0] error_bad_head, error_bad_pay, error_ambiguous, error_unmapped;
+    wire [1:0] unknown_after = error_unknown_q | error_ambiguous;
+    wire [1:0] unmapped_after = error_unmapped_q | error_unmapped;
+    wire safe_error = error_scope_live === 1'b1 && exact_lease && no_source_data
+        && {cmd_valid,p245_take,p245_stock_empty,p245_reuse_witness,previous_routes_fenced} === '0
+        && retired_guard_frozen === 1'b1 && known(^retired_guard_classes)
+        && (reservations & (retired_guard_classes[0] | retired_guard_classes[1]
+                         | used_guard[0] | used_guard[1])) === '0;
+    wire veto_error = !safe_error || error_cmd_valid !== 1'b0 || error_rejected_q;
     wire event_fault = (first_source_close_take !== 1'b0 && !good_first)
         || (second_boot_take !== 1'b0 && !good_boot)
         || (phase_q == WAIT_LEASE && second_lease_confirmed !== 1'b0 && !good_lease)
@@ -186,13 +229,14 @@ module VX_dxa_v2_second_source_window_close_owner #(
         || (p245_take !== 1'b0 && !good_p245);
     // No actuator-to-audit return arc. Sampling the actual post-mux
     // take supplies the later proof, rather than controlling this VALID.
-    wire block_new = fault_q || independent_fault !== 1'b0 || !safe_old || !route_ok
+    wire block_new = fault_q || independent_fault !== 1'b0 || (error_close ? veto_error : !safe_old) || !route_ok
         || !namespace_ok || event_fault || (|bad_cfg_head) || (|bad_read);
     wire fault_now = independent_fault !== 1'b0 || event_fault
         || (|bad_read) || (|bad_cfg_request) || (|bad_cfg_head) || (|bad_cfg_pay)
         || (phase_q == SEALED && (previous_routes_fenced !== 1'b1 || !no_source_data))
         || (phase_q >= WAIT_INSTALL && phase_q <= SETTLE && !namespace_ok)
         || (phase_q >= ARMED && phase_q <= SETTLE && !safe_old)
+        || (error_active && (veto_error || !namespace_ok || (|error_ambiguous)))
         || (pinned_q && !route_ok)
         || (phase_q == ARMED && cmd_valid !== 1'b0 && (cmd_valid !== 1'b1 || !good_cmd));
     wire fault_active = fault_now || fault_q;
@@ -211,9 +255,25 @@ module VX_dxa_v2_second_source_window_close_owner #(
         && installed_q === 2'b11 && revoked_q === 2'b00;
     assign source_fence_valid = source_bound && source_phy_idle === 1'b1;
     assign {source_fence_epoch,source_fence_prepare,source_fence_tag} =
-        source_bound ? {epoch_q,prepare_q,source_tag_q} : '0;
+        (source_bound || error_active) ? {epoch_q,prepare_q,source_tag_q} : '0;
     assign {source_installed,source_revoked,source_guard_owed} =
         live ? {installed_q,revoked_q,read_owed} : '0;
+
+    // No presented but unaccepted request may silently become a command
+    // for a later generation. Early, stale and competing claims leave
+    // the ordinary path untouched and poison this option through reset.
+    wire [71:0] identity = {epoch_q,prepare_q,source_tag_q};
+    assign error_cmd_ready = error_live && source_fence_valid && safe_error && error_handoff_ok === 1'b1
+        && !error_rejected_q && error_permit === 1'b1 && error_permit_status === 3'd5
+        && {error_permit_epoch,error_permit_prepare,error_permit_tag} === identity
+        && {error_cmd_epoch,error_cmd_prepare,error_cmd_tag} === identity;
+    wire error_book = error_cmd_ready && error_cmd_valid === 1'b1;
+    wire error_reject = error_live && error_cmd_valid !== 1'b0 && !error_book;
+    assign error_protocol_fault = error_live && (error_rejected_q || (error_active && fault_q));
+    assign error_booked = error_active ? mapped_q : '0;
+    assign error_cfg_owed = error_active ? (cfg_owed | error_unmapped_q) : '0;
+    assign error_known = error_active ? ~error_unknown_q : '0;
+    assign error_revoked = error_active ? revoked_q : '0;
 
     // The only actuator in this block is a stock permission-removing
     // CFG. No data op/request, source reopen or alternative PHY port.
@@ -239,15 +299,25 @@ module VX_dxa_v2_second_source_window_close_owner #(
         assign cfg_req_valid[g] = live && close_phase && !booked_q[g] && !terminal_q[g]
             && (held_q[g] || !block_new);
         assign cfg_req_tag[g] = cfg_req_valid[g] ? disable_tag : '0;
-        assign revoke_book[g] = cfg_req_valid[g] && cfg_req_ready[g] === 1'b1;
+        // Even a contradictory native take prevents a second issue.
+        // A receipt requires both edges and the actual selected fields.
+        assign revoke_book[g] = cfg_req_valid[g] && (cfg_req_ready[g] === 1'b1
+            || (error_close && cfg_native_take[g] === 1'b1));
         assign revoke_mapped[g] = revoke_book[g] && cfg_native_take[g] === 1'b1
+            && (!error_close || {cfg_req_ready[g],cfg_route_owned[g]} === 2'b11)
             && {cfg_native_enable[g],cfg_native_read[g],cfg_native_write[g],
                 cfg_native_base[g],cfg_native_end[g]} === '0 && cfg_native_tag[g] === disable_tag;
+        assign error_bad_head[g] = error_close && error_stalled_q[g]
+            && {cfg_native_rsp_valid[g],cfg_native_rsp_tag[g],cfg_native_rsp_status[g]}
+                !== {1'b1,disable_tag,error_head_status_q[g]};
         assign reply_owned[g] = close_phase && booked_q[g] && !terminal_q[g] && !refused_q[g]
+            && (!error_close || (mapped_q[g] && !error_unknown_q[g] && !error_bad_head[g]
+                && cfg_route_owned[g] === 1'b1))
             && cfg_native_rsp_valid[g] === 1'b1 && cfg_native_rsp_tag[g] === disable_tag
             && known(^cfg_native_rsp_status[g]);
         assign cfg_rsp_ready[g] = live && reply_owned[g] && cfg_terminal_allow[g] === 1'b1;
-        assign revoke_pay[g] = cfg_rsp_ready[g] && cfg_native_rsp_take[g] === 1'b1;
+        assign revoke_pay[g] = cfg_rsp_ready[g] && cfg_native_rsp_take[g] === 1'b1
+            && (!error_close || !bad_cfg_request[g]);
         assign revoke_proven[g] = revoke_pay[g] && mapped_q[g] && cfg_native_rsp_status[g] === REVOKED;
         assign skipped[g] = close_phase && !booked_q[g] && !terminal_q[g] && !cfg_req_valid[g];
         assign bad_cfg_request[g] = (cfg_native_take[g] !== 1'b0 && !(native_install[g] || revoke_mapped[g]))
@@ -255,6 +325,12 @@ module VX_dxa_v2_second_source_window_close_owner #(
         assign bad_cfg_head[g] = cfg_native_rsp_valid[g] !== 1'b0 && !(install_seen[g] || reply_owned[g]);
         assign bad_cfg_pay[g] = (cfg_native_rsp_take[g] !== 1'b0 && !(install_pay[g] || revoke_pay[g]))
             || (revoke_pay[g] && !revoke_proven[g]);
+        // Never let a moved head, dropped take or recovered route fill
+        // an ambiguous debt. The other lane remains independently payable.
+        assign error_bad_pay[g] = error_close && cfg_rsp_ready[g] && cfg_native_rsp_take[g] !== 1'b1;
+        assign error_unmapped[g] = error_active && cfg_native_take[g] !== 1'b0 && !revoke_mapped[g];
+        assign error_ambiguous[g] = error_active && (bad_cfg_request[g] || bad_cfg_head[g] || bad_cfg_pay[g]
+            || error_bad_head[g] || error_bad_pay[g] || cfg_route_owned[g] !== 1'b1);
 
         logic owed_q;
         logic [7:0] native_tag_q;
@@ -304,13 +380,36 @@ module VX_dxa_v2_second_source_window_close_owner #(
     assign {second_closed_epoch,second_closed_prepare} = source_close_ack ? {epoch_q,prepare_q} : '0;
     assign protocol_fault = live && fault_q;
 
+    // A healthy closure cannot be paid here. The error receipt describes
+    // the last discharge edge. Later faults only affect the live monitors.
+    assign error_rsp_valid = error_live && phase_q == ERROR_REPORT;
+    assign {error_rsp_epoch,error_rsp_prepare,error_rsp_source_tag,error_rsp_read_status} =
+        error_rsp_valid ? {identity,error_status_q} : '0;
+    assign error_rsp_install_tag = error_rsp_valid ? install_tag_q : '0;
+    assign error_rsp_revoke_tag = error_rsp_valid ? install_tag_q ^ {2{REVOKE_XOR}} : '0;
+    assign {error_rsp_booked,error_rsp_known,error_rsp_revoked} =
+        error_rsp_valid ? {mapped_q,error_snapshot_q,revoked_q} : '0;
+    assign error_rsp_cleanup_fault = error_rsp_valid && status_q == PROTOCOL;
+    wire error_pay = error_rsp_valid && error_rsp_ready === 1'b1;
+
     always_ff @(posedge clk) begin
         if (reset === 1'b1) begin
             phase_q <= WAIT_FIRST;
+            {error_rejected_q,error_status_q,error_unknown_q,error_unmapped_q,error_stalled_q,
+             error_snapshot_q,error_head_status_q} <= '0;
             {first_boot_q,first_epoch_q,epoch_q,prepare_q,source_bytes_q,bytes_q,source_tag_q,p245_desc_q,
              wanted_beats_q,covered_q,reserved_q,installed_q,booked_q,mapped_q,held_q,terminal_q,revoked_q,refused_q,
              install_tag_q,status_q,source_last_q,fault_q,quiet_q,pinned_q,ack_q} <= '0;
         end else if (live) begin
+            if (error_reject) begin
+                error_rejected_q <= 1'b1;
+            end
+            if (error_active) begin
+                error_unknown_q <= unknown_after;
+                error_unmapped_q <= unmapped_after;
+                error_stalled_q <= reply_owned & ~revoke_pay;
+                error_head_status_q <= cfg_native_rsp_status;
+            end
             fault_q <= fault_active;
             quiet_q <= phase_q == ARMED && safe_old && raw_cfg_idle && route_ok && p245_reuse_witness === 1'b1;
             ack_q <= 1'b0;
@@ -356,6 +455,11 @@ module VX_dxa_v2_second_source_window_close_owner #(
                     else if (good_source_end) phase_q <= WAIT_RETIRE;
                 WAIT_RETIRE: if (fault_active) phase_q <= PARK;
                     else if (good_p245) begin p245_desc_q <= p245_desc; phase_q <= ARMED; end
+                    else if (error_book) begin
+                        pinned_q <= 1'b1;
+                        error_status_q <= error_permit_status;
+                        phase_q <= ERROR_CLOSE;
+                    end
                 ARMED: if (fault_active) phase_q <= PARK;
                     else if (book) begin pinned_q <= 1'b1; phase_q <= CLOSE; end
                 CLOSE: if (done_after === 2'b11) begin
@@ -368,7 +472,15 @@ module VX_dxa_v2_second_source_window_close_owner #(
                 end
                 SETTLE: if (fault_active) phase_q <= PARK;
                     else begin phase_q <= SEALED; ack_q <= 1'b1; end
-                SEALED, PARK: ;
+                ERROR_CLOSE: if (done_after === 2'b11 && unmapped_after === 2'b00) begin
+                    status_q <= revoked_after === 2'b11 && !fault_active ? OK : PROTOCOL;
+                    error_snapshot_q <= ~unknown_after;
+                    phase_q <= ERROR_REPORT;
+                end
+                ERROR_REPORT: if (error_pay) begin
+                    phase_q <= ERROR_SEALED;
+                end
+                SEALED, PARK, ERROR_SEALED: ;
                 default: begin phase_q <= PARK; fault_q <= 1'b1; end
             endcase
         end
@@ -394,5 +506,23 @@ module VX_dxa_v2_second_source_window_close_owner #(
         source_close_ack |-> source_closed && cfg_route_pinned && !rsp_valid && cfg_req_valid == 2'b00 && cfg_owed == 2'b00);
     assert property (@(posedge clk) disable iff (!live)
         cfg_route_pinned |=> cfg_route_pinned && !cmd_ready);
+    assert property (@(posedge clk) disable iff (!live)
+        error_book |-> source_fence_valid && !cmd_ready && !good_p245 && error_permit && cfg_owed == 0);
+    assert property (@(posedge clk) disable iff (!live)
+        error_active |-> cfg_route_pinned && !cmd_ready && !rsp_valid && !error_cmd_ready
+            && !source_closed && !source_close_ack && !source_fence_valid);
+    assert property (@(posedge clk) disable iff (!live)
+        error_active |=> error_active);
+    assert property (@(posedge clk) disable iff (!live)
+        error_rsp_valid && !error_pay |=> error_rsp_valid && $stable({error_rsp_epoch,error_rsp_prepare,
+            error_rsp_source_tag,error_rsp_install_tag,error_rsp_revoke_tag,error_rsp_read_status,
+            error_rsp_booked,error_rsp_known,error_rsp_revoked,error_rsp_cleanup_fault}));
+    assert property (@(posedge clk) disable iff (!live)
+        error_rsp_valid |-> error_active && error_rsp_read_status == 5 && cfg_req_valid == 0
+            && (error_rsp_cleanup_fault || {error_rsp_booked,error_rsp_known,error_rsp_revoked} == 6'h3f));
+    assert property (@(posedge clk) disable iff (!live)
+        $rose(error_rsp_valid) |-> error_cfg_owed == 0);
+    assert property (@(posedge clk) disable iff (!live)
+        error_pay |=> error_active && !error_rsp_valid && phase_q == ERROR_SEALED);
 `endif
 endmodule
