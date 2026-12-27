@@ -326,8 +326,11 @@ def check_archives(run, build):
                 require(stream.read(4) == b"\x7fELF", "missing linked object")
             dependency = regular(member.with_suffix(".d"))
             target, source, *_ = dependency.read_text().replace("\\\n", " ").split()
-            require(target == member.name + ":" and Path(source).name == member.with_suffix(".cpp").name,
-                    f"wrong dependency ownership: {name}")
+            unit = member.with_suffix(".cpp").name
+            if label == "runtime":
+                ver = Path(build["commands"]["verilator-version"]["argv"][0])
+                unit = str(ver.parents[1] / "share/verilator/include" / unit)
+            require(target == member.name + ":" and source == unit, f"wrong dependency ownership: {name}")
             members[name] = sha(dependency)
     require(members == build["model_members"], "split dependency inventory differs")
 

@@ -272,6 +272,24 @@ VM_GLOBAL_SLOW +=
         with self.assertRaisesRegex(ValueError, "wrong pre-startup refusal"):
             G["check_payload"]("compiled_off_refuses_source_windows", record, 1, output, log, first, second)
 
+    def test_bounded_capture_retains_separate_logs_and_stops_on_signal(self):
+        proof = runpy.run_path(str(G["HERE"] / "cold_pair_file_proof.py"))
+        api = proof["FileProof"](self.root / "run", None)
+        argv = [sys.executable, "-I", "-S", "-B", "-c"]
+        result = api.invoke("limit", argv + ["import os; os.write(2, b'e'*65536); os.write(1, b'x'*65536)"])
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"x"*65536, b"e"*65536))
+        for fd in (1, 2):
+            with self.assertRaisesRegex(RuntimeError, "output limit"):
+                api.invoke("excess" + str(fd), argv + [f"import os; os.write({fd}, b'x'*65537)"])
+            self.assertFalse(proof["PROCESS"]["has_children"]())
+        script = ("import os, signal, time; from pathlib import Path; "
+                  f"assert os.getppid() == {os.getpid()}; os.kill(os.getppid(), signal.SIGTERM); "
+                  "time.sleep(2); Path('survived').touch()")
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            api.invoke("interrupted", argv + [script])
+        self.assertFalse((api.root / "survived").exists())
+        self.assertFalse(proof["PROCESS"]["has_children"]())
+
     def test_retained_oracle_io_neither_launches_nor_rewrites(self):
         files = runpy.run_path(str(G["HERE"] / "cold_pair_file_proof.py"))
         command = [sys.executable, "-ISB", "-c", "import sys; print('record'); sys.exit(2)"]

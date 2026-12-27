@@ -6,12 +6,51 @@ argv and status are observations, never commands. The outer replay driver also
 checks the stage roster, exact build recipe, artifacts and independent digest.
 """
 
+import os
 from pathlib import Path
+import selectors
 import runpy
 import subprocess
+import time
 
 
 PROCESS = runpy.run_path(str(Path(__file__).resolve().parents[3] / "sw/common/dxa_process.py"))
+
+
+STREAM_LIMIT = 65536
+CASE_LIMIT_NS = 90_000_000_000
+
+
+def capture_model(supervisor, directory, name, argv):
+    """Bound both raw streams separately, including when cancellation interrupts a child."""
+    if not name.isidentifier():
+        raise ValueError("invalid file case")
+    out, log = directory / (name + ".output"), directory / (name + ".log")
+    started = time.monotonic_ns()
+    with out.open("xb") as payload, log.open("xb") as audit, selectors.DefaultSelector() as selector:
+        with supervisor["supervised"](argv, cwd=directory, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE) as (process, signals):
+            selector.register(process.stdout, selectors.EVENT_READ, payload)
+            selector.register(process.stderr, selectors.EVENT_READ, audit)
+            while selector.get_map() or process.poll() is None:
+                if signals:
+                    raise RuntimeError(f"interrupted file case: {name}")
+                if time.monotonic_ns() - started >= CASE_LIMIT_NS:
+                    raise RuntimeError(f"file case timeout: {name}")
+                for key, _ in selector.select(0.1):
+                    chunk = os.read(key.fd, 8192)
+                    if chunk:
+                        if key.data.tell() + len(chunk) > STREAM_LIMIT:
+                            raise RuntimeError(f"file case output limit: {name}")
+                        key.data.write(chunk)
+                    else:
+                        selector.unregister(key.fileobj)
+            if supervisor["has_children"]():
+                raise RuntimeError(f"file case left child processes: {name}")
+    elapsed = time.monotonic_ns() - started
+    if signals or not 0 < elapsed <= CASE_LIMIT_NS:
+        raise RuntimeError(f"interrupted or late file case: {name}")
+    return subprocess.CompletedProcess(argv, process.returncode, out.read_bytes(), log.read_bytes()), elapsed
 
 
 class FileProof:
@@ -24,10 +63,14 @@ class FileProof:
         elif type(retained) is not dict or root.resolve(strict=True) != root or not root.is_dir():
             raise ValueError("expected a retained cold-pair proof directory")
 
-    def read(self, path):
+    def read(self, path, limit=8 << 20):
         if path.parent != self.root or path.is_symlink() or not path.is_file():
             raise ValueError(f"missing or indirect file proof: {path}")
-        return path.read_bytes()
+        with path.open("rb") as stream:
+            data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"oversized file proof: {path}")
+        return data
 
     def put(self, path, data):
         if path.parent != self.root:
@@ -48,17 +91,11 @@ class FileProof:
             status = record[code_field]
             if argv != record["argv"] or type(status) is not int:
                 raise ValueError(f"retained command differs: {label}")
-            return subprocess.CompletedProcess(argv, status, self.read(data), self.read(log))
+            stdout, stderr = self.read(data, STREAM_LIMIT), self.read(log, STREAM_LIMIT)
+            return subprocess.CompletedProcess(argv, status, stdout, stderr)
 
-        with PROCESS["supervised"](argv, cwd=self.root, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE) as (process, signals):
-            stdout, stderr = process.communicate(timeout=90)
-            leftover = PROCESS["has_children"]()
-        self.put(log, stderr)
-        self.put(data, stdout)
-        if signals or leftover:
-            raise RuntimeError(f"interrupted or incomplete file case: {label}")
-        return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+        result, _ = capture_model(PROCESS, self.root, label, argv)
+        return result
 
     def receipt(self, text):
         # Reconstruct the complete historical serialization, including nested
