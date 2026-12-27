@@ -59,6 +59,19 @@ class TestColdFailureIntegrity(unittest.TestCase):
             for value in (True, 1.0, None, -1, 0, upper + 1):
                 self.assertFalse(CHECK["within_limit"](value, limit))
 
+    def test_file_offsets_and_short_final_feeder_reads(self):
+        for first, start in ((True, 0x25F), (False, 0x240)):
+            for size in range(1, 162):
+                count, addr = 0, start
+                while addr < start + size:
+                    addr += next(width for width in (8, 4, 2, 1)
+                                 if not addr % width and addr + width <= start + size)
+                    count += 1
+                self.assertEqual(CHECK["feeder_reads"](size, first), count, (first, size))
+            for size in (0, 162):
+                with self.assertRaisesRegex(ValueError, "invalid gzip frame span"):
+                    CHECK["feeder_reads"](size, first)
+
     def test_crossed_archives_and_dependency_aliases(self):
         obj = self.root / "obj"
         obj.mkdir()

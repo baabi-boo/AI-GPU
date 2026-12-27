@@ -402,16 +402,21 @@ def wire_event(name, fields):
     return PREFIX + name.encode() + b" " + " ".join(f"{k}={v}" for k, v in fields.items()).encode() + b"\n"
 
 
-def traffic(trace, first, second, failed):
-    """Count aligned 8/4/2/1-byte feeder reads plus boot and result beats for both images."""
-    def reads(data):
-        words, tail = divmod(len(data), 8)
-        return words + tail.bit_count()
+def feeder_reads(size, first):
+    """The first frame at 0x25f needs one byte before alignment. The second starts at 0x240."""
+    need(0 < size <= 161, "invalid gzip frame span")
+    prefix = 1 if first else 0
+    words, tail = divmod(size - prefix, 8)
+    return prefix + words + tail.bit_count()
 
+
+def traffic(trace, first, second, failed):
+    """Count 8/4/2/1-byte feeder reads plus boot and result beats for both images."""
     total = trace["SIM"]
     cycles = number(total["cycles"])
     fixed = 2 * (3 + 1)
-    requests = fixed + reads(first) + reads(second)
+    second_reads = feeder_reads(len(second), False)
+    requests = fixed + feeder_reads(len(first), True) + second_reads
     need(0 < cycles < 20000 and total == dict(
             outcome="device_failure" if failed else "complete", cycles=str(cycles),
             commands="24" if failed else "28", phy_writes=str(fixed), phy_reads=str(requests),
@@ -423,7 +428,7 @@ def traffic(trace, first, second, failed):
     guard_rows = PREV["trace_rows"](guard, 5)
     cfg = PREV["trace_rows"](trace["SECOND_SOURCE_CFG"], 11)
     source = trace["SECOND_SOURCE"]
-    need(number(trace["SECOND_SOURCE_PHY"]["source_reads"]) == reads(second)
+    need(number(trace["SECOND_SOURCE_PHY"]["source_reads"]) == second_reads
          and all(PREV["ledger"](guard[f"retired{lane}"]) == {0xD0} for lane in (0, 1))
          and [(r[1], r[3]) for r in cfg[:2]] == [(0, 0xA1), (1, 0xC1)]
          and guard_rows and number(source["consume"]) < guard_rows[0][0]
