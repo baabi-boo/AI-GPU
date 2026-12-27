@@ -18,6 +18,14 @@ DRIVER = DV / "second_source_error_verification.sv"
 BENCH = DV / "tb_second_source_window_close_owner.sv"
 SCENARIOS = DV / "tb_second_source_error_revoke.svh"
 FORMAL = DV / "formal_second_source_error_revoke.sv"
+NATIVE = DV / "second_source_error_native.svh"
+RTL = COMMON["ROOT"] / "hw/rtl"
+STOCK_VERIFY = (
+    RTL / "tmem/VX_tmem_pkg.sv", RTL / "tcu/v2/VX_tcu_v2_pkg.sv",
+    RTL / "dxa/v2/VX_dxa_v2_tmem_shared_ports_pkg.sv",
+    RTL / "dxa/v2/VX_dxa_v2_second_result_readback_owner.sv",
+    RTL / "dxa/v2/VX_dxa_v2_second_guarded_result_verify_owner.sv",
+)
 require, sha = PRIOR["require"], PRIOR["sha"]
 PARAMETERS = (
     (OWNER, "ENABLE_FAILURE", "ENABLE_SOURCE_REVOKE", "source revoke requires the failure observer"),
@@ -25,6 +33,7 @@ PARAMETERS = (
 )
 SYNTHETIC = "SECOND_SOURCE_ERROR_FOUR_PASS cases=52 checks=8194"
 STOCK = "SECOND_SOURCE_ERROR_STOCK_PASS cases=33 checks=4625"
+ROW = "SECOND_SOURCE_ERROR_ROW_PASS cases=10 checks=1722"
 DEPTH = 102
 PROPERTIES = {
     "actual_book", "booked_once", "canonical_disable", "exact_status", "exact_time", "frozen_mask", "identity",
@@ -44,11 +53,12 @@ def result(run, name, command, marker):
             name + ": missing exact completion")
     run.steps[name]["marker"] = marker
     print(name, marker)
+    return log
 
 
 def simulate(run, args):
     ver = COMMON["simulation_tools"](run, args)
-    run.track((DRIVER, BENCH, SCENARIOS, COMMON["STOCK"], *COMMON["FEED"]))
+    run.track((DRIVER, BENCH, SCENARIOS, NATIVE, *STOCK_VERIFY, COMMON["STOCK"], *COMMON["FEED"]))
     for leaf, enabled, feature, diagnostic in PARAMETERS:
         run.lint(ver, leaf, enabled)
         log = run.command("active-" + feature, [ver, "--lint-only", "-Wall", "--language", "1800-2012",
@@ -95,16 +105,25 @@ def simulate(run, args):
         print(label, "rejected", reason)
     result(run, "restored", build("restored", sources(True)), STOCK)
 
-    obj = run.out / "obj"
     flags = "OBJCACHE= CXX=/usr/bin/g++ LINK=/usr/bin/g++ OPT_FAST=-O0 OPT_SLOW=-O0 VM_PARALLEL_BUILDS=0"
-    log = run.command("native-build", [ver, "--binary", "-j", "1", "-MAKEFLAGS", flags,
-                      "--timing", "--assert", "-DASSERTIONS", "--language", "1800-2012",
-                      "--top-module", BENCH.stem, "--Mdir", obj, *sources(True)], timeout=180)
-    require(not re.search(r"^%(?:Warning|Error|Fatal)", log, re.M), "unexpected native diagnostics")
-    binary = obj / ("V" + BENCH.stem)
-    require(binary.read_bytes()[:4] == b"\x7fELF", "missing assertion executable")
-    run.steps["native-build"]["elf_sha256"] = sha(binary)
-    result(run, "assertions", [binary], STOCK)
+    # Keep the original simulator comparison. Separately replace the
+    # scripted C3 with a real verifier, a third stock window and a P239
+    # readback owner. Both profiles must pass all original stock cases.
+    for prefix, extra in (("", ()), ("row-", ("-DP248_REAL_VERIFY", *STOCK_VERIFY))):
+        obj = run.out / (prefix + "obj")
+        build_name, label = prefix + "native-build", prefix + "assertions"
+        log = run.command(build_name, [ver, "--binary", "-j", "1", "-MAKEFLAGS", flags,
+                          "--timing", "--assert", "-DASSERTIONS", "--language", "1800-2012",
+                          "--top-module", BENCH.stem, "--Mdir", obj, *extra, *sources(True)], timeout=180)
+        require(not re.search(r"^%(?:Warning|Error|Fatal)", log, re.M), "unexpected native diagnostics")
+        binary = obj / ("V" + BENCH.stem)
+        require(binary.read_bytes()[:4] == b"\x7fELF", "missing assertion executable")
+        run.steps[build_name]["elf_sha256"] = sha(binary)
+        log = result(run, label, [binary], STOCK)
+        if extra:
+            require(log.splitlines().count(ROW) == 1, "missing paid result-row and native C3 checks")
+            run.steps[label]["row_marker"] = ROW
+            print(label, ROW)
 
 
 def formal(run, args):

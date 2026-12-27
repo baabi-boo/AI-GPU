@@ -10,6 +10,14 @@ wire [7:0] permit_tag;
 wire [2:0] permit_status;
 wire [3:0] failure_owed;
 wire failure_valid, quarantine, failure_fault, exact_failure, cleanup_fault;
+`ifdef P248_REAL_VERIFY
+logic row_begin, row_replay, return_alias;
+wire row_paid, row_fault;
+// Mirror the tile's raw C3 return and retired row VALID veto. Neither
+// registered owner fault is visible on the first stale command edge.
+assign retained_scope = error_scope_live && quarantine && !failure_valid && !failure_fault
+    && failure_owed == 0 && verify_event != 7 && !row_replay;
+`endif
 wire error_take = error_cmd_valid === 1'b1 && error_cmd_ready;
 int failure_count, error_count, command_count;
 assign error_permit_tag = permit_tag ^ permit_tag_mask;
@@ -17,6 +25,9 @@ assign error_permit_status = permit_status ^ permit_status_mask;
 
 second_source_error_verification verification (
     .clk, .reset, .independent_fault(independent_fault || protocol_fault || extra_fault),
+`ifdef P248_REAL_VERIFY
+    .row_begin, .row_replay, .return_alias, .row_paid, .row_fault,
+`endif
     .verify_event, .selected, .media_error, .data_quiet(source_phy_idle && verify_event != 7), .grant_live,
     .lease_live(second_lease_confirmed), .lease_epoch(second_lease_epoch), .lease_prepare(second_lease_prepare),
     .source_fence_valid, .source_fence_epoch, .source_fence_prepare, .source_fence_tag,
@@ -58,6 +69,11 @@ always @(posedge clk) begin
 end
 
 task automatic reset_error_driver;
+`ifdef P248_REAL_VERIFY
+    row_begin = 0;
+    row_replay = 0;
+    return_alias = 0;
+`endif
     verify_event = 0;
     selected = 1;
     media_error = 1;
@@ -77,6 +93,17 @@ task automatic error_source;
     install_offer();
     install_pays();
     actual_stream();
+`ifdef P248_REAL_VERIFY
+    row_begin = 1;
+    tick();
+    row_begin = 0;
+    repeat (6) begin
+        tick();
+    end
+    if (!row_paid || row_fault) begin
+        $fatal(1, "result row must genuinely pay before starting C3");
+    end
+`endif
 `else
     stream_through();
     source_ended();
@@ -134,8 +161,7 @@ task automatic wait_for_permission;
           "a permit without a public command must never launch");
 endtask
 
-task automatic command_error;
-    wait_for_permission();
+task automatic accept_error;
     cfg_terminal_allow = 0;
     error_cmd_valid = 1;
     #1;
@@ -149,6 +175,11 @@ task automatic command_error;
           && cfg_req_valid == 3 && cfg_req_tag === EXPECTED_REVOKE
           && {cfg_req_enable,cfg_req_read,cfg_req_write,cfg_req_base,cfg_req_end} === '0,
           "the exact claim alone permits two same-socket canonical disables");
+endtask
+
+task automatic command_error;
+    wait_for_permission();
+    accept_error();
 endtask
 
 task automatic stock_heads(input logic [1:0] lanes);
@@ -437,6 +468,126 @@ task automatic observer_race(input logic [1:0] remaining, input logic duplicate)
     pay_error();
 endtask
 
+`ifdef P248_REAL_VERIFY
+task automatic stock_payment_boundaries;
+    // Exercise the launch edge and the exact consumer stall pattern
+    // used by the C++ driver, with real C3 payments in the prefix.
+    error_source();
+    c3_history(1, 6);
+    repeat (17) begin
+        tick();
+        check(failure_owed == 4'b1101 && !failure_valid && !error_permit && !error_active,
+              "a delayed physical return discharged a verification debt");
+    end
+    c3_history(7, 10);
+    repeat (11) begin
+        tick();
+        check(failure_owed == 1 && !failure_valid && !error_permit && !failure_fault,
+              "the held verifier receipt completed the error early");
+    end
+    c3_history(11, 11);
+    check(exact_failure && failure_owed == 0 && quarantine, "the verifier paid without a failure report");
+    failure_pay();
+    repeat (64) begin
+        tick();
+    end
+    accept_error();
+    allow_cfg = 3;
+    tick();
+    repeat (2) begin
+        stock_heads(3);
+        tick();
+    end
+    discharge(2);
+    repeat (2) begin
+        stock_heads(1);
+        tick();
+    end
+    discharge(1);
+    error_receipt(3, 3, 3, 0);
+    pay_error();
+    both_owed(3);
+    discharge(1);
+    media_error = 0;
+    return_alias = 1;
+    verify_event = 7;
+    cfg_terminal_allow = 2;
+    #1;
+    check(actual_revoke_paid == 2 && error_fault_sample,
+          "a stale C3 success canceled an independent CFG payment");
+    tick();
+    cfg_terminal_allow = 0;
+    verify_event = 0;
+    return_alias = 0;
+    check(error_protocol_fault && failure_fault && !row_fault && error_revoked == 3,
+          "a wrong upper-bit success erased the paid error or the current native payment");
+    error_receipt(3, 3, 3, 1);
+    pay_error();
+endtask
+
+task automatic retained_row_replays;
+    logic [1:0] last;
+    wait_for_permission();
+    row_replay = 1;
+    #1;
+    check(row_paid && !row_fault && !failure_fault && error_permit && !error_cmd_ready,
+          "waiting for a registered replay fault let the simultaneous claim through");
+    reject_claim("a retired row command must veto the error transfer on its first edge");
+    check(row_fault && !failure_fault && !error_permit, "wrong first replay diagnosis");
+    tick();
+    check(failure_fault && !error_active && !error_rsp_valid && cfg_req_valid == 0,
+          "claim replay exposed a request or a fabricated receipt");
+    command_error();
+    row_replay = 1;
+    #1;
+    check(cfg_req_valid == 0 && cfg_native_take == 0, "replay created a new native request");
+    tick();
+    error_receipt(0, 3, 0, 1);
+    pay_error();
+    for (int mask = 1; mask <= 3; ++mask) begin
+        last = 2'(mask);
+        both_owed(3);
+        if (last != 3) begin
+            discharge(~last);
+        end
+        row_replay = 1;
+        cfg_terminal_allow = last;
+        #1;
+        check(!row_fault && !failure_fault && actual_revoke_paid == last && cfg_native_rsp_take == last,
+              "simultaneous stale command changed actual native credit");
+        tick();
+        cfg_terminal_allow = 0;
+        check(row_fault && !failure_fault && error_protocol_fault && error_revoked == 3
+              && error_known == 3 && payments[0] == 1 && payments[1] == 1,
+              "missing current-edge veto or incorrect slot identity");
+        error_receipt(3, 3, 3, 1);
+        tick();
+        check(failure_fault && row_fault, "lost the original observer's separate diagnosis");
+        pay_error();
+    end
+    both_owed(3);
+    discharge(3);
+    hold_error(1);
+    row_replay = 1;
+    tick();
+    error_receipt(3, 3, 3, 0);
+    check(row_fault && error_protocol_fault && !failure_fault, "held packet replay was not diagnosed");
+    tick();
+    check(failure_fault, "held packet replay did not reach the prior owner");
+    pay_error();
+    both_owed(3);
+    discharge(3);
+    pay_error();
+    row_replay = 1;
+    repeat (64) begin
+        tick();
+        check(row_fault && error_protocol_fault && !error_rsp_valid && !error_permit && error_active
+              && error_count == 1 && error_revoked == 3 && cfg_req_valid == 0,
+              "a stale command reopened the sealed second result");
+    end
+endtask
+`endif
+
 task automatic error_exercise;
     int prior_cases, prior_checks;
     prior_cases = cases;
@@ -565,6 +716,16 @@ task automatic error_exercise;
     check(error_idle && !quarantine && !error_permit, "joint reset left an error receipt live");
 `ifdef P246_REAL_SOURCE
     $display("SECOND_SOURCE_ERROR_STOCK_PASS cases=%0d checks=%0d", cases - prior_cases, checks - prior_checks);
+`ifdef P248_REAL_VERIFY
+    prior_cases = cases;
+    prior_checks = checks;
+    stock_payment_boundaries();
+    retained_row_replays();
+    fresh();
+    check(error_idle && !row_paid && !row_fault && !failure_fault && !quarantine,
+          "joint reset failed to clear the result and both terminal scopes");
+    $display("SECOND_SOURCE_ERROR_ROW_PASS cases=%0d checks=%0d", cases - prior_cases, checks - prior_checks);
+`endif
 `else
     $display("SECOND_SOURCE_ERROR_FOUR_PASS cases=%0d checks=%0d", cases - prior_cases, checks - prior_checks);
 `endif

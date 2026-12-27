@@ -101,9 +101,17 @@ module tb_second_source_window_close_owner;
     int checks=0, cases=0, presentations=0, paid_reports=0, acknowledgements=0;
     int requests[2], payments[2], reads[2];
 
+`ifdef P248_REAL_VERIFY
+    wire retained_scope;
+`endif
     VX_dxa_v2_second_source_window_close_owner #(
         .ENABLE_CLOSE(1'b1), .ENABLE_ERROR_REVOKE(TEST_ERROR_REVOKE)
-    ) dut (.*);
+    ) dut (
+`ifdef P248_REAL_VERIFY
+        .error_scope_live(retained_scope),
+`endif
+        .*
+    );
     assign cfg_req_ready = physical_cfg_ready & allow_cfg & {2{cfg_route_pinned}};
     assign selected_cfg_valid = cfg_route_pinned ? cfg_req_valid & allow_cfg : install_valid;
     assign selected_cfg_rsp_ready = cfg_route_pinned ? cfg_rsp_ready : install_rsp_ready;
