@@ -211,6 +211,17 @@ class TestTrackerGitHistory(unittest.TestCase):
         orphan = self.git("commit-tree", "HEAD^{tree}", "-m", "independent")
         self.assert_unavailable(self.measure(orphan, "--verify"), "ancestor of HEAD")
 
+    def test_legacy_grafts_cannot_create_a_same_tree_ancestor(self):
+        other = self.git("commit-tree", "HEAD^{tree}", "-m", "independent")
+        self.git("config", "advice.graftFileDeprecated", "false")
+        grafts = self.repo / ".git/info/grafts"
+        grafts.parent.mkdir(exist_ok=True)
+        grafts.write_text(f'{self.git("rev-parse", "HEAD")} {other}\n')
+        self.assert_unavailable(self.measure(other, "--verify"), "ancestor of HEAD")
+        rc, report = self.measure(self.base, "--verify")
+        self.assertEqual(rc, 0, report)
+        self.assertEqual(report["metrics"]["net_production_loc"], 1)
+
     def test_git_diff_errors_never_produce_partial_or_zero_metrics(self):
         # Hide first a tree (name-only diff fails), then a blob (path diff fails).
         for rev, stage in ((self.base + "^{tree}", "--name-only"), ("HEAD:" + self.rel, "-U0")):

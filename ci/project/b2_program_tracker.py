@@ -194,6 +194,9 @@ def _git_output(repo_root: Path, *args: str, strict_ref: bool = False) -> bytes:
         proc = subprocess.run(
             ["git", "--no-replace-objects", "--literal-pathspecs", *args],
             cwd=repo_root, capture_output=True, check=True,
+            # --no-replace-objects alone still accepts legacy grafts. An empty
+            # file name disables both repository and inherited graft tables.
+            env={**os.environ, "GIT_GRAFT_FILE": ""},
         )
     except subprocess.CalledProcessError as exc:
         detail = exc.stderr.decode(errors="replace").strip() or f"exit {exc.returncode}"
