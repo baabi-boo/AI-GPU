@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 BUILDER = runpy.run_path(str(HERE / "build_dxa_cold_kpair_sim.py"))
 WINDOW = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_source_windows.py"))
+RETIRE = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_tmem_lease_retire.py"))
 VERIFY = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_result_verify.py"))
 ELF = "dxa-cold-kpair-sim"
 BUILD = "build-receipt.json"
@@ -48,7 +49,7 @@ class Stage:
         return f"P{self.number}"
 
     def command(self, folder, verilator, profile, previous):
-        argv = [MAKE, "--no-print-directory", "-j1", "-f", "Makefile", self.target, "W16_VERILATOR=" + str(verilator),
+        argv = [MAKE, "--no-print-directory", "-j1", "--no-builtin-rules", "-f", "Makefile", self.target, "W16_VERILATOR=" + str(verilator),
                 "W16_COLD_PROFILE=" + profile, "W16_COLD_RUN_ROOT=" + str(folder)]
         if self.off:
             require(previous is not None, f"{self.name} needs an accepted predecessor")
@@ -485,7 +486,8 @@ def check_payload(case, record, code, output, log, first, second):
     if code:
         require(not data, f"result leaked on failure: {case}")
     if case in REFUSED or case == "compiled_off_refuses_source_windows":
-        require(code == 1 and b"DXA_COLD_KPAIR_" not in diagnostics, f"pre-startup control launched: {case}")
+        expected = WINDOW["USAGE"] if case.startswith("compiled_off_") else b""
+        require(code == 1 and diagnostics == expected, f"wrong pre-startup refusal: {case}")
         return
     if not code and framed:
         # The file proof always uses the published pair. This anchor is only
@@ -497,20 +499,51 @@ def check_payload(case, record, code, output, log, first, second):
         require(data == first, f"wrong first result: {case}")
 
     stream = diagnostics if raw or framed else data
-    event_rows = [row for row in stream.splitlines() if row.startswith(b"DXA_COLD_KPAIR_SIM ")]
-    require(len(event_rows) == 1, f"missing or duplicate simulator summary: {case}")
-    summary = VERIFY["parse_events"](event_rows[0])["SIM"]
+    events = VERIFY["parse_events"](stream)
+    require({"SIM", "LEASE_CLOSE", "SOURCE_CLOSE", "BOOT_REARM", "SECOND_LEASE", "IMPORT"} <= events.keys(),
+            f"incomplete native trace: {case}")
+    summary = events["SIM"]
     require(summary["outcome"] == ("complete", "protocol_fault", "device_failure")[code]
             and int(summary["cycles"]) > 0 and int(summary["phy_paid"]) > 0 and summary["timed_out"] == "0",
             f"wrong native outcome: {case}")
+    if raw or framed:
+        require(events["PAYLOAD"] == dict(paid="1", held="11", epoch="367038513", descriptor="114",
+                                          dst="768", export_tag="155", verify_tag="135"),
+                f"missing first host result: {case}")
     if "events" in record:
-        require(record["events"] == VERIFY["parse_events"](stream), f"changed raw event fields: {case}")
-    if "total" in record:
-        require(record["total"] == summary, f"changed raw summary: {case}")
-    if "--fail-second-result-read" in argv:
-        verify_rows = [row for row in stream.splitlines() if row.startswith(b"DXA_COLD_KPAIR_SECOND_RESULT_VERIFY ")]
-        require(len(verify_rows) == 1 and b" read_status=5 " in verify_rows[0] and b" read_paid=1 " in verify_rows[0],
-                f"missing paid destination read error: {case}")
+        require(record["events"] == events, f"changed raw event fields: {case}")
+    for field, role in (("total", "SIM"), ("host", "SECOND_HOST"), ("write_close", "SECOND_RESULT_WRITE_CLOSE"),
+                        ("tmem", "SECOND_TMEM_LEASE_RETIRE"), ("native", "SECOND_TMEM_STOCK"),
+                        ("second_host", "SECOND_HOST")):
+        if field in record:
+            require(record[field] == events[role], f"changed {role}: {case}")
+    if "--second-gzip-input" not in argv:
+        return
+    require("SECOND_RESULT_WRITE" in events, f"missing second transfer evidence: {case}")
+    read_error = "--fail-second-result-read" in argv
+    if not code or read_error:
+        row = events["SECOND_RESULT_READBACK"]
+        require(row["accepted"] == row["paid"] == row["ld_paid"] == "1" and row["status"] == "0"
+                and row["row"] == second.hex(), f"wrong paid second TMEM row: {case}")
+        if case != "verify_disabled":
+            verify = events["SECOND_RESULT_VERIFY"]
+            require(all(verify[k] == "1" for k in ("accepted", "paid", "read_paid", "cfg_install_paid", "cfg_revoke_paid"))
+                    and verify["read_status"] == ("5" if read_error else "0")
+                    and verify["verified_bytes"] == ("0" if read_error else "64")
+                    and verify["data"] == ("" if read_error else second.hex()),
+                    f"missing matching destination read: {case}")
+        if "--second-result-host" in argv or "--second-tmem-lease-retire" in argv:
+            host = events["SECOND_HOST"]
+            require(all(host[k] == ("0" if read_error else "1") for k in ("accepted", "paid", "visible")),
+                    f"wrong second host visibility: {case}")
+            if "--audit-second-host-pins" in argv:
+                expected = "" if read_error else second.hex()
+                require(events["SECOND_HOST_DATA"] == dict(visible=expected, paid=expected),
+                        f"wrong paid second payload: {case}")
+        if "--second-tmem-lease-retire" in argv:
+            retire = events["SECOND_TMEM_LEASE_RETIRE"]
+            require(retire["reuse"] == retire["stock_empty"] == ("0" if read_error else "1"),
+                    f"incorrect TMEM retirement: {case}")
 
 
 def check_cases(run, stage, previous):
@@ -551,12 +584,20 @@ def check_cases(run, stage, previous):
     if stage.number == 243:
         # Three additional pre-startup CLI controls have raw files only.
         require(proof["actual_close_off_compared"] is True, "missing P242 compiled-off comparison")
-        for stem in ("probe_without_close", "close_without_second_input", "binary_close_disabled"):
+        for stem, diagnostic in (("probe_without_close", b""),
+                                 ("close_without_second_input", b"second import controls require --second-gzip-input\n"),
+                                 ("binary_close_disabled", WINDOW["USAGE"])):
             names.update((stem + ".log", stem + ".output"))
             require(not regular(work / (stem + ".output")).read_bytes()
-                    and b"DXA_COLD_KPAIR_SIM " not in regular(work / (stem + ".log")).read_bytes(),
+                    and regular(work / (stem + ".log")).read_bytes() == diagnostic,
                     f"unexpected CLI startup: {stem}")
     if stage.number == 246:
+        evidence = {key: WINDOW["clean_evidence"]((work / (key + ".log")).read_bytes(), second,
+                                                 RETIRE["exact_stock_trace"])
+                    for key in ("paired_frame", "first_raw_with_pair")}
+        evidence["result_read_media_error"] = WINDOW["read_media_evidence"](
+            (work / "result_read_media_error.log").read_bytes(), second)
+        require(encode(proof["actual_source_evidence"]) == encode(evidence), "changed second-source pin observations")
         require(proof["predecessor_file_proof_sha256"] == sha(previous / PROOF)
                 and b"read_status=5" in (work / "result_read_media_error.log").read_bytes()
                 and set(proof["actual_source_evidence"]) == {"paired_frame", "first_raw_with_pair", "result_read_media_error"},

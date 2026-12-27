@@ -35,8 +35,8 @@ class TestColdReplay(unittest.TestCase):
             argv = step.command(self.root, "/verilator", "strict", self.config)
             self.assertIn("-j1", argv)
             self.assertIn("W16_COLD_PROFILE=strict", argv)
-            self.assertEqual(len(argv), 11 if step.off else 9)
-            self.assertEqual(argv[3:5], ["-f", "Makefile"])
+            self.assertEqual(len(argv), 12 if step.off else 10)
+            self.assertEqual(argv[3:6], ["--no-builtin-rules", "-f", "Makefile"])
             if step.off:
                 key = f"W16_{step.name}_{step.off}_OFF_"
                 self.assertEqual(argv[-2:], [key + "BINARY=" + str(self.config / G["ELF"]),
