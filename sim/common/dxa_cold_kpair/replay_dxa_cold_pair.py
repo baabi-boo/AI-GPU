@@ -401,6 +401,7 @@ def check_commands(run, stage, source, build):
                 *("-I" + str(p) for p in (Path(source["config"]) / "hw", rtl, rtl / "libs", rtl / "tmem", rtl / "tcu/v2")),
                 ROOT / "hw/unittest/verilator.vlt.in", "--Mdir", obj, "--top-module", BUILDER["TOP"], *parameters,
                 "--output-split", "20000", *(ROOT / p for p in build["ordered_rtl"])]
+    BUILDER["HOST_ROLES"]["check_compiler_logs"](run, model, ver)
     exact("product-translate", expected)
     require(not re.search(rb"(?im)^\s*%(?:warning|error)", (run / "product-translate.log").read_bytes()),
             "unexpected frontend diagnostic")

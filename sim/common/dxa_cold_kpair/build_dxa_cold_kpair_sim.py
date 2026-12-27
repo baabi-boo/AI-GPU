@@ -326,6 +326,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
     with exe.open("rb") as stream:
         if stream.read(4)!=b"\x7fELF":
             raise ValueError("link did not produce an ELF")
+    HOST_ROLES["check_compiler_logs"](out,MODEL,ver)
     if HOST_ROLES["compiler_inputs"](out,MODEL,members)!=inputs:
         raise ValueError("compiler inputs changed during link")
     if head!=git(source,"rev-parse","HEAD") or git(source,"status","--porcelain","--untracked-files=all"):

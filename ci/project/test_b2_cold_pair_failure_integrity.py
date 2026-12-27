@@ -72,6 +72,35 @@ class TestColdFailureIntegrity(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid gzip frame span"):
                     CHECK["feeder_reads"](size, first)
 
+    def test_translation_and_split_transcripts_exclude_rehashed_errors(self):
+        roles = CHECK["HOST_ROLES"]
+        report = ("- V e r i l a t i o n   R e p o r t: Verilator 5.050 2026-07-01 rev v5.050\n"
+                  "- Verilator: Built from 1.001 MB sources in 3 modules, into 2.000 MB in 1 C++ files needing 1.000 MB\n"
+                  "- Verilator: Walltime 1.009 s (elab=0.111, cvt=0.222, bld=0.000); cpu 1.000 s on 1 threads; "
+                  "allocated 1.011 MB\n")
+        roles["_translation_report"](report, 1)
+        for bad in ("", "fatal error\n" + report, report + "%Warning\n", report.replace("rev v5", "rev other"),
+                    report.replace("1 C++", "2 C++")):
+            with self.assertRaisesRegex(ValueError, "translation report"):
+                roles["_translation_report"](bad, 1)
+
+        obj, include = self.root / "obj", self.root / "include"
+        units = {"model": ["obj/test.o"], "runtime": ["obj/verilated.o"]}
+        common = " ".join(roles["_SPLIT_OPTIONS"])
+        base = f"-I. -MMD -I{include} -I{include}/vltstd {common}"
+        commands = [f"/usr/bin/g++ -O0 {base} -MF test.d -MT test.o -c -o test.o test.cpp",
+                    f"/usr/bin/g++ -Os {base} -MF verilated.d -MT verilated.o -c -o verilated.o {include}/verilated.cpp",
+                    "rm libverilated.verilator_deplist.tmp test__ALL.verilator_deplist.tmp"]
+        lines = "\n".join(commands)
+        check = roles["_split_log"]
+        check(lines, obj, "test", include, units)
+        check(f"make: Entering directory '{obj}'\n{lines}\nmake: Leaving directory '{obj}'", obj, "test", include, units)
+        for bad in ("", "fatal error", lines + "\nmore", lines.replace("-O0", "-O1"),
+                    lines.replace("/usr/bin/g++", "other"), lines.replace("-c", "-DBYPASS -c"),
+                    lines.replace("test.cpp", "verilated.cpp"), "\n".join(commands[::-1])):
+            with self.assertRaises(ValueError):
+                check(bad, obj, "test", include, units)
+
     def test_crossed_archives_and_dependency_aliases(self):
         obj = self.root / "obj"
         obj.mkdir()

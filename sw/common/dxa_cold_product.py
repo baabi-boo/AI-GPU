@@ -139,3 +139,69 @@ def compiler_inputs(directory, model, members):
     for archive in ("obj/" + model + "__ALL.a", "obj/libverilated.a"):
         result[archive] = _digest(directory / archive)
     return result
+
+
+# Transcript of the pinned stock 5.050 rule. These words are only compared
+# with already executed commands. This verifier never adds compiler options.
+_SPLIT_OPTIONS = (
+    "-DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=0 -DVM_TRACE_FST=0 "
+    "-DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none "
+    "-Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare "
+    "-Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized "
+    "-Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable"
+).split()
+
+
+def _translation_report(data, units):
+    # The version is fixed. Resource measurements are not golden values.
+    lines = data.splitlines()
+    decimal = r"[0-9]+\.[0-9]{3}"
+    _require(len(lines) == 3 and lines[0] == "- V e r i l a t i o n   R e p o r t: " + VERILATOR_VERSION.decode().strip()
+             and re.fullmatch(rf"- Verilator: Built from {decimal} MB sources in [1-9][0-9]* modules, "
+                              rf"into {decimal} MB in {units} C\+\+ files needing {decimal} MB", lines[1])
+             and re.fullmatch(rf"- Verilator: Walltime {decimal} s \(elab={decimal}, cvt={decimal}, bld={decimal}\); "
+                              rf"cpu {decimal} s on 1 threads; allocated {decimal} MB", lines[2]),
+             "unexpected Verilator translation report")
+
+
+def _split_log(data, obj, model, include, units):
+    lines = data.splitlines()
+    # Direct invocations outside the replay's --no-print-directory can
+    # include the GNU Make entering/leaving pair around the same compile.
+    banner = re.fullmatch(r"(make(?:\[[0-9]+\])?): Entering directory " + re.escape(f"'{obj}'"),
+                          lines[0] if lines else "")
+    if banner:
+        _require(lines[-1] == f"{banner[1]}: Leaving directory '{obj}'", "wrong split build directory")
+        lines = lines[1:-1]
+    ordered = [(name, key) for key in ("model", "runtime") for name in units[key]]
+    _require(len(lines) == len(ordered) + 1 and lines[-1].split() ==
+             ["rm", "libverilated.verilator_deplist.tmp", model + "__ALL.verilator_deplist.tmp"],
+             "incomplete split compiler log")
+    for (name, key), line in zip(ordered, lines[:-1], strict=True):
+        path = Path(name)
+        source = path.with_suffix(".cpp").name
+        if key == "runtime":
+            source = str(include / source)
+        expected = ["/usr/bin/g++", "-Os" if key == "runtime" else "-O0", "-I.", "-MMD",
+                    "-I" + str(include), "-I" + str(include / "vltstd"), *_SPLIT_OPTIONS,
+                    "-MF", path.with_suffix(".d").name, "-MT", path.name, "-c", "-o", path.name, source]
+        _require(line.split() == expected, f"split compiler command differs: {name}")
+
+
+def check_compiler_logs(directory, model, verilator):
+    """The builder and replayer require the same complete, diagnostic-free transcript."""
+    for name in ["link", *("compile-" + p.stem for p in CPP_UNITS)]:
+        path = directory / (name + ".log")
+        _require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_size == 0,
+                 f"unexpected compiler or linker output: {name}")
+
+    def read(name):
+        path = _direct(directory / name)
+        _require(path.stat().st_size <= 32 << 20, f"oversized build output: {name}")
+        return path.read_text()
+
+    obj = directory / "obj"
+    units = split_objects(read("obj/" + model + "_classes.mk"), model)
+    _translation_report(read("product-translate.log"), len(units["model"]))
+    include = verilator.parents[1] / "share/verilator/include"
+    _split_log(read("compile-product-rtl.log"), obj, model, include, units)

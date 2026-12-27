@@ -240,6 +240,7 @@ def inspect_build(binary, record, ident, active):
                     second_tmem_evidence_header=roles([HOME / "dxa_cold_kpair_second_tmem_evidence.h"]),
                     second_source_evidence_header=roles([HOME / "dxa_cold_kpair_second_source_evidence.h"]),
                     **dict.fromkeys(features, True))
+    HOST_ROLES["check_compiler_logs"](directory, MODEL, ver)
     required["compile_inputs_sha256"] = HOST_ROLES["compiler_inputs"](directory, MODEL, required["model_members"])
     if active:
         required["second_read_failure_manifest_sha256"] = sha(EXTRA)
