@@ -58,6 +58,16 @@ ELF="$PWD/p244/dxa-cold-kpair-sim"
 make -j1 wave16-dxa-int8-gemm-smoke W16_DXA_MODEL="$ELF"
 ```
 
+The same command can run the larger numerical and fault corpus, the
+two-layer example or the slower 100-launch encoding comparison. Each
+target creates separate receipts in a new directory under this build.
+
+```sh
+make -j1 wave16-dxa-int8-gemm-qualify W16_DXA_MODEL="$ELF"
+make -j1 wave16-dxa-int8-gemm-network W16_DXA_MODEL="$ELF"
+make -j1 wave16-dxa-int8-gemm-compare W16_DXA_MODEL="$ELF"
+```
+
 The smoke target requires the actual ELF with its original adjacent
 `build-receipt.json` and ten build logs. The client checks the ELF digest,
 feature chain, ordered RTL roles, source hashes, implicit inputs, tool
