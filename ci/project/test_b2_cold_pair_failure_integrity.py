@@ -82,11 +82,13 @@ class TestColdFailureIntegrity(unittest.TestCase):
                            f"VM_SUPPORT_SLOW += {model[1]}\nVM_GLOBAL_FAST += {' '.join(runtime)}\nVM_GLOBAL_SLOW +=\n")
         for name in model + runtime:
             # Distinct, tiny relocatables. No model is built or run.
-            subprocess.run(["/usr/bin/g++", "-x", "c++", "-c", "-o", obj / (name + ".o"), "-"],
-                           input=f"int {name}() {{ return 0; }}\n".encode(), check=True)
             source = name + ".cpp"
             if name in runtime:
                 source = str(self.root / "share/verilator/include" / source)
+            cpp = obj / source
+            cpp.parent.mkdir(parents=True, exist_ok=True)
+            cpp.write_text(f"int {name}() {{ return 0; }}\n")
+            subprocess.run(["/usr/bin/g++", "-c", cpp, "-o", obj / (name + ".o")], check=True)
             (obj / (name + ".d")).write_text(f"{name}.o: {source}\n")
 
         def archive(label, roles):
@@ -104,12 +106,50 @@ class TestColdFailureIntegrity(unittest.TestCase):
         members = check(self.root, self.commands)
         self.assertEqual(len(members), 4)
         for role in CHECK["SOURCES"]:
-            (self.root / (role.stem + ".o")).write_text(role.stem)
+            cpp = self.root / role.name
+            cpp.write_text(f"int {role.stem}() {{ return 0; }}\n")
+            subprocess.run(["/usr/bin/g++", "-c", cpp, "-o", cpp.with_suffix(".o")], check=True)
+
+        def inputs():
+            return CHECK["HOST_ROLES"]["compiler_inputs"](self.root, MODEL, members)
+
+        original = inputs()
+        self.assertEqual(len(original), 12)
+        for name in (MODEL + ".cpp", "verilated.cpp"):
+            parent = obj if name.startswith(MODEL) else self.root / "share/verilator/include"
+            source = parent / name
+            saved = source.read_bytes()
+            source.unlink()
+            with self.assertRaises((FileNotFoundError, ValueError)):
+                check(self.root, self.commands)
+            source.write_bytes(saved)
+        caller = self.root / "dxa_cold_kpair_sim_runner.o"
+        untouched = caller.read_bytes()
+        for bad in (b"", (self.root / "dxa_hbm_phy_media.o").read_bytes(), (obj / (MODEL + ".o")).read_bytes()):
+            caller.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                inputs()
+        caller.write_bytes(untouched)
+        one, two = [obj / (name + ".o") for name in model]
+        first, second = one.read_bytes(), two.read_bytes()
+        one.write_bytes(second)
+        two.write_bytes(first)
+        with self.assertRaisesRegex(ValueError, "file symbol"):
+            inputs()
+        one.write_bytes(first)
+        two.write_bytes(second)
+        failure = self.root / "build-failure.json"
+        failure.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "residual build failure"):
+            inputs()
+        failure.unlink()
+        self.assertEqual(inputs(), original)
         baseline = CHECK["linkage_digest"](self.root, members)
         with (obj / (MODEL + ".o")).open("ab") as stream:
             stream.write(b"changed object")
         self.assertEqual(check(self.root, self.commands), members)
         self.assertNotEqual(CHECK["linkage_digest"](self.root, members), baseline)
+        self.assertNotEqual(inputs(), original)
         for bad in (runtime[:1], runtime[::-1], runtime + model[1:]):
             archive("runtime", bad)
             with self.assertRaisesRegex(ValueError, "runtime archive members"):

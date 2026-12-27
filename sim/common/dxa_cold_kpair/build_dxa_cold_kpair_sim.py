@@ -281,6 +281,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
     expected.update({role:h(role) for role in (*tools,*implicit,vlt)})
     if observed!=expected or invoked!=[" ".join(map(str,argv[1:]))]:
         raise ValueError("actual product RTL role set or argv changed")
+    generated=HOST_ROLES["generated_units"](out,MODEL)
     include=vr/"include"
     cpp_roles = [source / role for role in HOST_ROLES["CPP_UNITS"]]
     compiled=[]
@@ -312,11 +313,16 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
             if o.parent!=obj or o.suffix!=".o":
                 raise ValueError("foreign linked compiler artifact")
             members[item]=h(o.with_suffix(".d"))
+    inputs=HOST_ROLES["compiler_inputs"](out,MODEL,members)
+    if {k:v for k,v in inputs.items() if k.endswith(".cpp")}!=generated:
+        raise ValueError("generated compilation source changed after translation")
     exe=out/"dxa-cold-kpair-sim"
     run("link",["/usr/bin/g++",*compiled,archive,runtime,"-pthread","-lpthread","-latomic","-o",exe])
     with exe.open("rb") as stream:
         if stream.read(4)!=b"\x7fELF":
             raise ValueError("link did not produce an ELF")
+    if HOST_ROLES["compiler_inputs"](out,MODEL,members)!=inputs:
+        raise ValueError("compiler inputs changed during link")
     if head!=git(source,"rev-parse","HEAD") or git(source,"status","--porcelain","--untracked-files=all"):
         raise ValueError("source changed while building")
     if any(h(role)!=digest for role,digest in observed.items()):
@@ -325,7 +331,7 @@ def build(source,config,out,ver,write_error_close,result_egress,second_slot,raw_
                  ordered_rtl=[str(p.relative_to(source)) for p in ordered],
                  actual_opens={str(p):v for p,v in observed.items()},
                  cpp_roles={str(p.relative_to(source)):h(p) for p in cpp_roles},
-                 model_members=members,header_sha256=h(obj/(MODEL+".h")),elf_sha256=h(exe),commands=commands)
+                 model_members=members,compile_inputs_sha256=inputs,header_sha256=h(obj/(MODEL+".h")),elf_sha256=h(exe),commands=commands)
     if require_import_write_origin:
         receipt["require_import_write_origin"]=True
     if second_import:

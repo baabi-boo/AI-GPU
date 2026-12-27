@@ -338,6 +338,8 @@ def check_archives(run, build):
             BUILDER["HOST_ROLES"]["check_split_object"](member, dependency.read_text(), unit, contents)
             members[name] = sha(dependency)
     require(members == build["model_members"], "split dependency inventory differs")
+    require(build["compile_inputs_sha256"] == BUILDER["HOST_ROLES"]["compiler_inputs"](run, BUILDER["MODEL"], members),
+            "retained compiler input or object changed")
 
 
 # These thresholds describe the original *named* cold configurations.
@@ -459,7 +461,7 @@ def check_build(run, stage, source):
     features = expected_features(stage.number)
     fields = {"source_head", "manifest_sha256", "elf_sha256", "supervisor_sha256", "resource_profile",
               "actual_opens", "commands", "cpp_roles", "header_sha256", "model_members", "ordered_rtl",
-              "raw_profile", "write_error_close", "second_slot"}
+              "compile_inputs_sha256", "raw_profile", "write_error_close", "second_slot"}
     headers = {244: "second_host_egress_headers", 245: "second_tmem_evidence_header", 246: "second_source_evidence_header"}
     if stage.number >= 242:
         fields.add("source_tree")
