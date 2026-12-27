@@ -221,8 +221,13 @@ class _Once(argparse.Action):
 def _path(value):
     if not value or value.endswith("/"):
         raise argparse.ArgumentTypeError("expected a nonempty path without a trailing slash")
+    if os.path.basename(value) in (".", ".."):
+        raise argparse.ArgumentTypeError("expected a final name other than . or ..")
+    raw = Path(value)
     path = _alias(value)
-    if Path(value).resolve() != path and ".." in Path(value).parts:
+    # abspath cancels x/.. even if the kernel would reject a missing x
+    # or a regular file. Check the literal parent before using that alias.
+    if ".." in raw.parts and (not raw.parent.is_dir() or raw.resolve() != path):
         raise argparse.ArgumentTypeError("ambiguous parent traversal")
     return path
 

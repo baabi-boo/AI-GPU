@@ -369,6 +369,12 @@ def _admission(directory):
         refusal("gzip encoding", encoding="invalid")
         refusal("duplicate", rc=64, unsafe=True, extra=("--m", 4))
         refusal("unrecognized", rc=64, unsafe=True, extra=("--mo", dummy))
+        refusal("final name", rc=64, unsafe=True, report=f"{report}/.")
+        refusal("final name", rc=64, unsafe=True, out=f"{out}/.")
+        refusal("final name", rc=64, unsafe=True, out=used_trace / "..")
+        for parent in (data / "absent", out):
+            refusal("ambiguous parent", rc=64, unsafe=True, report=parent / ".." / report.name)
+        refusal("overlap", out=used_trace / ".." / a.name)
         refusal("overlap", out=a)
         refusal("overlap", out=report, unsafe=True)
         refusal("overlap", report=out, unsafe=True)

@@ -218,6 +218,10 @@ the same zlib version for byte-for-byte comparisons.
 ## Evidence and failure handling
 
 Use private, stable directories and regular files without symlinks.
+End each path with a name. A trailing slash, `/.` or `/..` is invalid.
+For a path such as `inputs/../result`, `inputs` must be an existing
+directory and the literal path must resolve to the same location as
+its normalized spelling.
 C and the report must have distinct paths and cannot alias operands,
 the client, the model or its build files. The model directory's
 `obj` and `file-proof` subtrees are reserved. Operands can share a
@@ -264,8 +268,10 @@ optional success notice and preserves exit zero. After interruption
 require exit zero, a complete report and an output matching its SHA-256
 before consuming C. The command
 leaves prior C untouched on rejection and writes a failed report where
-the report path is safe and writable. Syntax errors and unsafe report
-paths are diagnosed on stderr. Exit 64 denotes syntax, exit 1 a rejected
+the report path is safe and writable. Syntax errors and paths whose
+separation cannot be established (including symlink loops) are diagnosed
+on stderr and may leave an earlier report in place.
+Exit 64 denotes syntax, exit 1 a rejected
 run and exit 2 a checked second result read failure.
 
 The child time limit is 90 seconds and the matrix launch budget is 600
