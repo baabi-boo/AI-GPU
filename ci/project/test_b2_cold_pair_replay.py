@@ -361,6 +361,18 @@ VM_GLOBAL_SLOW +=
     def test_quarantine_is_an_optional_successor(self):
         self.assertEqual([step.number for step in G["SEQUENCE"]], [242, 243, 244, 245, 246, 247])
         last = G["FAILURE"]
+        self.assertEqual(G["QUARANTINE"]["CASE_COUNT"], 45)
+        self.assertEqual(G["QUARANTINE"]["INPUT_COUNT"], 6)
+        self.assertEqual(G["PASS_LINES"][247],
+                         "P247_SECOND_READ_FAILURE_FILE_PASS invocations=45 held=11 paid=1 tail=64 denied=128")
+        build = dict(resource_profile="strict", commands={
+            "verilator-version": {"argv": [self.source["verilator"], "--version"]},
+            "product-translate": {"argv": ["arg"] * 14 + ["-I" + str(self.config / "hw")]}})
+        G["selected_build"](build, self.source)
+        for key, value in (("profile", "serial-extended"), ("config", "/elsewhere"),
+                           ("verilator", "/other/bin/verilator")):
+            with self.assertRaisesRegex(ValueError, "replay configuration"):
+                G["selected_build"](build, self.source | {key: value})
         with self.assertRaisesRegex(ValueError, "predecessor"):
             last.command(self.root, "/verilator", "strict", None)
         self.assertEqual(last.command(self.root, "/verilator", "strict", self.config)[-2:],

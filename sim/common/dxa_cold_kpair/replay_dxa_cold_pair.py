@@ -100,9 +100,11 @@ STAGES = (
 
 
 # P247 has a separate HDL closure and its own retained-evidence verifier.
+QUARANTINE = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_read_failure.py"))
 FAILURE = Stage(247, "wave16-dxa-second-read-failure", "second_read_failure", "FAILURE", None)
 SEQUENCE = (*STAGES, FAILURE)
-PASS_LINES[247] = "P247_SECOND_READ_FAILURE_FILE_PASS invocations=41 held=11 paid=1 tail=64 denied=128"
+PASS_LINES[247] = (f"P247_SECOND_READ_FAILURE_FILE_PASS invocations={QUARANTINE['CASE_COUNT']} "
+                   "held=11 paid=1 tail=64 denied=128")
 
 
 def require(ok, reason):
@@ -716,19 +718,31 @@ def check_cases(run, stage, previous):
     return proof, len(names)
 
 
+def selected_build(build, source):
+    """The stricter sibling checker also has to agree with this invoking build."""
+    commands = build["commands"]
+    require(build["resource_profile"] == source["profile"]
+            and commands["verilator-version"]["argv"] == [source["verilator"], "--version"]
+            and commands["product-translate"]["argv"][14] == "-I" + str(Path(source["config"]) / "hw"),
+            "quarantine build does not use this replay configuration, profile and tool")
+
+
 def inspect_run(folder, stage, source, previous):
     run = find_result(folder, stage)
     if stage == FAILURE:
         require(previous, "P247 requires the paired source proof")
+        build = load(run / BUILD)
+        selected_build(build, source)
         summary = checked([sys.executable, "-I", "-S", "-B", HERE / "test_dxa_cold_kpair_second_read_failure.py",
                            "--verify-only", "--binary", run / ELF, "--build-receipt", run / BUILD,
                            "--failure-off-binary", previous / ELF, "--failure-off-build-receipt", previous / BUILD,
                            "--output", run / "file-proof"], cwd=Path(source["config"]))
-        require(summary.strip() == b"P247_SECOND_READ_FAILURE_RETAINED_PASS cases=41 invocations=0",
+        count = QUARANTINE["CASE_COUNT"]
+        require(summary == f"P247_SECOND_READ_FAILURE_RETAINED_PASS cases={count} invocations=0\n".encode(),
                 "missing retained read-failure validation")
-        build, proof = load(run / BUILD), load(run / PROOF)
+        proof = load(run / PROOF)
         raw_count = 2 * len(proof["cases"]) + len(proof["inputs"])
-        require(len(proof["cases"]) == 41 and len(proof["inputs"]) == 6
+        require(len(proof["cases"]) == count and len(proof["inputs"]) == QUARANTINE["INPUT_COUNT"]
                 and build["second_read_failure_manifest_sha256"] == source["failure_manifest_sha256"]
                 and proof["predecessor_file_proof_sha256"] == sha(previous / PROOF), "incomplete P247 proof")
     else:

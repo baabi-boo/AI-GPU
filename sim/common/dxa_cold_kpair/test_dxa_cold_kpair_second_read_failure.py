@@ -9,11 +9,9 @@ from pathlib import Path
 import random
 import re
 import runpy
-import selectors
 import shlex
 import stat
 import subprocess
-import time
 
 HOME = Path(__file__).resolve().parent
 ROOT = HOME.parents[2]
@@ -35,6 +33,9 @@ HOST_ROLES = runpy.run_path(str(HOST_PATH))
 SOURCES = tuple(ROOT / path for path in HOST_ROLES["CPP_UNITS"])
 PROFILES = {"strict": 900, "serial-extended": 1350}
 CASE_LIMIT = 90
+CASE_COUNT = 45
+INPUT_COUNT = 6
+CAPTURE = runpy.run_path(str(HOME / "cold_pair_file_proof.py"))["capture_model"]
 FEATURES = ("paid_lease_retire paid_source_retire paid_boot_rearm second_stock_lease second_import "
             "second_readback second_compute second_writeback second_result_readback second_result_auth "
             "second_result_write second_result_verify second_result_write_close second_host_result "
@@ -357,26 +358,9 @@ def run_case(supervisor, seen, directory, name, argv, expected):
     """Retain separate bounded streams and insist on a clean child tree."""
     need(name not in seen, "repeated case")
     out, log = directory / (name + ".output"), directory / (name + ".log")
-    started = time.monotonic_ns()
-    with out.open("xb") as payload, log.open("xb") as audit, selectors.DefaultSelector() as selector:
-        with supervisor["supervised"](argv, cwd=directory, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE) as (process, signals):
-            selector.register(process.stdout, selectors.EVENT_READ, payload)
-            selector.register(process.stderr, selectors.EVENT_READ, audit)
-            while selector.get_map() or process.poll() is None:
-                need(not signals, name + ": interrupted")
-                need(time.monotonic_ns() - started < 90_000_000_000, name + ": child timeout")
-                for key, _ in selector.select(0.1):
-                    chunk = os.read(key.fd, 8192)
-                    if chunk:
-                        need(key.data.tell() + len(chunk) <= 65536, name + ": output limit")
-                        key.data.write(chunk)
-                    else:
-                        selector.unregister(key.fileobj)
-            need(not supervisor["has_children"](), name + ": unreaped child")
-    elapsed = time.monotonic_ns() - started
-    need(not signals and process.returncode == expected, f"{name}: got exit {process.returncode}, wanted {expected}")
-    output, stderr = out.read_bytes(), log.read_bytes()
+    process, elapsed = CAPTURE(supervisor, directory, name, argv)
+    need(process.returncode == expected, f"{name}: got exit {process.returncode}, wanted {expected}")
+    output, stderr = process.stdout, process.stderr
     need(not expected or not output, name + ": failed run emitted stdout")
     seen[name] = dict(argv=argv, exit_code=process.returncode, stdout_sha256=sha(out), stderr_sha256=sha(log),
                       elapsed_ns=elapsed)
@@ -698,8 +682,8 @@ def collect(on, off, out, bound, saved=None):
             paths.append(path)
         results[name] = exercise(run, name, on, off, *paths, original if name == "prior" else None)
     refuse(run, on, off, *paths)
-    need(len(cases) == 45 and len(inputs) == 6, "incomplete P247 case inventory")
-    need(len(set(inputs.values())) == 6, "fresh gzip vectors must differ from one another and the originals")
+    need(len(cases) == CASE_COUNT and len(inputs) == INPUT_COUNT, "incomplete P247 case inventory")
+    need(len(set(inputs.values())) == INPUT_COUNT, "fresh gzip vectors must differ from one another and the originals")
     need(all(sha(out / name) == want for name, want in inputs.items()), "fixture changed")
     need(all(sha(out / (case + suffix)) == row[key] for case, row in cases.items()
              for suffix, key in ((".output", "stdout_sha256"), (".log", "stderr_sha256"))), "changed raw evidence")
