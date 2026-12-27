@@ -55,6 +55,7 @@ PATH_FILTERS = {
     "sw/common/dxa_cold_product.py", "sw/tools/dxa_int8_gemm/**",
     "sim/common/dxa_cold_kpair/**", "sim/common/dxa_guarded/dxa_hbm_phy_media.cpp",
     "hw/dv/hbm_de/dxa_int8_cases.py", "hw/dv/hbm_de/dxa_int8_host.py",
+    "hw/dv/hbm_de/dxa_int8_depth.py",
     "hw/dv/hbm_de/test_dxa_int8_gemm.py", "hw/dv/hbm_de/dxa_int8_rtl.py",
     "hw/rtl/dxa/v2/**",
     "hw/rtl/tcu/v2/**", "hw/rtl/tmem/**",

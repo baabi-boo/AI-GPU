@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the actual signed matrix archive and its host checker without a model."""
 
+from array import array
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +15,24 @@ ROOT = Path(__file__).resolve().parents[2]
 RUN = runpy.run_path(str(ROOT / "sw/common/dxa_process.py"))["run_logged"]
 BUILDER = ROOT / "sw/tools/dxa_int8_gemm/build.py"
 CHECKER = ROOT / "hw/dv/hbm_de/test_dxa_int8_gemm.py"
+
+
+class DepthReferenceTests(unittest.TestCase):
+    def test_wide_reduction_matches_scalar_products_at_every_slice(self):
+        depth = runpy.run_path(str(CHECKER.with_name("dxa_int8_depth.py")))
+        a, b = (array("b", buf) for buf in depth["operands"]())
+        self.assertEqual((depth["K"], len(a), len(b)), (1041, 4164, 4164))
+        slices = []
+        for begin in range(0, 1041, 16):
+            partial = tuple(sum(a[1041*i + t] * b[4*t + j] for t in range(begin, min(1041, begin + 16)))
+                            for i in range(4) for j in range(4))
+            self.assertEqual(partial, depth["expected"](begin // 16))
+            slices.append(partial)
+        self.assertEqual(len(set(slices)), 66)
+        dense = [sum(terms) for terms in zip(*slices, strict=True)]
+        self.assertEqual(len(set(dense)), 16)
+        self.assertTrue(min(dense) < 0 < max(dense))
+        self.assertTrue(all(2 ** 24 < abs(cell) < 2 ** 31 and cell % 2 for cell in dense))
 
 
 class MatrixHostTests(unittest.TestCase):
