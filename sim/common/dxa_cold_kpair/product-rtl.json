@@ -341,7 +341,7 @@
   ],
   [
     "hw/rtl/de/VX_de_cold_codec_record.sv",
-    "1256b38c4dddc3841139873c5187a69d17c05643421c5c3108cdea061c0d215a"
+    "68a68e0a98449b09d78c5c7cd22c83d16ecd941fc17e4cb7c3006b435c8cd51c"
   ],
   [
     "hw/rtl/de/VX_de_gzip128_tmem_import_owner.sv",
@@ -473,7 +473,7 @@
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_second_import_readback_owner.sv",
-    "750008b1526961d62e99f1551630a9a55fc672e687f493183406401509d33fb6"
+    "216fcd00bf761594ab5736199ae9aa0995d490b9861ef9337dbab8f9b9aa9240"
   ],
   [
     "hw/rtl/dxa/v2/VX_dxa_v2_second_compute_admission.sv",

@@ -68,14 +68,6 @@ module VX_dxa_v2_second_import_readback_owner
         && cmd_epoch===epoch_q && cmd_prepare_id===prepare_q
         && retired_tags_q[cmd_read_tag[6:0]] === 1'b0;
     wire [7:0] selected_tag = tag_q ^ (bank_q ? 8'h80 : 8'h00);
-    // Only an earlier exposed/stalled offer can survive later scope loss.
-    // A newly entered OFFER was not yet presented to the stock recipient.
-    assign ld_valid = live && phase_q == OFFER && (offer_held_q || (allowed && !path_fault && !fault_q));
-    assign ld.tag = ld_valid ? selected_tag : '0;
-    assign ld.row = ld_valid ? (bank_q ? TMEM_ROW_W'(6) : TMEM_ROW_W'(3)) : '0;
-    assign ld.col = '0;
-    wire ld_take = ld_valid && (ld_ready===1'b1);
-
     wire status_shape = (ld_rsp.status===TMEM_STATUS_OK && ld_rsp.lane_mask===8'hff
           && ld_rsp.ecc_ue===1'b0)
         || (ld_rsp.status===TMEM_STATUS_ECC_UE && ld_rsp.lane_mask===8'hff && ld_rsp.ecc_ue===1'b1)
@@ -94,6 +86,14 @@ module VX_dxa_v2_second_import_readback_owner
         || (second_import_take!==1'b0 && !receipt && !typed_decode_failure) || bad_head
         || ((phase_q inside {OFFER,WAIT_LD}) && !allowed)
         || (phase_q==READY && cmd_valid!==1'b0 && ((cmd_valid!==1'b1) || !cmd_match)));
+    // Only an earlier exposed/stalled offer can survive later scope loss.
+    // A newly entered OFFER was not yet presented to the stock recipient.
+    assign ld_valid = live && phase_q == OFFER && (offer_held_q || (allowed && !path_fault && !fault_q));
+    assign ld.tag = ld_valid ? selected_tag : '0;
+    assign ld.row = ld_valid ? (bank_q ? TMEM_ROW_W'(6) : TMEM_ROW_W'(3)) : '0;
+    assign ld.col = '0;
+    wire ld_take = ld_valid && (ld_ready===1'b1);
+
     assign cmd_ready = live && phase_q==READY && allowed && cmd_match && !fault_q && !path_fault;
     wire cmd_take = cmd_ready && (cmd_valid===1'b1);
     assign rsp_valid = live && phase_q==REPORT;

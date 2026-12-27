@@ -119,6 +119,8 @@ module VX_de_cold_codec_record #(
     wire tagged_fault, tag_budget_ok, tag_scope_drained;
     wire guard_head_present = routed_rsp_valid !== 2'b00;
     wire off_route_head = !owner_gzip && !owner_raw && guard_head_present;
+    wire reusable_child_fault = REUSE_TAGGED_GUARD &&
+                                ((guard_protocol_fault !== 2'b00) || (source_protocol_fault !== 1'b0));
     wire allow_new_route = !local_fault_q && !off_route_head && !tagged_fault && !reusable_child_fault;
     assign cmd_ready = route_cmd_ready && allow_new_route;
     wire cmd_fire = cmd_valid && cmd_ready;
@@ -187,8 +189,6 @@ module VX_de_cold_codec_record #(
     // VALID. Keep sticky diagnostics visible even after its final handshake.
     assign guard_protocol_fault = gzip_guard_fault | raw_guard_fault;
     assign source_protocol_fault = gzip_source_fault || raw_source_fault;
-    wire reusable_child_fault = REUSE_TAGGED_GUARD &&
-                                ((guard_protocol_fault !== 2'b00) || (source_protocol_fault !== 1'b0));
     // A producer terminal has already drained all legitimate lower read debt.
     // A new lower head on that capture edge must not authorize fresh data.
     wire terminal_guard_head = route_take && guard_head_present;
