@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Validate the file runner's held transfers, physical beats and lifecycle records."""
+
+from collections import Counter
+import re
+
+from . import require
+from .wire import EPOCH, FIRST, PREPARE, SECOND, check_codeword
+
+PAID = dict(accepted=1, paid=1, held=11, timeout=0)
+QUIET = dict(phy_reads=0, phy_writes=0, phy_paid=0)
+SCOPE = dict(epoch=SECOND.epoch, prepare_id=SECOND.prepare)
+JOB = dict(**SCOPE, desc=SECOND.desc)
+TAGS = dict(install_tag=SECOND.install, write_tag=SECOND.write, read_tag=SECOND.read,
+            close_tag=SECOND.close)
+SOURCE_TAG = 0xE3 ^ 0x40
+
+
+def number(s):
+    require(re.fullmatch(r"0|[1-9][0-9]{0,19}", s), "invalid unsigned decimal in model diagnostics")
+    return int(s)
+
+
+def hexadecimal(s, width):
+    require(len(s) == width and re.fullmatch("[0-9a-f]+", s), "invalid hex in model diagnostics")
+    return bytes.fromhex(s)
+
+
+class Events:
+    def __init__(self, stderr):
+        self.remaining = {}
+        self.checked = {}
+        require(stderr.endswith(b"\n"), "missing or truncated diagnostics")
+        for line in stderr[:-1].decode("ascii").split("\n"):
+            label, *fields = line.split(" ")
+            prefix = "DXA_COLD_KPAIR_"
+            name = label.removeprefix(prefix)
+            require(label.startswith(prefix) and name not in self.remaining and fields,
+                    f"unexpected or duplicate event {label}")
+            entries = {}
+            for field in fields:
+                key, sep, value = field.partition("=")
+                require(sep and key not in entries, f"missing or duplicate field in {label}")
+                entries[key] = value
+            self.remaining[name] = entries
+
+    def take(self, name, *, inactive=False, **expected):
+        fields = self.remaining.pop(name, None)
+        require(fields and fields.keys() == expected.keys(), f"missing event or unexpected fields in {name}")
+        result = {}
+        for key, wanted in expected.items():
+            value = fields[key]
+            if inactive:
+                wanted = 0
+            if wanted is int:
+                value = number(value)
+            elif wanted is not str:
+                require(value == str(wanted), f"unexpected {name}.{key}")
+                value = wanted
+            result[key] = value
+        self.checked[name] = result
+        return result
+
+
+def fragments(base, size):
+    beats = []
+    while size:
+        width = next(w for w in (8, 4, 2, 1) if size >= w and base % w == 0)
+        beats.append(base // 64)
+        size -= width
+        base += width
+    return beats
+
+
+def _receipts(e, image):
+    e.take("PAYLOAD", paid=1, held=11, epoch=EPOCH, descriptor=FIRST.desc,
+           dst=FIRST.destination, export_tag=FIRST.write, verify_tag=FIRST.read)
+    e.take("IMPORT", status=0, de_status=0, gzip_status=0, tmem_paid=3, rows=3)
+    e.take("LEASE_CLOSE", paid=1, held=11, prepare_id=PREPARE, epoch=EPOCH, descriptor=FIRST.desc,
+           status=0, stock_seen=3, live_payload_samples=12, boundary_live=1, early_departure=0, close_timeout=0)
+    e.take("SOURCE_CLOSE", paid=1, held=11, boot_id=EPOCH, epoch=EPOCH,
+           lease_boundary_live=1, early_departure=0, timeout=0)
+    e.take("BOOT_REARM", **PAID, raw_paid=1, raw_boot_id=SECOND.epoch, boot_id=SECOND.epoch,
+           committed=3, verified=3, early_blocked=12)
+    e.take("SECOND_LEASE", paid=1, raw_paid=1, raw_prepare_id=SECOND.prepare, live=1, held=11,
+           prepare_id=SECOND.prepare, status=0, stock_seen=3, alloc=0, query=0, timeout=0)
+    e.take("SECOND_IMPORT", **PAID, epoch=SECOND.epoch, tag=SOURCE_TAG, status=0, tmem_paid=3,
+           write_mask=0xFFFF, lease_live=1)
+    e.take("SECOND_READBACK", **PAID, **SCOPE, tag=0x40, status=0, stock_paid=3,
+           corrected=0, rows=image.hex())
+
+
+def _result(e, payload, failed):
+    writeback = e.take("SECOND_WRITEBACK", **PAID, epoch=SECOND.epoch, desc=SECOND.desc, status=0,
+                       st_paid=1, st_status=0, mask=0xFF, tile=str)
+    data = hexadecimal(writeback["tile"], 128)
+    if not failed:
+        require(payload == data, "framed second payload differs from the TMEM store")
+    e.take("SECOND_RESULT_READBACK", **PAID, **JOB, tag=0x52, status=0, ld_paid=1,
+           ld_status=0, ce=0, ue=0, row=data.hex())
+    e.take("SECOND_RESULT_AUTH", **PAID, **JOB, tag=SECOND.install, status=0, cfg_paid=1, cfg_status=0)
+    e.take("SECOND_WRITE_CLOSE_INSTALL", paid=1, status=0, tag=SECOND.install, enable=1,
+           read=0, write=1, base=0x340, end=0x380)
+    # The slot-wide error counter includes the *later* failed read.
+    e.take("SECOND_RESULT_WRITE", **PAID, **JOB, tag=SECOND.write, dst=SECOND.destination, status=0,
+           write_paid=1, write_status=0, primary_commits=1, second_accepted=1, second_commits=1,
+           second_errors=int(failed))
+    write = e.take("SECOND_RESULT_WRITE_PHY", beat=13, captured=1, paid_writes=1, paid_reads=1,
+                   injected_write_errors=0, scope_probe=0, fault_retired=0, codeword=str)
+    check_codeword(hexadecimal(write["codeword"], 144), data)
+    e.take("SECOND_VERIFY_INSTALL", paid=1, status=0, tag=SECOND.read ^ 0x40, enable=1,
+           read=1, write=0, base=0x340, end=0x380)
+    read = e.take("SECOND_VERIFY_PHY", issued=1, paid=1, beat=13, lane=1, bank=0, row=0,
+                  column=6, token=int, return_token=int, read_error=int(failed), accepted_reads=1,
+                  paid_reads=1, committed_writes=1, injected_read_errors=int(failed),
+                  codeword=bytes(72).hex() if failed else write["codeword"])
+    require(read["token"] == read["return_token"] < 64, "unmatched second PHY response")
+    e.take("SECOND_VERIFY_REVOKE", paid=1, status=1, tag=SECOND.read ^ 0x20, enable=0,
+           read=0, write=0, base=0, end=0)
+    e.take("SECOND_RESULT_VERIFY", **PAID, **JOB, write_tag=SECOND.write, read_tag=SECOND.read,
+           dst=SECOND.destination, status=int(failed), cfg_install_paid=1, read_paid=1, cfg_revoke_paid=1,
+           read_status=5 if failed else 0, corrected=0, verified_bytes=0 if failed else 64,
+           alias_denied=0, fault_retired=0, data="" if failed else data.hex())
+    e.take("SECOND_WRITE_CLOSE_REVOKE", inactive=failed, paid=1, status=1, tag=SECOND.close, enable=0,
+           read=0, write=0, base=0, end=0)
+    e.take("SECOND_RESULT_WRITE_CLOSE", inactive=failed, **PAID, **JOB, **TAGS, **QUIET, base=0x340,
+           end=0x380, status=0, cfg_paid=1, cfg_status=1, fenced=1, closed=1, allocation_live=1,
+           fault_retired=0, probe=0, maintenance=int, host_packets=0)
+    e.take("SECOND_HOST", inactive=failed, **PAID, **JOB, **TAGS, **QUIET, visible=1,
+           dst=SECOND.destination, read_revoke_paid=1, write_revoke_paid=1, write_close_paid=1,
+           allocation_live=1, replay_blocked=4, alias_denied=0, probe=0, fault_retired=0)
+    e.take("SECOND_HOST_DATA", visible="" if failed else data.hex(), paid="" if failed else data.hex())
+
+
+def _allocator(trace, retire):
+    # Packed native req/rsp/entry use the fixed region 1, warp 2, 32 rows and 64 columns.
+    request = (1 << 35) | (64 << 16) | (32 << 8) | 2
+    response = (1 << 35) | (1 << 28) | (64 << 9)
+    allocated = (1 << 56) | (1 << 50) | (64 << 31) | (32 << 23) | (2 << 16) | 3
+    empty = (1 << 35) | (5 << 32) | (1 << 28)
+    expected = ((1, int(retire), request | (int(retire) << 39), 0, 0, 0),
+                (0, 0, 0, response, 0, 0),
+                (1, 2, request, 0, 0, 0),
+                (0, 0, 0, empty if retire else response, 1, 0 if retire else allocated))
+    cycles = []
+    for row, wanted in zip(trace.split(","), expected, strict=True):
+        clock, *fields = row.split(":")
+        require(fields == [format(x, base) for x, base in zip(wanted, "ddxxdx", strict=True)],
+                "unexpected ALLOC/DEALLOC or QUERY transaction")
+        cycles.append(number(clock))
+    a, b, c, d = cycles
+    require(a + 1 == b < c and c + 1 == d, "missing registered allocator replies")
+    return a, d
+
+
+def _retire(e, failed, cycles):
+    e.take("SECOND_TMEM_LEASE_RETIRE", inactive=failed, **PAID, **JOB, **QUIET,
+           region=1, owner=2, status=0, stock_seen=3, lower_paid=1, fenced=1,
+           stock_empty=1, reuse=1, allocation_live=0, lease_confirmed=0, alias_denied=0,
+           probe=0, fault_retired=0, repeat_retire_blocked=4, third_setup_blocked=4, third_host_blocked=4)
+    observed = 0 if failed else int
+    t = e.take("SECOND_TMEM_STOCK", first_host_cycle=int, setup_cmd_cycle=int, setup_paid_cycle=int,
+               second_host_cycle=observed, retire_cmd_cycle=observed, lower_cmd_cycle=observed,
+               lower_cmd_id=0 if failed else SECOND.prepare, lower_paid_cycle=observed,
+               lower_rsp_id=0 if failed else SECOND.prepare, lower_status=0,
+               lower_stock_seen=0 if failed else 3, public_paid_cycle=observed, reuse_cycle=observed,
+               replay_probe_cycle=0, row_fault_cycle=0, replay_denied=0, replay_epoch=0,
+               replay_prepare_id=0, replay_desc=0, replay_tag=0, fresh_cookie_ready=0, stale_cookie=0,
+               stale_cookie_denied=0, native_lease_fault_samples=0, raw_access_samples=0,
+               setup=str, retire="" if failed else str)
+    start, finish = _allocator(t["setup"], False)
+    require(0 < t["first_host_cycle"] < t["setup_cmd_cycle"] < start < finish
+            < t["setup_paid_cycle"] <= cycles, "invalid second lease setup order")
+    if not failed:
+        start, finish = _allocator(t["retire"], True)
+        require(t["setup_paid_cycle"] < t["second_host_cycle"] < t["retire_cmd_cycle"]
+                < t["lower_cmd_cycle"] < start < finish < t["lower_paid_cycle"]
+                < t["public_paid_cycle"] < t["reuse_cycle"] <= cycles,
+                "second lease retired before an exact payment")
+    return t
+
+
+def _trace(event, width):
+    rows = [tuple(map(number, line.split(":"))) for line in event["trace"].split(",")]
+    require(event["count"] == len(rows) and all(len(r) == width and r[0] > 0 for r in rows)
+            and rows == sorted(rows, key=lambda r: r[0]), "wrong or unordered native trace")
+    return rows
+
+
+def _permissions(rows, source, failed):
+    classes = set()
+    for lane in (0, 1):
+        edges = [r for r in rows if r[1] == lane]
+        require(len(edges) == (2 if failed else 4), "missing or extra source permission edge")
+        take, paid = edges[:2]
+        tag = take[3]
+        require(tag <= 255 and source["install_cmd"] <= take[0] < paid[0] < source["install_paid"]
+                and take[2:] == (0, tag, 0, 1, 1, 0, 0x240, 0x300, 0)
+                and paid[2:] == (1, tag, 0, 0, 0, 0, 0, 0, 1), "unpaid read-only source install")
+        disable = tag ^ 0x3D
+        classes.update((tag & 127, disable & 127))
+        if not failed:
+            take, paid = edges[2:]
+            require(source["close_cmd"] <= take[0] < paid[0] < source["close_paid"]
+                    and take[2:] == (0, disable, 0, 0, 0, 0, 0, 0, 0)
+                    and paid[2:] == (1, disable, 1, 0, 0, 0, 0, 0, 4), "unpaid source disable")
+    require(len(classes) == 4 and classes.isdisjoint({0, 0x35, 0x08, 0x62, 0x55, 0x15, 0x75, 0x52}),
+            "source permission tag aliases a reserved class")
+    return classes
+
+
+def _guard(event, classes, source, last, beats):
+    retired = [int.from_bytes(hexadecimal(event[f"retired{i}"], 64), "big") for i in range(2)]
+    require(any(retired), "missing retired Guard tags")
+    for old in retired:
+        require(all(not ((old >> t) & 1) and not ((old >> (128 + t)) & 1) for t in classes),
+                "configuration alias with a retired Guard tag")
+    seen = [0, 0]
+    previous = [0, 0]
+    pending = [None, None]
+    requests = []
+    for cycle, lane, response, tag, beat in _trace(event, 5):
+        require(lane in (0, 1) and 128 <= tag < 256 and tag & 1 == lane
+                and source["consume"] < cycle <= last, "invalid source transfer or lifetime")
+        if response == 0:
+            cls = tag & 127
+            require(pending[lane] is None and cls > previous[lane] and cls not in classes
+                    and not (retired[lane] & ((1 << cls) | (1 << tag))), "source tag alias or overlap")
+            pending[lane] = (tag, cycle)
+            previous[lane] = cls
+            seen[lane] |= 1 << tag
+            requests.append(beat)
+        else:
+            debt = pending[lane]
+            require(response == 1 and beat == 0 and debt and tag == debt[0] and cycle > debt[1],
+                    "unmatched source Guard payment")
+            pending[lane] = None
+    require(Counter(requests) == Counter(beats) and pending == [None, None]
+            and all(event[f"current{i}"] == f"{x:064x}" for i, x in enumerate(seen)),
+            "unsettled source Guard ledger or missing source beat")
+
+
+def _windows(e, failed, member, stock, cycles):
+    observed = 0 if failed else int
+    s = e.take("SECOND_SOURCE", **SCOPE, install_cmd=int, install_paid=int, install_held=11,
+               source_tag=SOURCE_TAG, consume=int, handoff=int, close_cmd=observed, close_paid=observed,
+               close_held=0 if failed else 11, ack=observed, closed=int(not failed), fault=0, timeout=0,
+               raw_installed=3, raw_revoked=0 if failed else 3, raw_rollback=0, close_phy_reads=0,
+               close_phy_writes=0, close_phy_paid=0, quiet_tail_samples=0 if failed else 4)
+    cfg = e.take("SECOND_SOURCE_CFG", count=4 if failed else 8, trace=str)
+    classes = _permissions(_trace(cfg, 11), s, failed)
+    feed = e.take("SECOND_SOURCE_FEED", bytes=len(member), hex=member.hex(), last_cycle=int,
+                  terminal_cycle=int, terminal_status=0, terminal_tag=SOURCE_TAG,
+                  terminal_bytes=len(member), terminal_corrected=0)
+    beats = fragments(0x240, len(member))
+    guard = e.take("SECOND_SOURCE_GUARD", count=2*len(beats), trace=str,
+                   retired0=str, retired1=str, current0=str, current1=str)
+    _guard(guard, classes, s, feed["last_cycle"], beats)
+    e.take("SECOND_SOURCE_PHY", source_reads=len(beats), source_writes=0, source_paid=len(beats))
+    require(stock["setup_paid_cycle"] < s["install_cmd"] < s["install_paid"] < s["consume"]
+            < feed["last_cycle"] < feed["terminal_cycle"] < s["handoff"] <= cycles,
+            "invalid source admission or terminal order")
+    if not failed:
+        require(s["handoff"] < stock["second_host_cycle"] and stock["reuse_cycle"] < s["close_cmd"]
+                < s["close_paid"] < s["ack"] <= cycles - s["quiet_tail_samples"],
+                "source close preceded reuse, payment or quiet tail")
+    return s
+
+
+def _failure(e, source, cycles):
+    f = e.take("SECOND_READ_FAILURE", **JOB, source_tag=SOURCE_TAG, write_tag=SECOND.write,
+               read_tag=SECOND.read, dst=SECOND.destination, op=0, read_status=5,
+               installed=source["raw_installed"], revoked=source["raw_revoked"],
+               cfg_owed=0, guard_owed=0, verify_owed=0, data_fenced=1, read_revoked=1,
+               write_grant_live=1, host_visible=0, tmem_live=1, reuse=0, reset_required=1,
+               ownership_known=1, cleanup_fault=0, verify_cycle=int, offer_cycle=int,
+               paid_cycle=int, held=11, paid=1, timeout=0, quiet_tail_samples=64)
+    require(source["handoff"] < f["verify_cycle"] and f["offer_cycle"] == f["verify_cycle"] + 1
+            and f["paid_cycle"] == f["offer_cycle"] + f["held"]
+            and cycles == f["paid_cycle"] + f["quiet_tail_samples"],
+            "invalid second read failure reporting or quiet tail")
+
+
+def check_events(stderr, profile, members, second_image, payload, failed):
+    e = Events(stderr)
+    # Six verified boot reads, one verify per result, then one read per aligned fragment.
+    reads = 8 + len(fragments(0x25F, len(members[0]))) + len(fragments(0x240, len(members[1])))
+    commands = 23 + int(profile.windows)
+    if not failed:
+        commands += 2 + int(profile.retire) + int(profile.windows)
+    summary = e.take("SIM", outcome="device_failure" if failed else "complete", cycles=int,
+                     commands=commands, host_paid=commands - 7, phy_writes=8, phy_reads=reads,
+                     phy_paid=reads + 8, media_idle=1, undrained=0, verified_bytes=0 if failed else 64,
+                     write_closed=1, prepare_held=11, boot_held=11, verify_held=11, timed_out=0)
+    cycles = summary["cycles"]
+    require(0 < cycles <= 20000, "model cycles outside the file-runner budget")
+    _receipts(e, second_image)
+    _result(e, payload, failed)
+    if profile.retire:
+        stock = _retire(e, failed, cycles)
+        if profile.windows:
+            source = _windows(e, failed, members[1], stock, cycles)
+            if failed and profile.failure:
+                _failure(e, source, cycles)
+    require(not e.remaining, f"unexpected model records: {sorted(e.remaining)}")
+    return e.checked

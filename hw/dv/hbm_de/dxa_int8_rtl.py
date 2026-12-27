@@ -1,0 +1,329 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise the packaged client and replay actual model transfers independently."""
+
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
+import gzip
+import io
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+from unittest.mock import patch
+
+from dxa_int8_cases import ANCHORS, Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
+from dxa_gemm import cli
+from dxa_gemm.model import open_model, read_bytes
+from dxa_gemm.monitor import check_events
+from dxa_gemm.tiles import Shape
+from dxa_gemm.transport import run_child
+
+PRIOR_OUTPUT = b"prior output must survive in full"
+IDENTITIES = ((1, 114, 0, 155, 135, 0, 0, 367038513, 0, 768, 64, 0),
+              (2, 36, 181, 98, 85, 136, 0, 367038514, 506072043, 832, 64, 0))
+
+
+def _fields(raw):
+    records = {}
+    for line in raw.decode("ascii").splitlines():
+        label, *tokens = line.split(" ")
+        fields = dict(token.split("=", 1) for token in tokens)
+        name = label.removeprefix("DXA_COLD_KPAIR_")
+        need(label != name and name not in records and len(fields) == len(tokens), "ambiguous diagnostics")
+        records[name] = fields
+    return records
+
+
+def _exercise_error(argv, ordinal):
+    """Change one model argument only. The real ELF must return the failing status and streams."""
+    starts = 0
+
+    def inject(command, cwd, fd, timeout):
+        nonlocal starts
+        starts += 1
+        if starts == ordinal:
+            command = [*command[:-1], "--fail-second-result-read", command[-1]]
+        return run_child(command, cwd, fd, timeout)
+
+    out, err = io.StringIO(), io.StringIO()
+    with patch("dxa_gemm.client.run_child", new=inject), redirect_stdout(out), redirect_stderr(err):
+        code = cli.main(argv[1:])
+    return code, out.getvalue().encode(), err.getvalue().encode()
+
+
+def _public_command(argv):
+    env = {"LC_ALL": "C", "PATH": str(Path(sys.executable).parent) + os.pathsep + os.defpath}
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, env=env) as process:
+        try:
+            out, err = process.communicate(timeout=650)
+        except BaseException:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            raise
+    return process.returncode, out, err
+
+
+def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
+    label = f"{case.name}/{pair}"
+    directory = root / f"pair-{pair:04d}"
+    frame = (directory / "stdout.bin").read_bytes()
+    log = (directory / "stderr.log").read_bytes()
+    need(run["stdout_sha256"] == sha(frame) and run["stderr_sha256"] == sha(log)
+         and run["stdout_bytes"] == len(frame) and run["stderr_bytes"] == len(log), label+" raw hashes")
+    expected = [str(model.path), "--framed-results", "--codec", "gzip", "--second-gzip-input",
+                "second.gz", *model.profile.options(), "--audit-second-host-pins",
+                "--audit-second-verify-pins", "--audit-second-write-pins"]
+    if failed:
+        expected.append("--fail-second-result-read")
+    need(run["argv"] == expected + ["first.gz"] and run["pair"] == pair
+         and len(run["run_id"]) == 32 and run["run_id"] not in identities, label+" launch identity")
+    identities.add(run["run_id"])
+    actual = _fields(log)
+    reported = {name: {k: str(v) for k, v in fields.items()} for name, fields in run["events"].items()}
+    need(actual == reported, label+" typed records differ from raw stderr")
+    summary = actual["SIM"]
+    need(summary["undrained"] == "0" and summary["media_idle"] == "1" and summary["timed_out"] == "0"
+         and actual["PAYLOAD"]["paid"] == "1" and actual["PAYLOAD"]["held"] == "11", label+" debt")
+    if failed:
+        read = actual["SECOND_RESULT_VERIFY"]
+        need(frame == b"" and run["exit_code"] == 2 and summary["outcome"] == "device_failure"
+             and read["paid"] == "1" and read["read_status"] == "5" and read["verified_bytes"] == "0"
+             and read["cfg_revoke_paid"] == "1" and actual["SECOND_HOST"]["paid"] == "0"
+             and actual["SECOND_RESULT_WRITE_CLOSE"]["paid"] == "0", label+" uncontained failure")
+        if model.profile.windows:
+            source = actual["SECOND_SOURCE"]
+            need(source["raw_installed"] == "3" and source["raw_revoked"] == "0"
+                 and actual["SECOND_TMEM_LEASE_RETIRE"]["reuse"] == "0", label+" release after failure")
+        if model.profile.failure:
+            failure = actual["SECOND_READ_FAILURE"]
+            need(failure["paid"] == failure["reset_required"] == failure["ownership_known"] == "1"
+                 and failure["host_visible"] == failure["reuse"] == "0", label+" missing terminal")
+    else:
+        need(run["exit_code"] == 0 and summary["outcome"] == "complete" and len(frame) == 200
+             and struct.unpack_from("<8sHHI", frame) == (b"DXARSLT1", 1, 2, 92), label+" frame")
+        if case.name in ANCHORS:
+            need((summary["phy_reads"], summary["phy_writes"], summary["phy_paid"]) == ("50", "8", "58"),
+                 label+" ordinary modeled PHY count")
+            if not model.profile.retire:
+                need(summary["cycles"] == "1835", label+" P244 cycle drift")
+    need(len(run["slots"]) == 2, label+" manifest size")
+    total = useful = useful_ops = 0
+    for i, slot in enumerate(run["slots"]):
+        origin = positions[2*(pair-1)+i]
+        entry = slot["origin"]
+        logged = (entry["row"], entry["col"], entry["depth"]) if entry else None
+        raw = (directory / ("second.gz" if i else "first.gz")).read_bytes()
+        image = gzip.decompress(raw)
+        need(logged == origin and slot["padding"] is (origin is None)
+             and slot["source_begin"] == (0x240 if i else 0x25f) and slot["gzip_bytes"] == len(raw)
+             and slot["input_sha256"] == sha(image) and slot["gzip_sha256"] == sha(raw)
+             and len(raw) <= 161 and len(image) == 128, label+" manifest input")
+        if case.encoding == "stored":
+            need(len(raw) == 151 and raw[10:15] == bytes.fromhex("0180007fff"), label+" stored transport")
+        elif case.name == "fixed-repeat":
+            need(len(raw) < 151 and raw[10] & 7 == 3, label+" missing fixed compression")
+        total += len(raw)
+        want = check_packed(case, origin, image)
+        if not failed:
+            offset = 16 + 92*i
+            need(struct.unpack_from("<6BHIIQHH", frame, offset) == IDENTITIES[i], label+" wire identity")
+            raw_result = frame[offset+28:offset+92]
+            need(struct.unpack("<16i", raw_result) == want and sha(raw_result) == slot["payload_sha256"],
+                 label+f" bad signed payload slot {i+1}")
+            if origin:
+                row, col, depth = origin
+                useful += 1
+                useful_ops += 2 * min(case.m-row, 4) * min(case.n-col, 4) * min(case.k-depth, 16)
+    return total, useful, useful_ops
+
+
+def _workload(args, evidence, case, model, identities, inject=None):
+    name = case.name if inject is None else f"{case.name}-read-failure-{inject}"
+    directory = args.out / name
+    directory.mkdir()
+    a, b = directory / "A.i8", directory / "B.i8"
+    a.write_bytes(case.a)
+    b.write_bytes(case.b)
+    out = directory / "C.i32le"
+    out.write_bytes(PRIOR_OUTPUT)
+    before = out.stat()
+    trace = directory / "trace"
+    receipt = directory / "report.json"
+    argv = list(map(str, [args.tool, "--model", model.path, *case.options(), "--encoding", case.encoding,
+                          "--a", a, "--b", b, "--out", out, "--trace-dir", trace, "--report", receipt]))
+    code, stdout, stderr = _exercise_error(argv, inject) if inject else _public_command(argv)
+    (directory / "client.out").write_bytes(stdout)
+    (directory / "client.err").write_bytes(stderr)
+    need(receipt.is_file(), f"{name}: client exit {code} without report, stderr {stderr[-1024:]!r}")
+    report = json.loads(receipt.read_bytes())
+    observed = report["observed"]
+    evidence["model_starts"] += observed["starts"]
+    need(code == (2 if inject else 0) and report["outcome"] == ("device_failure" if inject else "complete"),
+         f"{name}: unexpected client exit {code}, stderr {stderr[-1024:]!r}")
+    need(report["tool"]["sha256"] == evidence["tool_sha256"] and report["model"] == model.identity
+         and report["first_mismatch"] is None, f"{name}: wrong tool, model or result")
+    positions = case.positions()
+    count = len(positions)
+    pairs = (count+1)//2
+    if count % 2:
+        positions.append(None)
+    starts = inject or pairs
+    complete = starts - bool(inject)
+    need(observed["starts"] == observed["confirmed_resets"] == len(report["runs"]) == starts
+         and observed["complete_pairs"] == complete and observed["read_errors"] == int(bool(inject))
+         and observed["corrections"] == 0 and len(list(trace.iterdir())) == starts, name+" starts")
+    planned = report["plan"]
+    ops = 2*case.m*case.n*case.k
+    need(planned["useful_tiles"] == count and planned["pairs"] == pairs and planned["useful_ops"] == ops
+         and planned["padding_ops"] == 1024*pairs - ops, name+" planned work")
+    submitted = useful = used_ops = 0
+    for pair, run in enumerate(report["runs"], 1):
+        size, tiles, operations = _inspect_pair(case, positions, trace, run, pair, pair == inject, model, identities)
+        submitted += size
+        useful += tiles
+        used_ops += operations
+    need(observed["submitted_bytes"] == submitted and observed["decoded_bytes"] == 256*starts
+         and observed["checked_tiles"] == useful and observed["checked_padding_tiles"] == 2*complete-useful
+         and observed["useful_ops"] == used_ops and observed["padding_ops"] == 1024*complete-used_ops,
+         name+" accepted work")
+    for key in ("cycles", "phy_reads", "phy_writes", "phy_paid"):
+        need(observed[key] == sum(r["events"]["SIM"][key] for r in report["runs"]), name+" total "+key)
+    if inject:
+        need(not stdout and b"status 5" in stderr and report["partial"] is True and report["output_sha256"] is None
+             and before.st_ino == out.stat().st_ino and before.st_ctime_ns == out.stat().st_ctime_ns
+             and out.read_bytes() == PRIOR_OUTPUT, name+" published partial result")
+    else:
+        output = out.read_bytes()
+        need(not stderr and report["partial"] is False and sha(output) == report["output_sha256"],
+             name+" public output")
+        compare_dense(case, output)
+    evidence["workloads"].append(dict(name=name, shape=case.dims, seed=case.seed, expected_exit=code,
+                                      encoding=case.encoding, injection_pair=inject,
+                                      output_sha256=report["output_sha256"], report_sha256=sha(receipt.read_bytes()),
+                                      elapsed_host_ns=report["elapsed_host_ns"], observed=observed))
+    print(f"{name} exit={code} starts={starts} cycles={observed['cycles']} sha256={report['output_sha256']}",
+          flush=True)
+    return trace
+
+
+def _direct(args, evidence, model, first):
+    reference = (first / "stdout.bin").read_bytes()
+    options = ["--framed-results", "--codec", "gzip", "--second-gzip-input", "second.gz", *model.profile.options()]
+    controls = [("compact", options, 0, reference),
+                ("binary", ["--binary-result", "--codec", "gzip"], 0, reference[44:108]),
+                ("bad-crc", options, 2, b"")]
+    if not model.profile.windows:
+        controls.append(("late-host", [*options, "--second-host-held-fault-control"], 1, b""))
+    for name, flags, status, expected in controls:
+        path = args.out / name
+        path.mkdir()
+        (path / "first.gz").write_bytes((first / "first.gz").read_bytes())
+        member = bytearray((first / "second.gz").read_bytes())
+        if name == "bad-crc":
+            member[-8] ^= 1
+        if name != "binary":
+            (path / "second.gz").write_bytes(member)
+        child = run_child([str(model.path), *flags, "first.gz"], path, model.fd, 90)
+        evidence["model_starts"] += 1
+        (path / "stdout.bin").write_bytes(child.stdout)
+        (path / "stderr.log").write_bytes(child.stderr)
+        need(child.exit_code == status and child.stdout == expected and not child.failure,
+             f"{name}: unexpected direct run ({child.exit_code}, {child.failure}, {len(child.stdout)} bytes)")
+        events = _fields(child.stderr)
+        sim = events["SIM"]
+        need(sim["media_idle"] == "1" and sim["undrained"] == sim["timed_out"] == "0"
+             and events["PAYLOAD"]["paid"] == "1", name+" terminal")
+        if status == 0:
+            need(sim["outcome"] == "complete" and
+                 (("SECOND_HOST" in events) is (name == "compact")), name+" host mode")
+        elif name == "late-host":
+            host = events["SECOND_HOST"]
+            need(sim["outcome"] == "protocol_fault" and host["held"] == "11"
+                 and host["probe"] == host["paid"] == host["fault_retired"] == "1", name+" revocation")
+        else:
+            source = events["SECOND_IMPORT"]
+            need(sim["outcome"] == "device_failure" and source["status"] == source["paid"] == "1"
+                 and source["tmem_paid"] == source["write_mask"] == "0" and events["SECOND_HOST"]["paid"] == "0",
+                 name+" CRC containment")
+        evidence["direct"].append(dict(name=name, argv=child.argv, exit_code=child.exit_code,
+                                       stdout_bytes=len(child.stdout), stdout_sha256=sha(child.stdout),
+                                       stderr_sha256=sha(child.stderr), elapsed_ns=child.elapsed_ns, sim=sim))
+
+
+def _mutations(path, profile, failed):
+    raw = (path / "stderr.log").read_bytes()
+    members = tuple((path / (s+".gz")).read_bytes() for s in ("first", "second"))
+    image = gzip.decompress(members[1])
+    payload = None if failed else (path / "stdout.bin").read_bytes()[136:]
+
+    def reject(data, reason):
+        try:
+            check_events(data, profile, members, image, payload, failed)
+        except ValueError as error:
+            need(reason in str(error), f"wrong rejection {error!r} when testing {reason}")
+            return
+        raise AssertionError(f"accepted false {reason} event")
+
+    records = _fields(raw)
+    check_events(raw, profile, members, image, payload, failed)
+    reject(raw + raw.splitlines(keepends=True)[0], "duplicate event")
+    reject(raw.split(b"\n", 1)[1], "missing event")
+    fields = ["SIM.undrained", "SIM.media_idle", "PAYLOAD.paid", "PAYLOAD.held", "SECOND_IMPORT.write_mask",
+              "LEASE_CLOSE.boundary_live", "SOURCE_CLOSE.early_departure", "SECOND_READBACK.rows",
+              "SECOND_HOST.paid", "SECOND_HOST.held", "SECOND_RESULT_VERIFY.read_status",
+              "SECOND_VERIFY_REVOKE.paid", "SECOND_WRITE_CLOSE_REVOKE.paid", "SECOND_RESULT_WRITE_CLOSE.paid"]
+    if profile.retire:
+        fields.extend(("SECOND_TMEM_LEASE_RETIRE.paid", "SECOND_TMEM_LEASE_RETIRE.reuse"))
+    if profile.windows:
+        fields.extend(("SECOND_SOURCE.raw_revoked", "SECOND_SOURCE_FEED.hex", "SECOND_SOURCE_PHY.source_paid"))
+    if failed and profile.failure:
+        fields.extend(("SECOND_READ_FAILURE.paid", "SECOND_READ_FAILURE.reset_required",
+                       "SECOND_READ_FAILURE.quiet_tail_samples", "SECOND_READ_FAILURE.ownership_known"))
+    for field in fields:
+        name, key = field.split(".")
+        old = records[name][key]
+        new = "1" if old == "0" else "0"
+        prefix = "DXA_COLD_KPAIR_"+name+" "
+        lines = raw.decode("ascii").splitlines(keepends=True)
+        changed = "".join(line.replace(f" {key}={old}", f" {key}={new}") if line.startswith(prefix)
+                          else line for line in lines)
+        reject(changed.encode("ascii"), field)
+    return ["duplicate", "omission", *fields]
+
+
+def test_rtl(args, evidence):
+    evidence.update(workloads=[], direct=[], host_mutations={})
+    identities = set()
+    with open_model(args.model) as model:
+        evidence["model"] = model.identity
+        if args.inject_pair is not None:
+            shape = Shape(args.m, args.k, args.n)
+            need(1 <= args.inject_pair <= shape.pairs, "select a one-based pair within the declared shape")
+            case = Case("custom", shape.m, shape.k, shape.n, read_bytes(args.a, shape.m*shape.k, exact=True),
+                        read_bytes(args.b, shape.k*shape.n, exact=True), args.seed, args.encoding or "stored")
+            _workload(args, evidence, case, model, identities, args.inject_pair)
+        else:
+            cases = list(smoke())
+            first = _workload(args, evidence, cases[0], model, identities) / "pair-0001"
+            _direct(args, evidence, model, first)
+            evidence["host_mutations"]["complete"] = _mutations(first, model.profile, False)
+            for case in cases[1:]:
+                _workload(args, evidence, case, model, identities)
+            for pair in (4, 2):
+                failed = _workload(args, evidence, cases[2], model, identities, pair)
+            evidence["host_mutations"]["device_failure"] = _mutations(failed / "pair-0002", model.profile, True)
+            if args.qualify:
+                for case in (*directed(), *random_cases(16)):
+                    _workload(args, evidence, case, model, identities)
+                _workload(args, evidence, replace(cases[-1], name="stored-repeat", encoding="stored"),
+                          model, identities)
+                _workload(args, evidence, cases[-1], model, identities, 2)
+    need(evidence["model_starts"] == len(identities) + len(evidence["direct"]), "wrong launch count")
+    print(f"paired RTL model: {len(evidence['workloads'])} workload trials, "
+          f"{len(evidence['direct'])} direct controls, {evidence['model_starts']} model starts")

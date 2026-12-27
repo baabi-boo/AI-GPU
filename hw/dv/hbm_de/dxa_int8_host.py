@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Host-only differential, framing, admission and process-supervision checks."""
+
+import binascii
+from contextlib import redirect_stderr, redirect_stdout
+import gzip
+import io
+import json
+import os
+from pathlib import Path
+import signal
+import struct
+import sys
+from unittest.mock import patch
+
+from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
+from dxa_gemm import cli
+from dxa_gemm.model import load_receipt
+from dxa_gemm.reference import Mismatch, check_dense, check_tile
+from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
+from dxa_gemm.transport import run_child
+from dxa_gemm.wire import decode_frame
+
+
+def _reject(call, message, error=ValueError):
+    try:
+        call()
+    except error as exc:
+        need(message in str(exc), f"wrong rejection, expected {message!r}, got {exc!r}")
+        return exc
+    raise AssertionError(f"expected rejection containing {message!r}")
+
+
+def _frame(first, second):
+    header = b"DXARSLT1" + bytes.fromhex("0100 0200 5c000000")
+    a = bytes.fromhex("0172009b8700 0000 3190e015 00000000 0003000000000000 4000 0000")
+    b = bytes.fromhex("0224b5625588 0000 3290e015 eb0b2a1e 4003000000000000 4000 0000")
+    return header + a + struct.pack("<16i", *first) + b + struct.pack("<16i", *second)
+
+
+def _case(case):
+    shape = Shape(*case.dims)
+    pairs = case.positions()
+    need(shape.count == len(pairs), "wrong useful tile count")
+    if len(pairs) % 2:
+        pairs.append(None)
+    plan = list(shape.plan())
+    need([None if t is None else (t.row, t.col, t.depth) for t in plan] == pairs,
+         f"wrong plan for {case.name}")
+    reduction = Reduction(shape)
+    compressed = 0
+    fixed_blocks = 0
+    for first in range(0, len(plan), 2):
+        slots = []
+        for index in (first, first+1):
+            image = pack(shape, case.a, case.b, plan[index])
+            slots.append(check_packed(case, pairs[index], image))
+            members = [gzip_member(image, e) for e in ("stored", "fixed")]
+            for member in members:
+                need(18 < len(member) <= 161 and gzip.decompress(member) == image
+                     and member[:10] == bytes.fromhex("1f8b08000000000000ff")
+                     and struct.unpack("<II", member[-8:]) == (binascii.crc32(image), 128),
+                     f"{case.name}: invalid member")
+            saved, fixed = members
+            need(len(saved) == 151 and saved[10:15] == bytes.fromhex("0180007fff")
+                 and saved[15:-8] == image, "stored gzip bytes changed")
+            compressed += len(fixed)
+            fixed_blocks += int((fixed[10] & 7) == 3 and len(fixed) < len(saved))
+        got = decode_frame(_frame(*slots))
+        need(got == tuple(slots), "wrong payload byte order or sign")
+        for i, values in enumerate(got):
+            tile = plan[first + i]
+            check_tile(shape, case.a, case.b, tile, values)
+            reduction.add(tile, values)
+    output = reduction.finish()
+    check_dense(shape, case.a, case.b, output)
+    compare_dense(case, output)
+    return dict(name=case.name, m=case.m, k=case.k, n=case.n, seed=case.seed,
+                sha256=sha(output), useful_tiles=shape.count, padding_tiles=len(plan) - shape.count,
+                fixed_member_bytes=compressed, smaller_fixed_blocks=fixed_blocks)
+
+
+def _framing():
+    case = next(smoke())
+    shape = Shape(*case.dims)
+    tiles = list(shape.plan())
+    slots = [check_packed(case, origin, pack(shape, case.a, case.b, tile))
+             for origin, tile in zip(case.positions(), tiles, strict=True)]
+    frame = _frame(*slots)
+    need(decode_frame(frame) == tuple(slots), "valid frame refused")
+    invalid_lengths = [frame[:i] for i in range(200)] + [frame + b"\x00", frame[44:108]]
+    for corrupt in invalid_lengths:
+        _reject(lambda: decode_frame(corrupt), "exactly 200")
+    for corrupt in (frame[:16] + frame[108:] + frame[16:108], frame[:108] + frame[16:108]):
+        _reject(lambda: decode_frame(corrupt), "identity or order")
+    envelope = 0
+    payload = 0
+    for offset in range(len(frame)):
+        for bit in range(8):
+            corrupt = bytearray(frame)
+            corrupt[offset] ^= 1 << bit
+            if offset < 44 or 108 <= offset < 136:
+                reason = "header" if offset < 16 else "slot"
+                _reject(lambda: decode_frame(corrupt), reason)
+                envelope += 1
+                continue
+            slot = int(offset >= 136)
+            cell = (offset - (136 if slot else 44)) // 4
+            values = decode_frame(corrupt)[slot]
+            error = _reject(lambda: check_tile(shape, case.a, case.b, tiles[slot], values), "cell", Mismatch)
+            need((error.detail["row"], error.detail["column"]) == (cell // 4, slot*4 + cell%4),
+                 "wrong first mismatch")
+            payload += 1
+    data = list(slots[0])
+    for row in range(0, 16, 4):
+        data[row], data[row+1] = data[row+1], data[row]
+    need(sum(data) == sum(slots[0]) and data[0] != slots[0][0], "weak aggregate-sum mutation")
+    exchanged = decode_frame(_frame(data, slots[1]))[0]
+    _reject(lambda: check_tile(shape, case.a, case.b, tiles[0], exchanged), "cell [0,0]", Mismatch)
+    actual = case.exact()
+    swapped = actual[4:8] + actual[:4] + actual[8:]
+    _reject(lambda: check_dense(shape, case.a, case.b, swapped), "cell [0,0]", Mismatch)
+    wrong_order = b"".join(actual[i:i+4][::-1] for i in range(0, len(actual), 4))
+    _reject(lambda: check_dense(shape, case.a, case.b, wrong_order), "cell [0,0]", Mismatch)
+    return dict(length=len(invalid_lengths), record_order=2, envelope_bits=envelope,
+                payload_bits=payload, sum_preserving=2, dense_endian=1)
+
+
+def _reduction():
+    zero = [0]*16
+    first = Tile(0, 0, 0)
+    missing = Reduction(Shape(1, 17, 1))
+    _reject(lambda: missing.add(Tile(0, 0, 16), zero), "reordered")
+    missing.add(first, zero)
+    _reject(lambda: missing.add(first, zero), "duplicate")
+    _reject(missing.finish, "incomplete")
+    odd = Reduction(Shape(1, 1, 1))
+    _reject(lambda: odd.add(None, zero), "padding")
+    odd.add(first, zero)
+    _reject(odd.finish, "incomplete")
+    _reject(lambda: odd.add(None, [1]*16), "padding")
+    odd.add(None, zero)
+    need(odd.finish() == bytes(4), "valid dummy partner rejected")
+    _reject(lambda: odd.add(None, zero), "padding")
+    for value in (2**31, -2**31-1):
+        _reject(lambda: Reduction(Shape(1, 1, 1)).add(first, [value]*16), "overflow")
+    _reject(lambda: gzip_member(bytes(129), "stored"), "two 64-byte rows")
+    _reject(lambda: Shape(True, 1, 1), "positive")
+    _reject(lambda: load_receipt(b'{"x":true,"x":true}'), "duplicate")
+    _reject(lambda: load_receipt(b'{"x":NaN}'), "unexpected JSON")
+
+
+def _cli(args, rc, expected):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        try:
+            status = cli.main(list(map(str, args)))
+        except SystemExit as error:
+            status = error.code
+    text = err.getvalue() if rc else out.getvalue()
+    need(status == rc and expected in text and (not rc or not out.getvalue()),
+         f"CLI {args!r} returned {status}, stdout={out.getvalue()!r}, stderr={err.getvalue()!r}")
+
+
+def _admission(directory):
+    case = next(smoke())
+    data = directory / "inputs with space"
+    _cli(["example", "--dir", data, *case.options()], 0, "host-only")
+    a, b = data / "A.i8", data / "B.i8"
+    need((a.read_bytes(), b.read_bytes()) == (case.a, case.b), "generator changed")
+    out = data / "C.i32le"
+    out.write_bytes(case.exact())
+    verify = ["verify", "--a", a, "--b", b, "--out", out, *case.options()]
+    _cli(verify, 0, "host-only")
+    for bad in (case.exact()[:-1], case.exact()+b"0"):
+        out.write_bytes(bad)
+        _cli(verify, 1, "expected exactly")
+    marker = b"preserve existing output"
+    out.write_bytes(marker)
+    report = data / "attempt.json"
+    dummy = data / "dxa-cold-kpair-sim"
+    link = data / "symlink"
+    link.symlink_to(a)
+    hard = data / "hardlink"
+    hard.hardlink_to(b)
+    pipe = data / "pipe"
+    os.mkfifo(pipe)
+    options = dict(a=a, b=b, out=out, report=report, model=dummy, m=4, k=16, n=8, seed=246)
+    failed = []
+
+    def refusal(message, *, extra=(), rc=1, unsafe=False, **changes):
+        args = [x for k, v in (options | changes).items() for x in ("--"+k, v)]
+        report.write_bytes(marker)
+        _cli([*args, *extra], rc, message)
+        if unsafe:
+            need(report.read_bytes() == marker, "unsafe report path written")
+        else:
+            entry = json.loads(report.read_bytes())
+            need(entry["outcome"] == "failed" and not entry["partial"] and not entry["runs"]
+                 and entry["observed"]["starts"] == 0 and entry["output_sha256"] is None,
+                 "bad preflight evidence")
+        need(out.read_bytes() == marker, "preflight failure changed C")
+        failed.append(message)
+
+    with patch("dxa_gemm.client.run_child", side_effect=AssertionError("unexpected model launch")):
+        for dimension in ("m", "k", "n"):
+            refusal("positive", **{dimension: 0})
+            for invalid in ("-1", "+1", "01", " 1", "1 ", "1e3", "1_0", "０", "", "9"*32):
+                refusal("unsigned decimal", **{dimension: invalid})
+        refusal("32 bits", m=4294967296)
+        refusal("worst-case", k=131072)
+        refusal("work exceeds", m=2049)
+        refusal("work exceeds", k=8193)
+        refusal("differs from the supplied", seed=247)
+        refusal("unsigned decimal", seed="00")
+        refusal("gzip encoding", encoding="invalid")
+        refusal("duplicate", rc=64, unsafe=True, extra=("--m", 4))
+        refusal("unrecognized", rc=64, unsafe=True, extra=("--mo", dummy))
+        refusal("overlap", out=a)
+        refusal("overlap", out=report, unsafe=True)
+        refusal("overlap", report=out, unsafe=True)
+        refusal("overlap", report=a, unsafe=True)
+        refusal("overlap", report=cli.ARCHIVE, unsafe=True)
+        refusal("overlap", out=data / "build-receipt.json")
+        refusal("overlap", out=data / "product-translate.log")
+        refusal("overlap", out=dummy)
+        refusal("overlap", **{"trace-dir": out})
+        refusal("overlap", out=link)
+        refusal("unsafe destination", out=hard)
+        refusal("unsafe destination", out=pipe)
+        refusal("regular file", b=pipe)
+        refusal("symlink", a=link)
+        refusal("File exists", **{"trace-dir": data})
+        refusal("build-receipt.json")
+        for path in (a, b):
+            initial = path.read_bytes()
+            for bad in (initial[:-1], initial+b"0"):
+                path.write_bytes(bad)
+                refusal("expected exactly")
+            path.write_bytes(initial)
+    need((a.read_bytes(), b.read_bytes()) == (case.a, case.b), "failure changed inputs")
+    return failed
+
+
+def _publication(directory):
+    destination = directory / "prior.i32"
+    destination.write_bytes(b"keep prior C")
+    before = destination.stat()
+
+    def failed_report():
+        raise OSError("report unavailable")
+
+    with cli._destination(destination, set()) as publish:
+        _reject(lambda: publish(b"replacement", ready=failed_report), "report unavailable", OSError)
+    need(destination.read_bytes() == b"keep prior C" and before.st_ino == destination.stat().st_ino,
+         "report failure changed committed output")
+    with cli._destination(destination, set()) as publish:
+        destination.write_bytes(b"concurrent update")
+        _reject(lambda: publish(b"replacement"), "destination changed")
+    need(destination.read_bytes() == b"concurrent update", "overwrote a concurrent writer")
+
+
+def _supervise(directory):
+    records = []
+
+    def check(code, status, reason=None, timeout=5, pid=False):
+        with open(sys.executable, "rb") as exe:
+            result = run_child([sys.executable, "-I", "-S", "-B", "-c", code], directory, exe.fileno(), timeout)
+        need((result.exit_code, result.failure) == (status, reason), f"wrong child outcome: {result!r}")
+        if pid:
+            child = int(result.stdout.strip())
+            need(not Path(f"/proc/{child}").exists(), f"child pid {child} survived")
+        records.append(dict(exit_code=result.exit_code, failure=result.failure, elapsed_ns=result.elapsed_ns))
+
+    check("print('ok')", 0)
+    check("import sys; sys.exit(7)", 7)
+    check("import os,signal; os.kill(os.getpid(),signal.SIGTERM)", -signal.SIGTERM)
+    check("import time; print('x'*201,flush=True); time.sleep(30)",
+          -signal.SIGKILL, "model stdout limit exceeded")
+    check("import sys,time; print('x'*65536,file=sys.stderr); time.sleep(30)",
+          -signal.SIGKILL, "model stderr limit exceeded")
+    check(f"import os,signal,time\nif os.getppid()=={os.getpid()}: os.kill({os.getpid()}, signal.SIGTERM)\ntime.sleep(30)",
+          -signal.SIGKILL, f"interrupted by signal {signal.SIGTERM.value}")
+    fork = "import os,time\nif os.fork():\n    time.sleep(30)\nprint(os.getpid(), flush=True)\n"
+    check(fork + "time.sleep(30)", -signal.SIGKILL, "model timeout", timeout=1, pid=True)
+    check(fork + "os.setsid(); time.sleep(30)", -signal.SIGKILL, "model timeout", timeout=1, pid=True)
+    check("import os,time\nif os.fork(): os._exit(0)\n"
+          "os.setsid(); print(os.getpid(), flush=True); os.close(1); os.close(2); time.sleep(30)",
+          0, "model left child processes running", pid=True)
+    return records
+
+
+def test_host(output, evidence):
+    cases = [*smoke(), *directed(), *random_cases(128),
+             Case("limit-k", 1, 8192, 1, b"\x80"*8192, b"\x80"*8192)]
+    evidence["differential"] = [_case(case) for case in cases]
+    need(sum(c["smaller_fixed_blocks"] for c in evidence["differential"]) > 0,
+         "no actual compression exercised")
+    evidence["mutations"] = _framing()
+    _reduction()
+    evidence["admission_refusals"] = _admission(output)
+    _publication(output)
+    evidence["publication_controls"] = ["failed report", "intervening output change"]
+    evidence["transport"] = _supervise(output)
+    print(f"host-only: {len(cases)} differential cases, {sum(evidence['mutations'].values())} "
+          f"mutations, {len(evidence['admission_refusals'])} preflight refusals, zero model starts")

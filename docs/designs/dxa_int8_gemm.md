@@ -1,0 +1,198 @@
+# Experimental signed INT8 GEMM on the DXA cold K-pair tile
+
+`dxa-int8-gemm` runs **host tiling and host K reduction** around the
+file-fed, paired Verilated tile. Every contribution to C comes from the
+model's binary stdout. Two scalar checks use the original operands and
+can reject the run. Neither supplies a missing record or a replacement
+cell. The executable has no dependency on a framework or the public
+runtime bindings.
+
+A pair has one fresh model process and one joint reset. Four launches of
+two jobs each demonstrate **four separate pairs**. This scope excludes a
+persistent device queue, a third job per reset, stock ISA execution,
+processor parity, FPGA results and physical throughput.
+
+## Build and smoke test
+
+Use a clean checkout, Linux with `/proc`, GNU `env`, Git and CPython 3.11
+or newer. Start at the source root and keep the build outside it. Set
+`VERILATOR` to the absolute path of the pinned 5.050 executable when
+building a model.
+
+```sh
+SRC=$(pwd -P)
+BUILD=$(mktemp -d "$(dirname "$SRC")/dxa-int8.XXXXXXXX")
+cd "$BUILD"
+"$SRC/configure" --xlen=64 --profile=aigpu-b2-tile
+make -j1 -C hw
+make -j1 wave16-dxa-int8-gemm
+make -j1 wave16-dxa-int8-gemm-test
+```
+
+The last command is **host-only**. It tests independent scalar and
+wire-layout calculations, signed limits, zero fill, repeated data, odd
+tails, cancellation, exact framing, sum-preserving mutations, file
+admission, publication and process cleanup. It launches no tile.
+
+For a single development build through the P244 second host endpoint,
+run the following in that same configured directory. This builds the
+real product model with its assertions. The build is expensive and has
+separate translation and compilation deadlines. Reuse an existing
+compatible ELF and its retained build directory if available.
+
+```sh
+mkdir p244
+python3 -I -S -B "$SRC/sim/common/dxa_cold_kpair/build_dxa_cold_kpair_sim.py" \
+  --source "$SRC" --configured "$PWD" --output "$PWD/p244" \
+  --verilator "$VERILATOR" --raw-profile 3 --result-egress \
+  --paid-lease-retire --paid-source-retire --paid-boot-rearm \
+  --second-stock-lease --require-import-write-origin \
+  --second-import --second-readback --second-compute --second-writeback \
+  --second-result-readback --second-result-auth --second-result-write \
+  --second-result-verify --second-result-write-close --second-host-result
+ELF="$PWD/p244/dxa-cold-kpair-sim"
+make -j1 wave16-dxa-int8-gemm-smoke W16_DXA_MODEL="$ELF"
+```
+
+The smoke target requires the actual ELF with its original adjacent
+`build-receipt.json` and ten build logs. The client checks the ELF digest,
+feature chain, RTL parameter and host define lists, ordered RTL roles,
+source hashes, implicit inputs, tool identity and build-stage results.
+A client and model built at different commits may share these exact
+inputs. The report records **both** source commit/tree pairs. Treat the
+model, source and build directory as trusted. Receipt checks detect
+mismatches and do not authenticate an untrusted executable.
+
+The same command accepts later complete builds with paid second TMEM
+retirement or paired source windows. It selects the strongest mode named
+by the receipt. See the [P244 wire contract](../project/dxa-cold-second-paid-host-result.md),
+[P245 retirement](../project/dxa-cold-second-tmem-lease-retire.md) and
+[P246 source-window replay](../project/dxa-cold-second-source-windows.md)
+for the ordered builds and compiled-off gates. A direct build only
+exercises the selected profile. Predecessor comparisons need those
+additional gates.
+
+## Run a matrix
+
+```sh
+./dxa-int8-gemm example --m 8 --k 32 --n 8 --seed 246 --dir input
+./dxa-int8-gemm --model "$ELF" --m 8 --k 32 --n 8 --seed 246 \
+  --a input/A.i8 --b input/B.i8 --out C.i32le --report evidence.json \
+  --trace-dir trace
+./dxa-int8-gemm verify --m 8 --k 32 --n 8 --seed 246 \
+  --a input/A.i8 --b input/B.i8 --out C.i32le
+```
+
+`example` fills A and then B with one Python `Random(seed)` stream
+using `randrange(-128, 128)`. It defaults to 246. `verify` is host-only.
+For your own operands omit `--seed` on both the run and verification.
+A supplied seed requires the inputs to match the generated example
+byte for byte. Each numeric argument is an unsigned decimal without a
+sign or leading zeroes. The seed is bounded to 32 bits.
+
+| File | Layout | Exact bytes |
+| --- | --- | ---: |
+| A | signed INT8, M rows of K | M × K |
+| B | signed INT8, K rows of N | K × N |
+| C | signed little-endian INT32, M rows of N | 4 × M × N |
+
+M, K and N are positive. The client rejects K × 16,384 above signed
+INT32 maximum. It also caps useful tiles at 512 and the sum of the three
+file sizes at 98,304 bytes. The tile limit gives K ≤ 8,192 for even the
+smallest output. The planner emits `ceil(M/4) × ceil(N/4) × ceil(K/16)`
+tiles in increasing row, column and then depth order. If that number is
+odd, a separate all-zero second slot must produce exactly 16 zeros.
+Padding contributes no useful operations.
+
+Each tile starts with 128 zero bytes. At depth `p + 8s + l` the byte
+for A row `r+i` is written at `64s + 8i + l` and the byte for B column
+`c+j` at `64s + 32 + 8j + l`. Here `s` is 0 or 1 and `l` runs from 0 to
+7. Only in-bounds cells are written. The two 64-byte rows target TMEM
+rows 3 and 6, words 24 and 48 across banks 0 through 7. B is transposed
+only in these wire groups.
+
+Each image uses one gzip member of at most 161 bytes. The default
+`--encoding stored` produces 151 bytes including CRC32 and ISIZE.
+`--encoding fixed` uses raw DEFLATE with zlib's `Z_FIXED` strategy and
+the same deterministic wrapper. The encoder can still select a stored
+block for incompressible data. The first member starts at `0x25f` and the
+rearmed second member at `0x240` inside `[0x240,0x300)`.
+
+## Evidence and failure handling
+
+Use private, stable directories and regular files without symlinks.
+C and the report must have distinct paths and cannot alias operands,
+the client, the model or its receipt and logs. An existing destination
+must have one hard link. New trace and example directories must not
+already exist. `--trace-dir` retains both gzip inputs, `stdout.bin` and
+`stderr.log` under `pair-0001` and subsequent directories. Reports and
+traces can contain input and result data. Protect them accordingly.
+
+The file runner's epochs and tags restart in every child. Within one
+invocation the client checks the entire 200-byte `DXARSLT1` envelope,
+its exact record identities and order, both signed payloads, held and
+paid handshakes, and the raw second transfer audit including the clean
+SECDED codeword. Retirement and source modes additionally require their
+observed allocation, permission, byte-stream and transaction records.
+The first-only 64-byte format is refused by the matrix decoder. The
+manifest uses a fresh run ID plus slot to connect origins, dimensions,
+input digests and payload digests. The wire carries neither coordinates
+nor cryptographic input identity. Fresh directories, bounded streams,
+typed evidence and independent arithmetic checks bind a local run.
+
+A Python integer accumulator accepts each declared depth exactly once
+and checks INT32 range before serialization. The host checks every
+result cell again across the full K dimension. The command stages and
+flushes C, writes the report, then atomically replaces C. These are two
+separate files. After interruption require exit zero, a complete report
+and an output matching its SHA-256 before consuming C. The command
+leaves prior C untouched on rejection and writes a failed report where
+the report path is safe and writable. Syntax errors and unsafe report
+paths are diagnosed on stderr. Exit 64 denotes syntax, exit 1 a rejected
+run and exit 2 a checked second result read failure.
+
+The child time limit is 90 seconds and the matrix launch budget is 600
+seconds. The client bounds binary stdout to 200 bytes and diagnostic
+stderr to 65,536 bytes and rejects oversize streams. It supervises its
+own process group, adopts orphaned descendants and reaps them on failure.
+
+`plan` counts two operations per multiply-add and includes all lane,
+edge and dummy padding. `observed` reports launches, resets established
+by complete diagnostics, submitted gzip bytes, decoded bytes and
+modeled cycles and PHY transactions. Accepted work counts only pairs
+whose payloads and evidence both passed. The runner counts cycles after
+four joint reset edges. Host elapsed time spans admission through
+verification and excludes final publication and build time. Per-child
+time includes process startup. Keep these times distinct from simulated
+cycles and modeled media transactions.
+
+## Extended verification and a real read failure
+
+```sh
+DV="$SRC/hw/dv/hbm_de/test_dxa_int8_gemm.py"
+python3 -I -S -B "$DV" --tool "$PWD/dxa-int8-gemm" --model "$ELF" \
+  --out qualification --qualify
+python3 -I -S -B "$DV" --tool "$PWD/dxa-int8-gemm" --model "$ELF" \
+  --out rejected --inject-pair 4 --m 8 --k 32 --n 8 --seed 246 \
+  --a input/A.i8 --b input/B.i8
+```
+
+The DV driver can take your own files and any valid one-based pair.
+It runs the packaged client in process and adds only
+`--fail-second-result-read` to that launch of the real model. This
+control is absent from the production command. A successful negative
+test requires the child and the client to report exit 2, read status 5,
+zero model stdout bytes, no later launches, and the prior C sentinel
+unchanged in content and inode. Inspect `rejected/receipt.json` and the
+per-case report and streams. The first result can already be internally
+paid. The failed pair yields no usable cells. A failed destination read
+revokes the second read grant while retaining the write grant and
+allocation. In source-window mode both source grants remain installed.
+The failed process must end before a fresh reset.
+
+Smoke includes independent compact and legacy replays, CRC rejection,
+a late held-host fault where the selected model allows it, and failures
+in the middle and final pairs of an uneven workload. The extended run
+adds signed limits, basis vectors, cancellation, tail lanes and fresh
+deterministic random cases. Mutated diagnostics are host checker tests
+and contribute zero additional RTL launches.

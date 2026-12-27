@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bind the user-selected ELF to its build receipt, compiled features and compatible sources."""
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+from hashlib import file_digest
+from importlib.resources import files
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+from . import digest, require
+
+CONTRACT = json.loads(files(__package__).joinpath("contract.json").read_bytes())
+ARCHIVE = Path(__file__).parents[1]
+COMPILERS = {
+    "compile-dxa_cold_kpair_client", "compile-dxa_cold_kpair_sim_main",
+    "compile-dxa_cold_kpair_sim_runner", "compile-dxa_hbm_phy_media",
+}
+STAGES = COMPILERS | {"verilator-version", "product-translate", "compile-product-rtl",
+                      "model-members", "runtime-members", "link"}
+FEATURES = (
+    "paid_lease_retire", "paid_source_retire", "paid_boot_rearm", "second_stock_lease",
+    "second_import", "second_readback", "second_compute", "second_writeback",
+    "second_result_readback", "second_result_auth", "second_result_write",
+    "second_result_verify", "second_result_write_close", "second_host_result",
+)
+
+
+@dataclass(frozen=True)
+class Profile:
+    retire: bool
+    windows: bool
+    failure: bool
+
+    def options(self):
+        if self.windows:
+            return ["--second-source-windows"] + (["--second-read-failure"] if self.failure else [])
+        return ["--second-tmem-lease-retire" if self.retire else "--second-result-host"]
+
+
+@dataclass(frozen=True)
+class Model:
+    path: Path
+    fd: int
+    profile: Profile
+    identity: dict
+
+
+@contextmanager
+def regular(path):
+    require(path.resolve(strict=True) == path, f"symlink or noncanonical file path: {path}")
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as stream:
+        before = os.fstat(fd)
+        require(stat.S_ISREG(before.st_mode), f"expected a regular file: {path}")
+        yield stream
+        after = path.lstat()
+        require(os.path.samestat(before, after) and before.st_ctime_ns == after.st_ctime_ns,
+                f"file changed during use: {path}")
+
+
+def read_bytes(path, limit, *, exact=False):
+    with regular(path) as f:
+        size = os.fstat(f.fileno()).st_size
+        require(size == limit if exact else size <= limit,
+                f"{path}: expected {'exactly' if exact else 'at most'} {limit} bytes, got {size}")
+        data = f.read(size + 1)
+        require(len(data) == size, f"incomplete or changing file: {path}")
+        return data
+
+
+def load_receipt(raw):
+    def pairs(items):
+        result = dict(items)
+        require(len(result) == len(items), "duplicate field in model receipt")
+        return result
+
+    def invalid(value):
+        raise ValueError("unexpected JSON number in model receipt")
+
+    try:
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                            parse_float=invalid, parse_constant=invalid)
+    except RecursionError as error:
+        raise ValueError("excess nesting in model receipt") from error
+    require(isinstance(record, dict), "expected a JSON object for the model receipt")
+    return record
+
+
+def check_profile(receipt):
+    extras = ("second_tmem_lease_retire", "second_source_windows", "second_read_failure")
+    active = [name for name in extras if name in receipt]
+    required = (*FEATURES, "result_egress", "require_import_write_origin", *active)
+    require(all(receipt.get(k) is True for k in required)
+            and receipt["second_slot"] is False and receipt["write_error_close"] is False
+            and receipt["raw_profile"] == 3 and tuple(active) == extras[:len(active)],
+            "expected the paired host result build or its complete retirement/window extension")
+    keys = set(required) | {
+        "second_slot", "raw_profile", "write_error_close", "source_head", "source_tree",
+        "manifest_sha256", "ordered_rtl", "actual_opens", "commands", "cpp_roles", "model_members",
+        "header_sha256", "elf_sha256", "second_host_egress_headers",
+    }
+    keys.update(("second_tmem_evidence_header", "second_source_evidence_header",
+                 "second_read_failure_manifest_sha256")[:len(active)])
+    require(receipt.keys() == keys, "missing or unexpected fields in paired build receipt")
+    return Profile(*(name in active for name in extras)), active
+
+
+def check_roles(receipt, profile):
+    host = CONTRACT["host"]
+    require(receipt["cpp_roles"] == {p: h for p, h in host.items() if p.endswith(".cpp")},
+            "model host sources differ from this client's contract")
+    headers = {"second_host_egress_headers": ("host_frame.h", "sim_runner.h")}
+    if profile.retire:
+        headers["second_tmem_evidence_header"] = ("tmem_evidence.h",)
+    if profile.windows:
+        headers["second_source_evidence_header"] = ("source_evidence.h",)
+    for key, suffixes in headers.items():
+        require(receipt[key] == {p: h for p, h in host.items() if p.endswith(suffixes)},
+                f"wrong {key} in model receipt")
+
+    roles = CONTRACT["manifest"]["rows"].copy()
+    require(receipt["manifest_sha256"] == CONTRACT["manifest"]["sha256"], "changed product manifest")
+    if profile.failure:
+        require("failure" in CONTRACT and
+                receipt["second_read_failure_manifest_sha256"] == CONTRACT["failure"]["sha256"],
+                "missing or changed read-failure manifest")
+        roles[-1:-1] = CONTRACT["failure"]["rows"]
+    ordered = [p for p, _ in roles]
+    require(receipt["ordered_rtl"] == ordered, "unexpected ordered RTL roles")
+    argv = receipt["commands"]["product-translate"]["argv"]
+    root = argv[-1].removesuffix(ordered[-1])
+    opened = receipt["actual_opens"]
+    require(root.startswith("/") and root.endswith("/") and len(opened) == len(roles) + 6
+            and argv[-len(roles):] == [root + name for name in ordered]
+            and all(opened[root + name] == h for name, h in roles), "actual RTL inputs disagree")
+    implicit = CONTRACT["implicit"]
+    require(all(opened[root + role] == h for role, h in implicit.items()), "changed implicit RTL inputs")
+    tools = ("verilator_bin", "verilated_std.sv", "verilated_std_waiver.vlt")
+    extra = {Path(path).name: h for path, h in opened.items() if Path(path).name in tools}
+    require(extra.keys() == set(tools) and all(re.fullmatch("[0-9a-f]{64}", h) for h in extra.values()),
+            "missing Verilator component identity")
+    return extra["verilator_bin"]
+
+
+def check_commands(directory, commands, active):
+    require(set(commands) == STAGES, "incomplete or unexpected model build stages")
+    features = [name.upper() for name in (*FEATURES, *active)]
+    params = ["-GENABLE_HOST_RESULT=1'b1", *(f"-GENABLE_{x}=1'b1" for x in features)]
+    params.insert(5, "-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+    params.append("-GRAW_RECORD_PROFILE=3")
+    defines = ["-DAIGPU_DXA_PAID_RESULT=1", *(f"-DAIGPU_DXA_{x}=1" for x in features),
+               "-DAIGPU_DXA_RAW_PROFILE=3"]
+    for name in sorted(STAGES):
+        stage = commands[name]
+        argv = stage["argv"]
+        require(type(stage["exit_code"]) is int and stage["exit_code"] == 0
+                and isinstance(argv, list) and argv and all(type(x) is str for x in argv),
+                f"unsuccessful build stage {name}")
+        with regular(directory / f"{name}.log") as log:
+            require(os.fstat(log.fileno()).st_size <= 32 << 20
+                    and file_digest(log, "sha256").hexdigest() == stage["output_sha256"],
+                    f"changed build log for {name}")
+        if name == "product-translate":
+            require([x for x in argv if x.startswith("-G")] == params
+                    and [x for x in argv if x.startswith(("-D", "-U"))] == [
+                        "-DASSERTIONS", "-DSIMULATION", "-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64"]
+                    and argv.count("--assert") == argv.count("-Wall") == 1
+                    and "--no-assert" not in argv, "unexpected RTL parameters or assertion settings")
+        if name in COMPILERS:
+            require([x for x in argv if x.startswith(("-D", "-U"))] == defines,
+                    f"unexpected build flags for {name}")
+        if name not in COMPILERS and name != "product-translate":
+            require(not any(x.startswith(("-G", "-D", "-U")) for x in argv),
+                    f"unexpected feature override for {name}")
+    version = read_bytes(directory / "verilator-version.log", 4096)
+    require(version.startswith(b"Verilator 5.050 ")
+            and digest(version) == commands["verilator-version"]["output_sha256"],
+            "expected pinned Verilator 5.050")
+    return version.decode("ascii").strip()
+
+
+@contextmanager
+def open_model(path):
+    require(path.name == "dxa-cold-kpair-sim", "provide the dxa-cold-kpair-sim ELF with its build receipt")
+    raw = read_bytes(path.parent / "build-receipt.json", 4 << 20)
+    rec = load_receipt(raw)
+    try:
+        profile, active = check_profile(rec)
+        require(all(re.fullmatch("[0-9a-f]{40}", rec[key]) for key in ("source_head", "source_tree")),
+                "invalid model source identity")
+        require(rec["source_head"] != CONTRACT["source_head"] or rec["source_tree"] == CONTRACT["source_tree"],
+                "model source commit and tree disagree")
+        version = check_commands(path.parent, rec["commands"], active)
+        tool_digest = check_roles(rec, profile)
+        claimed = rec["elf_sha256"]
+    except (KeyError, IndexError, AttributeError, TypeError) as error:
+        raise ValueError(f"malformed or incomplete paired model receipt ({error})") from error
+    with regular(path) as elf:
+        info = os.fstat(elf.fileno())
+        require(os.access(path, os.X_OK) and info.st_size <= 1 << 30 and elf.read(4) == b"\x7fELF"
+                and not info.st_mode & (stat.S_ISUID | stat.S_ISGID), "expected executable model ELF")
+        elf.seek(0)
+        require(file_digest(elf, "sha256").hexdigest() == claimed, "ELF differs from build receipt")
+        data = {k: rec[k] for k in ("elf_sha256", "source_head", "source_tree", "manifest_sha256")}
+        data.update(build_receipt_sha256=digest(raw), profile="aigpu-b2-tile", xlen=64,
+                    options=profile.options(), verilator=version, verilator_bin_sha256=tool_digest,
+                    rtl_files=len(rec["ordered_rtl"]), actual_opens=len(rec["actual_opens"]),
+                    successful_build_stages=len(STAGES))
+        if profile.failure:
+            data["second_read_failure_manifest_sha256"] = rec["second_read_failure_manifest_sha256"]
+        yield Model(path, elf.fileno(), profile, data)
