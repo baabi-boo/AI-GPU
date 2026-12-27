@@ -98,14 +98,50 @@ def verify_trace(raw, jobs, *, tail=False):
         need(index == i and 0 < cycles <= 8192 and sent == size and held == 11 and raw_error == 0
              and status == expected, f"gzip payment {i}: {fields[:9]} expected status={expected} size={size}")
         need(fields[9] == image, f"gzip bytes differ on member {i}")
+        # The first input follows the request. At most its final byte can
+        # overlap the first response edge. No output overlaps a response.
+        provisional = 128 if image != "-" else 0
+        need(1 + sent + stalled + held <= cycles, f"impossible input occupancy {i}")
+        need(provisional + blocked + held + 1 <= cycles, f"impossible output occupancy {i}")
         need(7 <= last <= blocked < cycles if image != "-" else blocked == last == 0,
              f"missing LAST stall or data after bad header on {i}")
+        # out_ready has two consecutive low phases out of seven. A denied
+        # byte stays valid. LAST alone also has seven compulsory holds.
+        need(last <= 9 and blocked-last <= 2*127, f"impossible output stall schedule {i}")
         counts.update(request_cycles=cycles, input_bytes=sent, input_stalls=stalled, output_stalls=blocked,
                       last_stalls=last, terminal_stalls=held, paid=1, successful=int(status == 0),
-                      provisional_bytes=128 if image != "-" else 0, verified_bytes=128 if status == 0 else 0)
+                      provisional_bytes=provisional, verified_bytes=128 if status == 0 else 0)
     errors = 12 if tail else 8
     need(counts["input_stalls"] > 0 and counts["successful"] == len(jobs)-errors, "missing stall or rejection")
     return dict(counts)
+
+
+def counter_controls(raw, jobs, *, tail):
+    """Alter one field of the first successful transfer in memory, keeping the native log intact."""
+    first, rest = raw.split(b"\n", 1)
+    fields = first.split(b" ")
+    cycles, sent, _, blocked, last, held = map(int, fields[1:7])
+    probes = (
+        ("cycles", 1, blocked+1, "impossible input occupancy 0"),
+        ("input_stalls", 3, cycles-sent-held, "impossible input occupancy 0"),
+        ("output_stalls", 4, cycles-128-held, "impossible output occupancy 0"),
+        ("last_stalls", 5, 10, "impossible output stall schedule 0"),
+        ("output_stalls", 4, last+255, "impossible output stall schedule 0"),
+    )
+    checked = []
+    for field, index, value, reason in probes:
+        changed = fields.copy()
+        changed[index] = str(value).encode("ascii")
+        transcript = b" ".join(changed) + b"\n" + rest
+        try:
+            verify_trace(transcript, jobs, tail=tail)
+        except AssertionError as error:
+            need(str(error) == reason, f"unexpected rejection of {field}: {error}")
+        else:
+            raise AssertionError(f"accepted impossible {field}")
+        checked.append(dict(field=field, original=int(fields[index]), substituted=value, reason=reason,
+                            altered_sha256=sha(transcript)))
+    return checked
 
 
 def verify_inputs(obj, command, expected):
@@ -187,10 +223,12 @@ def run(args, receipt):
                      "OPT_FAST=-O0", "OPT_SLOW=-O0"], 180)
     binary = obj / ("V" + TOP)
     receipt["elf_sha256"] = digest(binary)
+    receipt["counter_controls"] = {}
     for seed in (17, 246):
         log = step(f"simulate-{seed}", [binary, frames, seed], 60)
         receipt["runs"].append(dict(stall_seed=seed, reset_edges=4, quiet_edges_per_request=4,
                                     **verify_trace(log, jobs, tail=args.tail)))
+        receipt["counter_controls"][str(seed)] = counter_controls(log, jobs, tail=args.tail)
     need(receipt["stages"]["simulate-17"]["log_sha256"] != receipt["stages"]["simulate-246"]["log_sha256"],
          "stall schedules did not differ")
     need(all(digest(p) == h for p, h in (expected | sources).items()) and digest(binary) == receipt["elf_sha256"]
