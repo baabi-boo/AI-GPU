@@ -109,9 +109,14 @@ and log hashing needs a fresh build for this check. Older receipts without
 timing fields are identified separately. Total reported build-stage time
 excludes work between stages.
 
-A client and model built at different commits may share these exact
-inputs. The report records **both** source commit/tree pairs. Treat the
-model, source and build directory as trusted. Receipt checks detect
+For C++ code the portable comparison covers four translation units and
+the applicable frame, runner, TMEM and source evidence headers. It does
+not compare every transitive header. For example, verify
+`experimental/dxa_cold_kpair_client.h` and `dxa_hbm_phy_media.h`
+separately when evaluating a model built at another revision.
+
+The report records **both** source commit/tree pairs. Treat the model,
+source and build directory as trusted. Receipt checks detect
 mismatches and do not authenticate an untrusted executable.
 
 The same command accepts later complete builds with paid second TMEM
@@ -289,8 +294,9 @@ Guard two edges later. Thus admission of fragment `i+2` reveals the load
 of fragment `i` three cycles earlier. The next fragment cannot replace
 it until all its bytes have transferred, at most one per edge. An
 eight-byte fragment allows a gap of eight cycles or more between
-loads. Byte stalls can extend that gap. The last two slots have no
-later requests, so the checker can bound those loads only from below.
+loads. Byte stalls can extend that gap. There is no later admission for
+the final two loads. The checker propagates their earliest possible edges
+and checks that the bytes can drain by the recorded last-byte deadline.
 
 The file runner uses a fixed schedule for the two configuration (CFG)
 sockets. Both requests follow the command by one cycle. During install,
