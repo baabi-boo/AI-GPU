@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 
 from baseline_inventory import _digest, collect_source, hash_artifacts
 from baseline_packet_contract import _stamp_words
-from baseline_packet_io import MAX_JSON_TOKENS, load_json_bytes
+from baseline_packet_io import MAX_JSON_TOKENS, PacketReader, load_json_bytes
 from baseline_process import run_bounded
 import p02_matrix as base
 import p06_managed_preflight_build as build_records
@@ -37,6 +37,9 @@ PROBE_SOURCE = "tests/unittest/pending_reads/main.cpp"
 SOURCE_FILES = (PROBE_SOURCE, "ci/project/p06_pending_probe.py")
 MAX_STEPS = 200000
 MAX_JSON_BYTES = 16 * 1024**2
+# Run 49014490639 needed 260,276 structural tokens plus the three-token
+# wrapper. Reserve modest growth for the complete source and build inventories.
+LIFETIME_REPORT_MAX_JSON_TOKENS = 300000
 BUDGET = dict(preflight.BUDGET)
 PASS_LINE = "PASSED pending_reads native_probe contexts=2 stepped_runs=2 checked_runs=2 readonly=1"
 ZERO_FAILURE = "FAILED pending_reads native_probe: pending getter did not observe an outstanding read"
@@ -58,7 +61,11 @@ def require(condition, message):
 def bounded_json(path, *, expected=dict, max_tokens=MAX_JSON_TOKENS):
     require(path.is_file() and 0 < path.stat().st_size <= MAX_JSON_BYTES,
             "JSON input is absent or exceeds its byte bound")
-    wrapper = load_json_bytes(b'{"value":' + path.read_bytes() + b'}', str(path.name), max_tokens=max_tokens)
+    return _decode_json(path.read_bytes(), path.name, expected=expected, max_tokens=max_tokens)
+
+
+def _decode_json(contents, label, *, expected, max_tokens):
+    wrapper = load_json_bytes(b'{"value":' + contents + b'}', label, max_tokens=max_tokens)
     preflight_contract.fields(wrapper, ("value",), "bounded JSON wrapper")
     value = wrapper["value"]
     require(type(value) is expected, "JSON input has an unexpected container type")
@@ -119,6 +126,31 @@ def managed_mode(managed, *, expected_revision, dependency_receipt_sha256=None):
                         for row, selection in zip(processes, expected)),
                 "managed dependency population is absent, reordered or incomplete")
     return dependency
+
+
+def admit_report(path, *, expected_revision, dependency_receipt_sha256=None, lifetime_report_sha256=None):
+    """Select the intake budget from external pins, never from report fields."""
+    if lifetime_report_sha256 is None:
+        managed = managed_json(path, dependency_receipt_sha256=dependency_receipt_sha256)
+    else:
+        require(dependency_receipt_sha256 is None, "managed report modes are mutually exclusive")
+        preflight_contract.digest(lifetime_report_sha256, "lifetime report pin")
+        require(type(expected_revision) is str and re.fullmatch(r"[0-9a-f]{40}", expected_revision),
+                "expected source revision is not an exact Git identity")
+        with PacketReader(path.parent, max_total_bytes=MAX_JSON_BYTES, max_files=1) as reader:
+            body = reader.read_bytes(path.name, limit=MAX_JSON_BYTES)
+        require(body and hashlib.sha256(body).hexdigest() == lifetime_report_sha256,
+                "lifetime report bytes differ from caller pin")
+        managed = _decode_json(body, path.name, expected=dict, max_tokens=LIFETIME_REPORT_MAX_JSON_TOKENS)
+    dependency = managed_mode(managed, expected_revision=expected_revision,
+                              dependency_receipt_sha256=dependency_receipt_sha256)
+    if lifetime_report_sha256 is not None:
+        # Keep the dependency replay's checked producer import inventory unchanged.
+        import p06_native_lifetime_probe as lifetime
+        require(Path(lifetime.__file__).resolve() == Path(__file__).resolve().with_name("p06_native_lifetime_probe.py"),
+                "native lifetime validator loaded from an unexpected location")
+        lifetime.validate_report(managed)
+    return managed, dependency
 
 
 def probe_flags(runtime, model, application, *, source, build, fmt):
@@ -262,9 +294,9 @@ def execute(args):
                     for path in (source, build, output, managed_path.parent)), "probe needs 15 GiB disk reserve")
         require((available_memory_bytes() or 0) >= BUDGET["max_rss_bytes"], "probe needs 4 GiB available memory")
         dependency_pin = getattr(args, "dependency_receipt_sha256", None)
-        managed = managed_json(managed_path, dependency_receipt_sha256=dependency_pin)
-        dependency = managed_mode(managed, expected_revision=args.expected_revision,
-                                  dependency_receipt_sha256=dependency_pin)
+        lifetime_pin = getattr(args, "lifetime_report_sha256", None)
+        managed, dependency = admit_report(managed_path, expected_revision=args.expected_revision,
+            dependency_receipt_sha256=dependency_pin, lifetime_report_sha256=lifetime_pin)
         matches = [row for row in managed["variants"] if row["build_dir"] == str(build)]
         require(len(matches) == 1 and matches[0]["outcome"] == "pass", "selected managed build is absent or incomplete")
         variant = matches[0]
@@ -298,6 +330,11 @@ def execute(args):
         selected_source = retained_json(managed_path.parent, managed["source_before"], "snapshots/source-before.json")
         dependencies = retained_json(managed_path.parent, managed["dependencies_before"],
             "snapshots/dependencies-before.json", container=list)
+        if lifetime_pin is not None:
+            import p06_native_lifetime_probe as lifetime
+            lifetime.validate_inputs(managed, directory=managed_path.parent, source=source, build=build,
+                selected_source=selected_source, tools=tools, dependencies=dependencies)
+            report.update(lifetime_report_sha256=lifetime_pin, managed_contract_id=managed["contract_id"])
         paths = ([str(host_bin)] if host_bin else []) + [str(Path(sys.executable).parent), "/usr/bin", "/bin"]
         environment = {"PATH": os.pathsep.join(dict.fromkeys(paths)), "LANG": "C", "LC_ALL": "C",
             "TZ": "UTC", "TMPDIR": str(output / "tmp"), "THREADS": "1", "CCACHE_DISABLE": "1",
@@ -337,9 +374,14 @@ def execute(args):
             return {"checkout": collect_source(source), "sources": hash_artifacts(source, source_names),
                 "build": hash_artifacts(build, build_names), "dependencies": hash_artifacts(source, base.DEPENDENCIES),
                 "compiler": base._file_identity(compiler), "managed_report": base._file_identity(managed_path),
-                "managed_snapshots": hash_artifacts(managed_path.parent, managed_snapshots)}
+                "managed_snapshots": (lifetime.inventory(managed_path.parent, managed)
+                                      if lifetime_pin is not None
+                                      else hash_artifacts(managed_path.parent, managed_snapshots))}
 
         initial = snapshot()
+        if lifetime_pin is not None:
+            require(initial["managed_report"]["sha256"] == lifetime_pin,
+                    "lifetime report changed after admission")
         report.update(inputs_before=initial, format=variant["format"], compiler_records=records,
             probe_flags=flags, expected_libraries=expected_libraries, environment=environment,
             managed_build_binding_sha256=variant["build_binding_sha256"])
@@ -391,8 +433,11 @@ def argument_parser():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--expected-revision", required=True)
     parser.add_argument("--host-bin", type=Path)
-    parser.add_argument("--dependency-receipt-sha256",
-                        help="explicitly admit only the completed fresh-dependency managed contract bound to this SHA256")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--dependency-receipt-sha256",
+                       help="explicitly admit only the completed fresh-dependency managed contract bound to this SHA256")
+    modes.add_argument("--lifetime-report-sha256",
+                       help="select the completed native lifetime contract and pin the entire report by SHA256")
     return parser
 
 

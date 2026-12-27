@@ -26,6 +26,7 @@ INITIALIZE = "Initialize retained job identity and resource observations"
 INTERPRETER = "Retain and verify Python interpreter identity"
 PREPARE = "Verify clean source and relocate restored tools"
 EXECUTE = "Execute all managed lifetime processes serially"
+PIN = "Pin the completed lifetime report for the pending probe"
 PROBE = "Observe native pending reads and reject the always-zero control"
 
 
@@ -203,10 +204,13 @@ class NativeLifetimeWorkflowTests(unittest.TestCase):
 
     def test_actual_managed_and_probe_invocations_use_matching_paths_and_run_serially(self):
         execute, pending = self.one("name", EXECUTE), self.one("name", PROBE)
+        pin = self.one("name", PIN)
         self.assertNotIn("if", execute)
+        self.assertNotIn("if", pin)
         self.assertNotIn("if", pending)
         self.assertLess(self.steps.index(self.one("name", PREPARE)), self.steps.index(execute))
-        self.assertLess(self.steps.index(execute), self.steps.index(pending))
+        self.assertLess(self.steps.index(execute), self.steps.index(pin))
+        self.assertLess(self.steps.index(pin), self.steps.index(pending))
         argv = one_command(execute, pipefail=True)
         self.assertEqual(argv[:3], ["python3", "ci/project/p06_native_lifetime_execute.py", "run"])
         args = runner.argument_parser().parse_args(argv[2:argv.index("2>&1")])
@@ -224,8 +228,44 @@ class NativeLifetimeWorkflowTests(unittest.TestCase):
         self.assertEqual(pending_args.expected_revision, args.expected_revision)
         self.assertEqual(pending_args.build_dir, args.work_dir / "simx-fp16")
         self.assertEqual(pending_args.managed_report, args.output / "report.json")
+        self.assertEqual(pin["id"], ("lifetime_report", []))
+        self.assertEqual(scalars(children(pending, "env", 10)), {
+            "P06_LIFETIME_REPORT_SHA256": "${{ steps.lifetime_report.outputs.sha256 }}"})
+        self.assertEqual(pending_args.lifetime_report_sha256, "$P06_LIFETIME_REPORT_SHA256")
+        self.assertIsNone(pending_args.dependency_receipt_sha256)
         self.assertEqual(pending_args.output_dir, Path("$P06_LIFETIME_ROOT/evidence/pending-probe"))
         self.assertIsNone(pending_args.host_bin)
+
+    def test_pin_step_hashes_only_the_exact_regular_nonempty_producer_report(self):
+        with tempfile.TemporaryDirectory(prefix="lifetime-pin-") as temporary:
+            root = Path(temporary)
+            path = root / "evidence/native-lifetime/report.json"
+            path.parent.mkdir(parents=True)
+            output = root / "step-output"
+            env = dict(host_environment(root), GITHUB_OUTPUT=str(output), P06_LIFETIME_ROOT=str(root))
+            for case in ("missing", "empty", "symlink", "regular", "changed"):
+                with self.subTest(case=case):
+                    if case == "empty":
+                        path.touch()
+                    elif case == "symlink":
+                        other = root / "other"
+                        other.write_text("{}")
+                        path.unlink()
+                        path.symlink_to(other)
+                    elif case == "regular":
+                        path.unlink()
+                        path.write_bytes(b'{"ok":true}\n')
+                    elif case == "changed":
+                        path.write_bytes(b'{"ok":true}')
+                    output.write_text("")
+                    result = subprocess.run(["/bin/bash", "-c", script(self.one("name", PIN))],
+                        cwd=ROOT, env=env, capture_output=True, text=True, timeout=5)
+                    if case in ("regular", "changed"):
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(output.read_text(), "sha256=" + hashlib.sha256(path.read_bytes()).hexdigest() + "\n")
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(output.read_text(), "")
 
     def test_actual_failed_pipelines_retain_stdout_stderr_and_producer_status(self):
         for name, log_name, executable in (
@@ -243,6 +283,7 @@ class NativeLifetimeWorkflowTests(unittest.TestCase):
                 stub.chmod(0o700)
                 environment = dict(host_environment(root),
                     PATH=str(root) + os.pathsep + os.defpath, P06_LIFETIME_ROOT=str(root),
+                    P06_LIFETIME_REPORT_SHA256="a" * 64,
                     P06_CI_ARGUMENTS=str(root / "arguments"),
                     **{key: "synthetic-unused" for key in ("P06_LIFETIME_TOOLCHAIN_ID",
                        "P06_LIFETIME_TOOLCHAIN_CACHE", "P06_LIFETIME_DEPENDENCY_CACHE", "P06_LIFETIME_DEPENDENCY_KEY")})

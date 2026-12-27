@@ -238,12 +238,25 @@ jobs:
             --expected-revision "$GITHUB_SHA" \
             --jobs 2 --timeout-seconds 1800 --run-timeout-seconds 180 \
             2>&1 | tee "$P06_LIFETIME_ROOT/evidence/execution.log"
+      - name: Pin the completed lifetime report for the pending probe
+        id: lifetime_report
+        run: |
+          set -euo pipefail
+          report="$P06_LIFETIME_ROOT/evidence/native-lifetime/report.json"
+          test -f "$report"
+          test -s "$report"
+          test ! -L "$report"
+          digest="$(sha256sum < "$report")"
+          printf 'sha256=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - name: Observe native pending reads and reject the always-zero control
+        env:
+          P06_LIFETIME_REPORT_SHA256: ${{ steps.lifetime_report.outputs.sha256 }}
         run: |
           set -euo pipefail
           python3 ci/project/p06_pending_probe.py \
             --source-dir "$PWD" --build-dir "$P06_LIFETIME_ROOT/work/simx-fp16" \
             --managed-report "$P06_LIFETIME_ROOT/evidence/native-lifetime/report.json" \
+            --lifetime-report-sha256 "$P06_LIFETIME_REPORT_SHA256" \
             --output-dir "$P06_LIFETIME_ROOT/evidence/pending-probe" \
             --expected-revision "$GITHUB_SHA" \
             2>&1 | tee "$P06_LIFETIME_ROOT/evidence/pending-probe.log"

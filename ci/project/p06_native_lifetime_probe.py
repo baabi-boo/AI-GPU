@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Validate the explicitly pinned lifetime producer before a live pending probe.
+
+The caller selects the source, build and evidence directory. Report paths are
+compared with those selections. Only inert evidence under the selected
+directory is read, and recorded commands are never run.
+"""
+
+from baseline_inventory import hash_artifacts
+from baseline_packet_io import MAX_FILES, MAX_TOTAL_BYTES, PacketReader, load_json_bytes
+import p06_managed_preflight_contract as preflight
+from p06_managed_preflight_contract import digest, fields, fixed, require, uint
+import p06_managed_preflight_execute as producer
+from p06_managed_preflight_replay import REPORT_FIELDS, RUNNER_HELPERS, VARIANT_FIELDS
+from p06_managed_preflight_replay_build import BACKEND_STAMPS
+import p06_native_lifetime_contract as lifetime
+import p06_native_lifetime_records as records
+
+
+HELPERS = sorted((*RUNNER_HELPERS, *(name for name in lifetime.SOURCE_FILES if name.endswith(".py"))))
+MAX_LIFETIME_MEMBERS = 4096
+LIFETIME_FIELDS = REPORT_FIELDS | {
+    "preflight_contract_snapshot", "preflight_contract_sha256", "native_lifetime_passed",
+}
+BUILD_COMMANDS = (
+    "configure", "header", "cpp-header-reproduce", "verilog-header-reproduce",
+    "expected-flags", "expected-expanded-header", "backend", "application",
+    "runtime-header", "backend_cpp-header", "kernel-header", "host-header",
+)
+
+
+def _matches(row, expected, label):
+    require(type(row) is dict and expected.keys() <= row.keys(), label + ": required fields absent")
+    for key, value in expected.items():
+        fixed(row[key], value, label + "." + key)
+
+
+def _commands(report, plan):
+    ids = ["version-" + name for name in (
+        "gpp", "gcc", "make", "python3", "executing_python", "clang", "riscv-gcc")]
+    process_ids = [row["id"] for row in plan]
+    last = {}
+    for variant, fmt in zip(report["variants"], preflight.FORMATS):
+        name = "simx-" + fmt
+        processes = [row["id"] for row in plan if row["format"] == fmt]
+        fields(variant, VARIANT_FIELDS, name)
+        _matches(variant, {"id": name, "backend": "simx", "format": fmt, "outcome": "pass",
+            "process_ids": processes, "artifacts_after": variant["artifacts_before"],
+            "backend_build_command": name + "-backend", "application_build_command": name + "-application"}, name)
+        digest(variant["build_binding_sha256"], "build binding")
+        ids.extend(name + "-" + suffix for suffix in BUILD_COMMANDS)
+        ids.extend(processes)
+        last[processes[-1]] = name
+    fixed([row["id"] for row in report["commands"]], ids, "lifetime commands")
+    logs, checks = [], []
+    for row in report["commands"]:
+        name = row["id"]
+        _matches(row, {"outcome": "pass", "reason": None, "exit_code": 0,
+            "process_started": True, "cleanup_complete": True, "native_process": name in process_ids,
+            "log": "logs/" + name + ".log"}, name)
+        logs.append({"path": row["log"], "size_bytes": row["log_size_bytes"], "sha256": row["log_sha256"]})
+        checks.extend(["before-command-" + name, "after-command-" + name])
+        if name in process_ids:
+            checks.append("after-process-" + name)
+        if name in last:
+            checks.append("after-variant-" + last[name])
+    fixed(report["raw_logs"], logs, "lifetime raw logs")
+    fixed([row["label"] for row in report["stability_checks"]], checks, "lifetime stability checks")
+
+
+def _retained(report):
+    rows = [report["source_before"], report["preflight_contract_snapshot"], report["contract_snapshot"],
+            report["fixture_snapshot"], *report["retained_sources"], report["tools_before"],
+            report["dependencies_before"], *report["retained_dependency_payloads"]]
+    payloads = list(report["retained_dependency_payloads"])
+    for variant in report["variants"]:
+        configured = (*producer.base.GENERATED, *producer.base.COPIED,
+                      producer.APP + "/Makefile", producer.APP + "/backend.mk")
+        backend = (*configured, producer.HEADER_PROBE, *BACKEND_STAMPS)
+        frozen = (*backend, producer.APP + "/config.stamp")
+        artifacts = {row["path"]: row for row in variant["artifacts_before"]}
+        expected = [{"stage": stage, "files": _prefix([artifacts[key] for key in sorted(names)],
+                     variant["id"] + "/" + stage)}
+                    for stage, names in (("configured", configured), ("backend", backend), ("frozen", frozen))]
+        fixed(variant["retained_builds"], expected, "retained builds")
+        for stage in variant["retained_builds"]:
+            rows.extend(stage["files"])
+        payloads.extend(variant["retained_binary_payloads"])
+        rows.extend([*variant["retained_binary_payloads"], variant["binding"]])
+        for process in report["processes"]:
+            if process["format"] == variant["format"]:
+                rows.extend([process["binding"], process["retained_observation"]])
+    rows.extend([report["source_after"], report["tools_after"], report["dependencies_after"]])
+    fixed(report["retained_files"], rows, "complete lifetime evidence")
+    rows.extend(report["raw_logs"])
+    require(len(rows) <= MAX_LIFETIME_MEMBERS, "too many lifetime evidence members")
+    total = 0
+    for row in rows:
+        fields(row, ("path", "sha256", "size_bytes"), "retained identity")
+        digest(row["sha256"], "retained digest")
+        uint(row["size_bytes"], "retained size")
+        require(row["size_bytes"] <= producer.MAX_PAYLOAD_FILE_BYTES, "oversized lifetime evidence member")
+        total += row["size_bytes"]
+    require(total <= MAX_TOTAL_BYTES and len({row["path"] for row in rows}) == len(rows),
+            "lifetime evidence exceeds byte budget or repeats a path")
+    fixed(report["retained_payload_bytes"], sum(row["size_bytes"] for row in payloads), "binary payload size")
+    require(report["retained_payload_bytes"] <= producer.MAX_PAYLOAD_BYTES, "oversized lifetime binary payloads")
+
+
+def validate_report(report):
+    """Require the complete ordinary lifetime population, including the supplement."""
+    fields(report, LIFETIME_FIELDS, "native lifetime report")
+    contract = preflight.load_contract()
+    plan = preflight.process_plan(contract)
+    _matches(report, {"schema_version": lifetime.SCHEMA_VERSION, "scope": lifetime.SCOPE,
+        "contract_id": lifetime.CONTRACT_ID, "contract_sha256": lifetime.contract_hash(),
+        "preflight_contract_sha256": producer.qualification_id(contract), "native_execution": "run",
+        "reason": None, "failures": [], "expected_counts": lifetime.COMPLETE_COUNTS,
+        "completed_counts": lifetime.COMPLETE_COUNTS, "expected_processes": plan,
+        "profile_sha256": producer.PROFILE_SHA256, "kernel_source_sha256": producer.KERNEL_SHA256,
+        "warm_contract_sha256": preflight.WARM_CONTRACT_SHA256,
+        "source_stable": True, "tools_stable": True, "dependencies_stable": True, "retained_files_stable": True,
+        "unresolved_obligations": list(lifetime.UNRESOLVED_OBLIGATIONS),
+        "limitations": [*producer.LIMITATIONS, *lifetime.LIMITATIONS]}, "native lifetime report")
+    try:
+        processes, variants = report["processes"], report["variants"]
+        require(type(variants) is list and len(variants) == len(preflight.FORMATS)
+                and type(processes) is list and len(processes) == len(plan),
+                "lifetime process or variant inventory is incomplete")
+        _commands(report, plan)
+        commands = {row["id"]: row for row in report["commands"]}
+        for row, planned in zip(processes, plan):
+            build = variants[preflight.FORMATS.index(planned["format"])]
+            _matches(row, dict(planned, outcome="pass", command_id=planned["id"],
+                build_binding_sha256=build["build_binding_sha256"], log="logs/" + planned["id"] + ".log"),
+                "lifetime process")
+            digest(row["execution_binding_sha256"], "process binding")
+            root = preflight.absolute_path(build["build_dir"], "build directory")
+            app = root + "/" + producer.APP
+            _matches(commands[row["id"]], {"cwd": app, "argv": [
+                app + "/ai_counter_preflight", lifetime.APP_FLAG, "--policy", row["policy"],
+                "--module", app + "/kernel.vxbin", "--qualification-id", row["execution_binding_sha256"],
+                "--sample-id", row["sample_id"], "--pair-index", str(row["pair_index"]), "--phase", row["phase"]],
+                "environment": dict(report["environment"], VORTEX_DRIVER="simx", LD_LIBRARY_PATH=root + "/sw/runtime")},
+                "lifetime process command")
+            fields(row["observation"], ("warm", "witness", "lifetime"), "lifetime observations")
+            identity = lifetime.process_identity(planned["format"], planned["policy"], row["execution_binding_sha256"])
+            _matches(row["observation"]["lifetime"], identity, "lifetime witness")
+        fixed(producer.completion_counts(processes), lifetime.COMPLETE_COUNTS, "observed lifetime population")
+        _retained(report)
+    except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as error:
+        raise ValueError("malformed native lifetime evidence") from error
+
+
+def inventory(directory, report):
+    """Rehash all retained files and logs with no-follow reads and bounded batches."""
+    rows = report["retained_files"] + report["raw_logs"]
+    actual = []
+    for start in range(0, len(rows), MAX_FILES):
+        with PacketReader(directory) as reader:
+            for row in rows[start:start + MAX_FILES]:
+                actual.append(reader.identity(row["path"], limit=row["size_bytes"]))
+    fixed(actual, rows, "retained lifetime bytes")
+    return actual
+
+
+def _prefix(rows, prefix):
+    return [dict(row, path="artifacts/" + prefix + "/" + row["path"]) for row in rows]
+
+
+def _check_process(reader, row, planned, command, binding, contract, warm):
+    name = planned["id"]
+    expected = {key: binding[key] for key in (
+        "contract_id", "contract_sha256", "lifetime_contract", "preflight_contract_sha256")}
+    expected.update(build_binding_sha256=row["build_binding_sha256"], build=binding, process=planned)
+    identity = producer.qualification_id(expected)
+    fixed(row["execution_binding_sha256"], identity, name + " execution binding")
+    fixed(row["binding"]["path"], "snapshots/" + name + "-binding.json", name + " binding path")
+    fixed(reader.read_json(row["binding"]["path"]), expected, name + " binding")
+    text = reader.read_bytes(row["log"], limit=producer.BUDGET["max_log_bytes"]).decode("utf-8")
+    observed = records.verify_output(text, contract=contract, case=binding["case"], fmt=row["format"],
+        policy=row["policy"], binding_id=identity, sample_id=row["sample_id"], process_id=name,
+        expected_libraries=binding["expected_loaded_libraries"])
+    fixed(row["observation"], observed, name + " observations")
+    fixed(row["retained_observation"]["path"], "snapshots/" + name + "-observation.json", name + " observation path")
+    fixed(reader.read_json(row["retained_observation"]["path"]), observed, name + " retained observations")
+    fixed(row["process_duration_seconds"], command["duration_seconds"], name + " observed duration")
+    producer.validate_process_duration(observed["warm"], command["duration_seconds"], warm)
+
+
+def validate_inputs(report, *, directory, source, build, selected_source, tools, dependencies):
+    """Reconnect both bindings and all four transcripts to the selected clean source."""
+    _matches(report["paths"], {"source": str(source), "work": str(build.parent), "output": str(directory)},
+             "lifetime producer paths")
+    helpers = hash_artifacts(source, HELPERS)
+    fixed(report["loaded_helpers"], helpers, "lifetime producer helpers")
+    fixed(selected_source, producer.source_snapshot(source, helpers, extra_source_files=lifetime.SOURCE_FILES),
+          "complete lifetime source")
+    fixed(report["retained_sources"], _prefix(selected_source["files"], "source"), "retained source coverage")
+    fixed(report["retained_dependency_payloads"], _prefix(dependencies, "dependencies"), "retained dependencies")
+    fixed(report["corpus"], hash_artifacts(source, producer.base.CORPUS), "lifetime corpus")
+    stable = {}
+    for key, value in (("source", selected_source), ("tools", tools), ("dependencies", dependencies)):
+        stable[key + "_sha256"] = producer.qualification_id(value)
+        fixed(report[key + "_after"], dict(report[key + "_before"], path="snapshots/" + key + "-after.json"),
+              key + " stability")
+    for row in report["stability_checks"]:
+        _matches(row, stable, "lifetime input stability")
+    contract = preflight.load_contract(source)
+    warm = producer.warm_contract.load_contract(source)
+    cases = preflight.select_cases(contract, source)
+    commands = {row["id"]: row for row in report["commands"]}
+    with PacketReader(directory) as reader:
+        fixed(report["fixture_snapshot"]["path"], "snapshots/selected-fixtures.json", "selected fixtures path")
+        raw = reader.read_bytes(report["fixture_snapshot"]["path"])
+        fixed(load_json_bytes(b'{"cases":' + raw + b'}'), {"cases": cases}, "selected fixtures")
+        for key, name, expected in (("contract_snapshot", "contract", lifetime.contract()),
+                                    ("preflight_contract_snapshot", "preflight-contract", contract)):
+            fixed(report[key]["path"], "snapshots/" + name + ".json", name + " path")
+            fixed(reader.read_json(report[key]["path"]), expected, name + " snapshot")
+        for variant, case in zip(report["variants"], cases):
+            name = variant["id"]
+            root = build.parent / name
+            fixed(variant["build_dir"], str(root), name + " build path")
+            fixed(variant["artifacts_before"], hash_artifacts(root, producer.artifacts(root)), name + " artifacts")
+            fixed(variant["retained_binary_payloads"], _prefix(hash_artifacts(root, producer.BINARY_FILES),
+                  name + "/binaries"), name + " retained binaries")
+            fixed(variant["expected_loaded_libraries"], producer.expected_libraries(source, root), name + " libraries")
+            fixed(variant["binding"]["path"], "snapshots/" + name + "-build-binding.json", name + " binding path")
+            binding = reader.read_json(variant["binding"]["path"])
+            fixed(variant["build_binding_sha256"], producer.qualification_id(binding), name + " build identity")
+            expected = {key: report[key] for key in (
+                "contract_id", "contract_sha256", "preflight_contract_sha256", "corpus", "loaded_helpers",
+                "profile_sha256", "kernel_source_sha256", "warm_contract_sha256", "unresolved_obligations",
+                *lifetime.FALSE_CLAIMS)}
+            expected.update({key: variant[key] for key in (
+                "format", "backend", "compiler_records", "model_build_records", "host_build_records",
+                "effective_headers", "generated_identity", "expected_loaded_libraries")})
+            expected.update(lifetime_contract=lifetime.contract(), case=case, source=selected_source, tools=tools,
+                dependencies=dependencies, artifacts=variant["artifacts_before"], simulation_workers=1,
+                performance_environment={"PERF": "1"})
+            fixed(binding, expected, name + " build binding")
+            for row, planned in zip(report["processes"], report["expected_processes"]):
+                if row["format"] == variant["format"]:
+                    _check_process(reader, row, planned, commands[row["id"]], binding, contract, warm)
