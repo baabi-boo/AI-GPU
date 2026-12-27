@@ -8,6 +8,10 @@ the backing-memory controller, streaming decompression, and five-dimensional
 tensor transfers. The standalone checkpoints do not certify the complete
 memory path.
 
+For a proposed completion, check the [separately pinned W16
+evidence packet](w16-release-evidence.md). A historical schema check
+alone cannot establish approval, complete test populations or log integrity.
+
 The [governance repair receipt](evidence/governance/rtl-export-p06-fixtures.json)
 tracks local source/tooling verification only. It does not advance Wave 16
 hardware acceptance or any physical gate.
