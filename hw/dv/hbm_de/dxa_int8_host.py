@@ -12,15 +12,16 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 from unittest.mock import patch
 
-from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
+from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, seeded, sha, smoke
 from dxa_gemm import cli
 from dxa_gemm.model import load_receipt
 from dxa_gemm.reference import Mismatch, check_dense, check_tile
 from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
 from dxa_gemm.transport import run_child
-from dxa_gemm.wire import decode_frame
+from dxa_gemm.wire import check_codeword, decode_frame
 
 
 def _reject(call, message, error=ValueError):
@@ -123,8 +124,38 @@ def _framing():
     _reject(lambda: check_dense(shape, case.a, case.b, swapped), "cell [0,0]", Mismatch)
     wrong_order = b"".join(actual[i:i+4][::-1] for i in range(0, len(actual), 4))
     _reject(lambda: check_dense(shape, case.a, case.b, wrong_order), "cell [0,0]", Mismatch)
+    other = seeded("other", *case.dims, 247)
+    stale = decode_frame(_frame(*slots))
+    for tile, values in zip(tiles, stale, strict=True):
+        _reject(lambda: check_tile(shape, other.a, other.b, tile, values), "cell", Mismatch)
     return dict(length=len(invalid_lengths), record_order=2, envelope_bits=envelope,
-                payload_bits=payload, sum_preserving=2, dense_endian=1)
+                payload_bits=payload, sum_preserving=2, dense_endian=1, stale_payload=2)
+
+
+def _secded():
+    data = bytes(range(64))
+    words = bytearray()
+    for lane in range(8):
+        bits = [0]*73
+        payload = int.from_bytes(data[lane*8:lane*8+8], "little")
+        checks = (1, 2, 4, 8, 16, 32, 64)
+        for position in range(1, 72):
+            if position not in checks:
+                bits[position] = payload % 2
+                payload //= 2
+        for check in checks:
+            bits[check] = sum(v for i, v in enumerate(bits) if i & check) % 2
+        bits[72] = sum(bits) % 2
+        words.extend(sum(bit << i for i, bit in enumerate(bits[1:])).to_bytes(9, "little"))
+    check_codeword(words, data)
+    _reject(lambda: check_codeword(words, data[::-1]), "differs")
+    for bit in range(576):
+        corrupt = words.copy()
+        corrupt[bit//8] ^= 1 << (bit % 8)
+        _reject(lambda: check_codeword(corrupt, data), "unclean")
+        corrupt[bit//8] ^= 1 << ((bit+1) % 8)
+        _reject(lambda: check_codeword(corrupt, data), "unclean")
+    return dict(codeword_lane_order=1, codeword_single_bit=576, codeword_double_bit=576)
 
 
 def _reduction():
@@ -299,20 +330,31 @@ def _supervise(directory):
             records.append(dict(refusal="exclusive child ownership", unrelated_live=True))
         finally:
             other.terminate()
+    previous = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    try:
+        _reject(lambda: check("import sys; sys.exit(7)", 7), "default SIGCHLD disposition", RuntimeError)
+        records.append(dict(refusal="ignored SIGCHLD"))
+    finally:
+        signal.signal(signal.SIGCHLD, previous)
     return records
 
 
 def test_host(output, evidence):
     cases = [*smoke(), *directed(), *random_cases(128),
              Case("limit-k", 1, 8192, 1, b"\x80"*8192, b"\x80"*8192)]
+    # Eight bounded outer products cover every signed byte pair, including -128 squared.
+    cases.extend(Case(f"outer-{i:03d}", 32, 1, 256, bytes(range(i, i+32)), bytes(range(256)))
+                 for i in range(0, 256, 32))
     evidence["differential"] = [_case(case) for case in cases]
     need(sum(c["smaller_fixed_blocks"] for c in evidence["differential"]) > 0,
          "no actual compression exercised")
-    evidence["mutations"] = _framing()
+    evidence["mutations"] = _framing() | _secded()
     _reduction()
-    evidence["admission_refusals"] = _admission(output)
-    _publication(output)
-    evidence["publication_controls"] = ["failed report", "intervening output change"]
-    evidence["transport"] = _supervise(output)
+    with tempfile.TemporaryDirectory(dir=output) as temporary:
+        scratch = Path(temporary)
+        evidence["admission_refusals"] = _admission(scratch)
+        _publication(scratch)
+        evidence["publication_controls"] = ["failed report", "intervening output change"]
+        evidence["transport"] = _supervise(scratch)
     print(f"host-only: {len(cases)} differential cases, {sum(evidence['mutations'].values())} "
           f"mutations, {len(evidence['admission_refusals'])} preflight refusals, zero model starts")

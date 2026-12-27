@@ -30,9 +30,10 @@ make -j1 wave16-dxa-int8-gemm-test
 ```
 
 The last command is **host-only**. It tests independent scalar and
-wire-layout calculations, signed limits, zero fill, repeated data, odd
-tails, cancellation, exact framing, sum-preserving mutations, file
-admission, publication and process cleanup. It launches no tile.
+wire-layout calculations, all 65,536 signed byte products, zero fill,
+repeated data, odd tails, cancellation, framing and SECDED mutations,
+sum-preserving column swaps, file admission, publication and process
+cleanup. It launches no tile.
 
 For a single development build through the P244 second host endpoint,
 run the following in that same configured directory. This builds the
@@ -155,6 +156,8 @@ The child time limit is 90 seconds and the matrix launch budget is 600
 seconds. The client bounds binary stdout to 200 bytes and diagnostic
 stderr to 65,536 bytes and rejects oversize streams. It supervises its
 own process group, adopts orphaned descendants and reaps them on failure.
+Launch the standalone command with default SIGCHLD handling so every
+child exit status is available.
 
 `plan` counts two operations per multiply-add and includes all lane,
 edge and dummy padding. `observed` reports launches, resets established
