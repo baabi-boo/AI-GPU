@@ -42,7 +42,7 @@ class Stage:
     target: str
     feature: str
     off: str | None
-    cases: dict[str, int]
+    cases: dict[str, int] | None
 
     @property
     def name(self):
@@ -95,6 +95,12 @@ STAGES = (
           cases("ordinary_first_on ordinary_first_off raw_first_on raw_first_off paired_frame first_raw_with_pair",
                 "compiled_off_refuses_source_windows", "result_read_media_error")),
 )
+
+
+# P247 has a separate HDL closure and its own retained-evidence verifier.
+FAILURE = Stage(247, "wave16-dxa-second-read-failure", "second_read_failure", "FAILURE", None)
+SEQUENCE = (*STAGES, FAILURE)
+PASS_LINES[247] = "P247_SECOND_READ_FAILURE_FILE_PASS invocations=41 held=11 paid=1 tail=64 denied=128"
 
 
 def require(ok, reason):
@@ -259,7 +265,8 @@ def identity(config, verilator, profile):
     binaries.extend(Path("/usr/bin") / name for name in ("git", "ar", "nm", "g++", "ld", "as", "perl"))
     binaries.append(Path(checked(["/usr/bin/g++", "-print-prog-name=cc1plus"]).decode().strip()))
     first, second = fixtures()
-    return dict(source=str(ROOT), head=head, tree=source_tree, config=str(config), profile=profile,
+    _, extra_sha = BUILDER["product_manifest"](ROOT, True, True)
+    return dict(failure_manifest_sha256=extra_sha, source=str(ROOT), head=head, tree=source_tree, config=str(config), profile=profile,
                 generated=config_identity(config), manifest_sha256=sha(manifest), driver_sha256=sha(Path(__file__).resolve()),
                 supervisor_sha256=sha(BUILDER["SUPERVISOR"]), verilator=str(verilator), version=version,
                 includes=tree(verilator.parent.parent / "share/verilator/include"),
@@ -608,8 +615,22 @@ def check_cases(run, stage, previous):
 
 def inspect_run(folder, stage, source, previous):
     run = find_result(folder, stage)
-    build = check_build(run, stage, source)
-    proof, raw_count = check_cases(run, stage, previous)
+    if stage == FAILURE:
+        require(previous, "P247 requires the paired source proof")
+        summary = checked([sys.executable, "-I", "-S", "-B", HERE / "test_dxa_cold_kpair_second_read_failure.py",
+                           "--verify-only", "--binary", run / ELF, "--build-receipt", run / BUILD,
+                           "--failure-off-binary", previous / ELF, "--failure-off-build-receipt", previous / BUILD,
+                           "--output", run / "file-proof"], cwd=Path(source["config"]))
+        require(summary.strip() == b"P247_SECOND_READ_FAILURE_RETAINED_PASS cases=41 invocations=0",
+                "missing retained read-failure validation")
+        build, proof = load(run / BUILD), load(run / PROOF)
+        raw_count = 2 * len(proof["cases"]) + len(proof["inputs"])
+        require(len(proof["cases"]) == 41 and len(proof["inputs"]) == 6
+                and build["second_read_failure_manifest_sha256"] == source["failure_manifest_sha256"]
+                and proof["predecessor_file_proof_sha256"] == sha(previous / PROOF), "incomplete P247 proof")
+    else:
+        build = check_build(run, stage, source)
+        proof, raw_count = check_cases(run, stage, previous)
     require((proof["source_head"], proof["source_tree"]) == (source["head"], source["tree"]),
             "proof is from a different source")
     on = "elf_sha256" if stage.number <= 243 else "on_elf_sha256"
@@ -623,7 +644,7 @@ def inspect_run(folder, stage, source, previous):
         require(proof[off] == sha(previous / ELF) != proof[on] and proof[off_record] == sha(previous / BUILD),
                 "wrong OFF receipt pair")
     return dict(run=str(run), elf_sha256=build["elf_sha256"], build_sha256=sha(run / BUILD),
-                proof_sha256=sha(run / PROOF), cases=len(stage.cases), raw_files=raw_count,
+                proof_sha256=sha(run / PROOF), cases=len(proof["cases"]), raw_files=raw_count,
                 actual_opens=len(build["actual_opens"]), commands=len(build["commands"]), inventory=tree(folder))
 
 
@@ -652,13 +673,13 @@ def state_for(root, source, resume_only):
             and state["schema"] == "dxa-cold-pair-v1" and state["root"] == str(root)
             and encode(state["source"]) == encode(source), "configuration, source or tools changed, use a fresh root")
     accepted, attempts = state["accepted"], state["attempts"]
-    require(isinstance(accepted, list) and len(accepted) <= len(STAGES) and isinstance(attempts, list)
+    require(isinstance(accepted, list) and len(accepted) <= len(SEQUENCE) and isinstance(attempts, list)
             and all(type(index) is int and 0 <= index < len(attempts) for index in accepted)
             and sorted(set(accepted)) == accepted, "invalid replay prefix")
     # The path is always derived here, never taken from a receipt. Old failed
     # and superseded attempts remain visible but cannot serve as predecessors.
     for i, attempt in enumerate(attempts):
-        require(attempt["stage"] in {s.name for s in STAGES}
+        require(attempt["stage"] in {s.name for s in SEQUENCE}
                 and attempt["directory"] == f"{attempt['stage']}.attempt-{i+1:04d}", "invalid attempt directory")
     return state
 
@@ -667,7 +688,7 @@ def prefix(root, state, count):
     previous = None
     source = state["source"]
     for i, index in enumerate(state["accepted"][:count]):
-        stage = STAGES[i]
+        stage = SEQUENCE[i]
         attempt = state["attempts"][index]
         folder = root / attempt["directory"]
         argv = stage.command(folder, source["verilator"], source["profile"], previous)
@@ -720,7 +741,7 @@ def execute(root, state, stage, previous, lock):
 
 
 def replay(root, source, through, rebuild, verify_only, lock=None):
-    names = [s.name for s in STAGES]
+    names = [s.name for s in SEQUENCE]
     count = names.index(through) + 1
     require(not (verify_only and rebuild), "cannot rebuild in verification mode")
     state = state_for(root, source, verify_only or bool(rebuild))
@@ -737,20 +758,21 @@ def replay(root, source, through, rebuild, verify_only, lock=None):
             if attempt["status"] == "running":
                 attempt.update(status="abandoned", reason="no completed command record")
         save(root / "state.json", state)
-        for stage in STAGES[keep:count]:
+        for stage in SEQUENCE[keep:count]:
             previous = execute(root, state, stage, previous, lock)
     require(previous and len(accepted) >= count, "no verified result")
     print(f"DXA_COLD_PAIR_VERIFIED through={through} reused={keep} built={count - keep} "
-          f"model={previous / ELF} state={root / 'state.json'}", flush=True)
+          f"model={previous / ELF} state={root / 'state.json'} state_sha256={sha(root / 'state.json')}", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    names = tuple(s.name for s in STAGES)
+    names = tuple(s.name for s in SEQUENCE)
     parser.add_argument("--verilator", type=Path, required=True)
     parser.add_argument("--profile", choices=BUILDER["COMPILE_LIMIT"], default="strict")
     parser.add_argument("--directory", help="new or existing absolute child of this configured directory")
-    parser.add_argument("--through", choices=names, default=names[-1])
+    parser.add_argument("--state-sha256", help="compare state with a previously retained independent digest before reuse")
+    parser.add_argument("--through", choices=names, default=STAGES[-1].name)
     parser.add_argument("--rebuild-from", choices=names)
     parser.add_argument("--verify-only", action="store_true", help="audit retained evidence, do not build or run models")
     args = parser.parse_args()
@@ -762,7 +784,9 @@ def main():
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         source = identity(config, args.verilator, args.profile)
-        root = replay_root(config, args.directory, args.verify_only or bool(args.rebuild_from))
+        root = replay_root(config, args.directory, args.verify_only or bool(args.rebuild_from or args.state_sha256))
+        if args.state_sha256:
+            require(sha(root / "state.json") == args.state_sha256, "wrong externally pinned replay state")
         print(f"DXA cold pair replay directory {root}", flush=True)
         replay(root, source, args.through, args.rebuild_from, args.verify_only, fd)
     finally:

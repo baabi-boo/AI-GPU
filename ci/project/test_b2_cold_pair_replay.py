@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """Inert controls for the replay driver. No DUT or native proof is claimed."""
 
-from contextlib import redirect_stdout
+from contextlib import chdir, redirect_stdout
 from io import StringIO
 import os
 from pathlib import Path
 import runpy
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
-DATA = runpy.run_path(str(Path(__file__).with_name("replay_dxa_cold_pair.py")))
+DATA = runpy.run_path(str(Path(__file__).resolve().parents[2] / "sim/common/dxa_cold_kpair/replay_dxa_cold_pair.py"))
 G = DATA["main"].__globals__
 STAGES = G["STAGES"]
 
@@ -174,6 +175,51 @@ class TestColdReplay(unittest.TestCase):
             receipt["product-translate"]["argv"].clear()
             with self.assertRaises(ValueError):
                 G["WINDOW"]["flags"](receipt, switches, True)
+
+    def test_exact_fixtures_and_signed_rows(self):
+        left, right = G["fixtures"]()
+        self.assertEqual(G["digest"](G["signed_result"](left)),
+                         "fd84199615c120ae02c9829ecb852e5a5508cf5541d18a85fe96fc1c35b7759a")
+        self.assertEqual(G["digest"](G["signed_result"](right)),
+                         "fd33f80005932f629b26f49aa6edf3cf7326c8158472485adca85dd097630043")
+        self.assertNotEqual(left, right)
+
+    def test_serialized_state_pin_must_match_before_launch(self):
+        G["state_for"](self.root, self.source, False)
+        path = self.root / "state.json"
+        pin = G["sha"](path)
+        path.write_bytes(path.read_bytes() + b"\n")
+        args = ["driver", "--verilator", self.source["verilator"], "--directory", str(self.root),
+                "--state-sha256", pin]
+        with chdir(self.config), mock.patch.object(sys, "argv", args), \
+                mock.patch.dict(G, identity=lambda *_: self.source, execute=mock.Mock()):
+            with self.assertRaisesRegex(ValueError, "externally pinned"):
+                G["main"]()
+            G["execute"].assert_not_called()
+
+    def test_incomplete_and_unpaid_logs_are_not_proof(self):
+        output, log = self.root / "trial.output", self.root / "trial.log"
+        first, second = (G["signed_result"](v) for v in G["fixtures"]())
+        output.write_bytes(first)
+        log.write_bytes(b"DXA_COLD_KPAIR_SIM outcome=complete cycles=1 phy_paid=1 timed_out=0\n")
+        record = {"argv": G["case_command"](STAGES[0], "fresh", self.root, None)}
+        with self.assertRaisesRegex(ValueError, "incomplete native trace"):
+            G["check_payload"]("fresh", record, 0, output, log, first, second)
+        output.write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "wrong first result"):
+            G["check_payload"]("fresh", record, 0, output, log, first, second)
+        output.write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "wrong pre-startup refusal"):
+            G["check_payload"]("compiled_off_refuses_source_windows", record, 1, output, log, first, second)
+
+    def test_quarantine_is_an_optional_successor(self):
+        self.assertEqual([step.number for step in G["SEQUENCE"]], [242, 243, 244, 245, 246, 247])
+        last = G["FAILURE"]
+        with self.assertRaisesRegex(ValueError, "predecessor"):
+            last.command(self.root, "/verilator", "strict", None)
+        self.assertEqual(last.command(self.root, "/verilator", "strict", self.config)[-2:],
+                         ["W16_P247_FAILURE_OFF_BINARY=" + str(self.config / G["ELF"]),
+                          "W16_P247_FAILURE_OFF_RECEIPT=" + str(self.config / G["BUILD"])])
 
     def test_old_environment_does_not_leak(self):
         with mock.patch.dict(os.environ, MAKEFLAGS="--touch", CXX="/untrusted", VERILATOR_BIN="foreign"):
