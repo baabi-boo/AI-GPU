@@ -81,6 +81,29 @@ class MatrixHostTests(unittest.TestCase):
         self.assertEqual((report["outcome"], report["model_starts"]), ("failed", 0))
         self.assertIn("Supply a compatible dxa-cold-kpair-sim ELF", report["error"])
 
+    def test_single_build_demo_cannot_claim_a_host_only_or_incomplete_run(self):
+        out = self.work / "demo"
+        self.run_tool("no-demo", 2, CHECKER, "--tool", self.tool, "--out", out, "--host-only", "--demo-p248")
+        self.assertIn("--demo-p248 requires --model", (self.work / "no-demo.log").read_text())
+        self.assertFalse(out.exists())
+        # Exercise only the demo's additional admission checks. The full
+        # model gate independently audits each workload, transfer and cell.
+        check = runpy.run_path(str(CHECKER))["_check_demo"]
+        identity = dict(source_head="a" * 40, source_tree="b" * 40)
+        model = dict(identity, options=["--second-source-windows", "--second-read-failure",
+                                        "--second-source-error-revoke"])
+        trials = [dict(expected_exit=0, injection_pair=None) for _ in range(6)]
+        trials += [dict(expected_exit=2, injection_pair=pair) for pair in (4, 2)]
+        report = dict(harness=dict(identity, scripts_dirty=False), client_build=dict(identity, dirty=False),
+                      model=model, workloads=trials, direct=[{}] * 3, model_starts=23)
+        check(report)
+        for change in (dict(workloads=trials[:-1]), dict(workloads=trials[:-1] + trials[:1]),
+                       dict(model_starts=22), dict(direct=[]), dict(model=dict(model, options=model["options"][:-1])),
+                       dict(harness=dict(identity, scripts_dirty=True)), dict(client_build=dict(identity, dirty=True)),
+                       dict(model=dict(model, source_tree="c" * 40)), dict(model=dict(model, source_head="c" * 40))):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check(report | change)
+
 
 if __name__ == "__main__":
     unittest.main()

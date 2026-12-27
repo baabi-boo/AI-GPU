@@ -718,6 +718,7 @@ def test_rtl(args, evidence):
     identities = set()
     with open_model(args.model) as model:
         evidence["model"] = model.identity
+        need(not args.demo_p248 or model.profile.error_revoke, "the demo requires a P248 error-revocation model")
         if args.inject_pair is not None:
             shape = Shape(args.m, args.k, args.n)
             need(1 <= args.inject_pair <= shape.pairs, "select a one-based pair within the declared shape")

@@ -7,14 +7,14 @@ v3.0.2 Verilator 5.050 distribution. The replay checks the launcher, binary,
 support files and version. Keep this installation at its original path.
 Set `TOOLS` to the directory containing `verilator/bin/verilator`.
 
-## Build and retain the evidence
+## Configure once
 
 Run this in Bash from the repository root. The inexpensive tests run before
 the native builds. They check host arithmetic, malformed inputs, process
 cleanup and replay controls. They do not supply any of the model results.
 
 ```sh
-set -eu
+set -euo pipefail
 SRC=$(pwd -P)
 B=$(mktemp -d "$(dirname "$SRC")/cold-pair.XXXXXXXX")
 VERILATOR="${TOOLS:?}/verilator/bin/verilator"
@@ -22,11 +22,39 @@ cd "$B"
 "$SRC/configure" --xlen=64 --profile=aigpu-b2-tile --osversion=ubuntu/focal --tooldir="$TOOLS"
 make -j1 -C hw
 make -j1 wave16-dxa-cold-build-test wave16-dxa-cold-pair-replay-test wave16-dxa-int8-gemm-test
+```
 
+Choose one of the following builds. For a first multiply, the single
+development model avoids compiling six predecessor models. For release
+evidence use the full replay. The two builds have separate outputs.
+
+## Run one model with real smoke tests
+
+This target needs Linux `flock` from util-linux. It builds a fresh P248
+executable and runs the matrix smoke test against that exact build.
+
+```sh
+make -j1 wave16-dxa-int8-gemm-demo W16_VERILATOR="$VERILATOR" \
+  W16_COLD_PROFILE=serial-extended | tee demo.log
+ELF=$(sed -n 's/^DXA_INT8_DEMO model=\([^ ]*\) receipt=.*/\1/p' demo.log)
+test -x "$ELF"
+```
+
+The last line identifies the reusable model and the smoke receipt.
+Expect 23 model processes, including three direct controls and two
+matrix trials that stop at an injected second read error. Both trials
+must preserve the previous output. This command requires a matching
+clean model, client and DV revision. It produces no predecessor or
+SOURCE-OFF comparison. Continue with [the uneven example](#run-an-uneven-example)
+using this `ELF`. Keep the whole run directory.
+
+## Replay with predecessor evidence
+
+```sh
 replay() {
   make -j1 wave16-dxa-cold-pair-replay W16_VERILATOR="$VERILATOR" \
     W16_COLD_PROFILE=serial-extended W16_COLD_REPLAY_DIR="$B/evidence" \
-    W16_COLD_THROUGH=P247 "$@"
+    W16_COLD_THROUGH=P248 "$@"
 }
 replay
 ```
@@ -45,11 +73,13 @@ of each build identity. Use a new directory for a different profile.
 | P245 | Pay TMEM retirement and query empty | 16 |
 | P246 (default) | Install and close two source windows on the healthy path | 8 |
 | P247 (opt in) | Deliver a held failure report after a matching read error | 45 launches |
+| P248 (opt in) | Revoke both source READ permissions after a paid failure | 50 launches |
 
 `W16_COLD_THROUGH=P244` is sufficient for the [matrix client](../designs/dxa_int8_gemm.md).
-P246 and P247 use the same framed result on success. Read the
-[P246 contract](dxa-cold-second-source-windows.md) and
-[P247 diagnostic and quarantine rules](dxa-cold-second-read-failure.md)
+P246 through P248 use the same framed result on success. Read the
+[P246 contract](dxa-cold-second-source-windows.md),
+[P247 quarantine rules](dxa-cold-second-read-failure.md) and
+[P248 source revocation contract](dxa-cold-second-source-error-revoke.md)
 before interpreting faults. The sequence does not cover the entire
 historical SOURCE-OFF matrix, four-state tests or physical operation.
 
@@ -95,6 +125,21 @@ combines the returned depth contributions and checks them independently.
 The native model supplies each tile. This is an experimental Verilated
 composition. It establishes no default dispatch, third job per reset,
 full GPU integration, framework support or physical performance.
+
+Exercise a failed read in the last pair with these same operands.
+
+```sh
+python3 -I -S -B "$SRC/hw/dv/hbm_de/test_dxa_int8_gemm.py" \
+  --tool "$PWD/dxa-int8-gemm" --model "$ELF" --out refused \
+  --inject-pair 4 --m 7 --k 19 --n 5 --seed 246 --a input/A.i8 --b input/B.i8
+```
+
+The checker exits zero only when it observes the expected rejection,
+including exit 2 from the client and model, zero binary bytes from the
+failed pair and preservation of a prior destination. See
+`refused/receipt.json` and the per-pair traces. P248 must pay two
+independent source revokes. The destination WRITE permission and TMEM
+lease stay fenced. Joint reset is still required.
 
 For the wider numerical and negative corpus, run
 `make -j1 wave16-dxa-int8-gemm-qualify W16_DXA_MODEL="$ELF"`.

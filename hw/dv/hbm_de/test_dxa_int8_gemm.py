@@ -48,6 +48,20 @@ def _harness(args):
     return data
 
 
+def _check_demo(evidence):
+    """Only a clean, same-revision P248 smoke run can finish the one-model demo."""
+    model = evidence["model"]
+    client, harness = evidence["client_build"], evidence["harness"]
+    options = ["--second-source-windows", "--second-read-failure", "--second-source-error-revoke"]
+    if (model["options"] != options or client["dirty"] is not False or harness.get("scripts_dirty") is not False
+            or any(model[key] != role.get(key) for role in (client, harness) for key in ("source_head", "source_tree"))):
+        raise ValueError("the demo needs the P248 model, client and DV from the same clean revision")
+    expected = [(0, None)] * 6 + [(2, 4), (2, 2)]
+    if (evidence["model_starts"] != 23 or len(evidence["direct"]) != 3
+            or [(row["expected_exit"], row["injection_pair"]) for row in evidence["workloads"]] != expected):
+        raise ValueError("incomplete P248 smoke population including middle and final read failures")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--tool", type=_path, required=True)
@@ -56,6 +70,7 @@ def main():
     scope.add_argument("--model", type=_path, help="actual dxa-cold-kpair-sim with adjacent receipt and logs")
     scope.add_argument("--host-only", action="store_true")
     extra = parser.add_mutually_exclusive_group()
+    extra.add_argument("--demo-p248", action="store_true", help="require a single-revision P248 smoke run")
     extra.add_argument("--qualify", action="store_true", help="exercise more real inputs")
     extra.add_argument("--network", action="store_true", help="run two layers and a blocked dependency")
     extra.add_argument("--compare-encodings", action="store_true",
@@ -69,6 +84,8 @@ def main():
         parser.add_argument("--"+matrix, type=_path)
     parser.add_argument("--encoding", choices=("stored", "fixed", "tail"))
     args = parser.parse_args()
+    if args.demo_p248 and not args.model:
+        parser.error("--demo-p248 requires --model")
     custom = (args.a, args.b, args.m, args.k, args.n)
     if args.inject_pair is not None:
         if args.model is None or None in custom:
@@ -115,6 +132,9 @@ def main():
         else:
             from dxa_int8_rtl import test_rtl
             test_rtl(args, evidence)
+            if args.demo_p248:
+                _check_demo(evidence)
+                evidence["scope"] = "single P248 model smoke, no predecessor qualification"
         for name in evidence["harness"]["sha256"]:
             module = sys.modules["__main__" if name == Path(__file__).name else Path(name).stem]
             if Path(module.__file__).resolve() != here / name:

@@ -4856,6 +4856,35 @@ $(W16_COLD_OWNER_CHECKS):
 	esac; \
 	exec python3 -I -S -B "$$dv/$$script" --output "$$out" "$$@"
 
+# The demo and both predecessor-qualified targets use the same build switches.
+# Keep the two qualification recipes' mandatory sibling checks separate.
+override W16_READ_DIAGNOSTIC_ARGS := --result-egress --raw-profile 3 \
+  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
+  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
+  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
+  --second-result-write-close --second-host-result --second-tmem-lease-retire --second-source-windows \
+  --second-read-failure
+
+.PHONY: wave16-dxa-int8-gemm-demo
+wave16-dxa-int8-gemm-demo: export DXA_DEMO_VERILATOR := $(W16_VERILATOR)
+wave16-dxa-int8-gemm-demo: export DXA_DEMO_PROFILE := $(W16_COLD_PROFILE)
+wave16-dxa-int8-gemm-demo: wave16-dxa-int8-gemm
+	@set -eu; \
+	exec 9< .; flock -n 9 || { echo 'Cannot lock this configuration for a cold build' >&2; exit 1; }; \
+	if ! test -f "$$DXA_DEMO_VERILATOR" || ! test -x "$$DXA_DEMO_VERILATOR" || \
+	   test "$$DXA_DEMO_VERILATOR" != "$$(realpath "$$DXA_DEMO_VERILATOR")"; then \
+	  echo 'Set W16_VERILATOR to the absolute pinned Verilator path' >&2; exit 1; \
+	fi; \
+	out=$$(mktemp -d "$(CURDIR)/$@.XXXXXX"); mkdir "$$out/model"; \
+	printf 'P248 development model only, no predecessor qualification. Evidence at %s\n' "$$out"; \
+	elf=$$(python3 -I -S -B "$(VORTEX_HOME)/sim/common/dxa_cold_kpair/build_dxa_cold_kpair_sim.py" \
+	  --resource-profile "$$DXA_DEMO_PROFILE" $(W16_READ_DIAGNOSTIC_ARGS) --second-source-error-revoke \
+	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out/model" --verilator "$$DXA_DEMO_VERILATOR"); \
+	test "$$elf" = "$$out/model/dxa-cold-kpair-sim" && test -x "$$elf" || exit 1; \
+	python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/test_dxa_int8_gemm.py" \
+	  --tool "$(CURDIR)/dxa-int8-gemm" --model "$$elf" --out "$$out/smoke" --demo-p248; \
+	printf 'DXA_INT8_DEMO model=%s receipt=%s/smoke/receipt.json\n' "$$elf" "$$out"
+
 W16_COLD_DIAGNOSTICS := wave16-dxa-second-read-failure wave16-dxa-second-source-error-revoke
 .PHONY: $(W16_COLD_DIAGNOSTICS)
 wave16-dxa-second-read-failure: export DXA_OFF_ELF := $(W16_P247_FAILURE_OFF_BINARY)
@@ -4876,12 +4905,7 @@ $(W16_COLD_DIAGNOSTICS):
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
 	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
-	  --result-egress --raw-profile 3 \
-	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
-	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
-	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
-	  --second-result-write-close --second-host-result --second-tmem-lease-retire --second-source-windows \
-	  --second-read-failure "$$@" --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
+	  $(W16_READ_DIAGNOSTIC_ARGS) "$$@" --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf '%s simulator: %s\n' "$$label" "$$elf"; \
 	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_$$checker.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
