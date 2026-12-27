@@ -109,6 +109,8 @@ def check_profile(receipt):
         require(receipt["resource_profile"] in COMPILE_LIMIT and
                 receipt.get("supervisor_sha256") == CONTRACT["supervisor_sha256"],
                 "unknown resource profile or mismatched build supervisor")
+        if "compile_inputs_sha256" in receipt:
+            keys.add("compile_inputs_sha256")
     require(receipt.keys() == keys, "missing or unexpected fields in paired build receipt")
     return Profile(*(name in active for name in extras)), active
 
@@ -238,6 +240,19 @@ def check_members(directory, receipt):
                     for name, h in recorded.items())
             and _digest_field(receipt["header_sha256"]),
             "incomplete or inconsistent model object inventory")
+    # The member inventory records dependency-file hashes. It supplies
+    # names only for the separate inventory of actual compilation inputs.
+    if "compile_inputs_sha256" not in receipt:
+        return dict(entries=0, sha256=None, scope="absent in legacy receipt")
+    inputs = receipt["compile_inputs_sha256"]
+    roles = set(members) | {name + ".o" for name in CPP_ORDER}
+    roles.update(name[:-2] + ".cpp" for name in members if name.startswith(module))
+    roles.update((module + "__ALL.a", "obj/libverilated.a"))
+    require(type(inputs) is dict and inputs.keys() == roles
+            and all(type(value) is str and _digest_field(value) for value in inputs.values()),
+            "incomplete or invalid compilation input inventory")
+    canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return dict(entries=len(inputs), sha256=digest(canonical), scope="recorded paths and digest syntax")
 
 
 def check_stage_metadata(stage, name, profile):
@@ -291,7 +306,7 @@ def open_model(path):
                 "model source commit and tree disagree")
         version = check_commands(path.parent, rec["commands"], rec.get("resource_profile"))
         tools = check_roles(rec, profile, active)
-        check_members(path.parent, rec)
+        inventory = check_members(path.parent, rec)
         claimed = rec["elf_sha256"]
     except (KeyError, IndexError, AttributeError, TypeError) as error:
         raise ValueError(f"malformed or incomplete paired model receipt ({error})") from error
@@ -306,7 +321,8 @@ def open_model(path):
                     options=profile.options(), verilator=version, verilator_bin_sha256=tools["bin/verilator_bin"],
                     verilator_input_digests=tools,
                     rtl_files=len(rec["ordered_rtl"]), actual_opens=len(rec["actual_opens"]),
-                    object_inventory_entries=len(rec["model_members"]), successful_build_stages=len(STAGES))
+                    object_inventory_entries=len(rec["model_members"]), compile_inputs=inventory,
+                    successful_build_stages=len(STAGES))
         if profile.failure:
             data["second_read_failure_manifest_sha256"] = rec["second_read_failure_manifest_sha256"]
         data["resource_profile"] = rec.get("resource_profile", "legacy")

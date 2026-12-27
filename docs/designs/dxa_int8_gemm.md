@@ -78,10 +78,16 @@ feature chain, ordered RTL roles, source hashes, implicit inputs, tool
 identity and build-stage results. It reconstructs the ten recorded
 argument lists, including the Verilator options, split build recipe,
 compiler flags, out-of-tree configuration, includes and link order.
-It rejects frontend warnings or errors and checks which archive owns
-each listed object. It checks reported hashes against the member logs
-without reopening the original object files or recomputing dependency
-digests.
+It rejects frontend warnings or errors and checks the member logs,
+archive ownership and dependency-file digest inventory. When the receipt
+contains `compile_inputs_sha256`, the client requires exactly the generated
+model C++ files, model and runtime objects, four host objects and two
+archives, each with a nonzero lowercase SHA-256 digest. The report's
+`model.compile_inputs` records the entry count, check scope and SHA-256 of
+the map serialized as sorted compact JSON. Older receipts without this
+map report zero entries and a null digest. The portable client checks
+the recorded paths and digest syntax. To verify bytes of the original
+compilation inputs, run the release checks with the full build directory.
 
 The client embeds the C++ role order, include path and three translation
 input hashes from `sw/common/dxa_cold_product.py` at build time. It checks

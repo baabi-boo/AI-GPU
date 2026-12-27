@@ -575,6 +575,29 @@ def _receipt_controls(workspace, model):
         member = next(iter(original["model_members"]))
         field("zero-member", "object inventory", ("model_members", member), "0"*64)
         field("zero-header", "object inventory", ("header_sha256",), "0"*64)
+        if "resource_profile" in original:
+            key = "compile_inputs_sha256"
+            reason = "compilation input inventory"
+            field("empty-compile-inputs", reason, (key,), {})
+            if key in original:
+                inventory = original[key]
+                advertised = model.identity["compile_inputs"]
+                need(advertised["entries"] == len(inventory)
+                     and advertised["sha256"] == sha(json.dumps(
+                         inventory, separators=(",", ":"), sort_keys=True).encode()), "wrong compile digest")
+                base = "obj/V" + Path(ordered[-1]).stem
+                for label, role in (("source", base + ".cpp"), ("model", base + ".o"),
+                                    ("runtime", "obj/verilated_threads.o"), ("host", "dxa_cold_kpair_client.o"),
+                                    ("model-archive", base + "__ALL.a"), ("runtime-archive", "obj/libverilated.a")):
+                    changed = inventory.copy()
+                    del changed[role]
+                    field("missing-" + label, reason, (key,), changed)
+                field("extra-input", reason, (key,), {**inventory, "obj/other.o": sha(b"other")})
+                for label, value in (("zero", "0"*64), ("uppercase", "A"*64), ("boolean", True)):
+                    field(label + "-input-hash", reason, (key, base + ".cpp"), value)
+            else:
+                advertised = model.identity["compile_inputs"]
+                need(advertised["entries"] == 0 and advertised["sha256"] is None, "invented input inventory")
         field("boolean-exit", "unsuccessful build", ("commands", "link", "exit_code"), False)
         field("extra-object", "host link inputs", ("commands", "link", "argv", 1), "extra.o")
         main = ("commands", "compile-dxa_cold_kpair_sim_main", "argv")
