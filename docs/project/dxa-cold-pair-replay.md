@@ -40,10 +40,14 @@ make -j1 wave16-dxa-cold-elaboration W16_ELAB_PYTHON="${SLANG_PYTHON:?}"
 ```
 
 The check verifies the generated configuration and the ordered source
-digests, then elaborates the literal defaults and P246 through P248.
-It checks the stock retirement monitor and the presence and settings of
-the close and error owners. A private copy restores the original forward
-reference and must fail with the specific declaration error.
+digests. It elaborates all 20 named profiles, from the P219 defaults
+through P248. Each profile must select the expected feature set,
+stock retirement diagnostic, close and failure owners, and register
+placement in the active 4 × 4 arrays. One private copy must fail on the
+original forward reference. A second must fail the placement check
+when the INT8 output register is bypassed. See the separate
+[arithmetic proof](../designs/dxa_registered_int8_dot.md) for the
+eight-lane dot product, its inputs and its limits.
 
 Expect two existing `ShiftCountOverflow` warnings per profile in
 `VX_tcu_v2_mx_lza_norm.sv` at lines 114 and 156. The check prints these

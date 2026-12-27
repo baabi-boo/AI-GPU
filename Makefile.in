@@ -4845,6 +4845,22 @@ wave16-dxa-second-source-windows:
 	  --source-off-binary "$(W16_P246_SOURCE_OFF_BINARY)" --source-off-build-receipt "$(W16_P246_SOURCE_OFF_RECEIPT)"
 
 W16_Z3 ?= z3
+
+W16_DOT_STRACE ?= /usr/bin/strace
+.PHONY: wave16-dxa-int8-dot-formal
+wave16-dxa-int8-dot-formal: export DXA_DOT_YOSYS := $(W16_YOSYS)
+wave16-dxa-int8-dot-formal: export DXA_DOT_Z3 := $(W16_Z3)
+wave16-dxa-int8-dot-formal: export DXA_DOT_STRACE := $(W16_DOT_STRACE)
+wave16-dxa-int8-dot-formal:
+	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64" && test "$(VORTEX_HOME)" != "$(CURDIR)"
+	@set -eu; \
+	proof_tool() { path=$$(command -v "$$1") || { printf 'Missing proof tool %s\n' "$$1" >&2; return 1; }; realpath -e -- "$$path"; }; \
+	y=$$(proof_tool "$$DXA_DOT_YOSYS"); z=$$(proof_tool "$$DXA_DOT_Z3"); s=$$(proof_tool "$$DXA_DOT_STRACE"); \
+	out=$$(mktemp -d "$(CURDIR)/$@.XXXXXX"); \
+	printf 'Registered INT8 proof output %s/results\n' "$$out"; \
+	exec python3 -I -S -B "$(VORTEX_HOME)/hw/dv/hbm_de/registered_int8/prove.py" \
+	  --source "$(VORTEX_HOME)" --output "$$out/results" --yosys "$$y" --z3 "$$z" --strace "$$s"
+
 W16_COLD_OWNER_CHECKS := wave16-dxa-second-source-owners wave16-dxa-second-read-failure-owner \
   wave16-dxa-second-read-failure-formal wave16-dxa-second-source-error-revoke-owner \
   wave16-dxa-second-source-error-revoke-formal

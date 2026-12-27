@@ -125,6 +125,13 @@ for the ordered builds and compiled-off gates. A direct build only
 exercises the selected profile. Predecessor comparisons need those
 additional gates.
 
+### Optional arithmetic proof
+
+[Follow a cell through both K steps](dxa_registered_int8_dot.md) and
+run `wave16-dxa-int8-dot-formal` to check the signed arithmetic and
+registered transfers of the eight-lane dot unit with Yosys and Z3.
+The proof uses separate tools and requires no compiled tile.
+
 ### Optional gzip leaf check
 
 ```sh
