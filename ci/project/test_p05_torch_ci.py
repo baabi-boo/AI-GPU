@@ -14,6 +14,7 @@ import tomllib
 import unittest
 
 from governance_workflow_test_support import assert_strict_governance_step
+from test_governance_workflow import assert_cmake_install, assert_environment_prepare, assert_yosys_install
 from test_p05_ci_workflow import children, command, path_filters, scalars, script, steps, workflow
 
 
@@ -272,7 +273,18 @@ class InstalledTorchWorkflowTests(unittest.TestCase):
             self.assertEqual(script(step), required)
             self.assertEqual(commands.count(required), 1)
         assert_strict_governance_step(self, named(governance_steps, "Test governance tooling"))
-        self.assertEqual(len(commands), 8)
+        # Require the original eight commands in order and the pinned Yosys
+        # installation between CMake and environment verification.
+        self.assertEqual([step["name"][0] for step in governance_steps if "run" in step], [
+            "Prepare governance evidence directory", "Verify system Python 3.12",
+            "Inspect governance prerequisites", "Validate project structure and evidence",
+            "Check published baseline packet consistency", "Install pinned governance CMake",
+            "Install pinned governance Yosys", "Prepare checked governance invocation environment",
+            "Test governance tooling",
+        ])
+        assert_cmake_install(self, named(governance_steps, "Install pinned governance CMake"))
+        assert_yosys_install(self, named(governance_steps, "Install pinned governance Yosys"))
+        assert_environment_prepare(self, named(governance_steps, "Prepare checked governance invocation environment"))
 
 
 if __name__ == "__main__":
