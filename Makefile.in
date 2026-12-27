@@ -3792,11 +3792,11 @@ wave16-dxa-guarded-cold-host-sim wave16-dxa-guarded-cold-host-sim-check:
 	proofs="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$proofs"; \
 	out=$$(mktemp -d "$$proofs/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P219 file-fed cold K-pair simulator: %s\n' "$$binary"; \
 	if test "$@" = wave16-dxa-guarded-cold-host-sim-check; then \
-	  python3 -I -S -B "$$src/test_dxa_cold_kpair_sim.py" \
+	  "$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_sim.py" \
 	    --source "$(VORTEX_HOME)" --binary "$$binary" --output "$$out/file-proof"; \
 	fi
 
@@ -3964,10 +3964,10 @@ wave16-dxa-guarded-cold-selectable-codec:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P224 selectable guarded codec simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_selectable_codec.py" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_selectable_codec.py" \
 	    --binary "$$binary" --output "$$out/selectable-proof"
 
 .PHONY: wave16-de-selectable-cold-codec-unit
@@ -4068,10 +4068,10 @@ wave16-dxa-guarded-cold-paid-lease-retire:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 --paid-lease-retire \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 --paid-lease-retire \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P227 paid cold lease retire simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_lease_retire.py" --binary "$$binary" --output "$$out/file-proof" ; \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_lease_retire.py" --binary "$$binary" --output "$$out/file-proof" ; \
 	model=VVX_dxa_v2_guarded_cold_kpair_tile; \
 	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
 	    -I"$(VORTEX_HOME)/sw/runtime/include" -I"$$src" \
@@ -4118,10 +4118,10 @@ wave16-dxa-guarded-cold-paid-source-retire:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 --paid-lease-retire --paid-source-retire \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 --paid-lease-retire --paid-source-retire \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P228 paid source retire simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_source_retire.py" --binary "$$binary" --output "$$out/file-proof" ; \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_source_retire.py" --binary "$$binary" --output "$$out/file-proof" ; \
 	model=VVX_dxa_v2_guarded_cold_kpair_tile; \
 	/usr/bin/g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
 	    -I"$(VORTEX_HOME)/sw/runtime/include" -I"$$src" \
@@ -4190,10 +4190,10 @@ wave16-dxa-guarded-cold-paid-boot-rearm:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 --paid-lease-retire --paid-source-retire --paid-boot-rearm \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 --paid-lease-retire --paid-source-retire --paid-boot-rearm \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P230 paid boot rearm simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_boot_rearm.py" --binary "$$binary" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_boot_rearm.py" --binary "$$binary" --output "$$out/file-proof"
 
 wave16-dxa-paid-source-boot-rearm-owner:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4217,11 +4217,11 @@ wave16-dxa-guarded-cold-second-stock-lease:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P231 second stock lease simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_stock_lease.py" --binary "$$binary" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_stock_lease.py" --binary "$$binary" --output "$$out/file-proof"
 
 # Positive mounted proof at the exact stock origin-qualified import setting.
 .PHONY: wave16-dxa-guarded-cold-import-write-origin
@@ -4320,12 +4320,12 @@ wave16-dxa-guarded-cold-second-import:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	    --require-import-write-origin --second-import --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
 	    --output "$$out" --verilator "$$v"); \
 	printf 'P235 second guarded import simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_import.py" --binary "$$binary" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_import.py" --binary "$$binary" --output "$$out/file-proof"
 
 wave16-dxa-second-import-boundary:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4358,12 +4358,12 @@ wave16-dxa-second-import-readback:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	    --require-import-write-origin --second-import --second-readback --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
 	    --output "$$out" --verilator "$$v"); \
 	printf 'P236 second import stock readback simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_readback.py" --binary "$$binary" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_readback.py" --binary "$$binary" --output "$$out/file-proof"
 
 wave16-dxa-second-import-readback-owner:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4391,12 +4391,12 @@ wave16-dxa-second-compute:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	binary=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	binary=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	    --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	    --require-import-write-origin --second-import --second-readback --second-compute \
 	    --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P237 second compute simulator: %s\n' "$$binary"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_compute.py" --binary "$$binary" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_compute.py" --binary "$$binary" --output "$$out/file-proof"
 
 wave16-dxa-second-compute-admission:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4420,12 +4420,12 @@ wave16-dxa-second-result-writeback:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P238 second result stock writeback simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_writeback.py" --binary "$$elf" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_writeback.py" --binary "$$elf" --output "$$out/file-proof"
 
 .PHONY: wave16-dxa-second-result-readback wave16-dxa-second-result-readback-owner
 wave16-dxa-second-result-readback:
@@ -4435,12 +4435,12 @@ wave16-dxa-second-result-readback:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P239 second result stock readback simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_readback.py" --binary "$$elf" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_result_readback.py" --binary "$$elf" --output "$$out/file-proof"
 
 wave16-dxa-second-result-readback-owner:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4475,13 +4475,13 @@ wave16-dxa-second-result-auth:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
 	  --output "$$out" --verilator "$$v"); \
 	printf 'P240 second guarded result authorization simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_auth.py" --binary "$$elf" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_result_auth.py" --binary "$$elf" --output "$$out/file-proof"
 
 wave16-dxa-second-result-auth-owner:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4520,13 +4520,13 @@ wave16-dxa-second-guarded-result-write:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --source "$(VORTEX_HOME)" \
 	  --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P241 second guarded result write simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_write.py" --binary "$$elf" --output "$$out/file-proof"
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_result_write.py" --binary "$$elf" --output "$$out/file-proof"
 
 wave16-dxa-second-guarded-result-write-owner:
 	@test "$(PROFILE)" = "aigpu-b2-tile" && test "$(XLEN)" = "64"
@@ -4575,6 +4575,7 @@ wave16-dxa-int8-gemm-gzip: wave16-dxa-int8-gemm
 
 # Opt in per invocation. Every build retains its actual limits in the receipt.
 W16_COLD_PROFILE ?= strict
+W16_COLD_PYTHON ?= python3
 W16_COLD_RUN_ROOT ?= $(CURDIR)
 
 .PHONY: wave16-dxa-cold-build-test
@@ -4621,14 +4622,14 @@ wave16-dxa-second-guarded-result-verify:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
 	  --second-result-readback --second-result-auth --second-result-write --second-result-verify \
 	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P242 second guarded result read-only verifier simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_verify.py" --binary "$$elf" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_result_verify.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof"
 
 wave16-dxa-second-guarded-result-verify-owner:
@@ -4661,7 +4662,7 @@ wave16-dxa-second-guarded-result-write-close:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
@@ -4673,7 +4674,7 @@ wave16-dxa-second-guarded-result-write-close:
 	  test -n "$(W16_P243_CLOSE_OFF_BINARY)" && test -n "$(W16_P243_CLOSE_OFF_RECEIPT)"; \
 	  set -- --close-off-binary "$(W16_P243_CLOSE_OFF_BINARY)" --close-off-build-receipt "$(W16_P243_CLOSE_OFF_RECEIPT)"; \
 	fi; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_result_write_close.py" --binary "$$elf" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_result_write_close.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" "$$@"
 
 wave16-dxa-second-guarded-result-write-close-owner:
@@ -4702,7 +4703,7 @@ wave16-dxa-second-paid-host-result-off:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
@@ -4718,7 +4719,7 @@ wave16-dxa-second-paid-host-result:
 	v=$$(command -v "$(W16_VERILATOR)"); v=$$(realpath "$$v"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
@@ -4726,7 +4727,7 @@ wave16-dxa-second-paid-host-result:
 	  --second-result-write-close --second-host-result --source "$(VORTEX_HOME)" --configured "$(CURDIR)" \
 	  --output "$$out" --verilator "$$v"); \
 	printf 'P244 distinct second host result simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_host_result.py" --binary "$$elf" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_host_result.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
 	  --host-off-binary "$(W16_P244_HOST_OFF_BINARY)" --host-off-build-receipt "$(W16_P244_HOST_OFF_RECEIPT)"
 
@@ -4771,7 +4772,7 @@ wave16-dxa-second-tmem-lease-retire:
 	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
@@ -4779,7 +4780,7 @@ wave16-dxa-second-tmem-lease-retire:
 	  --second-result-write-close --second-host-result --second-tmem-lease-retire \
 	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P245 second TMEM lease retire simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_tmem_lease_retire.py" --binary "$$elf" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_tmem_lease_retire.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
 	  --retire-off-binary "$(W16_P245_RETIRE_OFF_BINARY)" --retire-off-build-receipt "$(W16_P245_RETIRE_OFF_RECEIPT)"
 
@@ -4807,7 +4808,7 @@ wave16-dxa-second-source-windows:
 	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
@@ -4815,7 +4816,7 @@ wave16-dxa-second-source-windows:
 	  --second-result-write-close --second-host-result --second-tmem-lease-retire --second-source-windows \
 	  --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P246 paired second source window simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_source_windows.py" --binary "$$elf" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_source_windows.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
 	  --source-off-binary "$(W16_P246_SOURCE_OFF_BINARY)" --source-off-build-receipt "$(W16_P246_SOURCE_OFF_RECEIPT)"
 
@@ -4841,7 +4842,7 @@ wave16-dxa-second-read-failure:
 	v=$$(realpath "$$(command -v "$(W16_VERILATOR)")"); \
 	results="$(W16_COLD_RUN_ROOT)/$@"; mkdir -p "$$results"; out=$$(mktemp -d "$$results/run.XXXXXX"); \
 	src="$(VORTEX_HOME)/sim/common/dxa_cold_kpair"; \
-	elf=$$(python3 -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
+	elf=$$("$(W16_COLD_PYTHON)" -I -S -B "$$src/build_dxa_cold_kpair_sim.py" --resource-profile "$(W16_COLD_PROFILE)" \
 	  --result-egress --raw-profile 3 \
 	  --paid-lease-retire --paid-source-retire --paid-boot-rearm --second-stock-lease \
 	  --require-import-write-origin --second-import --second-readback --second-compute --second-writeback \
@@ -4849,6 +4850,6 @@ wave16-dxa-second-read-failure:
 	  --second-result-write-close --second-host-result --second-tmem-lease-retire --second-source-windows \
 	  --second-read-failure --source "$(VORTEX_HOME)" --configured "$(CURDIR)" --output "$$out" --verilator "$$v"); \
 	printf 'P247 second read failure simulator: %s\n' "$$elf"; \
-	python3 -I -S -B "$$src/test_dxa_cold_kpair_second_read_failure.py" --binary "$$elf" \
+	"$(W16_COLD_PYTHON)" -I -S -B "$$src/test_dxa_cold_kpair_second_read_failure.py" --binary "$$elf" \
 	  --build-receipt "$$out/build-receipt.json" --output "$$out/file-proof" \
 	  --failure-off-binary "$(W16_P247_FAILURE_OFF_BINARY)" --failure-off-build-receipt "$(W16_P247_FAILURE_OFF_RECEIPT)"

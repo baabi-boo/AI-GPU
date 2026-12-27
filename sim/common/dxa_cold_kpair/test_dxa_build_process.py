@@ -90,6 +90,14 @@ class StageTest(unittest.TestCase):
         shadow.write_bytes(BUILDER.read_bytes())
         verify = runpy.run_path(str(shadow))["verify_supervisor"]
         verify(self.out)
+        stale = shadow.with_name("builder-copy.py")
+        stale.write_bytes(shadow.read_bytes())
+        with self.assertRaisesRegex(ValueError, "loaded builder"):
+            runpy.run_path(str(stale))["verify_supervisor"](self.out)
+        shadow.write_bytes(shadow.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "loaded builder"):
+            verify(self.out)
+        shadow.write_bytes(BUILDER.read_bytes())
         roles.write_bytes(roles.read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "loaded host role table"):
             verify(self.out)

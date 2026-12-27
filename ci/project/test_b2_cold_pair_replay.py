@@ -61,7 +61,8 @@ class TestColdReplay(unittest.TestCase):
             argv = step.command(self.root, "/verilator", "strict", self.config)
             self.assertIn("-j1", argv)
             self.assertIn("W16_COLD_PROFILE=strict", argv)
-            self.assertEqual(len(argv), 12 if step.off else 10)
+            self.assertEqual(len(argv), 13 if step.off else 11)
+            self.assertIn("W16_COLD_PYTHON=" + sys.executable, argv)
             self.assertEqual(argv[3:6], ["--no-builtin-rules", "-f", "Makefile"])
             if step.off:
                 key = f"W16_{step.name}_{step.off}_OFF_"
@@ -467,6 +468,20 @@ VM_GLOBAL_SLOW +=
         self.assertEqual(last.command(self.root, "/verilator", "strict", self.config)[-2:],
                          ["W16_P247_FAILURE_OFF_BINARY=" + str(self.config / G["ELF"]),
                           "W16_P247_FAILURE_OFF_RECEIPT=" + str(self.config / G["BUILD"])])
+
+    def test_interpreter_neighbours_cannot_override_make_tools(self):
+        sibling = self.config / "bin"
+        sibling.mkdir()
+        for name in ("git", "python3", "ld", "as", "perl"):
+            path = sibling / name
+            path.write_text("#!/bin/sh\nexit 91\n")
+            path.chmod(0o700)
+        exact = str(sibling / "python3.12")
+        with mock.patch.object(sys, "executable", exact):
+            self.assertEqual(G["environment"]()["PATH"], "/usr/bin:/bin")
+            for stage in G["SEQUENCE"]:
+                argv = stage.command(self.root, "/verilator", "strict", self.config)
+                self.assertIn("W16_COLD_PYTHON=" + exact, argv)
 
     def test_old_environment_does_not_leak(self):
         with mock.patch.dict(os.environ, MAKEFLAGS="--touch", CXX="/untrusted", VERILATOR_BIN="foreign"):

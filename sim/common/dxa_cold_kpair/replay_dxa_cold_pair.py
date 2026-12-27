@@ -52,7 +52,7 @@ class Stage:
 
     def command(self, folder, verilator, profile, previous):
         argv = [MAKE, "--no-print-directory", "-j1", "--no-builtin-rules", "-f", "Makefile", self.target, "W16_VERILATOR=" + str(verilator),
-                "W16_COLD_PROFILE=" + profile, "W16_COLD_RUN_ROOT=" + str(folder)]
+                "W16_COLD_PYTHON=" + sys.executable, "W16_COLD_PROFILE=" + profile, "W16_COLD_RUN_ROOT=" + str(folder)]
         if self.off:
             require(previous is not None, f"{self.name} needs an accepted predecessor")
             prefix = f"W16_{self.name}_{self.off}_OFF_"
@@ -152,7 +152,9 @@ def save(path, value):
 
 def environment():
     # In particular do not inherit MAKEFLAGS, VERILATOR_BIN or compiler overrides.
-    return dict(PATH=f"{Path(sys.executable).parent}:/usr/bin:/bin", LC_ALL="C", TZ="UTC",
+    # Pass the interpreter by absolute path. Its bin directory can contain
+    # unrelated git, Python, Perl and assembler shims.
+    return dict(PATH="/usr/bin:/bin", LC_ALL="C", TZ="UTC",
                 PYTHONDONTWRITEBYTECODE="1", CCACHE_DISABLE="1", OBJCACHE="",
                 GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", GIT_NO_REPLACE_OBJECTS="1",
                 GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
@@ -264,6 +266,8 @@ def tool_version(verilator):
 
 
 def identity(config, verilator, profile):
+    python = Path(sys.executable)
+    require(python.is_absolute() and SAFE.fullmatch(str(python)), "use a simple absolute interpreter path")
     head, source_tree = clean_source()
     manifest = HERE / "product-rtl.json"
     rows = load(manifest)

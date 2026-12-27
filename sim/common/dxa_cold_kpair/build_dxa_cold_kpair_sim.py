@@ -22,6 +22,8 @@ RTL=Path("hw/rtl")
 SUPERVISOR = Path(__file__).resolve().parents[3] / "sw/common/dxa_process.py"
 SUPERVISOR_SHA256 = sha256(SUPERVISOR.read_bytes()).hexdigest()
 RUN_LOGGED = runpy.run_path(str(SUPERVISOR))["run_logged"]
+BUILD_SCRIPT = Path(__file__).absolute()
+BUILD_SCRIPT_SHA256 = sha256(BUILD_SCRIPT.read_bytes()).hexdigest()
 HOST_PATH = SUPERVISOR.with_name("dxa_cold_product.py")
 HOST_SHA256 = sha256(HOST_PATH.read_bytes()).hexdigest()
 HOST_ROLES = runpy.run_path(str(HOST_PATH))
@@ -35,7 +37,7 @@ def h(f):
 
 
 def git(root,*args):
-    return subprocess.check_output(("git","-C",str(root),*args),text=True).strip()
+    return subprocess.check_output(("/usr/bin/git","-C",str(root),*args),text=True).strip()
 
 
 P246_RTL_ROSTER_SHA="18069fc48c17dcc51c1492de76fe66b905925928f312508c0446a00f1d3ede28"
@@ -55,6 +57,9 @@ def product_roles_ok(names,source_windows):
 
 
 def verify_supervisor(source):
+    script = source / SIM / "build_dxa_cold_kpair_sim.py"
+    if script != BUILD_SCRIPT or script.resolve(strict=True) != script or h(script) != BUILD_SCRIPT_SHA256:
+        raise ValueError("the loaded builder must match the exact product source")
     host = source / "sw/common/dxa_cold_product.py"
     if host != HOST_PATH or host.resolve(strict=True) != host or h(host) != HOST_SHA256:
         raise ValueError("the loaded host role table must match the exact product source")
