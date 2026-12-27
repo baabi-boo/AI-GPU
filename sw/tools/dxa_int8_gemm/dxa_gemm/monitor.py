@@ -189,6 +189,9 @@ def _trace(event, width):
     return rows
 
 
+CFG_TAGS = (0xa1, 0xc1)
+
+
 def _cfg_schedule(rows, first, command, paid, held):
     # These are the pinned file runner's stalls, not a general CFG timeout.
     # Both sockets take the next edge. The runner holds both replies twice,
@@ -201,7 +204,7 @@ def _cfg_schedule(rows, first, command, paid, held):
 def _permissions(rows, source, disable_report):
     # The pinned runner tries (0xa0+i, 0xc0+i) in order. The first job paid
     # install tag 0x9d and its 0xa0 revoke, so the first free pair uses i=1.
-    require([(r[1], r[3]) for r in rows[:2]] == [(0, 0xa1), (1, 0xc1)],
+    require([(r[1], r[3]) for r in rows[:2]] == list(enumerate(CFG_TAGS)),
             "source install tags outside runner sequence")
     _cfg_schedule(rows[:4], 0, source["install_cmd"], source["install_paid"], source["install_held"])
     if disable_report is not None:
@@ -294,15 +297,23 @@ def _guard(event, classes, source, last, beats, size):
     require(end <= last, "last byte precedes Guard serialization")
 
 
-def _windows(e, failed, member, stock, cycles):
+def _windows(e, profile, failed, member, stock, cycles):
     observed = 0 if failed else int
+    revoked = not failed or profile.error_revoke
     s = e.take("SECOND_SOURCE", **SCOPE, install_cmd=int, install_paid=int, install_held=11,
                source_tag=SOURCE_TAG, consume=int, handoff=int, close_cmd=observed, close_paid=observed,
                close_held=0 if failed else 11, ack=observed, closed=int(not failed), fault=0, timeout=0,
-               raw_installed=3, raw_revoked=0 if failed else 3, raw_rollback=0, close_phy_reads=0,
+               raw_installed=3, raw_revoked=3 if revoked else 0, raw_rollback=0, close_phy_reads=0,
                close_phy_writes=0, close_phy_paid=0, quiet_tail_samples=0 if failed else 4)
-    cfg = e.take("SECOND_SOURCE_CFG", count=4 if failed else 8, trace=str)
     disable_report = None if failed else (s["close_cmd"], s["close_paid"], s["close_held"])
+    if failed and profile.failure:
+        terminal = _failure(e, s)
+        if profile.error_revoke:
+            terminal = _error_revoke(e, terminal)
+            disable_report = (terminal["cmd_cycle"], terminal["paid_cycle"], terminal["held"])
+        require(cycles == terminal["paid_cycle"] + terminal["quiet_tail_samples"],
+                "read failure did not end with the required quiet tail")
+    cfg = e.take("SECOND_SOURCE_CFG", count=8 if revoked else 4, trace=str)
     classes = _permissions(_trace(cfg, 11), s, disable_report)
     feed = e.take("SECOND_SOURCE_FEED", bytes=len(member), hex=member.hex(), last_cycle=int,
                   terminal_cycle=int, terminal_status=0, terminal_tag=SOURCE_TAG,
@@ -321,28 +332,39 @@ def _windows(e, failed, member, stock, cycles):
         require(s["handoff"] < stock["second_host_cycle"] and stock["reuse_cycle"] < s["close_cmd"]
                 and s["ack"] == s["close_paid"] + 2 and cycles == s["ack"] + s["quiet_tail_samples"],
                 "wrong source close order, acknowledgement or quiet tail")
-    return s
 
 
-def _failure(e, source, cycles):
+def _failure(e, source):
     f = e.take("SECOND_READ_FAILURE", **JOB, source_tag=SOURCE_TAG, write_tag=SECOND.write,
                read_tag=SECOND.read, dst=SECOND.destination, op=0, read_status=5,
-               installed=source["raw_installed"], revoked=source["raw_revoked"],
+               installed=source["raw_installed"], revoked=0,
                cfg_owed=0, guard_owed=0, verify_owed=0, data_fenced=1, read_revoked=1,
                write_grant_live=1, host_visible=0, tmem_live=1, reuse=0, reset_required=1,
                ownership_known=1, cleanup_fault=0, verify_cycle=int, offer_cycle=int,
                paid_cycle=int, held=11, paid=1, timeout=0, quiet_tail_samples=64)
     require(source["handoff"] < f["verify_cycle"] and f["offer_cycle"] == f["verify_cycle"] + 1
-            and f["paid_cycle"] == f["offer_cycle"] + f["held"]
-            and cycles == f["paid_cycle"] + f["quiet_tail_samples"],
-            "invalid second read failure reporting or quiet tail")
+            and f["paid_cycle"] == f["offer_cycle"] + f["held"],
+            "invalid second read failure reporting")
+    return f
+
+
+def _error_revoke(e, failure):
+    # The diagnostic is paid and remains quiet before this separate command.
+    # Only source grants change. Host visibility, TMEM retirement and reuse
+    # must remain false through both the original and the error-side report.
+    cmd = failure["paid_cycle"] + failure["quiet_tail_samples"] + 1
+    tags = CFG_TAGS[0] | (CFG_TAGS[1] << 8)
+    return e.take("SECOND_SOURCE_ERROR_REVOKE", **SCOPE, source_tag=SOURCE_TAG, install_tag=tags,
+                  revoke_tag=tags ^ 0x3d3d, read_status=5, cmd_cycle=cmd, booked=3, cfg_owed=0,
+                  known=3, revoked=3, cleanup_fault=0, protocol_fault=0, cfg_held0=5, cfg_held1=2,
+                  offer_cycle=cmd+8, held=11, paid_cycle=cmd+19, paid=1, timeout=0, quiet_tail_samples=64)
 
 
 def check_events(stderr, profile, members, second_image, payload, failed):
     e = Events(stderr)
     # Six verified boot reads, one verify per result, then one read per aligned fragment.
     reads = 8 + len(fragments(0x25F, len(members[0]))) + len(fragments(0x240, len(members[1])))
-    commands = 23 + int(profile.windows)
+    commands = 23 + int(profile.windows) + int(failed and profile.error_revoke)
     if not failed:
         commands += 2 + int(profile.retire) + int(profile.windows)
     summary = e.take("SIM", outcome="device_failure" if failed else "complete", cycles=int,
@@ -359,8 +381,6 @@ def check_events(stderr, profile, members, second_image, payload, failed):
     if profile.retire:
         stock = _retire(e, failed, cycles)
         if profile.windows:
-            source = _windows(e, failed, members[1], stock, cycles)
-            if failed and profile.failure:
-                _failure(e, source, cycles)
+            _windows(e, profile, failed, members[1], stock, cycles)
     require(not e.remaining, f"unexpected model records: {sorted(e.remaining)}")
     return e.checked

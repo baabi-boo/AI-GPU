@@ -37,7 +37,8 @@ The last command is **host-only**. It tests independent scalar and
 wire-layout calculations, all 65,536 signed byte products, zero fill,
 repeated data, odd tails, cancellation, framing and SECDED mutations,
 sum-preserving column swaps, file admission, publication and process
-cleanup. It launches no tile.
+cleanup. Artificial unit inputs exercise the fields of the source
+revocation report and the CFG response schedule. It launches no tile.
 
 For a single development build through the P244 second host endpoint,
 run the following in that same configured directory. This builds the
@@ -114,8 +115,10 @@ model, source and build directory as trusted. Receipt checks detect
 mismatches and do not authenticate an untrusted executable.
 
 The same command accepts later complete builds with paid second TMEM
-retirement or paired source windows. It selects the strongest mode named
-by the receipt. See the [P244 wire contract](../project/dxa-cold-second-paid-host-result.md),
+retirement, paired source windows, held read-failure diagnosis and
+optional source revocation. It selects the strongest mode named by
+the receipt. Error-side source revocation requires the compilation input
+inventory. See the [P244 wire contract](../project/dxa-cold-second-paid-host-result.md),
 [P245 retirement](../project/dxa-cold-second-tmem-lease-retire.md) and
 [P246 source-window replay](../project/dxa-cold-second-source-windows.md)
 for the ordered builds and compiled-off gates. A direct build only
@@ -311,9 +314,25 @@ zero model stdout bytes, no later launches, and the prior C sentinel
 unchanged in content and inode. Inspect `rejected/receipt.json` and the
 per-case report and streams. The first result can already be internally
 paid. The failed pair yields no usable cells. A failed destination read
-revokes the second read grant while retaining the write grant and
-allocation. In source-window mode both source grants remain installed.
-The failed process must end before a fresh reset.
+revokes the second destination read grant while retaining the write
+grant and allocation. The original source-window mode leaves both source
+grants installed. A build with `--second-read-failure` records this
+quarantine in a separate paid `SECOND_READ_FAILURE` terminal and checks
+64 quiet cycles.
+
+When the model also enables `--second-source-error-revoke`, that same
+terminal must still report both source grants installed and neither
+revoked. After the quiet interval a separate error-side command must
+disable each source grant and receive both matching physical CFG
+responses. The client checks the individual disable edges, a held
+`SECOND_SOURCE_ERROR_REVOKE` report and another 64 quiet cycles. The read
+error and reset requirement survive. A source disable cannot release
+the write grant, retire TMEM, authorize reuse or make the failed
+result visible. The process ends without accepting any failed-pair data.
+An unpaid report, a missing CFG response or a concurrent protocol
+fault cannot qualify as a checked read error. These are rejected runs.
+Inspect the affected pair's `events` for a checked failure and keep
+`--trace-dir` when diagnosing a rejected run.
 
 The second write precedes the failed read. Its paid TMEM row, readback
 and physical codeword must agree. The client also recomputes the sixteen

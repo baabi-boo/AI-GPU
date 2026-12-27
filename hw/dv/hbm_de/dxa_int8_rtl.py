@@ -108,12 +108,20 @@ def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
              and actual["SECOND_RESULT_WRITE_CLOSE"]["paid"] == "0", label+" uncontained failure")
         if model.profile.windows:
             source = actual["SECOND_SOURCE"]
-            need(source["raw_installed"] == "3" and source["raw_revoked"] == "0"
+            need(source["raw_installed"] == "3" and source["raw_revoked"] == ("3" if model.profile.error_revoke else "0")
+                 and source["closed"] == source["close_paid"] == source["ack"] == "0"
                  and actual["SECOND_TMEM_LEASE_RETIRE"]["reuse"] == "0", label+" release after failure")
         if model.profile.failure:
             failure = actual["SECOND_READ_FAILURE"]
             need(failure["paid"] == failure["reset_required"] == failure["ownership_known"] == "1"
+                 and failure["installed"] == "3" and failure["revoked"] == "0"
                  and failure["host_visible"] == failure["reuse"] == "0", label+" missing terminal")
+        if model.profile.error_revoke:
+            close = actual["SECOND_SOURCE_ERROR_REVOKE"]
+            need(close["paid"] == "1" and close["known"] == close["revoked"] == "3"
+                 and close["read_status"] == "5" and close["cleanup_fault"] == close["protocol_fault"] == "0"
+                 and int(close["cmd_cycle"]) == int(actual["SECOND_READ_FAILURE"]["paid_cycle"]) + 65
+                 and int(summary["cycles"]) == int(close["paid_cycle"]) + 64, label+" source revocation")
     else:
         need(run["exit_code"] == 0 and summary["outcome"] == "complete" and len(frame) == 200
              and struct.unpack_from("<8sHHI", frame) == (b"DXARSLT1", 1, 2, 92), label+" frame")
@@ -325,7 +333,8 @@ def _direct_events(name, actual, audited):
         source = actual["SECOND_IMPORT"]
         need(name == "bad-crc" and sim["outcome"] == "device_failure"
              and source["status"] == source["paid"] == "1" and source["tmem_paid"] == source["write_mask"] == "0"
-             and actual["SECOND_HOST"]["paid"] == "0" and "SECOND_READ_FAILURE" not in actual,
+             and actual["SECOND_HOST"]["paid"] == "0" and "SECOND_READ_FAILURE" not in actual
+             and "SECOND_SOURCE_ERROR_REVOKE" not in actual,
              name+" CRC containment")
 
 
@@ -389,7 +398,10 @@ def _mutations(path, profile, failed):
         fields.extend(("SECOND_SOURCE.raw_revoked", "SECOND_SOURCE_FEED.hex", "SECOND_SOURCE_PHY.source_paid"))
     if failed and profile.failure:
         fields.extend(("SECOND_READ_FAILURE.paid", "SECOND_READ_FAILURE.reset_required",
-                       "SECOND_READ_FAILURE.quiet_tail_samples", "SECOND_READ_FAILURE.ownership_known"))
+                       "SECOND_READ_FAILURE.quiet_tail_samples", "SECOND_READ_FAILURE.ownership_known",
+                       "SECOND_READ_FAILURE.revoked"))
+    if failed and profile.error_revoke:
+        fields.extend("SECOND_SOURCE_ERROR_REVOKE." + key for key in records["SECOND_SOURCE_ERROR_REVOKE"])
     for field in fields:
         name, key = field.split(".")
         old = records[name][key]
@@ -441,6 +453,14 @@ def _mutations(path, profile, failed):
             challenge("SECOND_SOURCE", "source close", "early acknowledgement",
                       ack=int(records["SECOND_SOURCE"]["ack"])-1)
             challenge("SIM", "source close", "stretched quiet tail", cycles=int(records["SIM"]["cycles"])+1)
+        if failed and profile.error_revoke:
+            cfg = rows("SECOND_SOURCE_CFG")
+            challenge("SECOND_SOURCE_CFG", "SECOND_SOURCE_CFG.count", "missing disable payment",
+                      count=7, trace=encode(cfg[:-1]))
+            cfg[-1][3] ^= 128
+            challenge("SECOND_SOURCE_CFG", "unpaid source disable", "disable tag alias", trace=encode(cfg))
+            challenge("SIM", "read failure did not end", "truncated error tail",
+                      cycles=int(records["SIM"]["cycles"])-1)
         name = "SECOND_SOURCE_GUARD"
         guard = rows(name)
         # The first two stock requests occupy different slots, but share
@@ -621,6 +641,18 @@ def _receipt_controls(workspace, model):
         member = next(iter(original["model_members"]))
         field("zero-member", "object inventory", ("model_members", member), "0"*64)
         field("zero-header", "object inventory", ("header_sha256",), "0"*64)
+        if model.profile.error_revoke:
+            omit = {k: v for k, v in original.items() if k != "compile_inputs_sha256"}
+            reject("missing-error-revoke-inventory", "requires a compile inventory", json.dumps(omit).encode())
+            field("missing-read-failure", "paired host result", ("second_read_failure",), False)
+            field("invalid-error-revoke", "paired host result", ("second_source_error_revoke",), 1)
+            for stage, flag, reason in (
+                ("product-translate", "-GENABLE_SECOND_SOURCE_ERROR_REVOKE=1'b1", "unexpected translation"),
+                ("compile-dxa_cold_kpair_sim_runner", "-DAIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE=1", "unexpected compile"),
+            ):
+                args = original["commands"][stage]["argv"].copy()
+                args.remove(flag)
+                field("missing-error-revoke-"+stage, reason, ("commands", stage, "argv"), args)
         if "resource_profile" in original:
             key = "compile_inputs_sha256"
             reason = "compilation input inventory"

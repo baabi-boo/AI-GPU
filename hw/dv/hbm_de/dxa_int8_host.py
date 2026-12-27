@@ -19,7 +19,7 @@ from dxa_int8_cases import (Case, check_member, check_packed, check_request, che
                             compare_dense, directed, need, random_cases, seeded, sha, smoke)
 from dxa_gemm import cli
 from dxa_gemm.model import check_stage_metadata, load_receipt
-from dxa_gemm.monitor import _cfg_schedule, fragments
+from dxa_gemm.monitor import Events, _cfg_schedule, _error_revoke, fragments
 from dxa_gemm.reference import Mismatch, check_dense, check_tile
 from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
 from dxa_gemm.transport import run_child
@@ -271,6 +271,28 @@ def _cfg_controls():
     return refused
 
 
+def _source_controls():
+    # Small artificial parser inputs only. No model transcript or build receipt.
+    prefix = b"DXA_COLD_KPAIR_SECOND_SOURCE_ERROR_REVOKE "
+    fields = ("epoch=367038514 prepare_id=506072043 source_tag=163 install_tag=49569 revoke_tag=64668 "
+              "read_status=5 cmd_cycle=1001 booked=3 cfg_owed=0 known=3 revoked=3 cleanup_fault=0 "
+              "protocol_fault=0 cfg_held0=5 cfg_held1=2 offer_cycle=1009 held=11 paid_cycle=1020 "
+              "paid=1 timeout=0 quiet_tail_samples=64").split()
+
+    def parse(tokens):
+        event = Events(prefix + " ".join(tokens).encode() + b"\n")
+        return _error_revoke(event, dict(paid_cycle=936, quiet_tail_samples=64))
+
+    need(parse(fields) == {key: int(value) for key, value in (item.split("=") for item in fields)},
+         "error-side source payment decoded incorrectly")
+    for i, item in enumerate(fields):
+        key, value = item.split("=")
+        changed = fields.copy()
+        changed[i] = f"{key}={int(value)+1}"
+        _reject(lambda: parse(changed), "SECOND_SOURCE_ERROR_REVOKE."+key)
+    return len(fields)
+
+
 def _resource_metadata():
     # Only the metadata schema is exercised here. No logs, ELF or execution are supplied.
     fields = dict(argv=[], exit_code=None, output_sha256=None)
@@ -517,6 +539,7 @@ def test_host(output, evidence):
     evidence["mutations"] = _framing() | _secded()
     _reduction()
     _resource_metadata()
+    evidence["invalid_revoke_fields"] = _source_controls()
     evidence["invalid_cfg_schedules"] = _cfg_controls()
     evidence["checked_fragment_lists"] = _aligned_fragments()
     with tempfile.TemporaryDirectory(dir=output) as temporary:

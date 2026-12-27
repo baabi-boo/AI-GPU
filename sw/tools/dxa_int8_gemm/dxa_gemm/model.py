@@ -33,10 +33,16 @@ class Profile:
     retire: bool
     windows: bool
     failure: bool
+    error_revoke: bool = False
 
     def options(self):
         if self.windows:
-            return ["--second-source-windows"] + (["--second-read-failure"] if self.failure else [])
+            args = ["--second-source-windows"]
+            if self.failure:
+                args.append("--second-read-failure")
+            if self.error_revoke:
+                args.append("--second-source-error-revoke")
+            return args
         return ["--second-tmem-lease-retire" if self.retire else "--second-result-host"]
 
 
@@ -90,7 +96,8 @@ def load_receipt(raw):
 
 
 def check_profile(receipt):
-    extras = ("second_tmem_lease_retire", "second_source_windows", "second_read_failure")
+    extras = ("second_tmem_lease_retire", "second_source_windows", "second_read_failure",
+              "second_source_error_revoke")
     active = [name for name in extras if name in receipt]
     required = (*FEATURES, "result_egress", "require_import_write_origin", *active)
     require(all(receipt.get(k) is True for k in required)
@@ -102,8 +109,10 @@ def check_profile(receipt):
         "manifest_sha256", "ordered_rtl", "actual_opens", "commands", "cpp_roles", "model_members",
         "header_sha256", "elf_sha256", "second_host_egress_headers",
     }
-    keys.update(("second_tmem_evidence_header", "second_source_evidence_header",
-                 "second_read_failure_manifest_sha256")[:len(active)])
+    # Error-side revocation uses the same 134 roles as the held diagnosis.
+    companions = ("second_tmem_evidence_header", "second_source_evidence_header",
+                  "second_read_failure_manifest_sha256")
+    keys.update(companions[:len(active)])
     if "resource_profile" in receipt:
         keys.update(("resource_profile", "supervisor_sha256"))
         require(receipt["resource_profile"] in COMPILE_LIMIT and
@@ -111,6 +120,8 @@ def check_profile(receipt):
                 "unknown resource profile or mismatched build supervisor")
         if "compile_inputs_sha256" in receipt:
             keys.add("compile_inputs_sha256")
+    if "second_source_error_revoke" in active:
+        require("compile_inputs_sha256" in receipt, "source error revoke profile requires a compile inventory")
     require(receipt.keys() == keys, "missing or unexpected fields in paired build receipt")
     return Profile(*(name in active for name in extras)), active
 
