@@ -14,6 +14,10 @@ TAGS = dict(install_tag=SECOND.install, write_tag=SECOND.write, read_tag=SECOND.
             close_tag=SECOND.close)
 SOURCE_TAG = 0xE3 ^ 0x40
 
+# Even a row hit needs four edges to issue at the PHY, eight ticks in
+# the file medium and four edges back through the controller and Guard.
+MIN_GUARD_CYCLES = 4 + 8 + 4
+
 
 def number(s):
     require(re.fullmatch(r"0|[1-9][0-9]{0,19}", s) and int(s) < 2**64,
@@ -263,16 +267,15 @@ def _guard(event, classes, source, last, beats, size):
             debt = pending[lane]
             require(response == 1 and beat == 0 and debt and tag == debt[0] and cycle > debt[1],
                     "unmatched source Guard payment")
-            # The stock read-only windows always accept a valid head.
-            # There is one native read return per edge. Same-beat readers
-            # cannot dispatch until older users finish at that interface.
-            require(cycle >= debt[1] + 4, "source Guard payment before response selection")
             require(cycle > last_return, "simultaneous stock source Guard payments")
             last_return = cycle
             physical = requests[lane][-1]
             if physical in settled:
                 issue, paid = settled[physical]
-                require(debt[1] > issue and cycle >= paid + 2, "reordered source Guard beat payments")
+                require(debt[1] > issue, "reordered source Guard beat payments")
+                # A native reply releases the beat two edges before the
+                # always-ready window pays. Dispatch waits for that release.
+                require(cycle >= paid + MIN_GUARD_CYCLES - 2, "source Guard payments too close on the same beat")
             settled[physical] = debt[1], cycle
             payments[debt[2]] = cycle
             pending[lane] = None
@@ -287,6 +290,7 @@ def _guard(event, classes, source, last, beats, size):
     reusable = [0, 0]
     end = 0
     for i in range(len(beats)):
+        require(payments[i] >= admissions[i] + MIN_GUARD_CYCLES, "source Guard payment before response selection")
         require(admissions[i] >= max(reusable[i % 2], source["consume"] + 3 + i),
                 "early source slot allocation or reuse")
         start = max(end, payments[i] + 2)
@@ -305,9 +309,21 @@ def _windows(e, profile, failed, member, stock, cycles):
                close_held=0 if failed else 11, ack=observed, closed=int(not failed), fault=0, timeout=0,
                raw_installed=3, raw_revoked=3 if revoked else 0, raw_rollback=0, close_phy_reads=0,
                close_phy_writes=0, close_phy_paid=0, quiet_tail_samples=0 if failed else 4)
+    feed = e.take("SECOND_SOURCE_FEED", bytes=len(member), hex=member.hex(), last_cycle=int,
+                  terminal_cycle=int, terminal_status=0, terminal_tag=SOURCE_TAG,
+                  terminal_bytes=len(member), terminal_corrected=0)
     disable_report = None if failed else (s["close_cmd"], s["close_paid"], s["close_held"])
     if failed and profile.failure:
         terminal = _failure(e, s)
+        # Four serial reports precede the write. Verification also needs
+        # the source handoff and two CFG transactions around its read.
+        held = PAID["held"]
+        earliest_write = feed["terminal_cycle"] + 4 * (held + 1) + 1
+        write_cycles = 2 + MIN_GUARD_CYCLES + 2 + held
+        verify_cycles = 4 + MIN_GUARD_CYCLES + 4 + held
+        earliest_verify = max(s["handoff"], earliest_write + write_cycles + 1)
+        require(terminal["verify_cycle"] >= earliest_verify + verify_cycles,
+                "second verification payment before stock result transfer")
         if profile.error_revoke:
             terminal = _error_revoke(e, terminal)
             disable_report = (terminal["cmd_cycle"], terminal["paid_cycle"], terminal["held"])
@@ -315,16 +331,17 @@ def _windows(e, profile, failed, member, stock, cycles):
                 "read failure did not end with the required quiet tail")
     cfg = e.take("SECOND_SOURCE_CFG", count=8 if revoked else 4, trace=str)
     classes = _permissions(_trace(cfg, 11), s, disable_report)
-    feed = e.take("SECOND_SOURCE_FEED", bytes=len(member), hex=member.hex(), last_cycle=int,
-                  terminal_cycle=int, terminal_status=0, terminal_tag=SOURCE_TAG,
-                  terminal_bytes=len(member), terminal_corrected=0)
     beats = fragments(0x240, len(member))
     guard = e.take("SECOND_SOURCE_GUARD", count=2*len(beats), trace=str,
                    retired0=str, retired1=str, current0=str, current1=str)
     _guard(guard, classes, s, feed["last_cycle"], beats, len(member))
     e.take("SECOND_SOURCE_PHY", source_reads=len(beats), source_writes=0, source_paid=len(beats))
-    require(stock["setup_paid_cycle"] < s["install_cmd"] < s["install_paid"] < s["consume"]
-            < feed["last_cycle"] < feed["terminal_cycle"] < s["handoff"] <= cycles,
+    # Installation settles, the serializer drains and the CFG selector
+    # switches on distinct registered edges before the next observation.
+    require(stock["setup_paid_cycle"] < s["install_cmd"] < s["install_paid"]
+            and s["install_paid"] + 2 <= s["consume"] < feed["last_cycle"]
+            and feed["last_cycle"] + 2 <= feed["terminal_cycle"]
+            and feed["terminal_cycle"] + 2 <= s["handoff"] <= cycles,
             "invalid source admission or terminal order")
     if not failed:
         # REPORT payment enters SETTLE. ACK is sampled in SEALED on the

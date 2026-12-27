@@ -255,6 +255,15 @@ backpressure on the two lanes. It rejects a request on the same lane
 and cycle as the previous response, skipped free tags and reordered beats
 within either lane.
 
+For successful, uncorrected second-source reads the client checks minimum
+delays in this file runner. Installation payment to consumption, last
+byte to feeder terminal and terminal to observed handoff each take at
+least two cycles. A Guard read needs at least 16 cycles, with four to
+issue a row hit, eight in the modeled medium and four on return.
+Payments for the same physical beat are at least 14 cycles apart because
+the native reply releases the beat two cycles before the window payment.
+The checker permits replies for different beats in either order.
+
 The file runner uses a fixed schedule for the two configuration (CFG)
 sockets. Both requests follow the command by one cycle. During install,
 lane zero pays at +4 and lane one at +7. During disable the lanes pay in
@@ -326,6 +335,15 @@ grant and allocation. The original source-window mode leaves both source
 grants installed. A build with `--second-read-failure` records this
 quarantine in a separate paid `SECOND_READ_FAILURE` terminal and checks
 64 quiet cycles.
+
+The diagnostic's verification payment must follow the source handoff
+by at least 35 cycles and the source terminal by at least 116. The
+first bound covers the read, CFG install and disable, and held report.
+The second adds four earlier reports of at least 12 cycles each (input
+readback, writeback, result readback and authorization), 31 cycles for
+the guarded write and two command edges. These checks allow stalls.
+They validate selected timing constraints and cannot reconstruct every
+transfer.
 
 When the model also enables `--second-source-error-revoke`, that same
 terminal must still report both source grants installed and neither

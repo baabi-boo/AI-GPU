@@ -412,12 +412,17 @@ def _mutations(path, profile, failed):
                           else line for line in lines)
         reject(changed.encode("ascii"), field)
 
-    def challenge(event, reason, control=None, **updates):
+    def changed_stream(stream, event, **updates):
         def line(row):
             return ("DXA_COLD_KPAIR_" + event + " " + " ".join(f"{k}={v}" for k, v in row.items()) + "\n").encode()
 
         original = records[event]
-        reject(raw.replace(line(original), line(original | updates)), reason)
+        before, after = line(original), line(original | updates)
+        need(before != after and stream.count(before) == 1, f"ambiguous {event} mutation")
+        return stream.replace(before, after, 1)
+
+    def challenge(event, reason, control=None, *, stream=raw, **updates):
+        reject(changed_stream(stream, event, **updates), reason)
         fields.append(control or reason)
 
     challenge("SIM", "model cycles outside", cycles=1)
@@ -461,6 +466,22 @@ def _mutations(path, profile, failed):
             challenge("SECOND_SOURCE_CFG", "unpaid source disable", "disable tag alias", trace=encode(cfg))
             challenge("SIM", "read failure did not end", "truncated error tail",
                       cycles=int(records["SIM"]["cycles"])-1)
+        source, feed = records["SECOND_SOURCE"], records["SECOND_SOURCE_FEED"]
+        challenge("SECOND_SOURCE", "invalid source admission", "unsettled install",
+                  consume=int(source["install_paid"])+1)
+        challenge("SECOND_SOURCE_FEED", "invalid source admission", "early source terminal",
+                  terminal_cycle=int(feed["last_cycle"])+1)
+        challenge("SECOND_SOURCE", "invalid source admission", "early CFG handoff",
+                  handoff=int(feed["terminal_cycle"])+1)
+        if failed and profile.failure:
+            verify = int(records["SECOND_READ_FAILURE"]["verify_cycle"])
+            challenge("SECOND_SOURCE", "verification payment before", "short verification",
+                      handoff=verify-34)
+            # Move the terminal and handoff together, keeping the held
+            # failure, optional disables and final quiet tail intact.
+            later = changed_stream(raw, "SECOND_SOURCE_FEED", terminal_cycle=verify-115)
+            challenge("SECOND_SOURCE", "verification payment before", "short result path",
+                      stream=later, handoff=verify-113)
         name = "SECOND_SOURCE_GUARD"
         guard = rows(name)
         # The first two stock requests occupy different slots, but share
@@ -481,7 +502,11 @@ def _mutations(path, profile, failed):
         first_paid = replies[0][0]
         replies[0][0] = guard[0][0]+3
         challenge(name, "payment before response selection", trace=encode(sorted(guard)))
+        replies[0][0] = guard[0][0]+15
+        challenge(name, "payment before response selection", "short Guard read", trace=encode(sorted(guard)))
         replies[0][0] = first_paid
+        replies[1][0] = first_paid+13
+        challenge(name, "too close on the same beat", trace=encode(sorted(guard)))
         replies[1][0] = first_paid
         challenge(name, "simultaneous stock", trace=encode(sorted(guard)))
         replies[1][0] = first_paid-1
