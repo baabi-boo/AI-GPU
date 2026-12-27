@@ -68,8 +68,9 @@ class TestColdFailureIntegrity(unittest.TestCase):
         classes.write_text(f"VM_CLASSES_FAST += {model[0]}\nVM_SUPPORT_FAST +=\nVM_CLASSES_SLOW +=\n"
                            f"VM_SUPPORT_SLOW += {model[1]}\nVM_GLOBAL_FAST += {' '.join(runtime)}\nVM_GLOBAL_SLOW +=\n")
         for name in model + runtime:
-            # Ordinary ELF files serve only as distinct, non-executed archive members.
-            (obj / (name + ".o")).write_bytes(Path("/usr/bin/true").read_bytes())
+            # Distinct, tiny relocatables. No model is built or run.
+            subprocess.run(["/usr/bin/g++", "-x", "c++", "-c", "-o", obj / (name + ".o"), "-"],
+                           input=f"int {name}() {{ return 0; }}\n".encode(), check=True)
             source = name + ".cpp"
             if name in runtime:
                 source = str(self.root / "share/verilator/include" / source)
@@ -106,7 +107,8 @@ class TestColdFailureIntegrity(unittest.TestCase):
             check(self.root, self.commands)
         archive("model", model)
         dep = obj / (MODEL + ".d")
-        for text in (f"other.o: {MODEL}.cpp", f"{MODEL}.o: elsewhere/{MODEL}.cpp"):
+        for text in (f"other.o: {MODEL}.cpp", f"{MODEL}.o: elsewhere/{MODEL}.cpp",
+                     f"{MODEL}.o: {MODEL}.cpp\nother.o: other.cpp"):
             dep.write_text(text)
             with self.assertRaisesRegex(ValueError, "dependency ownership"):
                 check(self.root, self.commands)
@@ -118,6 +120,10 @@ class TestColdFailureIntegrity(unittest.TestCase):
             check(self.root, self.commands)
         runtime_dep.write_bytes(content)
         alias = obj / (model[1] + ".o")
+        for bad in (b"\x7fELF", Path("/usr/bin/true").read_bytes(), (obj / (MODEL + ".o")).read_bytes()):
+            alias.write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, "linked object|relocatable"):
+                check(self.root, self.commands)
         alias.unlink()
         alias.hardlink_to(obj / (MODEL + ".o"))
         with self.assertRaisesRegex(ValueError, "aliased linked object"):

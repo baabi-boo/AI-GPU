@@ -149,7 +149,7 @@ def inspect_archives(directory, commands):
     include = Path(commands["verilator-version"][0]).parents[1] / "share/verilator/include"
     classes = bounded(obj / (MODEL + "_classes.mk"), 4 << 20).decode()
     expected = HOST_ROLES["split_objects"](classes, MODEL)
-    members, identities = {}, set()
+    members, contents = {}, set()
     for label in ("model", "runtime"):
         argv = commands[label + "-members"]
         with regular(directory / argv[-1]).open("rb") as archive:
@@ -161,19 +161,12 @@ def inspect_archives(directory, commands):
              "archive contents differ from retained inventory")
         for name in expected[label]:
             obj_file = regular(directory / name)
-            stat_info = obj_file.stat()
-            identity = (stat_info.st_dev, stat_info.st_ino)
             need(obj_file.parent == obj and obj_file.suffix == ".o" and name not in members
-                 and name == str(obj_file.relative_to(directory)) and identity not in identities,
-                 "invalid or aliased linked object")
-            identities.add(identity)
-            with obj_file.open("rb") as stream:
-                need(stream.read(4) == b"\x7fELF", "missing linked object: " + name)
+                 and name == str(obj_file.relative_to(directory)), "invalid linked object")
             dependency = obj_file.with_suffix(".d")
-            target, source, *_ = bounded(dependency, 4 << 20).decode().replace("\\\n", " ").split()
             unit = obj_file.with_suffix(".cpp").name
-            need(target == obj_file.name + ":" and source == (unit if label == "model" else str(include / unit)),
-                 "wrong dependency ownership: " + name)
+            source = unit if label == "model" else str(include / unit)
+            HOST_ROLES["check_split_object"](obj_file, bounded(dependency, 4 << 20).decode(), source, contents)
             members[name] = sha(dependency)
     return members
 

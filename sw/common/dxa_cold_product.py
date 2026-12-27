@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Host-side compilation roles for the experimental cold K-pair composition."""
 
+import hashlib
 from pathlib import Path
 import re
+import struct
 
 
 CPP_UNITS = (
@@ -48,3 +50,25 @@ def split_objects(text, model):
             and runtime == ["verilated", "verilated_threads"], "wrong split archive ownership")
     return {name: ["obj/" + unit + ".o" for unit in units]
             for name, units in (("model", models), ("runtime", runtime))}
+
+
+def check_split_object(path, dependency, unit, seen):
+    """Require a distinct Linux x86-64 relocatable and one rule for that exact source."""
+    with path.open("rb") as stream:
+        raw = stream.read(64)
+        _require(len(raw) == 64 and raw[:7] == b"\x7fELF\x02\x01\x01", f"missing linked object: {path.name}")
+        kind, machine, version = struct.unpack_from("<HHI", raw, 16)
+        offset, = struct.unpack_from("<Q", raw, 40)
+        size, _, count, entry, sections, names = struct.unpack_from("<6H", raw, 52)
+        _require((kind, machine, version, size, count, entry) == (1, 62, 1, 64, 0, 64)
+                 and 0 < names < sections and 64 <= offset and offset + sections * entry <= path.stat().st_size,
+                 f"expected a relocatable host object: {path.name}")
+        stream.seek(0)
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    _require(digest not in seen, f"aliased linked object: {path.name}")
+    seen.add(digest)
+    # These -MMD files have continuations, no phony targets or secondary rules.
+    rules = dependency.replace("\\\n", " ").splitlines()
+    _require(len(rules) == 1 and rules[0].count(":") == 1
+             and rules[0].split()[:2] == [path.name + ":", unit],
+             f"wrong dependency ownership: {path.name}")

@@ -308,7 +308,7 @@ def check_archives(run, build):
     require(sha(obj / (BUILDER["MODEL"] + ".h")) == build["header_sha256"], "changed model interface")
     classes = regular(obj / (BUILDER["MODEL"] + "_classes.mk"))
     expected = BUILDER["HOST_ROLES"]["split_objects"](classes.read_text(), BUILDER["MODEL"])
-    members = {}
+    members, contents = {}, set()
     for label, library in (("model", BUILDER["MODEL"] + "__ALL.a"), ("runtime", "libverilated.a")):
         archive = regular(obj / library)
         with archive.open("rb") as stream:
@@ -324,15 +324,13 @@ def check_archives(run, build):
             member = regular(run / name)
             require(member.parent == obj and member.suffix == ".o" and name not in members,
                     "foreign or duplicate thin member")
-            with member.open("rb") as stream:
-                require(stream.read(4) == b"\x7fELF", "missing linked object")
             dependency = regular(member.with_suffix(".d"))
-            target, source, *_ = dependency.read_text().replace("\\\n", " ").split()
+            require(dependency.stat().st_size <= 4 << 20, "oversized compiler dependency")
             unit = member.with_suffix(".cpp").name
             if label == "runtime":
                 ver = Path(build["commands"]["verilator-version"]["argv"][0])
                 unit = str(ver.parents[1] / "share/verilator/include" / unit)
-            require(target == member.name + ":" and source == unit, f"wrong dependency ownership: {name}")
+            BUILDER["HOST_ROLES"]["check_split_object"](member, dependency.read_text(), unit, contents)
             members[name] = sha(dependency)
     require(members == build["model_members"], "split dependency inventory differs")
 
