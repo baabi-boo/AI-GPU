@@ -137,6 +137,32 @@ class TestColdReplay(unittest.TestCase):
             with self.assertRaises(ValueError):
                 G["state_for"](self.root, self.source, False)
 
+    def test_unpinned_resume_rejects_mistyped_attempt_measurements(self):
+        # The OFF and paid plans share this prefix check. Never execute a new
+        # stage if a retained zero exit has contradictory journal evidence.
+        def make(argv, *, output, **_):
+            output.write_bytes(b"retained stream")
+            return 0, None
+
+        def inspect(folder, *_):
+            return dict(run=str(folder), cases=1, inventory=G["tree"](folder))
+
+        with mock.patch.dict(G["BUILDER"], RUN_LOGGED=make), \
+                mock.patch.dict(G, identity=lambda *_: self.source, inspect_run=inspect):
+            G["replay"](self.root, self.source, "P242", None, False)
+            path = self.root / "state.json"
+            original = G["load"](path)
+            accepted, = original["attempts"]
+            for key, value in (("elapsed_ns", True), ("elapsed_ns", 0.5), ("elapsed_ns", 0),
+                               ("start_ns", False), ("start_ns", -1), ("free_bytes", -1),
+                               ("free_bytes_after", 0.25), ("exit_code", False)):
+                with self.subTest(key=key, value=value):
+                    G["save"](path, original | dict(attempts=[accepted | {key: value}]))
+                    with self.assertRaisesRegex(ValueError, "unverified predecessor"):
+                        G["replay"](self.root, self.source, "P242", None, True)
+            G["save"](path, original)
+            G["replay"](self.root, self.source, "P242", None, True)
+
     def test_interrupted_make_resumes_and_explicit_rebuild_invalidates_descendants(self):
         # Inject an inert command and auditor to exercise only the state machine.
         calls = []

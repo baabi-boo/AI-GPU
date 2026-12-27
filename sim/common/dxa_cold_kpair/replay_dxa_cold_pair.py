@@ -973,7 +973,10 @@ def prefix(root, state, count, plan=PAID_PLAN):
         argv = stage.command(folder, source["verilator"], source["profile"], previous)
         require(attempt["stage"] == stage.name and attempt["argv"] == argv and attempt["status"] == "accepted"
                 and type(attempt["exit_code"]) is int and attempt["exit_code"] == 0
-                and attempt["elapsed_ns"] > 0 and attempt["make_sha256"] == sha(folder / "make.log"),
+                and all(type(attempt.get(key)) is int and attempt[key] >= minimum
+                        for key, minimum in (("start_ns", 1), ("elapsed_ns", 1),
+                                             ("free_bytes", 0), ("free_bytes_after", 0)))
+                and attempt["make_sha256"] == sha(folder / "make.log"),
                 f"unverified predecessor: {stage.name}")
         result = plan.inspect(folder, stage, source, previous)
         require(encode(result) == encode(attempt["result"]), f"changed artifact in {stage.name}")
