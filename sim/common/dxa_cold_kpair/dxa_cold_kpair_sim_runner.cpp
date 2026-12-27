@@ -1364,6 +1364,55 @@ void run_second_verify_alias(Tile& t,backend::PhyMedia& media,RunResult& out,std
         || t.second_result_verify_ready || t.second_result_verify_rsp_valid || t.second_result_verify_cfg_paid;
 }
 
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+// Reoffer the retired public result-row command after one stalled
+// observation. Keep VALID and identity stable through the final tail.
+void drive_failure_probe(Tile& t, RunResult& out, SecondReadFailureProbe boundary, bool held) {
+  auto& a = out.second_read_failure;
+  if (!a.replay_cycle && held && a.probe == boundary) {
+    const auto& row = *out.paid_second_result_readback;
+    t.second_result_readback_epoch = row.epoch;
+    t.second_result_readback_prepare_id = row.prepare_id;
+    t.second_result_readback_desc_id = row.desc;
+    t.second_result_readback_tag = row.tag;
+    t.second_result_readback_valid = 1;
+    a.replay_cycle = out.cycles + 1;
+    a.replay_tag = row.tag;
+  }
+}
+
+// Monitor independent public diagnostics at the edge being sampled.
+// A dropped grant is a policy veto. Only a paid lower disable can
+// demonstrate physical revocation.
+bool sample_failure_faults(const Tile& t, RunResult& out) {
+  auto& a = out.second_read_failure;
+  const auto cycle = out.cycles + 1;
+  if (t.second_tmem_replay_row_fault && t.protocol_fault && !a.row_fault_cycle) {
+    a.row_fault_cycle = cycle;
+  }
+  if (t.second_read_failure_protocol_fault && !a.owner_fault_cycle) {
+    a.owner_fault_cycle = cycle;
+  }
+  a.grant_live = t.second_dest_grant_live;
+  a.write_revoked |= t.second_result_write_close_actual_revoke;
+  a.lease_live = t.allocation_live && t.second_stock_lease_confirmed;
+  a.reuse |= t.second_tmem_retire_reuse_witness;
+  if ((a.owner_fault_cycle && !t.second_read_failure_protocol_fault) || a.write_revoked || a.reuse) {
+    return false;
+  }
+  if (!a.replay_cycle) {
+    return true;
+  }
+  const auto& row = *out.paid_second_result_readback;
+  return t.second_result_readback_valid && !t.second_result_readback_ready && !t.second_result_readback_rsp_valid
+      && t.second_result_readback_epoch == row.epoch && t.second_result_readback_prepare_id == row.prepare_id
+      && t.second_result_readback_desc_id == row.desc && t.second_result_readback_tag == row.tag
+      && !t.second_tmem_raw_access_active && t.second_read_failure_quarantined
+      && (cycle == a.replay_cycle ? !t.protocol_fault && !t.second_tmem_replay_row_fault
+                                  : t.protocol_fault && t.second_tmem_replay_row_fault);
+}
+#endif
+
 void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
                               bool inject_read,unsigned hold_cycles,std::uint32_t budget) {
     const auto& write=*out.paid_second_guarded_write;
@@ -1372,6 +1421,9 @@ void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
     constexpr std::uint8_t window_ok=0, window_media_error=5;
     std::optional<SecondGuardedVerifyReceipt> held;
     bool saw_fault=false, clean_terminal_already_visible=false;
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    const bool diagnose = t.second_read_failure_enable && inject_read;
+#endif
     out.adapter_fault|=before.window_traffic[2].committed_writes!=1 ||
         before.window_traffic[2].accepted_reads!=0 || before.window_traffic[2].paid_reads!=0 ||
         !out.second_write_phy_codeword || out.second_write_phy_beat!=second_verify_beat ||
@@ -1379,6 +1431,11 @@ void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
 
     while(out.cycles<budget && !out.adapter_fault && !out.paid_second_guarded_verify) {
         drive_second_verify(t,write,second_verify_tag,!out.second_guarded_verify_accepted);
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+        if (diagnose) {
+            drive_failure_probe(t, out, SecondReadFailureProbe::held_verify, held.has_value());
+        }
+#endif
         drive_phy(t,media); t.eval();
         const bool take=t.second_result_verify_valid && t.second_result_verify_ready;
         const bool fault=t.protocol_fault || !second_verify_scope(t,write);
@@ -1430,10 +1487,23 @@ void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
             && !report->corrected && !out.second_verify_phy_return->media_error;
         const bool protocol=no_bytes && report->status==3 && saw_fault;
         clean_terminal_already_visible|=(published || device || mismatch) && !saw_fault;
-        const bool owned=protocol || ((published || device || mismatch) && clean_terminal_already_visible);
+        bool owned=protocol || ((published || device || mismatch) && clean_terminal_already_visible);
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+        // The verifier may already have frozen its device-error packet
+        // when a separate fault first becomes visible to this observer.
+        if (diagnose && device && report->read_status == window_media_error && t.second_read_failure_quarantined
+            && t.second_read_failure_verify_owed == 1 && (t.protocol_fault || t.second_read_failure_protocol_fault)) {
+            owned = true;
+        }
+#endif
         invalid|=(report && !owned) || (held && (!report || !(*held==*report)));
         t.second_result_verify_rsp_ready=!invalid && owned && out.held_second_guarded_verify_samples>=hold_cycles;
         t.eval();
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+        if (diagnose) {
+            invalid |= !sample_failure_faults(t, out);
+        }
+#endif
         const auto pins=sample_phy(t,out);
         const bool pay=t.second_result_verify_rsp_valid && t.second_result_verify_rsp_ready;
 
@@ -1490,16 +1560,28 @@ void run_second_result_verify(Tile& t,backend::PhyMedia& media,RunResult& out,
     const auto issued=unsigned(out.second_verify_phy_request.has_value()), paid=unsigned(out.second_verify_phy_return.has_value());
     const auto& slot=after.window_traffic[2];
     const bool paid_read_error=out.second_verify_phy_return && out.second_verify_phy_return->media_error;
+    bool injected_terminal = out.paid_second_guarded_verify && out.paid_second_guarded_verify->status == 1;
+    bool fault_accounted = out.second_verify_fault_retired;
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+    if (diagnose && out.paid_second_guarded_verify && paid_read_error && t.second_read_failure_quarantined
+        && out.paid_second_guarded_verify->read_status == window_media_error && !t.second_read_failure_verify_owed) {
+        // A fault first visible after payment belongs to the independent
+        // diagnostic. Keep the earlier public receipt as originally seen.
+        fault_accounted |= t.protocol_fault;
+        injected_terminal |= out.second_verify_fault_retired && out.paid_second_guarded_verify->status == 3
+            && t.second_read_failure_protocol_fault;
+    }
+#endif
     out.adapter_fault|=!out.paid_second_guarded_verify || t.second_result_verify_ready || t.second_result_verify_rsp_valid
         || t.second_result_verify_cfg_paid || !second_verify_prior_quiet(t) || !media.idle() || issued!=paid
-        || (t.protocol_fault && !out.second_verify_fault_retired) || (!out.second_verify_fault_retired && !second_verify_scope(t,write))
+        || (t.protocol_fault && !fault_accounted) || (!fault_accounted && !second_verify_scope(t,write))
         || after.read_commands!=before.read_commands+issued || after.write_commands!=before.write_commands
         || after.paid_completions!=before.paid_completions+paid || after.committed_writes!=before.committed_writes
         || slot.accepted_reads!=issued || slot.paid_reads!=paid || slot.committed_writes!=1
         || slot.paid_errors!=unsigned(paid_read_error)
         || after.paid_injected_read_errors!=before.paid_injected_read_errors+unsigned(inject_read)
-        || (inject_read && (!out.paid_second_guarded_verify || !paid_read_error
-            || out.paid_second_guarded_verify->status!=1 || out.paid_second_guarded_verify->read_status!=window_media_error));
+        || (inject_read && (!injected_terminal || !paid_read_error
+            || out.paid_second_guarded_verify->read_status!=window_media_error));
 }
 #endif
 
@@ -1729,8 +1811,9 @@ bool second_read_error_confirmed(const RunResult& out, const backend::MediaStats
       && write && write->write_paid && !write->status && !write->write_status
       && write->destination == second_verify_addr && write->epoch == source.epoch
       && write->prepare_id == source.prepare && out.second_write_phy_codeword
-      && out.second_write_phy_beat == second_verify_beat && !out.second_verify_fault_retired
-      && verify && verify->status == 1 && verify->read_status == 5 && !verify->corrected
+      && out.second_write_phy_beat == second_verify_beat && verify
+      && (verify->status == 1 || (verify->status == 3 && out.second_verify_fault_retired))
+      && verify->read_status == 5 && !verify->corrected
       && verify->install_paid && verify->read_paid && verify->revoke_paid
       && verify->verified_bytes == 0 && verify->payload == Beat{}
       && out.second_verify_cfg_install && out.second_verify_cfg_revoke
@@ -1743,10 +1826,15 @@ bool second_read_error_confirmed(const RunResult& out, const backend::MediaStats
 }
 
 bool quarantine_quiet(const Tile& t, const SecondGuardedWriteReceipt& write) {
-  // The retained write grant and stock lease stay live. Verify their
-  // exact identity independently of the absence of data transfers.
-  return second_verify_scope(t, write) && second_verify_prior_quiet(t) && second_host_prior_quiet(t)
-      && !t.protocol_fault && !t.second_read_failure_protocol_fault && t.second_read_failure_quarantined
+  // The stock lease stays live even if the policy grant is masked.
+  // Accept that independent veto only on a faulted path. Continue to
+  // exclude every physical disable, readmission and consumer payment.
+  const bool masked = t.protocol_fault && !t.second_dest_grant_live && !t.second_dest_grant_epoch
+      && !t.second_dest_grant_base && !t.second_dest_grant_end && t.allocation_live
+      && t.second_stock_lease_confirmed && t.second_stock_lease_boot_id == write.epoch
+      && t.second_stock_lease_prepare_id == write.prepare_id;
+  return (second_verify_scope(t, write) || masked) && second_verify_prior_quiet(t) && second_host_prior_quiet(t)
+      && t.second_read_failure_quarantined
       && !t.second_read_failure_verify_owed && !t.second_result_write_close_fenced
       && !t.second_result_write_close_complete && !t.second_host_result_valid && !t.second_host_cmd_ready
       && !t.second_tmem_retire_cmd_ready && !t.second_tmem_retire_rsp_valid && !t.second_tmem_retire_fenced
@@ -1782,19 +1870,25 @@ void run_second_read_failure(Tile& t, backend::PhyMedia& media, RunResult& out, 
     drive_command(t, {});
     drive_responses(t, {});
     t.second_read_failure_rsp_ready = 0;
+    drive_failure_probe(t, out, SecondReadFailureProbe::held_failure, a.sampled.has_value());
     drive_phy(t, media);
     t.eval();
   };
   while (out.cycles < budget && !out.adapter_fault && !a.paid && (!deny || a.held < denial_limit)) {
     drive();
     const auto r = failure_payload(t);
+    // The packet reports ownership at publication. A later independent
+    // fault is visible on a separate sticky output and cannot edit it.
+    const bool clean = r.data_fenced && r.write_grant_live && r.ownership_known && !r.cleanup_fault;
+    const bool damaged = r.cleanup_fault && t.second_read_failure_protocol_fault
+        && (!r.ownership_known || (r.write_grant_live && r.data_fenced));
     const bool exact = t.second_read_failure_rsp_valid && r.epoch == v.epoch && r.prepare_id == v.prepare_id
         && r.source_tag == s.source_tag && r.desc == v.desc && r.write_tag == v.write_tag
         && r.read_tag == v.read_tag && r.destination == v.destination && r.op == 0
         && r.read_status == v.read_status && r.installed == s.raw_installed && r.revoked == s.raw_revoked
         && r.cfg_owed == s.cfg_pending && r.guard_owed == s.guard_pending && r.verify_owed == 0
-        && r.data_fenced && r.read_revoked && r.write_grant_live && !r.host_visible && r.tmem_live
-        && !r.reuse && r.reset_required && r.ownership_known && !r.cleanup_fault;
+        && r.read_revoked && !r.host_visible && r.tmem_live && !r.reuse && r.reset_required
+        && (damaged || (clean && (a.sampled || !t.second_read_failure_protocol_fault)));
     if (!exact || !quarantine_quiet(t, w) || (a.sampled && !(*a.sampled == r))) {
       out.adapter_fault = true;
       break;
@@ -1802,7 +1896,8 @@ void run_second_read_failure(Tile& t, backend::PhyMedia& media, RunResult& out, 
     t.second_read_failure_rsp_ready = !deny && a.held >= hold;
     t.eval();
     const bool pay = t.second_read_failure_rsp_valid && t.second_read_failure_rsp_ready;
-    if (!t.second_read_failure_rsp_valid || !(failure_payload(t) == r) || !quarantine_quiet(t, w)) {
+    if (!t.second_read_failure_rsp_valid || !(failure_payload(t) == r) || !quarantine_quiet(t, w)
+        || !sample_failure_faults(t, out)) {
       out.adapter_fault = true;
       break;
     }
@@ -1823,7 +1918,7 @@ void run_second_read_failure(Tile& t, backend::PhyMedia& media, RunResult& out, 
     // Keep the consumer ready to expose any duplicate, even a one-edge pulse.
     t.second_read_failure_rsp_ready = 1;
     t.eval();
-    if (t.second_read_failure_rsp_valid || !quarantine_quiet(t, w)) {
+    if (t.second_read_failure_rsp_valid || !quarantine_quiet(t, w) || !sample_failure_faults(t, out)) {
       out.adapter_fault = true;
       break;
     }
@@ -1835,12 +1930,23 @@ void run_second_read_failure(Tile& t, backend::PhyMedia& media, RunResult& out, 
   a.timed_out = !out.adapter_fault && ((!a.paid && (out.cycles >= budget || (deny && a.held == denial_limit)))
       || (a.paid && a.quiet_tail_samples != tail && out.cycles >= budget));
   out.adapter_fault |= !quarantine_quiet(t, w) || !media.idle()
+      || ((out.second_verify_fault_retired || t.protocol_fault) && !a.owner_fault_cycle)
+      || bool(a.owner_fault_cycle) != bool(t.second_read_failure_protocol_fault)
       || after.read_commands != before.read_commands || after.write_commands != before.write_commands
       || after.paid_completions != before.paid_completions || after.committed_writes != before.committed_writes
       || !a.sampled || a.offer_cycle != a.verify_cycle + 1
       || (a.paid && (deny || a.held != hold || a.paid_cycle != a.offer_cycle + hold
           || t.second_read_failure_rsp_valid || a.quiet_tail_samples != tail))
       || (!a.paid && (!a.timed_out || !t.second_read_failure_rsp_valid || !(failure_payload(t) == *a.sampled)));
+  if (a.probe != SecondReadFailureProbe::none) {
+    const bool early = a.probe == SecondReadFailureProbe::held_verify;
+    const auto first_stall = early ? a.verify_cycle - hold : a.offer_cycle;
+    out.adapter_fault |= !a.paid || !a.sampled || a.replay_cycle != first_stall + 1
+        || a.row_fault_cycle != a.replay_cycle + 1 || a.owner_fault_cycle != a.row_fault_cycle + 1
+        || a.sampled->cleanup_fault != early || a.sampled->ownership_known == early
+        || a.sampled->write_grant_live == early || out.second_verify_fault_retired != early
+        || a.grant_live || a.write_revoked || !a.lease_live || a.reuse;
+  }
 }
 #endif
 
@@ -2228,6 +2334,15 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     if (second && second->deny_read_failure
         && (!second->read_failure || scenario != MediaScenario::fail_second_destination_read)) {
         return out;
+    }
+    if (second && second->read_failure_probe != SecondReadFailureProbe::none) {
+        if (!second->read_failure || second->deny_read_failure || hold_cycles < 3
+            || scenario != MediaScenario::fail_second_destination_read
+            || (second->read_failure_probe != SecondReadFailureProbe::held_verify
+                && second->read_failure_probe != SecondReadFailureProbe::held_failure)) {
+            return out;
+        }
+        out.second_read_failure.probe = second->read_failure_probe;
     }
 #endif
 #ifdef AIGPU_DXA_SECOND_SOURCE_WINDOWS
@@ -2767,6 +2882,9 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.timed_out |= out.second_read_failure.timed_out;
     out.undrained |= out.second_read_failure.timed_out || t.second_read_failure_rsp_valid
         || t.second_read_failure_verify_owed;
+    if (out.second_read_failure.owner_fault_cycle) {
+        out.outcome = Outcome::protocol_fault;
+    }
 #endif
     if(out.adapter_fault || (out.outcome==Outcome::complete &&
        (!out.write_closed || out.undrained ||

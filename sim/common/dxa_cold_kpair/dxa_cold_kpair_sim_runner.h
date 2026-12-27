@@ -39,6 +39,9 @@ struct LeaseRetireReceipt {
     std::uint32_t prepare_id, epoch;
     std::uint8_t descriptor, status, stock_seen;
 };
+#ifdef AIGPU_DXA_SECOND_READ_FAILURE
+enum class SecondReadFailureProbe { none, held_verify, held_failure };
+#endif
 
 struct SecondImportCase {
     const std::uint8_t* bytes=nullptr;
@@ -60,6 +63,7 @@ struct SecondImportCase {
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
     bool read_failure = false;
     bool deny_read_failure = false;
+    SecondReadFailureProbe read_failure_probe = SecondReadFailureProbe::none;
 #endif
 };
 struct SecondImportReceipt {
@@ -179,6 +183,10 @@ struct SecondReadFailureAudit {
   std::uint32_t verify_cycle = 0, offer_cycle = 0, paid_cycle = 0;
   unsigned held = 0, quiet_tail_samples = 0;
   bool paid = false, timed_out = false;
+  SecondReadFailureProbe probe = SecondReadFailureProbe::none;
+  std::uint32_t replay_cycle = 0, row_fault_cycle = 0, owner_fault_cycle = 0;
+  std::uint8_t replay_tag = 0;
+  bool grant_live = false, write_revoked = false, lease_live = false, reuse = false;
 };
 #endif
 struct SecondGuardedWriteCloseReceipt {

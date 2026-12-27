@@ -210,6 +210,8 @@ def inspect_build(binary, record, ident, active):
 
 REPORT = "--second-read-failure"
 DENY = "--second-read-failure-deny-control"
+COLLATERAL = "--second-read-failure-collateral-control"
+LATE = "--second-read-failure-held-fault-control"
 INJECT = "--fail-second-result-read"
 WINDOWS = "--second-source-windows"
 FRAME = "--framed-results"
@@ -448,8 +450,8 @@ def audit_pair(result, first_gz, second_gz, failed):
     return dict(total=total, result_sha256=digests, source=source, verify=verify, phy=phy)
 
 
-def terminal(before, after, denied):
-    """Only a separate diagnostic and the corresponding SIM fields can differ."""
+def terminal(before, after, denied, fault=None):
+    """Predict the entire stream, including the exact edge at which any extra fault appears."""
     legacy = events(before)
     total = legacy["SIM"]
     verify = legacy["SECOND_RESULT_VERIFY"]
@@ -475,27 +477,45 @@ def terminal(before, after, denied):
 
     expected = before.splitlines(keepends=True)
     need(expected[0].startswith(PREFIX + b"SIM ") and TERMINAL not in legacy, "bad legacy baseline")
+    extra = {}
+    if fault is not None:
+        need(not denied and fault in ("collateral", "late_fault"), "invalid independent fault case")
+        late = fault == "late_fault"
+        first_stall = cycle + 1 if late else cycle - number(verify["held"])
+        replay = first_stall + 1
+        extra = dict(replay_cycle=replay, replay_tag=number(legacy["SECOND_RESULT_READBACK"]["tag"]),
+                     row_fault_cycle=replay + 1, owner_fault_cycle=replay + 2, late=int(late),
+                     write_grant_live=0, write_revoked=0, tmem_live=1, reuse=0)
+        total["outcome"] = "protocol_fault"
+        if not late:
+            values.update(write_grant_live=0, ownership_known=0, cleanup_fault=1)
+            verify["fault_retired"] = "1"
+            expected[list(legacy).index("SECOND_RESULT_VERIFY")] = line("SECOND_RESULT_VERIFY", verify)
     expected[0] = line("SIM", total)
     position = list(legacy).index("SECOND_SOURCE_PHY") + 1
     expected.insert(position, line(TERMINAL, values))
+    if extra:
+        expected.insert(position + 1, line(TERMINAL + "_FAULT", extra))
     need(after == b"".join(expected), "diagnostic or inherited trace does not match the paid failure")
-    return values
+    return dict(terminal=values, fault=extra) if extra else values
 
 
-def tamper_controls(before, after, evidence):
+def tamper_controls(before, after, evidence, fault=None):
     """Each substitution is an in-memory checker control, never an RTL execution."""
-    original = next(row for row in after.splitlines(keepends=True) if row.startswith(PREFIX + TERMINAL.encode()))
+    name = TERMINAL + ("_FAULT" if fault else "")
+    original = next(row for row in after.splitlines(keepends=True) if row.startswith(PREFIX + name.encode() + b" "))
     changes = dict(missing=b"", duplicate=original * 2)
-    for key in ("epoch", "prepare_id", "source_tag", "write_tag", "read_tag", "dst", "read_status",
-                "revoked", "verify_owed", "reuse", "reset_required", "ownership_known", "offer_cycle",
-                "paid_cycle", "held", "paid", "timeout", "quiet_tail_samples"):
+    keys = ("epoch", "prepare_id", "source_tag", "write_tag", "read_tag", "dst", "read_status",
+            "revoked", "verify_owed", "reuse", "reset_required", "ownership_known", "offer_cycle",
+            "paid_cycle", "held", "paid", "timeout", "quiet_tail_samples")
+    for key in (evidence if fault else keys):
         value = evidence[key]
         change = value ^ (128 if key.endswith("_tag") else 1)
         changes[key] = original.replace(f" {key}={value}".encode(), f" {key}={change}".encode())
     for key, substitute in changes.items():
         need(original != substitute, "inactive evidence mutation")
         try:
-            terminal(before, after.replace(original, substitute), False)
+            terminal(before, after.replace(original, substitute), False, fault)
         except ValueError as exc:
             need(str(exc) == "diagnostic or inherited trace does not match the paid failure", "wrong refusal")
         else:
@@ -549,6 +569,14 @@ def exercise(run, name, on, off, first, second, predecessor=None):
             prefixes = tuple(PREFIX + key.encode() + b" " for key in optional)
             want = b"".join(row for row in observed[1].splitlines(keepends=True) if not row.startswith(prefixes))
             need(compact == (observed[0], want), "compact CLI changed result or non-audit behavior")
+    if predecessor is not None:
+        argv, _ = cases[failure]
+        for label, flag in (("collateral", COLLATERAL), ("late_fault", LATE)):
+            choice = [str(on), *argv[1:-1], REPORT, flag, argv[-1]]
+            _, observed = run(name + "_" + label, choice, 1)
+            checks[label] = terminal(raw[failure][1], observed, False, label)
+            checks[label]["rejected_trace_mutations"] = tamper_controls(
+                raw[failure][1], observed, checks[label]["fault"], label)
     return checks
 
 
@@ -557,6 +585,7 @@ def refuse(run, on, off, first, second):
     missing = b"second read failure reporting requires paired source windows and framed results\n"
     pairing = b"second source windows build requires --second-source-windows with --second-gzip-input\n"
     denial = b"denial control requires the paired failure report and injected second read error\n"
+    fault = b"fault control requires the paired failure report, injected second read error and enabled consumer\n"
     for label, exe, other, mode, flags, expected in (
         ("off_report", off, second, FRAME, [WINDOWS, REPORT, INJECT], usage),
         ("off_control", off, second, FRAME, [WINDOWS, DENY], usage),
@@ -566,6 +595,8 @@ def refuse(run, on, off, first, second):
         ("needs_injection", on, second, FRAME, [WINDOWS, REPORT, DENY], denial),
         ("needs_report", on, second, FRAME, [WINDOWS, INJECT, DENY], denial),
         ("duplicate", on, second, FRAME, [WINDOWS, REPORT, REPORT], usage),
+        ("collateral_without_injection", on, second, FRAME, [WINDOWS, REPORT, COLLATERAL], fault),
+        ("late_with_deny", on, second, FRAME, [WINDOWS, REPORT, INJECT, DENY, LATE], fault),
     ):
         got = run("invalid_" + label, command(exe, first, other, mode, flags), 1)
         need(got == (b"", expected), label + ": unexpected startup refusal")
@@ -619,6 +650,7 @@ def collect(on, off, out, bound, saved=None):
             paths.append(path)
         results[name] = exercise(run, name, on, off, *paths, original if name == "prior" else None)
     refuse(run, on, off, *paths)
+    need(len(cases) == 45 and len(inputs) == 6, "incomplete P247 case inventory")
     need(len(set(inputs.values())) == 6, "fresh gzip vectors must differ from one another and the originals")
     need(all(sha(out / name) == want for name, want in inputs.items()), "fixture changed")
     need(all(sha(out / (case + suffix)) == row[key] for case, row in cases.items()

@@ -87,6 +87,15 @@ void emit_second_read_failure(const sim::SecondReadFailureAudit& audit) {
                unsigned(r.cleanup_fault), unsigned(audit.verify_cycle), unsigned(audit.offer_cycle),
                unsigned(audit.paid_cycle), audit.held, unsigned(audit.paid), unsigned(audit.timed_out),
                audit.quiet_tail_samples);
+  if (audit.owner_fault_cycle || r.cleanup_fault) {
+    std::fprintf(stderr, "DXA_COLD_KPAIR_SECOND_READ_FAILURE_FAULT replay_cycle=%u replay_tag=%u "
+                 "row_fault_cycle=%u owner_fault_cycle=%u late=%u write_grant_live=%u write_revoked=%u "
+                 "tmem_live=%u reuse=%u\n",
+                 unsigned(audit.replay_cycle), unsigned(audit.replay_tag), unsigned(audit.row_fault_cycle),
+                 unsigned(audit.owner_fault_cycle), unsigned(!r.cleanup_fault && audit.owner_fault_cycle),
+                 unsigned(audit.grant_live), unsigned(audit.write_revoked),
+                 unsigned(audit.lease_live), unsigned(audit.reuse));
+  }
 }
 #endif
 } // namespace
@@ -103,6 +112,7 @@ int main(int argc,char** argv) {
     [[maybe_unused]] bool second_source_windows=false;
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
     bool read_failure = false, deny_read_failure = false;
+    auto read_failure_probe = sim::SecondReadFailureProbe::none;
 #endif
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
@@ -126,6 +136,16 @@ int main(int argc,char** argv) {
         if (!deny_read_failure && std::strcmp(token, "--second-read-failure-deny-control") == 0) {
             deny_read_failure = true;
             continue;
+        }
+        if (read_failure_probe == sim::SecondReadFailureProbe::none) {
+            if (std::strcmp(token, "--second-read-failure-collateral-control") == 0) {
+                read_failure_probe = sim::SecondReadFailureProbe::held_verify;
+                continue;
+            }
+            if (std::strcmp(token, "--second-read-failure-held-fault-control") == 0) {
+                read_failure_probe = sim::SecondReadFailureProbe::held_failure;
+                continue;
+            }
         }
 #endif
 #ifdef AIGPU_DXA_SECOND_IMPORT
@@ -332,6 +352,11 @@ int main(int argc,char** argv) {
         std::fputs("denial control requires the paired failure report and injected second read error\n", stderr);
         return 1;
     }
+    if (read_failure_probe != sim::SecondReadFailureProbe::none
+        && (!read_failure || !inject_second_read || deny_read_failure)) {
+        std::fputs("fault control requires the paired failure report, injected second read error and enabled consumer\n", stderr);
+        return 1;
+    }
 #endif
     std::ifstream in(argv[i],std::ios::binary);
     std::array<std::uint8_t,max_frame_bytes+1> frame{};
@@ -389,6 +414,7 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
         second->read_failure = read_failure;
         second->deny_read_failure = deny_read_failure;
+        second->read_failure_probe = read_failure_probe;
 #endif
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
