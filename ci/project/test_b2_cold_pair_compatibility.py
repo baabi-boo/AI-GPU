@@ -28,6 +28,22 @@ class TestCompatibility(unittest.TestCase):
         self.references = OFF["REFERENCE"]["references"]()
         self.plan = OFF["off_plan"](self.references)
 
+    def test_registered_dot_input_pins_match_product_roster(self):
+        proof = runpy.run_path(str(ROOT / "hw/dv/hbm_de/registered_int8/prove.py"))
+        roster = proof["ROSTER"]
+        paths = [roster, proof["PKG"], proof["DUT"], *proof["HEADERS"]]
+        files = {str(path): proof["digest"](ROOT / path) for path in paths}
+        check = proof["check_registered_inputs"]
+        check(ROOT, files)
+        guide = (ROOT / "docs/designs/dxa_registered_int8_dot.md").read_text()
+        self.assertIn(files[str(roster)], guide)
+        for path in paths:
+            with self.subTest(path=path):
+                changed = files | {str(path): "0" * 64}
+                reason = "unsupported cold K-pair product roster" if path == roster else "unexpected registered leaf inputs"
+                with self.assertRaisesRegex(ValueError, reason):
+                    check(ROOT, changed)
+
     def test_original_named_targets_and_proof_sizes(self):
         self.assertEqual([s.number for s in self.plan.stages],
                          [219, 224, 227, 228, 230, 231, 235, 236, 237, 238, 239, 240, 241])

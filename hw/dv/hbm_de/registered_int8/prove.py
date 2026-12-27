@@ -76,15 +76,19 @@ def snapshot(root, paths):
     return dict(root=str(root), head=head, tree=tree, files_sha256=files)
 
 
+def check_registered_inputs(root, files):
+    require(files[str(ROSTER)] == "98601f9047ffe8e12a3926c090f524a087bff8d205f33bcfa46606397c8a80fd",
+            "unsupported cold K-pair product roster")
+    roles = dict(json.loads((root / ROSTER).read_bytes()))
+    require(all(files[str(p)] == roles[str(p)] for p in (PKG, DUT))
+            and all(files[str(p)] == h for p, h in HEADERS.items()), "unexpected registered leaf inputs")
+
+
 def identity(args):
     driver = snapshot(ROOT, [HERE / "prove.py", HERE / "obligations.py", SUPERVISOR])
     source = snapshot(args.source, [ROSTER, PKG, DUT, *HEADERS])
     files = source["files_sha256"]
-    require(files[str(ROSTER)] == "33225033a6b5e7cc8d5cdd8650278791a21784a104186ea7dbbe11e87afb2ca0",
-            "unsupported cold K-pair product roster")
-    roles = dict(json.loads((args.source / ROSTER).read_bytes()))
-    require(all(files[str(p)] == roles[str(p)] for p in (PKG, DUT))
-            and all(files[str(p)] == h for p, h in HEADERS.items()), "unexpected registered leaf inputs")
+    check_registered_inputs(args.source, files)
     tools = {}
     for name, path in (("yosys", args.yosys), ("z3", args.z3), ("strace", args.strace)):
         h = digest(path)

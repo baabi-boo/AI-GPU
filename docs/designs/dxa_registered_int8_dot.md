@@ -87,7 +87,7 @@ to check actual matrix outputs and transaction records.
 ## Obtain the pinned executables
 
 The proof checks the product roster with SHA-256
-`33225033a6b5e7cc8d5cdd8650278791a21784a104186ea7dbbe11e87afb2ca0`.
+`98601f9047ffe8e12a3926c090f524a087bff8d205f33bcfa46606397c8a80fd`.
 It uses Yosys 0.69 with built-in Slang, Z3 4.13.3 and strace 6.13.
 The trace checks actual input files because this Slang frontend omits
 them from the Yosys dependency export. No system installation is needed.
