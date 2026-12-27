@@ -46,6 +46,39 @@ class TestColdFailureIntegrity(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "file driver close ACK"):
                 check(summary | {"ack": ack}, rows, failed=False, cycles=cycles)
 
+    def test_guard_slots_and_serializer_bound_the_trace(self):
+        check = CHECK["PREV"]["exact_guard"]
+        # The last seven bytes of beat 10 require three fragments. All
+        # three still target beat 10. Permit a reply on one port with
+        # an admission on the other, and cross-beat reply inversion.
+        beats = [9]*8 + [10]*10
+        issued = [103+24*i for i in range(18)]
+        paid = [c+24 for c in issued]
+        paid[7:9] = [311, 310]
+        tags = [130, 129, 132, 131, 134, 133, 136, 135, 138, 137,
+                140, 139, 142, 141, 144, 143, 146, 145]
+        last = paid[-1]+3
+        def replay(takes=issued, responses=paid, addresses=beats, tokens=tags, end=last):
+            rows = []
+            for i, (req, rsp, beat, tag) in enumerate(zip(takes, responses, addresses, tokens, strict=True)):
+                rows.extend([(req, i%2, 0, tag, beat), (rsp, i%2, 1, tag, 0)])
+            current = [set(tokens[0::2]), set(tokens[1::2])]
+            return check(sorted(rows), [{208}, {208}], current, [33, 65, 28, 124], 95, last+4, last+9,
+                         consume=100, last_byte=end, size=127)
+
+        self.assertEqual(replay(), (103, {9, 10}))
+        for error, change in [
+                ("before slot", dict(takes=[102]+issued[1:])),
+                ("multiple admissions", dict(takes=[103, 103]+issued[2:])),
+                ("lane edge", dict(takes=issued[:2]+[paid[0]]+issued[3:])),
+                ("before slot", dict(takes=issued[:2]+[paid[0]+4]+issued[3:])),
+                ("ordered retirement", dict(responses=paid[:7]+[315]+paid[8:])),
+                ("last byte", dict(end=last-1)),
+                ("beat sequence", dict(addresses=[10]+beats[1:])),
+                ("parity class", dict(tokens=tags[:-1]+[147]))]:
+            with self.subTest(error=error, change=change), self.assertRaisesRegex(ValueError, error):
+                replay(**change)
+
     def test_exact_tool_inputs_and_version(self):
         table = CHECK["HOST_ROLES"]
         self.ver.parent.mkdir()

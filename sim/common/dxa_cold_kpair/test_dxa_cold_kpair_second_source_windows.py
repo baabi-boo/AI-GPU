@@ -213,30 +213,68 @@ def exact_cfg(rows):
     return (min(p[0][0] for p in pairs),max(p[1][0] for p in pairs),
             min(p[2][0] for p in pairs),max(p[3][0] for p in pairs),classes)
 
-def exact_guard(trace,retired,current,cfg_classes,install_paid,feeder_terminal,revoke_taken):
-    """Keep same-lane full-tag obligations separate from CFG and retired class data."""
+def exact_guard(trace,retired,current,cfg_classes,install_paid,feeder_terminal,revoke_taken,
+                *,consume,last_byte,size):
+    """Reconstruct the file driver's paid READs from the actual second member."""
+    need(install_paid<consume<last_byte<feeder_terminal<revoke_taken and 0<size<=161,
+         "invalid paid source interval or extent")
+    # Aligned 0x240 base. Full eight-byte requests span eight positions per
+    # beat. Each set bit in the 4/2/1-byte remainder needs one final request.
+    words,tail=divmod(size,8)
+    widths=[8]*words+[n for n in (4,2,1) if tail&n]
+    expected=[9+i//8 for i in range(words)]+[9+words//8]*tail.bit_count()
+    need(len(trace)==2*len(expected),"incomplete source Guard request/response population")
+    # The driver emits lane 0 before lane 1 on the same tick. Distinct
+    # lanes can respond independently. The stock Guard admits one request.
+    need(all(a[:2]<b[:2] for a,b in zip(trace,trace[1:])),
+         "repeated or unordered source Guard lane edge")
+    need(retired==[{0xd0},{0xd0}],"missing or changed first export reader tags")
+    reserved={tag&127 for tags in retired for tag in tags}|set(cfg_classes)
+    available=[iter([128+c for c in range(start,128,2) if c not in reserved])
+               for start in (2,1)]
+    requests=[[],[]]
+    issued=[[],[]]
+    paid=[[],[]]
     seen=[set(),set()]
     pending=[None,None]
     takes=[]
     beats=set()
-    previous=[0,0]
     for cycle,lane,kind,tag,beat in trace:
         need(lane in (0,1) and kind in (0,1) and tag<256,"invalid actual source Guard tuple")
+        need(consume<cycle<=last_byte,"source Guard activity outside the consumed byte stream")
         if kind==0:
-            need(install_paid<cycle<feeder_terminal<revoke_taken and beat in (9,10,11) and pending[lane] is None
-                 and tag>=128 and (tag&1)==lane and (tag&127)>previous[lane]
-                 and tag not in seen[lane] and (tag&127) not in cfg_classes
-                 and all((tag&127)!=(old&127) for old in retired[lane]),"active source Guard tag/beat or window lifetime conflict")
+            need(not takes or takes[-1]<cycle,"multiple admissions on a single stock Guard edge")
+            need(pending[lane] is None and tag==next(available[lane],None),
+                 "source Guard tag is not the next free parity class or lane is busy")
+            requests[lane].append(beat)
+            issued[lane].append(cycle)
             pending[lane]=(tag,cycle)
             seen[lane].add(tag)
-            previous[lane]=tag&127
             takes.append(cycle)
             beats.add(beat)
         else:
             need(beat==0 and pending[lane] is not None and pending[lane][0]==tag and pending[lane][1]<cycle<feeder_terminal,
                  "foreign raw response cannot settle the same lane's previously accepted debt")
+            paid[lane].append(cycle)
             pending[lane]=None
     need(all(seen) and pending==[None,None] and seen==current,"source masks are not the complete actual Guard ledger")
+    # Allocation alternates. Backpressure can change inter-lane timing.
+    need(requests==[expected[::2],expected[1::2]],"wrong per-lane source Guard beat sequence")
+    # The guarded window registers a response, then the reader enters
+    # RETIRE. Only the descriptor head can load the byte serializer. It
+    # cannot be replaced before its last byte, even with no stalls.
+    retired_at=[]
+    available_at=0
+    for i,width in enumerate(widths):
+        lane=i%2
+        take=issued[lane][i//2]
+        # Allocation, child request and window offer are separate edges.
+        need(take>=consume+3+i and (i<2 or take>=retired_at[i-2]+3),
+             "source Guard request before slot allocation or ordered retirement")
+        pop=max(paid[lane][i//2]+2,available_at)
+        retired_at.append(pop)
+        available_at=pop+width
+    need(last_byte>=available_at,"source Guard payments cannot supply the last byte in time")
     return min(takes),beats
 
 def ledger(hex_text):
@@ -309,7 +347,8 @@ def clean_evidence(stderr,source_bytes,exact_stock_trace):
     need(not (set(classes)&{tag&127 for tags in retired for tag in tags}),"native CFG aliases the real prior source tags")
     feed=found["_FEED"]
     last,terminal=(number(feed[k]) for k in ("last_cycle","terminal_cycle"))
-    first_guard,beats=exact_guard(trace_rows(q,5),retired,current,classes,installed,terminal,revoke)
+    first_guard,beats=exact_guard(trace_rows(q,5),retired,current,classes,installed,terminal,revoke,
+                                  consume=s["consume"],last_byte=last,size=len(source_bytes))
     need(beats==set(range(9,9+(len(source_bytes)+63)//64)),"actual native source beats do not cover the exact requested span")
     need(feed_bytes(feed,source_bytes)==source_bytes and number(feed["terminal_bytes"])==len(source_bytes)
          and number(feed["terminal_status"])==number(feed["terminal_corrected"])==0
@@ -366,7 +405,8 @@ def read_media_evidence(stderr,source_bytes):
     current=[ledger(q["current"+str(i)]) for i in (0,1)]
     need(any(retired) and not (set(classes)&{tag&127 for tags in retired for tag in tags}),
          "missing or conflicting earlier source tags")
-    _,beats=exact_guard(trace_rows(q,5),retired,current,classes,max(paid),terminal,1<<64)
+    _,beats=exact_guard(trace_rows(q,5),retired,current,classes,max(paid),terminal,1<<64,
+                        consume=s["consume"],last_byte=last,size=len(source_bytes))
     need(beats==set(range(9,9+(len(source_bytes)+63)//64)),"actual native source beats do not cover the exact requested span")
     t=older_record(stderr,"SECOND_TMEM_STOCK")
     retire=older_record(stderr,"SECOND_TMEM_LEASE_RETIRE")

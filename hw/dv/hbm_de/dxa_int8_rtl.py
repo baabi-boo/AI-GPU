@@ -443,6 +443,18 @@ def _mutations(path, profile, failed):
             challenge("SIM", "source close", "stretched quiet tail", cycles=int(records["SIM"]["cycles"])+1)
         name = "SECOND_SOURCE_GUARD"
         guard = rows(name)
+        # The first two stock requests occupy different slots, but share
+        # one admission port. Preserve both debts and both full tags.
+        need([r[1:3] for r in guard[:2]] == [[0, 0], [1, 0]], "unexpected initial Guard traffic")
+        guard[1][0] = guard[0][0]
+        challenge(name, "multiple requests admitted", trace=encode(guard))
+        guard = rows(name)
+        guard[0][0] = int(records["SECOND_SOURCE"]["consume"]) + 2
+        challenge(name, "early source slot allocation", trace=encode(guard))
+        guard = rows(name)
+        guard[-1][0] = int(records["SECOND_SOURCE_FEED"]["last_cycle"])
+        challenge(name, "last byte precedes", trace=encode(guard))
+        guard = rows(name)
         even = [r for r in guard if r[1] == 0]
         even[2][0] = even[1][0]  # Same edge as the preceding lane-zero response.
         challenge(name, "duplicate lane edge", trace=encode(sorted(guard)))

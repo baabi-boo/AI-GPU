@@ -239,25 +239,46 @@ def _guard(event, classes, source, last, beats, size):
     seen = [0, 0]
     pending = [None, None]
     requests = [[], []]
+    last_admission = 0
+    admissions, payments = {}, {}
     for cycle, lane, response, tag, beat in _trace(event, 5):
         require(lane in (0, 1) and 128 <= tag < 256 and tag & 1 == lane
                 and source["consume"] < cycle <= last, "invalid source transfer or lifetime")
         if response == 0:
+            require(cycle > last_admission, "multiple requests admitted by the stock Guard on one edge")
+            last_admission = cycle
             require(pending[lane] is None and tag == next(available[lane], None),
                     "unexpected source Guard tag or overlap")
-            pending[lane] = (tag, cycle)
+            position = 2 * len(requests[lane]) + lane
+            admissions[position] = cycle
+            pending[lane] = (tag, cycle, position)
             seen[lane] |= 1 << tag
             requests[lane].append(beat)
         else:
             debt = pending[lane]
             require(response == 1 and beat == 0 and debt and tag == debt[0] and cycle > debt[1],
                     "unmatched source Guard payment")
+            payments[debt[2]] = cycle
             pending[lane] = None
     # The fresh two-slot reader starts at lane zero and alternates allocation.
     # Guard backpressure may change inter-lane order, never order within a lane.
     require(requests == [beats[::2], beats[1::2]] and pending == [None, None]
             and all(event[f"current{i}"] == f"{x:064x}" for i, x in enumerate(seen)),
             "unsettled source Guard ledger or incorrect lane beats")
+    # Use descriptor order, even if physical replies across slots arrive
+    # out of order. Two registers precede the serializer. The same slot
+    # can next reach the Guard three edges after the serializer loads.
+    reusable = [0, 0]
+    end = 0
+    for i in range(len(beats)):
+        require(admissions[i] >= max(reusable[i % 2], source["consume"] + 3 + i),
+                "early source slot allocation or reuse")
+        start = max(end, payments[i] + 2)
+        reusable[i % 2] = start + 3
+        width = next(w for w in (8, 4, 2, 1) if w <= size)
+        end = start + width
+        size -= width
+    require(end <= last, "last byte precedes Guard serialization")
 
 
 def _windows(e, failed, member, stock, cycles):
