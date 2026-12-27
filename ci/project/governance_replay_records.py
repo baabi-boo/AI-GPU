@@ -38,6 +38,16 @@ print(json.dumps({
 }))
 """
 
+# Replay is an independent inert reader. Keep the release and expected proof
+# grammar here so it never loads the producer or its live filesystem helpers.
+_YOSYS_READ = "read_slang --top governance_slang governance-slang.sv; prep -top governance_slang; flatten; "
+_YOSYS_PROVE = ("read_verilog -lib +/simcells.v; design -reset; " + _YOSYS_READ +
+                "chformal -lower; select -assert-count 1 t:$assert; select -assert-count 1 t:$cover; "
+                "chformal -cover -remove; check -assert; sat -verify -prove-asserts")
+_YOSYS_REJECT = (_YOSYS_READ + "chformal -assert -remove; chformal -lower; "
+                 "select -assert-count 1 t:$cover; select -assert-any t:$assert")
+_YOSYS_VERSION = "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 11.4.0)"
+
 
 def _require(condition, message):
     if not condition:
@@ -259,6 +269,11 @@ def _commands(report, output, tools, bootstrap):
         ("cxx17-ubsan-run", [build + "/probe"]),
         ("ubsan-rejection", [build + "/probe", "overflow"]),
     ]
+    if report["schema_version"] == 2:
+        yosys = report["environment"]["W15_TEST_YOSYS"]
+        expected.extend([("yosys-version", [yosys, "-V"]),
+                         ("yosys-prove", [yosys, "-Q", "-T", "-p", _YOSYS_PROVE]),
+                         ("yosys-no-assert", [yosys, "-q", "-p", _YOSYS_REJECT])])
     commands = report["commands"]
     _require(type(commands) is list and len(commands) == len(expected), "preparation command inventory is incomplete")
     rows = {}
@@ -272,8 +287,9 @@ def _commands(report, output, tools, bootstrap):
                else report["environment"])
         _same(row["environment"], env, "preparation command environment: " + name)
         _require(row["timed_out"] is False, "preparation command timed out: " + name)
-        _integer(row["returncode"], "preparation returncode", minimum=1 if name == "ubsan-rejection" else 0,
-                 maximum=255 if name == "ubsan-rejection" else 0)
+        rejection = name in ("ubsan-rejection", "yosys-no-assert")
+        _integer(row["returncode"], "preparation returncode", minimum=int(rejection),
+                 maximum=255 if name == "ubsan-rejection" else int(rejection))
         for key in ("stdout", "stderr"):
             # Replacement decoding can expand each original byte to three UTF-8 bytes.
             _string(row[key], "preparation command " + key, maximum=3 * MAX_ENVIRONMENT_BYTES, empty=True)
@@ -292,13 +308,29 @@ def _commands(report, output, tools, bootstrap):
              and rows["cxx17-ubsan-run"]["stderr"] == "", "C++17/thread/UBSan probe output differs")
     _require("runtime error: signed integer overflow" in rows["ubsan-rejection"]["stderr"],
              "UBSan rejection lacks the required diagnostic")
+    if report["schema_version"] == 2:
+        version, proof, rejection = (rows[name] for name in ("yosys-version", "yosys-prove", "yosys-no-assert"))
+        _require(version["stdout"] == _YOSYS_VERSION + "\n" and not version["stderr"],
+                 "Yosys version output differs")
+        resource = str(PurePosixPath(yosys).parent / "../share/yosys/simcells.v")
+        _require(not proof["stderr"] and proof["stdout"].count("SAT proof finished") == 1
+                 and "ERROR:" not in proof["stdout"] and all(marker in proof["stdout"] for marker in (
+            "Executing Verilog-2005 frontend: " + resource + "\n",
+            "Executing SLANG frontend.", "Build succeeded: 0 errors, 0 warnings",
+            "Found and reported 0 problems.", "Import proof for assert:",
+            "SAT proof finished - no model found: SUCCESS!\n")), "missing Yosys proof evidence")
+        _require(not rejection["stdout"] and rejection["stderr"] ==
+                 "ERROR: Assertion failed: selection is empty: t:$assert\nSelection contains:\n",
+                 "Yosys rejection lacks the missing-assertion diagnostic")
 
 
 def _environment(report, source_root):
-    _object(report, {"schema_version", "status", "source_root", "output_dir", "interpreter",
-                     "started_at", "finished_at", "environment", "tools", "probes", "commands",
-                     "error", "bootstrap_python", "cmake_selection", "python"}, "environment preparation")
-    _integer(report["schema_version"], "environment schema", minimum=1, maximum=1)
+    _require(type(report) is dict, "environment preparation must be an object")
+    schema = _integer(report.get("schema_version"), "environment schema", minimum=1, maximum=2)
+    fields = {"schema_version", "status", "source_root", "output_dir", "interpreter",
+              "started_at", "finished_at", "environment", "tools", "probes", "commands",
+              "error", "bootstrap_python", "cmake_selection", "python"}
+    _object(report, fields | ({"yosys_selection"} if schema == 2 else set()), "environment preparation")
     _require(report["status"] == "ready" and report["error"] is None, "environment preparation did not finish ready")
     _require(report["source_root"] == str(source_root), "environment source root differs")
     output = _path(report["output_dir"], "environment output")
@@ -306,8 +338,27 @@ def _environment(report, source_root):
     _outside(output, source_root, "environment output")
     interpreter = str(output / "venv/bin/python3")
     _require(report["interpreter"] == interpreter, "environment selects an unexpected interpreter")
-    _same(report["environment"], _clean_environment(interpreter, output), "prepared environment")
-    _object(report["probes"], PROBES, "preparation probes")
+    expected = _clean_environment(interpreter, output)
+    if schema == 2:
+        selected = report["yosys_selection"]
+        _require(type(selected) is dict, "missing recorded Yosys identity")
+        path = _path(selected.get("path"), "selected Yosys")
+        _outside(path, source_root, "selected Yosys")
+        _require(re.fullmatch(r"/[A-Za-z0-9_./+()\-]+/bin/yosys", str(path)), "unexpected Yosys path")
+        data = path.parents[1] / "share/yosys"
+        _outside(data, source_root, "selected Yosys data")
+        _same(selected, {
+            "path": str(path), "data_dir": str(data), "version": _YOSYS_VERSION,
+            "toolchain_revision": "6cff3efdc1b721e4fec9165801ecd405be34dd11",
+            "archive_sha256": "6c2287e720809dd1e873e14247439d9261a3e23ee13476ca7d5c11c3310ec361",
+            "sha256": "9011c9eb6af6df71dcedd4b8a35c4ffc28d882ac224907978e2fcea0380493bb",
+            "size_bytes": 39234728, "data_files": 316, "data_size_bytes": 10311040,
+            "data_sha256": "a232ac579c3b525225ed146c337d75503a885c3aa0f569574605e71b406c798d",
+            "probe_sha256": "9db727575066d54aa304080eff4ad06ea1535549bac8cd1b92d7225fc16c1be1",
+        }, "Yosys release identity")
+        expected["W15_TEST_YOSYS"] = str(path)
+    _same(report["environment"], expected, "prepared environment")
+    _object(report["probes"], PROBES | ({"w15_yosys"} if schema == 2 else set()), "preparation probes")
     _require(all(value is True for value in report["probes"].values()), "preparation has an unsuccessful probe")
     _object(report["tools"], TOOLS, "prepared tools")
     tools = {name: _identity(report["tools"][name], "prepared " + name, prepared=True, version=True) for name in TOOLS}
@@ -375,7 +426,7 @@ def validate_records(started: dict, summary: dict, environment: dict, *, revisio
                                   "environment_after", "source_stable", "interpreter_stable",
                                   "environment_stable", "finished_at", "log", "event_bytes"}, "summary receipt")
     for record, label in ((started, "started"), (summary, "summary")):
-        _integer(record["schema_version"], label + " schema", minimum=1, maximum=1)
+        _integer(record["schema_version"], label + " schema", minimum=1, maximum=2)
         _require(record["scope"] == SCOPE, label + " scope differs")
         _same(record["discovery"], {"start_directory": "ci/project", "pattern": "test_*.py"}, label + " discovery")
     _require(started["status"] == "started" and started["governance_passed"] is False
@@ -393,6 +444,8 @@ def validate_records(started: dict, summary: dict, environment: dict, *, revisio
         _same(summary[name + "_before"], summary[name + "_after"], name + " before/after identity")
     source_root = _path(started["source_root"], "source root")
     output, tools, cmake = _environment(environment, source_root)
+    _require(started["schema_version"] == summary["schema_version"] == environment["schema_version"],
+             "governance receipt schemas differ")
     prep_start = _timestamp(environment["started_at"], "preparation start")
     prep_finish = _timestamp(environment["finished_at"], "preparation finish")
     run_start = _timestamp(started["started_at"], "run start")
@@ -406,6 +459,8 @@ def validate_records(started: dict, summary: dict, environment: dict, *, revisio
                          "--output-dir", str(run_output), "--environment-receipt", str(output / "environment.json")],
              "strict runner command does not join the source and preparation paths")
     prepared_files = [output / "environment.json"]
+    if environment["schema_version"] == 2:
+        prepared_files.extend(PurePosixPath(environment["yosys_selection"][key]) for key in ("path", "data_dir"))
     for identity in [*tools.values(), *cmake.values()]:
         prepared_files.extend(PurePosixPath(identity[key]) for key in ("requested_path", "resolved_path"))
     # These remain live inputs; disposable preparation probes need not remain on disk.
@@ -426,6 +481,8 @@ def validate_records(started: dict, summary: dict, environment: dict, *, revisio
     expected_environment = {"receipt_path": str(output / "environment.json"),
                             "receipt_sha256": receipt_sha256, "receipt_size_bytes": len(environment_bytes),
                             "tools": tools, "cmake_selection": cmake}
+    if environment["schema_version"] == 2:
+        expected_environment["yosys_selection"] = environment["yosys_selection"]
     _same(summary["environment_before"], expected_environment, "observed/prepared environment identity")
     _object(summary["log"], {"bytes", "truncated"}, "log receipt")
     _require(summary["log"]["truncated"] is False, "internal log was truncated")

@@ -177,9 +177,12 @@ def verify_archive(path, *, revision, source_dir, expected_sha256):
     source_before = _source_binding(source_dir, revision)
     started, summary, environment, discovered = (_json(members[name]) for name in
         ("run/started.json", "run/summary.json", "environment/environment.json", "run/discovered.json"))
+    _require(type(environment) is dict and environment.get("schema_version") == source_before["environment_schema"],
+             "environment receipt schema differs from the selected source")
     records = validate_records(started, summary, environment, revision=revision,
                                environment_bytes=members["environment/environment.json"])
     expected_source = _source_projection(summary["source_before"], revision)
+    expected_source["environment_schema"] = environment["schema_version"]
     _same(source_before, expected_source, "trusted source inventory differs from retained source")
     execution = reconcile(discovered, members["run/events.jsonl"], summary["execution"])
     _logs(members, summary, environment, execution)

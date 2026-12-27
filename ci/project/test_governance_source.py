@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 import governance_run as runner
+import test_governance_yosys as yosys_fixture
 
 
 class GovernanceSourceTests(unittest.TestCase):
@@ -70,6 +71,7 @@ class GovernanceSourceTests(unittest.TestCase):
         script = self.source / "ci/project/governance_run.py"
         script.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(Path(runner.__file__).resolve(), script)
+        yosys_fixture.copy_validator(script)
         self.write("ci/project/test_probe.py", textwrap.dedent(source or """
             from pathlib import Path
             import unittest
@@ -109,7 +111,7 @@ class GovernanceSourceTests(unittest.TestCase):
         environment = {**self.environment,
                        "PATH": os.pathsep.join((str(binary), "/usr/bin", "/bin"))}
         receipt = {
-            "schema_version": 1, "status": "ready",
+            "schema_version": 2, "status": "ready",
             "scope": "synthetic-source-binding-fixture",
             "interpreter": str(interpreter), "environment": {"PATH": environment["PATH"]},
             "tools": {name: self.tool_identity(binary / name)
@@ -120,6 +122,8 @@ class GovernanceSourceTests(unittest.TestCase):
             "commands": [{"argv": ["/bin/sh", "-c", poison],
                           "command": poison, "shell": True}],
         }
+        yosys_fixture.prepare_workspace(self.base, receipt)
+        environment.update(receipt["environment"])
         path = self.base / "environment.json"
         path.write_text(json.dumps(receipt) + "\n", encoding="utf-8")
         return interpreter, path, environment

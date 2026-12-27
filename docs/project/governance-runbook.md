@@ -23,6 +23,12 @@ interpreter; another alias for the same binary is a different launch identity.
 Preparation checks both private alias paths and their common resolved binary,
 then probes and records the exact `python3` interpreter used for the suite.
 
+The Wave 15 cover-only regression uses a separately selected Yosys. In
+[run 49014490582](https://github.com/baabi-boo/AI-GPU/actions/runs/49014490582)
+one of 5,859 discovered tests skipped because the sanitized invocation omitted
+`W15_TEST_YOSYS`. The strict runner rejected that run. Keep the absolute
+executable path inside `env -i`. An export in the parent shell gets dropped.
+
 The [historical audit](p06-qualified-warm-audit.md) and
 [coverage reconciliation](evidence/p06-qualified-warm/validation/coverage/final-reconciliation.json)
 preserve the separate result: 4,491 hosted passing IDs plus 59 supplemental IDs,
@@ -46,6 +52,16 @@ The preparer accepts CMake **3.21 through 3.25** because the retained dependency
 command grammar requires pre-3.26 behavior and linker-launcher support. CI pins
 **3.22.6**. A pip-installed `bin/cmake` may be a Python launcher that fails under
 the isolated environment; select the package's native `cmake/data/bin/cmake`.
+
+Governance uses the [pinned release](../../ci/project/governance_yosys_release.py)
+of Yosys 0.69 from the v3.0.2 Ubuntu focal toolchain. It provides
+`read_slang` directly. The separate plugin flag and the historical Wave 15
+formal tool versions have different requirements. Provision the executable
+and all 316 files under `share/yosys` outside the checkout. Preparation
+loads the installed simulation cells, elaborates a small SystemVerilog
+design with an assertion and a cover, proves the assertion and checks the
+expected rejection after removing it. The suite then checks the cover-only
+design through both real elaboration modes.
 
 Inspect capacity under the [resource policy](developer-guide.md) before starting
 a long run. The separate [qualified warm route](evidence/p06-qualified-warm/runbook.md)
@@ -103,9 +119,19 @@ governance_cmake="$GOVERNANCE_ROOT/cmake-package/cmake/data/bin/cmake"
 test -x "$governance_cmake"
 "$governance_cmake" --version 2>&1 | tee "$GOVERNANCE_ROOT/logs/cmake-version.log"
 test "$(head -n 1 "$GOVERNANCE_ROOT/logs/cmake-version.log")" = 'cmake version 3.22.6'
+archive="$GOVERNANCE_ROOT/yosys.tar.bz2.partaa"
+test ! -e "$archive"
+test ! -e "$GOVERNANCE_ROOT/yosys"
+curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --max-time 120 --retry 2 --retry-max-time 120 --max-filesize 23281122 --output "$archive" \
+  https://raw.githubusercontent.com/vortexgpgpu/vortex-toolchain-prebuilt/6cff3efdc1b721e4fec9165801ecd405be34dd11/yosys/ubuntu/focal/yosys.tar.bz2.partaa
+printf '%s  %s\n' 6c2287e720809dd1e873e14247439d9261a3e23ee13476ca7d5c11c3310ec361 "$archive" | sha256sum --check --strict -
+tar -xjf "$archive" -C "$GOVERNANCE_ROOT" --no-same-owner --no-same-permissions \
+  yosys/bin/yosys yosys/share/yosys
 python3 ci/project/governance_env.py \
   --output-dir "$GOVERNANCE_ROOT/environment" \
   --cmake "$governance_cmake" \
+  --yosys "$GOVERNANCE_ROOT/yosys/bin/yosys" \
   2>&1 | tee "$GOVERNANCE_ROOT/logs/environment.log"
 ```
 
@@ -128,6 +154,7 @@ a venv or prepending ambient PATH is insufficient. Do not omit private `HOME` or
   TMPDIR="$GOVERNANCE_ROOT/environment/tmp" \
   LANG=C LC_ALL=C TZ=UTC PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 \
   CCACHE_DISABLE=1 OBJCACHE= MAKEFLAGS=-j2 CMAKE_BUILD_PARALLEL_LEVEL=2 THREADS=1 \
+  W15_TEST_YOSYS="$GOVERNANCE_ROOT/yosys/bin/yosys" \
   "$GOVERNANCE_ROOT/environment/venv/bin/python3" ci/project/governance_run.py \
   --output-dir "$GOVERNANCE_ROOT/run" \
   --environment-receipt "$GOVERNANCE_ROOT/environment/environment.json" \
@@ -147,6 +174,14 @@ import errors, empty/duplicate discovery and missing/unexpected/duplicate IDs
 all prevent a pass. Standard unittest cleanup releases completed test objects.
 
 ## Read and retain the evidence
+
+New environment, started and summary receipts use schema 2. The
+`yosys_selection` field binds the selected path, executable hash, tool version,
+release pin, probe source hash and resource inventory. The environment receipt
+retains the version, proof and rejection command outputs. The runner rehashes
+the executable and resources before and after the suite. Archive replay
+accepts schema 1 only for trusted historical source without the Yosys release
+module. The archive layout and discovery manifest schema stay unchanged.
 
 | Relative output | Meaning |
 | --- | --- |

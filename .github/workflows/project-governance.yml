@@ -207,12 +207,26 @@ jobs:
           test -x "$cmake"
           "$cmake" --version 2>&1 | tee "$GOVERNANCE_ROOT/logs/cmake-version.log"
           test "$(head -n 1 "$GOVERNANCE_ROOT/logs/cmake-version.log")" = 'cmake version 3.22.6'
+      - name: Install pinned governance Yosys
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          archive="$GOVERNANCE_ROOT/yosys.tar.bz2.partaa"
+          test ! -e "$archive"
+          test ! -e "$GOVERNANCE_ROOT/yosys"
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 120 --retry 2 --retry-max-time 120 --max-filesize 23281122 --output "$archive" \
+            https://raw.githubusercontent.com/vortexgpgpu/vortex-toolchain-prebuilt/6cff3efdc1b721e4fec9165801ecd405be34dd11/yosys/ubuntu/focal/yosys.tar.bz2.partaa
+          printf '%s  %s\n' 6c2287e720809dd1e873e14247439d9261a3e23ee13476ca7d5c11c3310ec361 "$archive" | sha256sum --check --strict -
+          tar -xjf "$archive" -C "$GOVERNANCE_ROOT" --no-same-owner --no-same-permissions \
+            yosys/bin/yosys yosys/share/yosys
       - name: Prepare checked governance invocation environment
         run: |
           set -euo pipefail
           python3 ci/project/governance_env.py \
             --output-dir "$GOVERNANCE_ROOT/environment" \
             --cmake "$GOVERNANCE_ROOT/cmake-package/cmake/data/bin/cmake" \
+            --yosys "$GOVERNANCE_ROOT/yosys/bin/yosys" \
             2>&1 | tee "$GOVERNANCE_ROOT/logs/environment.log"
       - name: Test governance tooling
         run: |
@@ -223,6 +237,7 @@ jobs:
             TMPDIR="$GOVERNANCE_ROOT/environment/tmp" \
             LANG=C LC_ALL=C TZ=UTC PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 \
             CCACHE_DISABLE=1 OBJCACHE= MAKEFLAGS=-j2 CMAKE_BUILD_PARALLEL_LEVEL=2 THREADS=1 \
+            W15_TEST_YOSYS="$GOVERNANCE_ROOT/yosys/bin/yosys" \
             "$GOVERNANCE_ROOT/environment/venv/bin/python3" ci/project/governance_run.py \
             --output-dir "$GOVERNANCE_ROOT/run" \
             --environment-receipt "$GOVERNANCE_ROOT/environment/environment.json" \

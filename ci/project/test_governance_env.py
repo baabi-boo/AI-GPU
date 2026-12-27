@@ -61,6 +61,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
         self.output = self.base / "output"
+        self.yosys_path = str(self.base / "fixture-yosys/bin/yosys")
 
     def executable(self, name, content=b"#!/bin/sh\nexit 86\n"):
         path = self.base / name
@@ -133,7 +134,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
         receipt = self.output / "environment.json"
         receipt.write_bytes(b"previous receipt must remain unchanged\n")
         with self.assertRaisesRegex(ValueError, "must be fresh"):
-            environment.prepare_environment(str(self.output), str(self.base / "missing-cmake"))
+            environment.prepare_environment(str(self.output), str(self.base / "missing-cmake"), self.yosys_path)
         self.assertEqual(receipt.read_bytes(), b"previous receipt must remain unchanged\n")
         self.assertEqual(list(self.output.iterdir()), [receipt])
         existing_file = self.base / "existing-file"
@@ -293,7 +294,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
             self.assertEqual(cleaned, report["environment"])
 
         with mock.patch.object(environment, "native_probes", side_effect=inspect_preparing):
-            report = environment.prepare_environment(str(self.output), str(native))
+            report = environment.prepare_environment(str(self.output), str(native), self.yosys_path)
         self.assertEqual(report["status"], "ready")
         self.assertIsNone(report["error"])
         self.assertFalse(report["python"]["pip_present"])
@@ -322,7 +323,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
                 with mock.patch.object(environment.shutil, "which", side_effect=wrong_alias), \
                         mock.patch.object(environment, "native_probes") as probes, \
                         self.assertRaisesRegex(ValueError, "does not select the venv Python aliases"):
-                    environment.prepare_environment(str(output), str(native))
+                    environment.prepare_environment(str(output), str(native), self.yosys_path)
                 probes.assert_not_called()
                 report = self.failed_receipt(output, reason="does not select the venv Python aliases")
                 self.assertEqual(report["tools"]["python3"]["resolved_path"],
@@ -332,7 +333,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
 
     def test_missing_cmake_retains_failed_receipt_before_venv_creation(self):
         with self.assertRaises(FileNotFoundError):
-            environment.prepare_environment(str(self.output), str(self.base / "missing-cmake"))
+            environment.prepare_environment(str(self.output), str(self.base / "missing-cmake"), self.yosys_path)
         report = self.failed_receipt(reason="FileNotFoundError")
         self.assertEqual(report["commands"], [])
         self.assertEqual(report["probes"], {})
@@ -347,7 +348,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
         with mock.patch.object(environment.shutil, "which", side_effect=missing_compiler), \
                 mock.patch.object(environment, "native_probes") as probes, \
                 self.assertRaisesRegex(ValueError, "absent from clean PATH: g\\+\\+"):
-            environment.prepare_environment(str(self.output), str(native))
+            environment.prepare_environment(str(self.output), str(native), self.yosys_path)
         probes.assert_not_called()
         report = self.failed_receipt(reason="absent from clean PATH: g++")
         self.assertIn("gcc", report["tools"])
@@ -364,7 +365,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
             output = self.base / ("output-" + version)
             with self.subTest(version=version), mock.patch.object(
                     environment, "native_probes") as probes, self.assertRaisesRegex(ValueError, reason):
-                environment.prepare_environment(str(output), str(native))
+                environment.prepare_environment(str(output), str(native), self.yosys_path)
             probes.assert_not_called()
             report = self.failed_receipt(output, reason)
             self.assertEqual(report["tools"]["cmake"]["version"], "cmake version " + version)
@@ -376,7 +377,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
             output = self.base / ("output-" + version)
             with self.subTest(version=version), mock.patch.object(
                     environment, "native_probes") as probes:
-                report = environment.prepare_environment(str(output), str(native))
+                report = environment.prepare_environment(str(output), str(native), self.yosys_path)
                 probes.assert_called_once()
                 self.assertEqual(report["status"], "ready")
                 self.assertEqual(report["tools"]["cmake"]["version"], "cmake version " + version)
@@ -399,7 +400,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
             with self.subTest(tamper=tamper), mock.patch.object(
                     environment, "native_probes", side_effect=change_tool), \
                     self.assertRaisesRegex(ValueError, "selected tool changed during preparation"):
-                environment.prepare_environment(str(output), str(native))
+                environment.prepare_environment(str(output), str(native), self.yosys_path)
             self.failed_receipt(output, "selected tool changed during preparation")
 
     def test_injected_probe_command_failure_retains_failed_receipt_and_cli_has_no_success_json(self):
@@ -413,7 +414,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
         stdout, stderr = io.StringIO(), io.StringIO()
         with mock.patch.object(environment, "native_probes", side_effect=failing_probe), \
                 redirect_stdout(stdout), redirect_stderr(stderr):
-            result = environment.main(["--output-dir", str(self.output), "--cmake", str(native)])
+            result = environment.main(["--output-dir", str(self.output), "--cmake", str(native), "--yosys", self.yosys_path])
         self.assertEqual(result, 1)
         self.assertEqual(stdout.getvalue(), "")
         self.assertIn("governance environment failed:", stderr.getvalue())
@@ -432,7 +433,7 @@ class GovernanceEnvironmentTests(unittest.TestCase):
 
         with mock.patch.object(environment, "native_probes", side_effect=timed_probe), \
                 self.assertRaisesRegex(ValueError, "exceeded its time bound"):
-            environment.prepare_environment(str(self.output), str(native))
+            environment.prepare_environment(str(self.output), str(native), self.yosys_path)
         report = self.failed_receipt(reason="injected-probe-timeout")
         self.assertEqual(report["probes"], {})
         self.assertTrue(report["commands"][-1]["timed_out"])

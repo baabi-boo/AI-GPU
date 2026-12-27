@@ -25,6 +25,8 @@ import time
 import traceback
 import unittest
 
+import governance_yosys as yosys
+
 
 ROOT = Path(__file__).resolve().parents[2]
 DISCOVERY = {"start_directory": "ci/project", "pattern": "test_*.py"}
@@ -673,8 +675,8 @@ def environment_snapshot(path):
 
     receipt = json.loads(raw, object_pairs_hook=object_pairs, parse_constant=invalid_constant)
     if not isinstance(receipt, dict) or type(receipt.get("schema_version")) is not int \
-            or receipt["schema_version"] != 1 or receipt.get("status") != "ready":
-        raise ValueError("environment preparation receipt is not ready schema 1")
+            or receipt["schema_version"] != 2 or receipt.get("status") != "ready":
+        raise ValueError("environment preparation receipt is not ready schema 2")
     interpreter = str(Path(sys.executable).absolute())
     restricted_path = os.pathsep.join((str(Path(interpreter).parent), "/usr/bin", "/bin"))
     if receipt.get("interpreter") != interpreter or receipt.get("environment", {}).get("PATH") != restricted_path:
@@ -707,8 +709,14 @@ def environment_snapshot(path):
     selection = receipt.get("cmake_selection", {})
     if selection.get("resolution") not in ("native", "python-package"):
         raise ValueError("invalid selected CMake resolution")
+    active = os.environ.get(yosys.VARIABLE)
+    if not active or active != receipt["environment"].get(yosys.VARIABLE):
+        raise ValueError("active W15_TEST_YOSYS differs from the prepared selection")
+    if receipt.get("probes", {}).get("w15_yosys") is not True or yosys.validate_receipt(receipt) != yosys.live_identity(active):
+        raise ValueError("governance Yosys probe or live identity differs from preparation")
     return {"receipt_path": str(path), "receipt_sha256": hashlib.sha256(raw).hexdigest(),
             "receipt_size_bytes": len(raw), "tools": observed_tools,
+            "yosys_selection": receipt["yosys_selection"],
             "cmake_selection": {key: check(selection.get(key)) for key in ("requested", "native")}}
 
 
@@ -772,7 +780,7 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     started = _utc_now()
-    receipt = {"schema_version": 1, "scope": SCOPE, "status": "started", "started_at": started,
+    receipt = {"schema_version": 2, "scope": SCOPE, "status": "started", "started_at": started,
                "governance_passed": False, "execution_completed": False,
                "source_root": str(ROOT), "discovery": DISCOVERY,
                "command": [sys.executable, str(Path(__file__).resolve()), "--output-dir", str(output)]}

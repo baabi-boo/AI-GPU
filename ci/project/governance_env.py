@@ -21,6 +21,8 @@ import subprocess
 import sys
 import sysconfig
 
+import governance_yosys as yosys
+
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST_TOOLS = ("python", "python3", "cmake", "gcc", "g++", "ar", "ranlib",
@@ -245,16 +247,35 @@ def native_probes(report, output, environment):
     report["probes"] = {"c_preprocessor": True, "elf32_link": True, "cmake_build": True,
                         "cxx17_threads": True, "ubsan_runtime": True,
                         "ubsan_rejects_overflow": True, "fifo": True, "nofollow": True}
+    yosys_probes(report, output, environment)
 
 
-def prepare_environment(output_dir, cmake):
+def yosys_probes(report, output, environment):
+    path = environment.get(yosys.VARIABLE)
+    report["yosys_selection"] = yosys.live_identity(path)
+    for location in (Path(path), Path(report["yosys_selection"]["data_dir"])):
+        require(not location.is_relative_to(ROOT) and not ROOT.is_relative_to(location),
+                "governance Yosys must be outside the source checkout")
+    source = output / "governance-slang.sv"
+    with source.open("xb") as stream:
+        stream.write(yosys.SOURCE)
+    for name, argv in yosys.commands(path):
+        command(report, name, argv, environment, output, check=name != "yosys-no-assert")
+    yosys.validate_receipt(report)
+    require(source.read_bytes() == yosys.SOURCE and yosys.live_identity(path) == report["yosys_selection"],
+            "Yosys inputs changed during preparation")
+    report["probes"]["w15_yosys"] = True
+
+
+def prepare_environment(output_dir, cmake, yosys_path):
     output = fresh_output(output_dir)
     interpreter = output / "venv/bin/python3"
-    report = {"schema_version": 1, "status": "preparing", "source_root": str(ROOT),
+    report = {"schema_version": 2, "status": "preparing", "source_root": str(ROOT),
               "output_dir": str(output), "interpreter": str(interpreter),
               "started_at": datetime.now(timezone.utc).isoformat(), "finished_at": None,
               "environment": clean_environment(interpreter, output), "tools": {},
               "probes": {}, "commands": [], "error": None}
+    report["environment"][yosys.VARIABLE] = yosys_path
     write_report(output, report)
     try:
         platform_checks()
@@ -320,9 +341,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True, help="fresh absolute directory outside the checkout")
     parser.add_argument("--cmake", required=True, help="existing CMake executable; native binary preferred")
+    parser.add_argument("--yosys", required=True, help="absolute path to the pinned native bin/yosys")
     args = parser.parse_args(argv)
     try:
-        report = prepare_environment(args.output_dir, args.cmake)
+        report = prepare_environment(args.output_dir, args.cmake, args.yosys)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print("governance environment failed: " + str(error), file=sys.stderr)
         return 1

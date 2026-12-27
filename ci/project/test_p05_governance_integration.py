@@ -70,7 +70,8 @@ class PythonGovernanceIntegrationTests(unittest.TestCase):
         ]
         self.assertEqual([step["name"][0] for step in self.steps[1:]], [
             "Prepare governance evidence directory", *(name for name, _ in expected),
-            "Install pinned governance CMake", "Prepare checked governance invocation environment",
+            "Install pinned governance CMake", "Install pinned governance Yosys",
+            "Prepare checked governance invocation environment",
             "Test governance tooling", "Retain complete governance packet",
         ])
         for step, (name, command) in zip(self.steps[2:6], expected):
@@ -80,9 +81,10 @@ class PythonGovernanceIntegrationTests(unittest.TestCase):
                 self.assertEqual(script(step), command)
         self.assertEqual(set(self.steps[1]), {"name", "run"})
         self.assertEqual(set(self.steps[6]), {"name", "run", "timeout-minutes"})
-        self.assertEqual(set(self.steps[7]), {"name", "run"})
-        assert_strict_governance_step(self, self.steps[8])
-        upload = self.steps[9]
+        self.assertEqual(set(self.steps[7]), {"name", "run", "timeout-minutes"})
+        self.assertEqual(set(self.steps[8]), {"name", "run"})
+        assert_strict_governance_step(self, self.steps[9])
+        upload = self.steps[10]
         self.assertEqual(set(upload), {"name", "if", "uses", "with"})
         self.assertEqual(upload["if"], ("always()", []))
         self.assertEqual(upload["uses"], ("actions/upload-artifact@v4", []))

@@ -64,7 +64,7 @@ Solving problem with 7 variables and 16 clauses..
     @unittest.skipUnless(os.environ.get("W15_TEST_YOSYS"),
                          "run the real elaboration test with a pinned slang-enabled Yosys")
     def test_a_target_with_a_cover_but_no_assertion_fails(self):
-        yosys = str(Path(os.environ["W15_TEST_YOSYS"]).resolve())
+        yosys = str(Path(os.environ["W15_TEST_YOSYS"]).resolve(strict=True))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             design = root / "cover_only.sv"
@@ -79,13 +79,26 @@ Solving problem with 7 variables and 16 clauses..
                         mode, "cover_only", 2, 2, (str(design),),
                         include_dirs=(), run_cover=False, assert_mode=mode,
                     )
+                    # This valid cover-only design must elaborate before the
+                    # missing-assertion gate rejects it on either proof path.
+                    elaborated = FORMAL.run_formal_harness(
+                        spec, root, root, yosys, "yosys-smtbmc", "z3", 30, True,
+                        FORMAL.resolve_tool_env(yosys),
+                    )
+                    self.assertEqual(elaborated["verdict"], "PASS_ELAB_ONLY")
                     result = FORMAL.run_formal_harness(
                         spec, root, root, yosys, "yosys-smtbmc", "z3", 30, False,
                         FORMAL.resolve_tool_env(yosys),
                     )
                     self.assertEqual(result["verdict"], "FAIL")
-                    diagnostics = result.get("yosys_stderr_tail", result.get("bmc", {}).get("stderr_tail", []))
-                    self.assertIn("selection is empty: t:$assert", "\n".join(diagnostics).lower())
+                    self.assertEqual(result["yosys_returncode"], 1)
+                    if mode == "smtbmc_unroll":
+                        self.assertEqual(result["stage_failed"], "yosys_elaboration")
+                        diagnostics = result["yosys_stderr_tail"]
+                    else:
+                        self.assertIs(result["bmc"]["timed_out"], False)
+                        diagnostics = result["bmc"]["stderr_tail"]
+                    self.assertIn("ERROR: Assertion failed: selection is empty: t:$assert", diagnostics)
 
 
 if __name__ == "__main__":

@@ -2,16 +2,19 @@
 """Governance workflow trust and shell boundaries using synthetic executables."""
 
 from copy import deepcopy
+import hashlib
 import json
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
 from governance_workflow_test_support import assert_strict_governance_step
+from governance_yosys_release import PIN
 from test_p05_ci_workflow import children, fields, path_filters, scalars, script, steps
 
 
@@ -19,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/project-governance.yml"
 EVIDENCE = "Prepare governance evidence directory"
 INSTALL = "Install pinned governance CMake"
+YOSYS = "Install pinned governance Yosys"
 PREPARE = "Prepare checked governance invocation environment"
 RUN = "Test governance tooling"
 UPLOAD = "Retain complete governance packet"
@@ -35,7 +39,7 @@ PACKET_PATHS = (
 STAGE_NAMES = (
     None, EVIDENCE, "Verify system Python 3.12",
     "Inspect governance prerequisites", "Validate project structure and evidence",
-    "Check published baseline packet consistency", INSTALL, PREPARE, RUN, UPLOAD,
+    "Check published baseline packet consistency", INSTALL, YOSYS, PREPARE, RUN, UPLOAD,
 )
 PATH_FILTERS = {
     ".github/workflows/project-governance.yml", ".github/workflows/p05-python.yml",
@@ -116,7 +120,7 @@ def assert_stages(case, sequence):
         "fetch-depth": "1", "submodules": "false", "lfs": "false", "persist-credentials": "false",
     })
     for step in sequence[1:-1]:
-        expected = {"name", "run", "timeout-minutes"} if step["name"][0] == INSTALL else {"name", "run"}
+        expected = {"name", "run", "timeout-minutes"} if step["name"][0] in (INSTALL, YOSYS) else {"name", "run"}
         case.assertEqual(set(step), expected)
     for filename, name in (("governance_env.py", PREPARE), ("governance_run.py", RUN)):
         invocations = [step for step in sequence if "run" in step and filename in script(step)]
@@ -161,6 +165,31 @@ def assert_cmake_install(case, step):
     ])
 
 
+def assert_yosys_install(case, step):
+    case.assertEqual(set(step), {"name", "timeout-minutes", "run"})
+    case.assertEqual(step["timeout-minutes"], ("5", []))
+    lines = script(step).replace("\\\n", " ").splitlines()
+    case.assertEqual(len(lines), 7)
+    case.assertEqual(lines[:4], [
+        "set -euo pipefail", 'archive="$GOVERNANCE_ROOT/yosys.tar.bz2.partaa"',
+        'test ! -e "$archive"', 'test ! -e "$GOVERNANCE_ROOT/yosys"',
+    ])
+    case.assertEqual(shlex.split(lines[4], posix=False), [
+        "curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+        "--proto", "'=https'", "--proto-redir", "'=https'", "--max-time", "120", "--retry", "2",
+        "--retry-max-time", "120", "--max-filesize", "23281122", "--output", '"$archive"',
+        "https://raw.githubusercontent.com/vortexgpgpu/vortex-toolchain-prebuilt/"
+        + PIN["toolchain_revision"] + "/yosys/ubuntu/focal/yosys.tar.bz2.partaa",
+    ])
+    case.assertEqual(shlex.split(lines[5], posix=False), [
+        "printf", "'%s  %s\\n'", PIN["archive_sha256"], '"$archive"', "|", "sha256sum", "--check", "--strict", "-",
+    ])
+    case.assertEqual(shlex.split(lines[6], posix=False), [
+        "tar", "-xjf", '"$archive"', "-C", '"$GOVERNANCE_ROOT"', "--no-same-owner", "--no-same-permissions",
+        "yosys/bin/yosys", "yosys/share/yosys",
+    ])
+
+
 def assert_environment_prepare(case, step):
     case.assertEqual(set(step), {"name", "run"})
     lines = script(step).replace("\\\n", " ").splitlines()
@@ -169,6 +198,7 @@ def assert_environment_prepare(case, step):
     case.assertEqual(shlex.split(lines[1], posix=False), [
         "python3", "ci/project/governance_env.py", "--output-dir", '"$GOVERNANCE_ROOT/environment"',
         "--cmake", '"$GOVERNANCE_ROOT/cmake-package/cmake/data/bin/cmake"',
+        "--yosys", '"$GOVERNANCE_ROOT/yosys/bin/yosys"',
         "2>&1", "|", "tee", '"$GOVERNANCE_ROOT/logs/environment.log"',
     ])
 
@@ -196,6 +226,7 @@ def assert_workflow(case, source):
         case.assertEqual(path_filters(events, event), PATH_FILTERS)
     assert_evidence_prepare(case, one(case, sequence, "name", EVIDENCE))
     assert_cmake_install(case, one(case, sequence, "name", INSTALL))
+    assert_yosys_install(case, one(case, sequence, "name", YOSYS))
     assert_environment_prepare(case, one(case, sequence, "name", PREPARE))
     assert_strict_governance_step(case, one(case, sequence, "name", RUN))
     assert_artifact(case, sequence[-1])
@@ -214,6 +245,7 @@ def checked_environment(root):
         "LANG": "C", "LC_ALL": "C", "TZ": "UTC", "PYTHONUTF8": "1",
         "PYTHONDONTWRITEBYTECODE": "1", "CCACHE_DISABLE": "1", "OBJCACHE": "",
         "MAKEFLAGS": "-j2", "CMAKE_BUILD_PARALLEL_LEVEL": "2", "THREADS": "1",
+        "W15_TEST_YOSYS": str(root / "yosys/bin/yosys"),
     }
 
 
@@ -269,6 +301,37 @@ class GovernanceWorkflowTests(unittest.TestCase):
     def test_cmake_wheel_digest_is_pinned_and_native_version_is_required(self):
         assert_cmake_install(self, self.named(INSTALL))
 
+    def test_yosys_package_is_checked_before_extracting_only_the_binary_and_data(self):
+        assert_yosys_install(self, self.named(YOSYS))
+        for case in ("mismatch", "valid", "download-failure"):
+            with self.subTest(case=case):
+                root = self.packet_directory()
+                release = root / "input/yosys"
+                for name in ("bin/yosys", "bin/unused", "share/yosys/simcells.v"):
+                    target = release / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("synthetic " + name)
+                archive = root / "fixture.tar.bz2"
+                with tarfile.open(archive, "w:bz2") as bundle:
+                    bundle.add(release, arcname="yosys")
+                executable(root / "bin/curl", "import os, shutil, sys\n"
+                    "shutil.copyfile(os.environ['FIXTURE'], sys.argv[sys.argv.index('--output')+1])\n"
+                    "raise SystemExit(" + ("7" if case == "download-failure" else "0") + ")\n")
+                body = script(self.named(YOSYS))
+                if case != "mismatch":
+                    body = body.replace(PIN["archive_sha256"], hashlib.sha256(archive.read_bytes()).hexdigest())
+                result = subprocess.run(["bash", "-c", body], env={"PATH": str(root / "bin") + ":" + os.defpath,
+                    "GOVERNANCE_ROOT": str(root), "FIXTURE": str(archive)},
+                    cwd=ROOT, capture_output=True, text=True, timeout=10)
+                if case == "valid":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    for name in ("bin/yosys", "share/yosys/simcells.v"):
+                        self.assertEqual((root / "yosys" / name).read_bytes(), (release / name).read_bytes())
+                    self.assertFalse((root / "yosys/bin/unused").exists())
+                else:
+                    self.assertEqual(result.returncode, 1 if case == "mismatch" else 7, result.stderr)
+                    self.assertFalse((root / "yosys").exists())
+
     def test_checked_environment_precedes_the_single_unconditional_strict_run(self):
         assert_stages(self, self.sequence)
         assert_evidence_prepare(self, self.named(EVIDENCE))
@@ -299,6 +362,10 @@ class GovernanceWorkflowTests(unittest.TestCase):
             ("package launcher", 'cmake="$GOVERNANCE_ROOT/cmake-package/cmake/data/bin/cmake"',
              'cmake="$GOVERNANCE_ROOT/cmake-package/bin/cmake"'),
             ("wrong native version", "= 'cmake version 3.22.6'", "= 'cmake version 3.26.0'"),
+            ("floating Yosys revision", PIN["toolchain_revision"], "master"),
+            ("wrong Yosys package", PIN["archive_sha256"], "a" * 64),
+            ("suppressed Yosys integrity", "sha256sum --check --strict -", "true"),
+            ("unbound Yosys in suite", 'W15_TEST_YOSYS="$GOVERNANCE_ROOT/yosys/bin/yosys"', ""),
             ("suppressed install", 'tee "$GOVERNANCE_ROOT/logs/cmake-install.log"',
              'tee "$GOVERNANCE_ROOT/logs/cmake-install.log" || true'),
             ("conditional environment", "- name: " + PREPARE, "- name: " + PREPARE + "\n        if: success()"),
@@ -330,7 +397,7 @@ class GovernanceWorkflowTests(unittest.TestCase):
                     assert_workflow(self, self.source.replace(old, new, 1))
 
     def test_missing_repeated_and_reordered_environment_or_run_are_rejected(self):
-        for name in (PREPARE, RUN):
+        for name in (YOSYS, PREPARE, RUN):
             index = self.sequence.index(self.named(name))
             for change in ("missing", "repeated", "reordered"):
                 with self.subTest(step=name, change=change):
@@ -497,6 +564,7 @@ class GovernanceWorkflowTests(unittest.TestCase):
                 self.assertEqual(json.loads(calls[0]), [
                     "ci/project/governance_env.py", "--output-dir", str(root / "environment"),
                     "--cmake", str(root / "cmake-package/cmake/data/bin/cmake"),
+                    "--yosys", str(root / "yosys/bin/yosys"),
                 ])
                 self.assertEqual((root / "logs/environment.log").read_text(),
                                  "synthetic-environment-stdout\nsynthetic-environment-stderr\n")
@@ -527,6 +595,7 @@ class GovernanceWorkflowTests(unittest.TestCase):
                     "PYTHONHOME": str(root / "invalid-python-home"), "PYTHONPATH": str(root / "ambient-modules"),
                     "VIRTUAL_ENV": "/ambient/venv", "CC": "/ambient/compiler", "CXX": "/ambient/compiler",
                     "CMAKE_PREFIX_PATH": "/ambient/prefix", "MAKEFLAGS": "-j999", "THREADS": "999",
+                    "W15_TEST_YOSYS": "/ambient/yosys",
                     "HOME": "/ambient/home", "TMPDIR": "/ambient/tmp", "LANG": "ambient-locale",
                 })
                 self.assertEqual(result.returncode, status, result.stderr)

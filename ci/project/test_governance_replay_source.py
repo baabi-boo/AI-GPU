@@ -87,6 +87,17 @@ class GovernanceReplaySourceTests(unittest.TestCase):
         self.assertNotIn("git", binding)
         self.assertFalse(marker.exists(), "selected checkout code was executed")
 
+    def test_tracked_release_pin_requires_checked_yosys_without_loading_selected_code(self):
+        self.assertEqual(self.bind()["environment_schema"], 1)
+        release = self.write("ci/project/governance_yosys_release.py", b"raise AssertionError('never load')\n")
+        self.commit()
+        self.assertEqual(self.bind()["environment_schema"], 2)
+        release.unlink()
+        release.symlink_to("other.py")
+        self.commit()
+        with self.assertRaises(source.SourceBindingError):
+            self.bind()
+
     def test_revision_requires_exact_full_lowercase_commit(self):
         for revision in ("HEAD", "--help", self.revision[:12], self.revision.upper(), "0" * 40):
             with self.subTest(revision=revision), self.assertRaises(source.SourceBindingError):

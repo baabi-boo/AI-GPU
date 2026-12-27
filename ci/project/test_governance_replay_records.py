@@ -10,6 +10,8 @@ import unittest
 from unittest import mock
 
 import governance_replay_records as records
+import governance_yosys as yosys
+import test_governance_yosys as yosys_fixture
 
 
 REVISION = "a" * 40
@@ -31,10 +33,18 @@ def _bind_environment(started, summary, environment):
                 "tools": {name: _observed(value) for name, value in environment["tools"].items()},
                 "cmake_selection": {key: _observed(environment["cmake_selection"][key])
                                     for key in ("requested", "native")}}
+    if "yosys_selection" in environment:
+        observed["yosys_selection"] = copy.deepcopy(environment["yosys_selection"])
     started["environment_before"] = copy.deepcopy(observed)
     summary["environment_before"] = copy.deepcopy(observed)
     summary["environment_after"] = copy.deepcopy(observed)
     return raw
+
+
+def add_yosys(started, summary, environment):
+    started["schema_version"] = summary["schema_version"] = 2
+    yosys_fixture.add_records(environment, "/recorded/evidence/yosys/bin/yosys", pin=yosys.PIN)
+    _bind_environment(started, summary, environment)
 
 
 def records_fixture():
@@ -142,6 +152,35 @@ class GovernanceReplayRecordsTests(unittest.TestCase):
 
     def rebind(self):
         return _bind_environment(self.started, self.summary, self.environment)
+
+    def test_yosys_receipt_reconciliation_remains_inert_and_exact_after_rehash(self):
+        add_yosys(self.started, self.summary, self.environment)
+        self.assertEqual(self.validate()["retained_code_executed"], False)
+        changes = {
+            "old runner": lambda r: self.started.update(schema_version=1),
+            "missing environment variable": lambda r: r["environment"].pop("W15_TEST_YOSYS"),
+            "wrong executable": lambda r: r["yosys_selection"].update(sha256="b" * 64),
+            "wrong data files": lambda r: r["yosys_selection"].update(data_files=315),
+            "wrong probe": lambda r: r["yosys_selection"].update(probe_sha256="a" * 64),
+            "failed probe": lambda r: r["probes"].update(w15_yosys=False),
+            "missing command": lambda r: r["commands"].pop(),
+            "fake proof": lambda r: r["commands"][-2].update(stdout="SUCCESS!"),
+            "extra SAT result": lambda r: r["commands"][-2].update(
+                stdout=r["commands"][-2]["stdout"] + "SAT proof finished - model found: FAIL!\n"),
+            "foreign data directory": lambda r: r["commands"][-2].update(
+                stdout=r["commands"][-2]["stdout"].replace("/recorded/", "/foreign/")),
+            "false zero": lambda r: r["commands"][-1].update(returncode=0),
+            "wrong failure": lambda r: r["commands"][-1].update(stderr="ERROR: tool missing"),
+            "foreign command": lambda r: r["commands"][-1]["argv"].append("unsafe"),
+        }
+        for name, mutate in changes.items():
+            with self.subTest(change=name):
+                self.started, self.summary, self.environment = records_fixture()
+                add_yosys(self.started, self.summary, self.environment)
+                mutate(self.environment)
+                self.rebind()
+                with self.assertRaises(ValueError):
+                    self.validate()
 
     def sources(self):
         return [self.started["source_before"], self.summary["source_before"], self.summary["source_after"]]

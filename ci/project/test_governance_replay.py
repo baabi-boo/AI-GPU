@@ -15,7 +15,7 @@ import zipfile
 
 import governance_replay as replay
 import governance_run as producer
-from test_governance_replay_records import REVISION, records_fixture
+from test_governance_replay_records import REVISION, add_yosys, records_fixture
 
 
 def _encode(value):
@@ -63,7 +63,7 @@ def packet_fixture():
         "run/unittest.log": raw_log,
     }
     source = summary["source_before"]
-    binding = {"head": REVISION, "tree": source["tree"], "object_format": "sha1",
+    binding = {"head": REVISION, "tree": source["tree"], "object_format": "sha1", "environment_schema": 1,
                "tracked_sha256": source["tracked_sha256"], "tracked_count": source["tracked_count"],
                "tracked_bytes": source["tracked_bytes"],
                "gitlinks": [{"path": row["path"], "oid": row["pinned_oid"]} for row in source["gitlinks"]]}
@@ -101,6 +101,21 @@ class GovernanceReplayTests(unittest.TestCase):
 
     def reject(self):
         with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_current_trusted_source_requires_checked_yosys_but_historical_replay_stays_available(self):
+        self.verify()
+        self.binding["environment_schema"] = 2
+        with self.assertRaisesRegex(ValueError, "schema differs from the selected source"):
+            self.verify()
+        names = ("run/started.json", "run/summary.json", "environment/environment.json")
+        records = [json.loads(self.members[name]) for name in names]
+        add_yosys(*records)
+        for name, row in zip(names, records):
+            self.members[name] = _encode(row)
+        self.assertTrue(self.verify()["independent_packet_replay"])
+        self.binding["environment_schema"] = 1
+        with self.assertRaisesRegex(ValueError, "schema differs from the selected source"):
             self.verify()
 
     def cli(self, *extra, args=None):

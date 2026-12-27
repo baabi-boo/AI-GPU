@@ -304,7 +304,13 @@ def source_binding(source_dir, revision):
                     if _file_state(os.stat(member, dir_fd=parent, follow_symlinks=False)) != state:
                         raise SourceBindingError("source member changed during observation")
             chain.check()
+        # The checked Git tree chooses the receipt schema. Do not consult a
+        # later path lookup or import release data from the selected checkout.
+        release = entries.get("ci/project/governance_yosys_release.py")
+        if release and release[0] not in {"100644", "100755"}:
+            raise SourceBindingError("governance Yosys release pin must be a regular tracked file")
         return {"head": revision, "tree": tree, "object_format": algorithm,
+                "environment_schema": 2 if release else 1,
                 "tracked_sha256": digest.hexdigest(), "tracked_count": len(entries),
                 "tracked_bytes": total_bytes, "gitlinks": gitlinks}
     except SourceBindingError:

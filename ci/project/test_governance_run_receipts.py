@@ -19,6 +19,7 @@ import unittest
 from unittest import mock
 
 import governance_run as runner
+import test_governance_yosys as yosys_fixture
 
 
 RUNNER_PATH = Path(runner.__file__).resolve()
@@ -26,6 +27,9 @@ RUNNER_PATH = Path(runner.__file__).resolve()
 
 class _Workspace(unittest.TestCase):
     def setUp(self):
+        pin = mock.patch.object(runner.yosys, "PIN", yosys_fixture.PIN)
+        pin.start()
+        self.addCleanup(pin.stop)
         temporary = tempfile.TemporaryDirectory(prefix="governance-receipts-")
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
@@ -88,7 +92,7 @@ class _Workspace(unittest.TestCase):
             (binary / name).symlink_to(target)
         interpreter = binary / "python"
         receipt = {
-            "schema_version": 1, "status": "ready", "interpreter": str(interpreter),
+            "schema_version": 2, "status": "ready", "interpreter": str(interpreter),
             "environment": {"PATH": os.pathsep.join((str(binary), "/usr/bin", "/bin"))},
             "tools": {name: self.tool_identity(binary / name)
                       for name in runner.REQUIRED_ENVIRONMENT_TOOLS},
@@ -98,6 +102,7 @@ class _Workspace(unittest.TestCase):
             "commands": [{"argv": ["/bin/sh", "-c", poison],
                           "command": poison, "shell": True}],
         }
+        yosys_fixture.prepare_workspace(self.base, receipt)
         path = self.base / "environment.json"
         self.write_receipt(path, receipt)
         return path, receipt, interpreter
@@ -152,7 +157,8 @@ class _Workspace(unittest.TestCase):
             if receipt is not None and interpreter is not None:
                 path = active_path if active_path is not None else os.pathsep.join(
                     (str(Path(interpreter).parent), "/usr/bin", "/bin"))
-                stack.enter_context(mock.patch.dict(os.environ, {"PATH": path}))
+                stack.enter_context(mock.patch.dict(os.environ, {"PATH": path,
+                    "W15_TEST_YOSYS": str(self.base / "fixture-yosys/bin/yosys")}))
             if log_limit is not None:
                 stack.enter_context(mock.patch.object(runner, "MAX_LOG_BYTES", log_limit))
             code = runner.main(arguments)
@@ -390,6 +396,31 @@ class GovernanceRunReceiptTests(_Workspace):
 
 
 class GovernanceEnvironmentReceiptTests(_Workspace):
+    def test_before_and_after_yosys_or_technology_data_substitution_is_rejected(self):
+        path, receipt, interpreter = self.environment_fixture()
+        package = self.base / "fixture-yosys"
+        for member in ("bin/yosys", "share/yosys/simcells.v"):
+            for when in ("before", "during"):
+                with self.subTest(member=member, when=when):
+                    target = package / member
+                    original = target.read_bytes()
+
+                    def mutate():
+                        target.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+
+                    if when == "before":
+                        mutate()
+                    try:
+                        output = self.base / (target.name + "-" + when)
+                        code, summary, loader, _, _ = self.run_main(
+                            mutate, receipt=path, interpreter=interpreter, output=output)
+                        self.assertEqual(code, 1)
+                        self.assertEqual(len(loader.calls), int(when == "during"))
+                        self.assertFalse(summary["governance_passed"])
+                        self.assertIn("Yosys", summary["errors"][0]["message"])
+                    finally:
+                        target.write_bytes(original)
+
     def test_environment_binding_hashes_real_files_without_executing_receipt_commands(self):
         path, receipt, interpreter = self.environment_fixture()
         code, summary, loader, _, _ = self.run_main(
@@ -505,7 +536,18 @@ class GovernanceEnvironmentReceiptTests(_Workspace):
         path, original, interpreter = self.environment_fixture()
         cases = {
             "boolean schema": lambda row: row.update(schema_version=True),
-            "unknown schema": lambda row: row.update(schema_version=2),
+            "legacy schema": lambda row: row.update(schema_version=1),
+            "unknown schema": lambda row: row.update(schema_version=3),
+            "unselected Yosys": lambda row: row["environment"].pop("W15_TEST_YOSYS"),
+            "different Yosys": lambda row: row["environment"].update(W15_TEST_YOSYS="/unselected/bin/yosys"),
+            "missing Yosys probe": lambda row: row["probes"].pop("w15_yosys"),
+            "wrong Yosys digest": lambda row: row["yosys_selection"].update(sha256="0" * 64),
+            "missing SAT proof": lambda row: row["commands"][-2].update(stdout=""),
+            "duplicate SAT result": lambda row: row["commands"][-2].update(stdout=row["commands"][-2]["stdout"] * 2),
+            "foreign resources": lambda row: row["commands"][-2].update(
+                stdout=row["commands"][-2]["stdout"].replace("/bin/../share/", "/foreign/")),
+            "false Yosys success": lambda row: row["commands"][-1].update(returncode=0),
+            "unrelated Yosys failure": lambda row: row["commands"][-1].update(stderr="ERROR: unrelated"),
             "not ready": lambda row: row.update(status="preparing"),
             "wrong interpreter": lambda row: row.update(interpreter="/unselected/python"),
             "wrong PATH": lambda row: row["environment"].update(PATH="/usr/bin:/bin"),
@@ -592,9 +634,28 @@ class GovernanceEnvironmentReceiptTests(_Workspace):
 
 
 class GovernanceRunBlackboxTests(_Workspace):
+    def test_real_cli_requires_exact_prepared_yosys_inside_the_clean_environment(self):
+        script = self.prepare_runner("raise RuntimeError('must fail before discovery')")
+        path, receipt, interpreter = self.environment_fixture(python_executable=sys.executable)
+        for index, selection in enumerate((None, "/wrong/bin/yosys")):
+            with self.subTest(selection=selection):
+                output = self.base / ("wrong-tool-" + str(index))
+                env = {**self.process_environment, **receipt["environment"]}
+                if selection is None:
+                    env.pop("W15_TEST_YOSYS")
+                else:
+                    env["W15_TEST_YOSYS"] = selection
+                result = subprocess.run([str(interpreter), "-B", str(script), "--output-dir", str(output),
+                    "--environment-receipt", str(path)], cwd=self.base, env=env, text=True,
+                    capture_output=True, timeout=20, check=False)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("active W15_TEST_YOSYS", self.read_json(output / "summary.json")["errors"][0]["message"])
+                self.assertFalse((output / "discovered.json").exists())
+
     def prepare_runner(self, test_source):
         script = self.source / "ci/project/governance_run.py"
         shutil.copyfile(RUNNER_PATH, script)
+        yosys_fixture.copy_validator(script)
         (self.source / "ci/project/test_probe.py").write_text(
             textwrap.dedent(test_source), encoding="utf-8")
         self.git("add", "ci/project")
