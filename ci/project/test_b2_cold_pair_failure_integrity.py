@@ -133,6 +133,63 @@ class TestColdFailureIntegrity(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid gzip frame span"):
                     CHECK["feeder_reads"](size, first)
 
+    def test_file_token_counts_only_odd_channel_accesses(self):
+        # Independent byte walker. A change in either gzip size can
+        # change the expected generation, including at an odd beat edge.
+        def odd(address, size):
+            count = 0
+            while size:
+                count += (address // 64) % 2
+                width = next(w for w in (8, 4, 2, 1) if address % w == 0 and w <= size)
+                size -= width
+                address += width
+            return count
+
+        first = [odd(0x25F, n) for n in range(1, 162)]
+        second = [odd(0x240, n) for n in range(1, 162)]
+        for a, left in enumerate(first, 1):
+            for b, right in enumerate(second, 1):
+                self.assertEqual(CHECK["result_token"](a, b), str(8 * ((10 + left + right) % 8)), (a, b))
+
+    def test_file_medium_and_paid_verification_edges(self):
+        def replay(takes=(103, 104, 124, 158), payments=(119, 133, 147, 183), size=32,
+                   install=98, last=193, terminal=195, handoff=197, verify=311, failed=True):
+            rows = []
+            for i, (take, pay) in enumerate(zip(takes, payments, strict=True)):
+                lane, tag = i % 2, (130, 129)[i % 2] + 2 * (i // 2)
+                rows.extend(((take, lane, 0, tag, 9 + i // 8), (pay, lane, 1, tag, 0)))
+            trace = ",".join(":".join(map(str, row)) for row in sorted(rows))
+            CHECK["file_schedule"](dict(
+                SECOND_SOURCE_GUARD=dict(count=str(len(rows)), trace=trace),
+                SECOND_SOURCE_FEED=dict(last_cycle=str(last), terminal_cycle=str(terminal)),
+                SECOND_TMEM_STOCK=dict(second_host_cycle=str(verify + 29)),
+                SIM=dict(cycles=str(verify if failed else verify + 100))),
+                dict(consume=100, install_paid=install, handoff=handoff), size, failed)
+
+        # First response at +16, next after 14 more on the same beat.
+        # A stall on the second load is legal. The last byte just fits.
+        for failed in (False, True):
+            replay(failed=failed)
+            replay(handoff=276, failed=failed)
+            for edit in (dict(verify=310), dict(handoff=277)):
+                with self.subTest(failed=failed, edit=edit), self.assertRaisesRegex(ValueError, "verification"):
+                    replay(failed=failed, **edit)
+
+        # Beat 10 can return ahead of its predecessor on beat 9.
+        replay(takes=(103, 104, 124, 138, 152, 166, 180, 194, 208),
+               payments=(119, 133, 147, 161, 175, 189, 203, 233, 224), size=72,
+               last=251, terminal=253, handoff=255, verify=369)
+        for reason, edit in (
+                ("install", dict(install=99)), ("terminal", dict(terminal=194)), ("handoff", dict(handoff=196)),
+                ("initial cycle", dict(takes=(103, 105, 124, 158))),
+                ("media latency", dict(payments=(118, 133, 147, 183))),
+                ("same-beat", dict(payments=(119, 132, 147, 183))),
+                ("serializer load", dict(takes=(103, 104, 125, 158))),
+                ("serializer load", dict(takes=(103, 104, 124, 137))),
+                ("last byte", dict(last=192))):
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, reason):
+                replay(**edit)
+
     def test_translation_and_split_transcripts_exclude_rehashed_errors(self):
         roles = CHECK["HOST_ROLES"]
         report = ("- V e r i l a t i o n   R e p o r t: Verilator 5.050 2026-07-01 rev v5.050\n"

@@ -115,6 +115,22 @@ CPU-checked result row and actual modeled C2 write. The checker requires
 the C3 read at beat 13, its matching lane and token, zero error data,
 native C3 revoke, verified status and retained source and lease state.
 
+For the isolated file driver, the checker predicts the C3 token from
+both gzip lengths. It counts requests on beats 9 and 11 at the two
+different source offsets, boot traffic, the C2 write and the C3 read of beat 13.
+A request and response with the same wrong token fail the check.
+
+The checker also uses the fixed file medium's minimum response latency,
+same-beat serialization, slot reuse and registered handoff to bound the
+verification edge. Payments on different beats can arrive out of order.
+It allows stalls while requiring the last byte to meet its recorded
+deadline. Four in-memory controls per input pair change the generation,
+slot, second admission or handoff in **both** inherited streams. Each
+alteration must pass the differential comparison and fail the independent
+file check for the intended reason. The receipt lists these under
+`evidence.<pair>.rejected_file_mutations`. These checks add no model launches. They
+supplement P246's general Guard checks for this specific file runner.
+
 ## Direct invocation
 
 For a built enabled model and two supported gzip members, each decoding to

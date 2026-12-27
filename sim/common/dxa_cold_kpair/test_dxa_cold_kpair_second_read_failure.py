@@ -416,6 +416,68 @@ def feeder_reads(size, first):
     return prefix + words + tail.bit_count()
 
 
+def result_token(first_size, second_size):
+    """Count channel-one requests before the second verify response in this file runner."""
+    def odd_fragments(size, first):
+        # Only beats 9 and 11 use this channel. The first frame skips
+        # 31 bytes of beat 9. No aligned access crosses a beat boundary.
+        initial = 33 if first else 64
+        last = size - initial - 64
+        return feeder_reads(min(size, initial), first) + (feeder_reads(last, False) if last > 0 else 0)
+
+    # Two boots write and verify both odd beats. Beat 13 contributes
+    # the result write and read. The two descriptors cannot overlap
+    # odd beats and equal addresses serialize, so slot zero is reused.
+    generation = 8 + 2 + odd_fragments(first_size, True) + odd_fragments(second_size, False)
+    return str((generation % 8) << 3)
+
+
+def file_schedule(trace, source, size, failed):
+    """Specialize P246's validated lanes and tags to the fixed media and always-ready file driver."""
+    rows = PREV["trace_rows"](trace["SECOND_SOURCE_GUARD"], 5)
+    takes = [(tick, lane, tag, beat) for tick, lane, reply, tag, beat in rows if not reply]
+    paid = {(lane, tag): tick for tick, lane, reply, tag, _ in rows if reply}
+    feed, stock = trace["SECOND_SOURCE_FEED"], trace["SECOND_TMEM_STOCK"]
+    consume = source["consume"]
+    last, terminal = number(feed["last_cycle"]), number(feed["terminal_cycle"])
+    need(source["install_paid"] + 2 <= consume and last + 2 <= terminal and terminal + 2 <= source["handoff"],
+         "file source install, terminal or handoff too early")
+
+    # Four issue edges, eight medium ticks and four response edges
+    # even on a row hit. A beat frees two edges before Guard payment.
+    minimum = 4 + 8 + 4
+    previous, drained = {}, 0
+    words, tail = divmod(size, 8)
+    widths = [8] * words + [part for part in (4, 2, 1) if part & tail]
+    need(len(takes) == len(widths), "file source admission count")
+    for index, (tick, lane, tag, beat) in enumerate(takes):
+        need(lane == index % 2 and (index >= 2 or tick == consume + 3 + index),
+             "unexpected file source admission order or initial cycle")
+        payment = paid[lane, tag]
+        need(payment >= tick + minimum, "file source response before the minimum media latency")
+        need(beat not in previous or payment >= previous[beat] + minimum - 2,
+             "file source same-beat payment too early")
+        previous[beat] = payment
+
+        # Reissuing a slot exposes the load three cycles earlier. The
+        # last slots have no reissue. Carry their earliest possible
+        # loads forward and require the whole stream to fit by last.
+        ready = max(payment + 2, drained)
+        load = takes[index + 2][0] - 3 if index + 2 < len(takes) else ready
+        need(load >= ready and (index != 0 or load == ready), "impossible file source serializer load")
+        drained = load + widths[index]
+    need(drained <= last, "file serializer missed the last byte")
+
+    # Four held reports precede C2. Both the write and C3 read must
+    # traverse the Guard. Success still owes write close and host pay.
+    held = 11
+    write = terminal + 4 * (held + 1) + 1
+    after_write = write + 2 + minimum + 2 + held + 1
+    earliest = max(after_write, source["handoff"]) + 4 + minimum + 4 + held
+    latest = number(trace["SIM"]["cycles"]) if failed else number(stock["second_host_cycle"]) - (5 + 2 + 2 * held)
+    need(earliest <= latest, "file verification before result transfer")
+
+
 def traffic(trace, first, second, failed):
     """Count 8/4/2/1-byte feeder reads plus boot and result beats for both images."""
     total = trace["SIM"]
@@ -509,6 +571,7 @@ def audit_pair(result, first_gz, second_gz, failed):
     else:
         source = PREV["clean_evidence"](log, second_gz, TMEM["exact_stock_trace"])["summary"]
         digests = payload(output, trace, first, second)
+    file_schedule(trace, source, len(second_gz), failed)
     auth, write, pins = (trace[key] for key in ("SECOND_RESULT_AUTH", "SECOND_RESULT_WRITE", "SECOND_RESULT_WRITE_PHY"))
     need(number(stock["setup_paid_cycle"]) < source["install_cmd"]
          and str(source["epoch"]) == epoch and str(source["prepare_id"]) == prepare
@@ -550,10 +613,11 @@ def audit_pair(result, first_gz, second_gz, failed):
          and trace["SECOND_VERIFY_REVOKE"] == dict(paid="1", status="1", tag=str(read ^ 0x20),
                                                   enable="0", read="0", write="0", base="0", end="0"),
          "wrong C3 install or revoke")
+    token = result_token(len(first_gz), len(second_gz))
     need(phy == dict(issued="1", paid="1", beat="13", lane="1", bank="0", row="0", column="6",
-                     token=phy["token"], return_token=phy["token"], read_error=err, accepted_reads="1",
+                     token=token, return_token=token, read_error=err, accepted_reads="1",
                      paid_reads="1", committed_writes="1", injected_read_errors=err,
-                     codeword=(bytes(72) if failed else data).hex()) and number(phy["token"]) < 64,
+                     codeword=(bytes(72) if failed else data).hex()),
          "wrong C3 physical read request or paid completion")
     TMEM["exact_retire_fault_observation"]("read_media_error" if failed else "framed", stock, trace)
     paid_tail(trace, dict(**identity, prepare_id=prepare, desc=desc), failed)
@@ -630,6 +694,37 @@ def tamper_controls(before, after, evidence, fault=None):
     return sorted(changes)
 
 
+def file_controls(before, after, first, second):
+    """Edit both inherited streams identically so the selected-only comparison still passes."""
+    original = events(before)
+    token = number(original["SECOND_VERIFY_PHY"]["token"])
+    guard = original["SECOND_SOURCE_GUARD"]
+    rows = PREV["trace_rows"](guard, 5)
+    cycle, *rest = rows[1]
+    rows[1] = (cycle + 1, *rest)
+    late = ",".join(":".join(map(str, row)) for row in rows)
+    refused = []
+    for name, role, fields, reason in (
+            ("generation", "SECOND_VERIFY_PHY", dict(token=token ^ 8, return_token=token ^ 8), "wrong C3 physical"),
+            ("slot", "SECOND_VERIFY_PHY", dict(token=token ^ 1, return_token=token ^ 1), "wrong C3 physical"),
+            ("admission", "SECOND_SOURCE_GUARD", dict(trace=late), "unexpected file source admission"),
+            ("handoff", "SECOND_SOURCE", dict(handoff=number(original["SIM"]["cycles"]) - 34),
+             "file verification before result transfer")):
+        old = wire_event(role, original[role])
+        changed = wire_event(role, original[role] | fields)
+        need(old != changed and before.count(old) == after.count(old) == 1, "inactive paired file control")
+        edited = before.replace(old, changed)
+        terminal(edited, after.replace(old, changed), False)
+        try:
+            audit_pair((b"", edited), first, second, True)
+        except ValueError as exc:
+            need(str(exc).startswith(reason), name + ": unintended paired file refusal: " + str(exc))
+            refused.append(name)
+        else:
+            raise ValueError("accepted coupled file mutation: " + name)
+    return refused
+
+
 def paired_controls(before, after, first, second):
     """Challenge both traces together. Comparing the selected delta alone cannot catch these."""
     def replace(stream, role, key, replacement):
@@ -698,6 +793,8 @@ def exercise(run, name, on, off, first, second, predecessor=None):
             checks[label] = terminal(raw[case][1], observed[1], denied)
             if not denied:
                 checks["rejected_trace_mutations"] = tamper_controls(raw[case][1], observed[1], checks[label])
+                checks["rejected_file_mutations"] = file_controls(
+                    raw[case][1], observed[1], first.read_bytes(), second.read_bytes())
         if predecessor is None:
             compact = run(name + "_compact_" + label, [x for x in selected if x not in AUDITS],
                           1 if denied else status)
