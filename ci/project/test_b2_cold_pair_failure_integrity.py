@@ -73,6 +73,10 @@ class TestColdFailureIntegrity(unittest.TestCase):
                 ("lane edge", dict(takes=issued[:2]+[paid[0]]+issued[3:])),
                 ("before slot", dict(takes=issued[:2]+[paid[0]+4]+issued[3:])),
                 ("ordered retirement", dict(responses=paid[:7]+[315]+paid[8:])),
+                ("native issue", dict(responses=[issued[0]+3]+paid[1:])),
+                ("two stock", dict(responses=[134, 134]+paid[2:])),
+                ("same-beat", dict(responses=[140, 138]+paid[2:])),
+                ("same-beat", dict(responses=[138, 139]+paid[2:])),
                 ("last byte", dict(end=last-1)),
                 ("beat sequence", dict(addresses=[10]+beats[1:])),
                 ("parity class", dict(tokens=tags[:-1]+[147]))]:

@@ -455,6 +455,18 @@ def _mutations(path, profile, failed):
         guard[-1][0] = int(records["SECOND_SOURCE_FEED"]["last_cycle"])
         challenge(name, "last byte precedes", trace=encode(guard))
         guard = rows(name)
+        replies = [r for r in guard if r[2] == 1]
+        need([r[1] for r in replies[:2]] == [0, 1] and guard[0][4] == guard[1][4],
+             "unexpected initial stock Guard payments")
+        first_paid = replies[0][0]
+        replies[0][0] = guard[0][0]+3
+        challenge(name, "payment before response selection", trace=encode(sorted(guard)))
+        replies[0][0] = first_paid
+        replies[1][0] = first_paid
+        challenge(name, "simultaneous stock", trace=encode(sorted(guard)))
+        replies[1][0] = first_paid-1
+        challenge(name, "reordered source Guard", trace=encode(sorted(guard)))
+        guard = rows(name)
         even = [r for r in guard if r[1] == 0]
         even[2][0] = even[1][0]  # Same edge as the preceding lane-zero response.
         challenge(name, "duplicate lane edge", trace=encode(sorted(guard)))

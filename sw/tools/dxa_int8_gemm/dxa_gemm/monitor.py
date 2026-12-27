@@ -241,6 +241,8 @@ def _guard(event, classes, source, last, beats, size):
     requests = [[], []]
     last_admission = 0
     admissions, payments = {}, {}
+    last_return = 0
+    settled = {}
     for cycle, lane, response, tag, beat in _trace(event, 5):
         require(lane in (0, 1) and 128 <= tag < 256 and tag & 1 == lane
                 and source["consume"] < cycle <= last, "invalid source transfer or lifetime")
@@ -258,6 +260,17 @@ def _guard(event, classes, source, last, beats, size):
             debt = pending[lane]
             require(response == 1 and beat == 0 and debt and tag == debt[0] and cycle > debt[1],
                     "unmatched source Guard payment")
+            # The stock read-only windows always accept a valid head.
+            # There is one native read return per edge. Same-beat readers
+            # cannot dispatch until older users finish at that interface.
+            require(cycle >= debt[1] + 4, "source Guard payment before response selection")
+            require(cycle > last_return, "simultaneous stock source Guard payments")
+            last_return = cycle
+            physical = requests[lane][-1]
+            if physical in settled:
+                issue, paid = settled[physical]
+                require(debt[1] > issue and cycle >= paid + 2, "reordered source Guard beat payments")
+            settled[physical] = debt[1], cycle
             payments[debt[2]] = cycle
             pending[lane] = None
     # The fresh two-slot reader starts at lane zero and alternates allocation.

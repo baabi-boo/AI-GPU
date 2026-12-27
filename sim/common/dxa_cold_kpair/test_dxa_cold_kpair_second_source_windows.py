@@ -225,7 +225,7 @@ def exact_guard(trace,retired,current,cfg_classes,install_paid,feeder_terminal,r
     expected=[9+i//8 for i in range(words)]+[9+words//8]*tail.bit_count()
     need(len(trace)==2*len(expected),"incomplete source Guard request/response population")
     # The driver emits lane 0 before lane 1 on the same tick. Distinct
-    # lanes can respond independently. The stock Guard admits one request.
+    # lanes can overlap. The stock Guard admits one request per tick.
     need(all(a[:2]<b[:2] for a,b in zip(trace,trace[1:])),
          "repeated or unordered source Guard lane edge")
     need(retired==[{0xd0},{0xd0}],"missing or changed first export reader tags")
@@ -235,6 +235,8 @@ def exact_guard(trace,retired,current,cfg_classes,install_paid,feeder_terminal,r
     requests=[[],[]]
     issued=[[],[]]
     paid=[[],[]]
+    last_payment=0
+    prior_by_beat={}
     seen=[set(),set()]
     pending=[None,None]
     takes=[]
@@ -255,6 +257,20 @@ def exact_guard(trace,retired,current,cfg_classes,install_paid,feeder_terminal,r
         else:
             need(beat==0 and pending[lane] is not None and pending[lane][0]==tag and pending[lane][1]<cycle<feeder_terminal,
                  "foreign raw response cannot settle the same lane's previously accepted debt")
+            # These two READ ports stay ready. Dispatch, native issue,
+            # response selection and payment need at least four edges,
+            # even with a same-edge native response. A single native
+            # return feeds them. Earlier users of the same beat block
+            # dispatch until their native responses have been accepted.
+            admitted=pending[lane][1]
+            address=requests[lane][-1]
+            need(cycle>=admitted+4,"source Guard paid before native issue and selection")
+            need(cycle>last_payment,"two stock source Guard payments on one edge")
+            if address in prior_by_beat:
+                older,settled=prior_by_beat[address]
+                need(older<admitted and settled+2<=cycle,"source Guard same-beat dependency violated")
+            prior_by_beat[address]=(admitted,cycle)
+            last_payment=cycle
             paid[lane].append(cycle)
             pending[lane]=None
     need(all(seen) and pending==[None,None] and seen==current,"source masks are not the complete actual Guard ledger")
