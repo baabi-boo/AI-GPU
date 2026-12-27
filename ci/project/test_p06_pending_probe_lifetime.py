@@ -254,6 +254,27 @@ class LifetimeAdmissionTests(unittest.TestCase):
             with self.subTest(key=key), mock.patch.dict(parent, {key: None}), self.assertRaises(ValueError):
                 self.read(json.dumps(self.report).encode())
 
+    def _repin_command(self, name, modify):
+        changed = copy.deepcopy(self.report)
+        modify(next(row for row in changed["commands"] if row["id"] == name))
+        body = json.dumps(changed).encode()
+        self.addCleanup(self.path.write_bytes, self.original)
+        self.path.write_bytes(body)
+        self.pin = sha256(body)
+        result = self.execute()
+        self.assertEqual(result["outcome"], "blocked", result["reason"])
+        self.assertIn(name + " command", result["reason"])
+        self.assertEqual(result["commands"], [])
+
+    def test_repin_cannot_replace_the_version_tool(self):
+        self._repin_command("version-gpp", lambda row: row.update(argv=["/usr/bin/true", "ignored"]))
+
+    def test_repin_cannot_redirect_a_secondary_build(self):
+        self._repin_command("simx-bf16-backend", lambda row: row.update(cwd="/tmp"))
+
+    def test_repin_cannot_append_an_extra_header_flag(self):
+        self._repin_command("simx-fp16-runtime-header", lambda row: row["argv"].append("-DXLEN=32"))
+
     def _replace_model_after_admission(self, fmt):
         target = self.fixture.paths["work"] / ("simx-" + fmt) / "sw/runtime/libsimx.so"
         self.addCleanup(target.write_bytes, target.read_bytes())

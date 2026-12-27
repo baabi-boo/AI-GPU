@@ -249,6 +249,52 @@ def _check_process(reader, row, planned, command, binding, contract, warm):
     producer.validate_process_duration(observed["warm"], command["duration_seconds"], warm)
 
 
+def _build_recipe(reader, variant, commands, source, build, tools, tool_dir, jobs):
+    """Derive each non-native command from trusted selections and retained logs.
+
+    Only the expected-flags transcript supplies variable preprocessor flags.
+    Compare strings with evidence, never execute a command from the packet.
+    """
+    def check(suffix, argv, cwd=build):
+        name = variant["id"] + "-" + suffix
+        _matches(commands[name], {"argv": list(map(str, argv)), "cwd": str(cwd)}, name + " command")
+
+    def output(suffix):
+        name = variant["id"] + "-" + suffix
+        return reader.read_bytes("logs/" + name + ".log", limit=producer.BUDGET["max_log_bytes"]).decode("utf-8")
+
+    check("configure", [source / "configure", "--xlen=64", "--profile=p02-tfr",
+                        "--osversion=ubuntu/focal", "--tooldir=" + tool_dir])
+    compiler = tools["g++"]["path"]
+    preprocess = [compiler, "-E", "-dM", "-x", "c++"]
+    tail = ["-include", build / "sw/VX_config.h", "/dev/null"]
+    check("header", [*preprocess, "-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64", *tail])
+    fixed(variant["header_macros"], producer.validate_header_macros(output("header")), "initial header macros")
+    generator = [tools["python3"]["path"], source / "ci/gen_config.py",
+                 "--config=" + str(source / "VX_config.toml"), "--profile=p02-tfr"]
+    for language, filename in (("cpp", "VX_config.h"), ("verilog", "VX_config.vh")):
+        check(language + "-header-reproduce", [*generator, "--format=" + language,
+              "--output=" + str((build / producer.HEADER_PROBE).parent / filename)])
+    check("expected-flags", [*generator, "--xlen=64", "--format=cflags",
+          "--cflags=-DITYPE=" + variant["format"] + " -DOTYPE=fp32 -DKUNROLL=1 -DVX_CFG_XLEN=64"])
+    flags = producer._stamp_flags(output("expected-flags"), "independently generated preflight flags")
+    require(flags and all(flag.startswith("-D") for flag in flags), "invalid lifetime flags")
+    check("expected-expanded-header", [*preprocess, *flags,
+          *("-D" + name + "_DISABLE" for name in producer.DISABLED), *tail])
+    fixed(variant["expected_expanded_header_macros"],
+          dict(producer.validate_header_macros(output("expected-expanded-header")), **{producer.build_records.GUARD: "1"}),
+          "expanded header macros")
+    make = [tools["make"]["path"], "--no-print-directory", "-j" + str(jobs), "THREADS=1", "CXX=" + compiler]
+    runtime, app = build / "sw/runtime", build / producer.APP
+    check("backend", [*make, "CC=" + tools["gcc"]["path"], "DESTDIR=" + str(runtime),
+          "-f", app / "backend.mk", runtime / "libvortex-simx.so"], runtime / "simx")
+    check("application", [*make, "--output-sync=target", "all"], app)
+    fixed(sorted(row["role"] for row in variant["compiler_records"]),
+          ["backend_cpp", "host", "kernel", "runtime"], "compiler roles")
+    for row in variant["compiler_records"]:
+        check(row["role"] + "-header", *producer.effective_header_command(compiler, build, row))
+
+
 def validate_inputs(report, *, directory, source, build, selected_source, tools, dependencies):
     """Reconnect both bindings and all four transcripts to the selected clean source."""
     _matches(report["paths"], {"source": str(source), "work": str(build.parent), "output": str(directory)},
@@ -271,6 +317,14 @@ def validate_inputs(report, *, directory, source, build, selected_source, tools,
     warm = producer.warm_contract.load_contract(source)
     cases = preflight.select_cases(contract, source)
     commands = {row["id"]: row for row in report["commands"]}
+    jobs = report["budget"]["jobs"]
+    tool_dir = preflight.absolute_path(report["paths"]["tools"], "managed tool directory")
+    environment = producer.clean_environment({"work": build.parent, "host_bin": report["paths"]["host_bin"]}, jobs)
+    fixed(report["environment"], environment, "lifetime producer environment")
+    for key in ("g++", "gcc", "make", "python3", "executing_python", "clang", "riscv-gcc"):
+        name = "version-" + key.replace("+", "p")
+        _matches(commands[name], {"argv": [tools[key]["path"], "--version"], "cwd": str(build.parent)},
+                 name + " command")
     with PacketReader(directory) as reader:
         fixed(report["fixture_snapshot"]["path"], "snapshots/selected-fixtures.json", "selected fixtures path")
         raw = reader.read_bytes(report["fixture_snapshot"]["path"])
@@ -283,6 +337,7 @@ def validate_inputs(report, *, directory, source, build, selected_source, tools,
             name = variant["id"]
             root = build.parent / name
             fixed(variant["build_dir"], str(root), name + " build path")
+            _build_recipe(reader, variant, commands, source, root, tools, tool_dir, jobs)
             fixed(variant["artifacts_before"], hash_artifacts(root, producer.artifacts(root)), name + " artifacts")
             fixed(variant["retained_binary_payloads"], _prefix(hash_artifacts(root, producer.BINARY_FILES),
                   name + "/binaries"), name + " retained binaries")
