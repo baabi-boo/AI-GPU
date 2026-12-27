@@ -141,9 +141,7 @@ task automatic failure_pay;
           "read failure payment alone is insufficient");
 endtask
 
-task automatic wait_for_permission;
-    failure_offer();
-    failure_pay();
+task automatic quiet_permission;
     repeat (63) begin
         tick();
         check(!error_permit && !error_cmd_ready && cfg_req_valid == 0,
@@ -154,6 +152,12 @@ task automatic wait_for_permission;
           && {error_permit_epoch,error_permit_prepare,error_permit_tag,error_permit_status}
              === {consume_epoch,consume_prepare,consume_tag,3'd5},
           "missing the registered, fully matched source-only permission");
+endtask
+
+task automatic wait_for_permission;
+    failure_offer();
+    failure_pay();
+    quiet_permission();
     repeat (7) begin
         tick();
     end
@@ -586,10 +590,14 @@ task automatic retained_row_replays;
               "a stale command reopened the sealed second result");
     end
 endtask
+`include "tb_second_source_error_timing.svh"
 `endif
 
 task automatic error_exercise;
     int prior_cases, prior_checks;
+`ifdef P248_REAL_VERIFY
+    int unsigned timing_seed;
+`endif
     prior_cases = cases;
     prior_checks = checks;
     split_payments(2'b01);
@@ -725,6 +733,9 @@ task automatic error_exercise;
     check(error_idle && !row_paid && !row_fault && !failure_fault && !quarantine,
           "joint reset failed to clear the result and both terminal scopes");
     $display("SECOND_SOURCE_ERROR_ROW_PASS cases=%0d checks=%0d", cases - prior_cases, checks - prior_checks);
+    if ($value$plusargs("TIMING_SEED=%d", timing_seed)) begin
+        timed_schedules(timing_seed);
+    end
 `endif
 `else
     $display("SECOND_SOURCE_ERROR_FOUR_PASS cases=%0d checks=%0d", cases - prior_cases, checks - prior_checks);

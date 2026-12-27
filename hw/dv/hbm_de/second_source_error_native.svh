@@ -147,6 +147,17 @@ VX_hbm3e_guarded_window_port #(.ADDR_BITS(25), .CLIENT_TAG_BITS(8)) read_window 
 wire [7:0] payments = {verify_cmd && verify_ready, cfg_valid && cfg_ready, cfg_rsp_valid && cfg_rsp_ready,
     read_valid && read_ready, guard_req_valid && guard_req_ready, fabric_valid && guard_rsp_ready,
     read_rsp_valid && read_rsp_ready, verify_valid && verify_accept};
+`ifdef ASSERTIONS
+    // The C3 window sees a single read from each reset, so its initial
+    // physical token is zero before salting, independent of client tag.
+    c3_identity: assert property (@(posedge clk) disable iff (reset)
+        guard_req_valid |-> row_paid && physical_tag == SALT && !verify_valid && !read_rsp_valid && !cfg_valid);
+    held_c3_report: assert property (@(posedge clk) disable iff (reset)
+        verify_valid && !verify_accept |=> verify_valid
+            && $stable({verify_epoch,verify_prepare,verify_desc,verify_write_tag,verify_read_tag,
+                        verify_destination,verify_status,verify_install_paid,verify_read_paid,
+                        verify_revoke_paid,verify_read_status,verify_corrected,verify_bytes,verify_payload}));
+`endif
 logic [7:0] expected;
 always_comb begin
     case (verify_event)

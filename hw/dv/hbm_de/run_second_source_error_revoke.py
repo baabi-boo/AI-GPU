@@ -17,6 +17,7 @@ OWNER, CLOSE = PRIOR["OWNER"], COMMON["CLOSE"]
 DRIVER = DV / "second_source_error_verification.sv"
 BENCH = DV / "tb_second_source_window_close_owner.sv"
 SCENARIOS = DV / "tb_second_source_error_revoke.svh"
+TIMING = DV / "tb_second_source_error_timing.svh"
 FORMAL = DV / "formal_second_source_error_revoke.sv"
 NATIVE = DV / "second_source_error_native.svh"
 RTL = COMMON["ROOT"] / "hw/rtl"
@@ -34,6 +35,7 @@ PARAMETERS = (
 SYNTHETIC = "SECOND_SOURCE_ERROR_FOUR_PASS cases=52 checks=8194"
 STOCK = "SECOND_SOURCE_ERROR_STOCK_PASS cases=33 checks=4625"
 ROW = "SECOND_SOURCE_ERROR_ROW_PASS cases=10 checks=1722"
+TIMING_CHECKS = (4299, 4177, 4432, 4372)
 DEPTH = 102
 PROPERTIES = {
     "actual_book", "booked_once", "canonical_disable", "exact_status", "exact_time", "frozen_mask", "identity",
@@ -58,7 +60,7 @@ def result(run, name, command, marker):
 
 def simulate(run, args):
     ver = COMMON["simulation_tools"](run, args)
-    run.track((DRIVER, BENCH, SCENARIOS, NATIVE, *STOCK_VERIFY, COMMON["STOCK"], *COMMON["FEED"]))
+    run.track((DRIVER, BENCH, SCENARIOS, TIMING, NATIVE, *STOCK_VERIFY, COMMON["STOCK"], *COMMON["FEED"]))
     for leaf, enabled, feature, diagnostic in PARAMETERS:
         run.lint(ver, leaf, enabled)
         log = run.command("active-" + feature, [ver, "--lint-only", "-Wall", "--language", "1800-2012",
@@ -124,6 +126,12 @@ def simulate(run, args):
             require(log.splitlines().count(ROW) == 1, "missing paid result-row and native C3 checks")
             run.steps[label]["row_marker"] = ROW
             print(label, ROW)
+            for seed, count in zip(PRIOR["SEEDS"], TIMING_CHECKS, strict=True):
+                marker = f"SECOND_SOURCE_ERROR_TIMING_PASS seed={seed} cases=9 checks={count}"
+                trace = result(run, f"row-seed-{seed}", [binary, f"+TIMING_SEED={seed}"], marker)
+                require(trace.splitlines().count(ROW) == trace.splitlines().count(STOCK) == 1
+                        and trace.count("SECOND_SOURCE_ERROR_TIMING_PASS") == 1,
+                        f"incorrect native test inventory at seed {seed}")
 
 
 def formal(run, args):
