@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import signal
 import subprocess
@@ -17,6 +18,7 @@ import time
 
 DV = Path(__file__).resolve().parent
 ROOT = DV.parents[2]
+SUPERVISOR = ROOT / "sw/common/dxa_process.py"
 RTL = ROOT / "hw/rtl/dxa/v2"
 STOCK = ROOT / "hw/rtl/hbm3e/VX_hbm3e_guarded_window_port.sv"
 PREFIX = "VX_dxa_v2_second_source_"
@@ -55,20 +57,25 @@ class Run:
         self.out = out
         self.steps = {}
         self.sources = {}
+        self.run_logged = None
 
     def track(self, paths):
         for path in paths:
             key = str(path.relative_to(ROOT))
-            if path.resolve(strict=True) != path:
+            if path.resolve(strict=True) != path or not path.is_file():
                 raise RuntimeError(f"source is not an exact regular path: {path}")
             digest = sha(path)
             if self.sources.setdefault(key, digest) != digest:
                 raise RuntimeError(f"changed source: {path}")
 
     def command(self, name, args, *, expect=0, timeout=60, search_path=None):
+        if self.run_logged is None:
+            self.track((SUPERVISOR,))
+            self.run_logged = runpy.run_path(str(SUPERVISOR))["run_logged"]
+            self.track((SUPERVISOR,))
         log = self.out / f"{name}.log"
         argv = list(map(str, args))
-        entry = self.steps[name] = {"argv": argv, "expected_exit": expect}
+        entry = self.steps[name] = {"argv": argv, "expected_exit": expect, "timeout_seconds": timeout}
         start = time.monotonic()
         env = dict(os.environ)
         for key in ("MAKEFLAGS", "VERILATOR_BIN", "VERILATOR_ROOT"):
@@ -76,21 +83,14 @@ class Run:
         if search_path is not None:
             env["PATH"] = search_path
             entry["path"] = search_path
-        with log.open("xb") as stream:
-            proc = subprocess.Popen(argv, cwd=self.out, env=env, start_new_session=True,
-                                    stdout=stream, stderr=subprocess.STDOUT)
-            try:
-                code = proc.wait(timeout=timeout)
-            except BaseException:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait()
-                raise
-            finally:
-                entry.update(exit_code=proc.returncode, elapsed_s=time.monotonic() - start,
-                             log_sha256=sha(log))
+        code = None
+        try:
+            code, failure = self.run_logged(argv, cwd=self.out, output=log, timeout=timeout, env=env)
+        finally:
+            entry.update(exit_code=code, elapsed_s=time.monotonic() - start,
+                         log_sha256=sha(log) if log.is_file() else None)
+        if failure:
+            raise RuntimeError(f"{name}: {failure}, see {log}")
         if code != expect:
             raise RuntimeError(f"{name}: got exit {code}, expected {expect}, see {log}")
         return log.read_text()
