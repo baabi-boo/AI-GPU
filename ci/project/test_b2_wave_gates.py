@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = str(Path(__file__).resolve().parent)
 if HERE not in sys.path:
@@ -193,6 +194,112 @@ class TestPrecommitLocAndAntiBloat(unittest.TestCase):
             self.assertIn("python/vortex_ai/__init__.py", preview["frozen_path_violations"])
 
 
+class TestPrecommitHistory(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "repo"
+        self.root.mkdir()
+        _, self.ledger = _init_temp_git_repo(self.root)
+        self.ledger_path = self.root.parent / "ledger.json"
+        self.pins = _populate_pinned_files(self.root)
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-qm", "pinned base")
+        self.base = _git(self.root, "rev-parse", "HEAD")
+        self.ledger["base_commit"] = self.base
+
+    def audit(self, *opts, repo=None):
+        self.ledger_path.write_text(json.dumps(self.ledger), encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = gates.main(["--repo-root", str(repo or self.root), "--ledger", str(self.ledger_path),
+                             "--presilicon", str(self.pins), "--json", *opts])
+        return rc, json.loads(out.getvalue())
+
+    def assert_blocked(self, result, reason):
+        rc, report = result
+        self.assertEqual(rc, 1, report)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["error_code"], "history_unavailable")
+        self.assertIn(reason, " ".join(report["errors"]))
+        self.assertIsNone(report["loc_preview"])
+        self.assertIsNone(report["ownership_warnings"])
+        self.assertIsNone(report["clean_ip"])
+        return report
+
+    def test_shallow_and_unrelated_history_do_not_pass_as_clean(self):
+        rc, empty = self.audit("--precommit-audit")
+        self.assertEqual(rc, 0, empty)
+        self.assertEqual(empty["loc_preview"]["net_production_loc"], 0)
+        _git(self.root, "commit", "--allow-empty", "-qm", "tip")
+        shallow = self.root.parent / "shallow"
+        _git(self.root, "clone", "-q", "--depth=1", self.root.as_uri(), str(shallow))
+        for root, base in (
+            (shallow, self.base),
+            (self.root, _git(self.root, "commit-tree", "HEAD^{tree}", "-m", "disjoint")),
+            (self.root, "--bad-ref"),
+            (self.root.parent, self.base),
+        ):
+            with self.subTest(root=root, base=base):
+                self.ledger["base_commit"] = base
+                self.assert_blocked(self.audit("--precommit-audit", repo=root), "ancestor of HEAD")
+
+    def test_frozen_guard_still_reports_drift_when_history_is_missing(self):
+        path = "python/vortex_ai/_api.py"
+        (self.root / path).write_bytes(b"# changed\n")
+        _git(self.root, "commit", "-qam", "frozen change")
+        rc, measured = self.audit("--wave", "W13")
+        self.assertEqual(rc, 1)
+        self.assertEqual(measured["loc_preview"]["frozen_path_violations"], [path])
+        self.ledger["base_commit"] = "a" * 40
+        report = self.assert_blocked(self.audit("--precommit-audit", "--wave", "W13"), "a" * 40)
+        self.assertEqual([v["path"] for v in report["frozen_guard"]["violations"]], [path])
+        err = io.StringIO()
+        with redirect_stderr(err), redirect_stdout(io.StringIO()) as out:
+            rc = gates.main(["--repo-root", str(self.root), "--ledger", str(self.ledger_path),
+                             "--presilicon", str(self.pins)])
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("history unavailable", err.getvalue())
+
+    def test_staged_rename_and_odd_paths_exercise_ownership_and_preview(self):
+        staged = ".github/with a trailing space "
+        unstaged = "ci/project/line\nbreak.py"
+        untracked = "ci/project/with\\backslash.py"
+        (self.root / staged).parent.mkdir()
+        (self.root / staged).write_text("hello\n", encoding="utf-8")
+        (self.root / unstaged).write_text("x = 1\n", encoding="utf-8")
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-qm", "odd names")
+        _git(self.root, "mv", staged, "ci/project/owned.txt")
+        (self.root / unstaged).write_text("x = 1\ny = 2\n", encoding="utf-8")
+        (self.root / untracked).write_text("z = 3\n", encoding="utf-8")
+        rc, report = self.audit("--wave", "W13", "--strict-wave-ownership")
+        self.assertEqual(rc, 1, report)
+        self.assertEqual(report["ownership_warnings"], [staged])
+        preview = report["loc_preview"]
+        self.assertEqual(preview["net_production_loc"], 3)
+        self.assertEqual({f["path"]: f["net_loc"] for f in preview["files"]},
+                         {unstaged: 2, untracked: 1})
+
+    def test_git_errors_in_each_preview_stage_prevent_audit_and_dashboard(self):
+        (self.root / "hw/rtl/base.sv").write_text("module changed;\nendmodule\n", encoding="utf-8")
+        run = subprocess.run
+        for token in ("--cached", "--others", "hw/rtl/base.sv", "-U0"):
+            def fail_command(argv, **kwargs):
+                if token in argv:
+                    raise subprocess.CalledProcessError(128, argv, stderr=b"injected git failure")
+                return run(argv, **kwargs)
+            with self.subTest(token=token), mock.patch.object(subprocess, "run", fail_command):
+                self.assert_blocked(self.audit("--wave", "W13"), "injected git failure")
+                rc, dashboard = self.audit("--render-pr-table")
+                self.assertEqual(rc, 1)
+                self.assertIsNone(dashboard["markdown"])
+                self.assertIsNone(dashboard["precommit_metrics"])
+                self.assertIsNone(dashboard["committed_metrics"])
+                self.assertIn("injected git failure", dashboard["errors"][0])
+
+
 class TestFrozenAndSha256DriftGuard(unittest.TestCase):
     def test_live_repo_frozen_guard_passes_cleanly(self):
         report = gates.check_frozen_and_sha256_drift(REPO_ROOT)
@@ -351,7 +458,11 @@ class TestParityAndWaveEvidence(unittest.TestCase):
 class TestPrTableAndCli(unittest.TestCase):
     def test_pr_table_rendering_and_cli_json_modes(self):
         ledger = json.loads((REPO_ROOT / "docs/project/b2_program_ledger.json").read_text(encoding="utf-8"))
-        metrics = tracker.compute_program_metrics(REPO_ROOT, ledger)
+        # Markdown formatting must not depend on the depth of the project checkout.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, fixture_ledger = _init_temp_git_repo(root)
+            metrics = tracker.compute_program_metrics(root, fixture_ledger)
         md = gates.render_pr_progress_table(ledger, metrics)
         self.assertIn("| `W13` | `bootstrap` |", md)
         self.assertIn("| `W32` | `qualification_dataroom` |", md)
@@ -399,6 +510,66 @@ class TestPrTableAndCli(unittest.TestCase):
             ]), encoding="utf-8")
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(gates.main(["--check-parity", str(bad_parity_path)]), 1)
+
+    @staticmethod
+    def _pr_table_cli(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, gates.__file__, "--repo-root", str(root),
+             "--ledger", "docs/project/b2_program_ledger.json", "--render-pr-table", *args],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_pr_table_cli_history_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "full"
+            repo.mkdir()
+            _, ledger = _init_temp_git_repo(repo)
+            shallow = Path(tmp) / "shallow"
+            _git(Path(tmp), "clone", "--quiet", "--depth=1", repo.as_uri(), str(shallow))
+            self.assertEqual(_git(shallow, "rev-parse", "--is-shallow-repository"), "true")
+
+            # A locally available but unrelated commit must also fail.
+            ledger["base_commit"] = _git(repo, "commit-tree", "HEAD^{tree}", "-m", "other root")
+            (repo / "docs/project/b2_program_ledger.json").write_text(
+                json.dumps(ledger), encoding="utf-8",
+            )
+            for root in (shallow, repo):
+                with self.subTest(root=root.name):
+                    json_run = self._pr_table_cli(root, "--json")
+                    self.assertEqual(json_run.returncode, 1)
+                    self.assertEqual(json_run.stderr, "")
+                    report = json.loads(json_run.stdout)
+                    self.assertEqual(report["schema_version"], gates.SCHEMA_VERSION)
+                    self.assertIs(report["ok"], False)
+                    self.assertEqual(report["error_code"], "history_unavailable")
+                    self.assertIn("Cannot verify ADR-007 base", report["errors"][0])
+                    for key in ("markdown", "committed_metrics", "precommit_metrics"):
+                        self.assertIsNone(report[key])
+                    text_run = self._pr_table_cli(root)
+                    self.assertEqual(text_run.returncode, 1)
+                    self.assertEqual(text_run.stdout, "")
+                    self.assertEqual(text_run.stderr, "ERROR: " + report["errors"][0] + "\n")
+
+    def test_pr_table_cli_genuine_zero_and_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_temp_git_repo(root)
+            for expected in (0, 1):
+                if expected:
+                    (root / "hw/rtl/count.sv").write_text("module count; endmodule\n", encoding="utf-8")
+                    _git(root, "add", "hw/rtl/count.sv")
+                    _git(root, "commit", "-m", "one production line")
+                with self.subTest(expected=expected):
+                    run = self._pr_table_cli(root, "--json")
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stderr, "")
+                    payload = json.loads(run.stdout)
+                    self.assertEqual(payload["committed_metrics"]["net_production_loc"], expected)
+                    self.assertEqual(payload["precommit_metrics"]["net_production_loc"], expected)
+                    self.assertIn("Commercial Pre-Silicon Progress", payload["markdown"])
+                    text_run = self._pr_table_cli(root)
+                    self.assertEqual(text_run.returncode, 0, text_run.stderr)
+                    self.assertEqual(text_run.stdout, payload["markdown"])
 
     def test_cli_conflicting_modes_exit_2(self):
         for argv in (

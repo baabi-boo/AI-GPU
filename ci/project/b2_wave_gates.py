@@ -26,7 +26,6 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
-import subprocess
 import sys
 from typing import Any
 
@@ -189,80 +188,30 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _run_git(repo_root: Path, args: list[str], *, raw: bool = False) -> tuple[int, Any]:
-    proc = subprocess.run(
-        ["git", *args],
-        cwd=repo_root,
-        capture_output=True,
-        text=not raw,
-        errors=None if raw else "replace",
-        check=False,
-    )
-    return proc.returncode, proc.stdout
-
-
 def _normalize_rel_path(rel_path: str) -> str:
-    posix = rel_path.replace("\\", "/").lstrip("./")
-    return PurePosixPath(posix).as_posix()
+    posix = PurePosixPath(rel_path)
+    if posix.is_absolute() or ".." in posix.parts:
+        raise ValueError(f"expected a repository-relative path: {rel_path!r}")
+    return posix.as_posix()
 
 
 def _list_working_tree_changes(
     repo_root: Path,
-    base_commit: str,
+    base_commit: str | tracker.Comparison,
 ) -> dict[str, set[str]]:
-    """Collect changed/added/untracked paths across committed, staged, unstaged, and untracked."""
-    committed: set[str] = set()
-    staged: set[str] = set()
-    unstaged: set[str] = set()
-    untracked: set[str] = set()
-
-    rc, out = _run_git(repo_root, ["diff", "--name-only", base_commit, "HEAD"])
-    if rc == 0:
-        committed.update(_normalize_rel_path(line.strip()) for line in out.splitlines() if line.strip())
-
-    rc, out = _run_git(repo_root, ["diff", "--name-only", "--cached"])
-    if rc == 0:
-        staged.update(_normalize_rel_path(line.strip()) for line in out.splitlines() if line.strip())
-
-    rc, out = _run_git(repo_root, ["diff", "--name-only"])
-    if rc == 0:
-        unstaged.update(_normalize_rel_path(line.strip()) for line in out.splitlines() if line.strip())
-
-    rc, out = _run_git(repo_root, ["ls-files", "--others", "--exclude-standard"])
-    if rc == 0:
-        untracked.update(_normalize_rel_path(line.strip()) for line in out.splitlines() if line.strip())
-
-    all_paths = committed | staged | unstaged | untracked
+    """Collect each set once for preview, ownership, frozen and IP checks."""
+    revisions = tracker.resolve_comparison(repo_root, base_commit)
+    committed = set(tracker.git_changed_files(repo_root, revisions))
+    staged = set(tracker.git_diff_paths(repo_root, "--cached", revisions.head))
+    unstaged = set(tracker.git_diff_paths(repo_root))
+    untracked = set(tracker.git_paths(repo_root, "ls-files", "-z", "--others", "--exclude-standard", "--"))
     return {
         "committed": committed,
         "staged": staged,
         "unstaged": unstaged,
         "untracked": untracked,
-        "all": all_paths,
+        "all": committed | staged | unstaged | untracked,
     }
-
-
-def _count_diff_substantive_delta(
-    repo_root: Path,
-    diff_args: list[str],
-    rel_path: str,
-) -> int:
-    ext = Path(rel_path).suffix
-    rc, out = _run_git(repo_root, ["diff", "-U0", *diff_args, "--", rel_path])
-    if rc != 0:
-        return 0
-    added = 0
-    removed = 0
-    for line in out.splitlines():
-        if line.startswith("+++") or line.startswith("---"):
-            continue
-        if line.startswith("+"):
-            if tracker.is_substantive_line(line[1:], ext):
-                added += 1
-        elif line.startswith("-"):
-            if tracker.is_substantive_line(line[1:], ext):
-                removed += 1
-    return added - removed
 
 
 def _count_file_substantive_lines(path: Path) -> int:
@@ -277,8 +226,7 @@ def _count_file_substantive_lines(path: Path) -> int:
 
 
 def _is_git_tracked(repo_root: Path, rel_path: str) -> bool:
-    rc, out = _run_git(repo_root, ["ls-files", "--", rel_path])
-    return rc == 0 and bool(out.strip())
+    return rel_path in tracker.git_paths(repo_root, "ls-files", "-z", "--", rel_path)
 
 
 def compute_precommit_loc_preview(
@@ -289,9 +237,23 @@ def compute_precommit_loc_preview(
     candidate_paths: list[str] | None = None,
 ) -> dict[str, Any]:
     """Preview net substantive LOC across committed + staged + unstaged + untracked files."""
+    _, preview = _precommit_snapshot(
+        repo_root, ledger, include_committed=include_committed, candidate_paths=candidate_paths
+    )
+    return preview
+
+
+def _precommit_snapshot(
+    repo_root: Path,
+    ledger: dict[str, Any],
+    *,
+    include_committed: bool = True,
+    candidate_paths: list[str] | None = None,
+) -> tuple[dict[str, set[str]], dict[str, Any]]:
     repo_root = repo_root.resolve()
-    base_commit = ledger["base_commit"]
-    changes = _list_working_tree_changes(repo_root, base_commit)
+    base_commit = ledger.get("base_commit")
+    revisions = tracker.resolve_comparison(repo_root, base_commit)
+    changes = _list_working_tree_changes(repo_root, revisions)
 
     if candidate_paths is not None:
         normalized_candidates = {_normalize_rel_path(p) for p in candidate_paths}
@@ -343,14 +305,14 @@ def compute_precommit_loc_preview(
             continue
 
         if include_committed and in_committed:
-            committed_delta = max(0, _count_diff_substantive_delta(repo_root, [base_commit, "HEAD"], rel))
+            committed_delta = tracker.git_net_substantive_loc(repo_root, revisions, rel)
         else:
             committed_delta = 0
 
         if in_untracked or (not _is_git_tracked(repo_root, rel) and full_path.is_file()):
             working_delta = _count_file_substantive_lines(full_path)
         elif in_working:
-            working_delta = _count_diff_substantive_delta(repo_root, ["HEAD"], rel)
+            working_delta = tracker.git_substantive_delta(repo_root, [revisions.head], rel)
         else:
             working_delta = 0
 
@@ -385,9 +347,11 @@ def compute_precommit_loc_preview(
     total_working_prod = sum(working_delta_by_bucket.values())
     target_min = int(ledger.get("target_min_production_loc", 500000))
 
-    return {
+    return changes, {
         "schema_version": SCHEMA_VERSION,
         "base_commit": base_commit,
+        "base_oid": revisions.base,
+        "head_oid": revisions.head,
         "candidate_files_count": len(file_details),
         "net_production_loc": total_prod,
         "committed_production_loc": total_committed_prod,
@@ -932,11 +896,38 @@ def run_precommit_audit(
     repo_root = repo_root.resolve()
     ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
     ledger_errors = tracker.validate_ledger(ledger)
-    loc_preview = compute_precommit_loc_preview(repo_root, ledger)
     frozen_report = check_frozen_and_sha256_drift(repo_root, presilicon_path)
+    errors = list(ledger_errors)
+    for violation in frozen_report["violations"]:
+        errors.append(
+            f"Pinned artifact drift ({violation['source']}): "
+            f"{violation['path']} [{violation['reason']}]"
+        )
+    report = {
+        "schema_version": SCHEMA_VERSION,
+        "wave_id": wave_id,
+        "foundry_signoff": False,
+        "fpga_measured": False,
+        "silicon_measured": False,
+        "physical_gates_unwaived": True,
+        "errors": errors,
+        "frozen_guard": frozen_report,
+    }
+    try:
+        changes, loc_preview = _precommit_snapshot(repo_root, ledger)
+    except tracker.HistoryUnavailable as exc:
+        errors.append(f"Precommit history unavailable: {exc}")
+        return {
+            **report,
+            "ok": False,
+            "error_code": "history_unavailable",
+            "loc_preview": None,
+            "clean_ip": None,
+            "ownership_warnings": None,
+            "exclusion_warnings": None,
+        }
 
     # Scan candidate/modified hw/{rtl,asic,dv}/ paths strictly for SPDX, and full hw/ tree for clean-IP.
-    changes = _list_working_tree_changes(repo_root, ledger["base_commit"])
     hw_candidates = sorted(
         p for p in changes["all"]
         if p.startswith(CLEAN_IP_PREFIXES) and (repo_root / p).is_file()
@@ -954,7 +945,6 @@ def run_precommit_audit(
         uncommitted = changes["staged"] | changes["unstaged"] | changes["untracked"]
         ownership_warnings = _check_wave_ownership(uncommitted, prefixes)
 
-    errors: list[str] = list(ledger_errors)
     exclusion_warnings: list[str] = []
     if loc_preview["frozen_path_violations"]:
         errors.append(
@@ -968,11 +958,6 @@ def run_precommit_audit(
                 errors.append(f"Accidental exclusion: {exc['path']} ({exc['reason']})")
             else:
                 exclusion_warnings.append(f"Excluded path notice: {exc['path']} ({exc['reason']})")
-    if not frozen_report["ok"]:
-        for v in frozen_report["violations"]:
-            errors.append(
-                f"Pinned artifact drift ({v['source']}): {v['path']} [{v['reason']}]"
-            )
     if not clean_ip_report["ok"]:
         for v in clean_ip_report["violations"]:
             errors.append(
@@ -984,18 +969,11 @@ def run_precommit_audit(
         )
 
     return {
-        "schema_version": SCHEMA_VERSION,
-        "ok": len(errors) == 0,
-        "wave_id": wave_id,
-        "foundry_signoff": False,
-        "fpga_measured": False,
-        "silicon_measured": False,
-        "physical_gates_unwaived": True,
-        "errors": errors,
+        **report,
+        "ok": not errors,
         "exclusion_warnings": exclusion_warnings,
         "ownership_warnings": ownership_warnings,
         "loc_preview": loc_preview,
-        "frozen_guard": frozen_report,
         "clean_ip": clean_ip_report,
     }
 
@@ -1131,8 +1109,26 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.render_pr_table:
         ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
-        committed_metrics = tracker.compute_program_metrics(repo_root, ledger)
-        preview = compute_precommit_loc_preview(repo_root, ledger)
+        try:
+            committed_metrics = tracker.compute_program_metrics(repo_root, ledger)
+            preview = compute_precommit_loc_preview(repo_root, ledger)
+            if any(committed_metrics[key] != preview[key] for key in ("base_oid", "head_oid")):
+                raise tracker.HistoryUnavailable("comparison changed while building the dashboard")
+        except tracker.HistoryUnavailable as exc:
+            error = f"LOC measurement unavailable: {exc}"
+            if args.json:
+                print(json.dumps({
+                    "schema_version": SCHEMA_VERSION,
+                    "ok": False,
+                    "error_code": "history_unavailable",
+                    "errors": [error],
+                    "markdown": None,
+                    "committed_metrics": None,
+                    "precommit_metrics": None,
+                }, indent=2, sort_keys=True))
+            else:
+                print(f"ERROR: {error}", file=sys.stderr)
+            return 1
         md = render_pr_progress_table(ledger, committed_metrics, precommit_metrics=preview)
         if args.json:
             print(json.dumps({
@@ -1156,6 +1152,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
+    elif report["loc_preview"] is None:
+        for err in report["errors"]:
+            print(f"ERROR: {err}", file=sys.stderr)
     else:
         lp = report["loc_preview"]
         fg = report["frozen_guard"]
