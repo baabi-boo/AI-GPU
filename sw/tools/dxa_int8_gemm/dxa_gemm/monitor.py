@@ -189,26 +189,36 @@ def _trace(event, width):
     return rows
 
 
-def _permissions(rows, source, failed):
+def _cfg_schedule(rows, first, command, paid, held):
+    # These are the pinned file runner's stalls, not a general CFG timeout.
+    # Both sockets take the next edge. The runner holds both replies twice,
+    # pays one, then holds the second twice. The typed report follows.
+    edges = [(row[0] - command, row[1]) for row in rows]
+    require(edges == [(1, 0), (1, 1), (4, first), (7, 1-first)] and paid == command + 8 + held,
+            "wrong CFG payment order or timing")
+
+
+def _permissions(rows, source, disable_report):
     # The pinned runner tries (0xa0+i, 0xc0+i) in order. The first job paid
     # install tag 0x9d and its 0xa0 revoke, so the first free pair uses i=1.
     require([(r[1], r[3]) for r in rows[:2]] == [(0, 0xa1), (1, 0xc1)],
             "source install tags outside runner sequence")
+    _cfg_schedule(rows[:4], 0, source["install_cmd"], source["install_paid"], source["install_held"])
+    if disable_report is not None:
+        _cfg_schedule(rows[4:], 1, *disable_report)
     classes = set()
     for lane in (0, 1):
         edges = [r for r in rows if r[1] == lane]
-        require(len(edges) == (2 if failed else 4), "missing or extra source permission edge")
+        require(len(edges) == (2 if disable_report is None else 4), "missing or extra source permission edge")
         take, paid = edges[:2]
         tag = take[3]
-        require(tag <= 255 and source["install_cmd"] <= take[0] < paid[0] < source["install_paid"]
-                and take[2:] == (0, tag, 0, 1, 1, 0, 0x240, 0x300, 0)
+        require(take[2:] == (0, tag, 0, 1, 1, 0, 0x240, 0x300, 0)
                 and paid[2:] == (1, tag, 0, 0, 0, 0, 0, 0, 1), "unpaid read-only source install")
         disable = tag ^ 0x3D
         classes.update((tag & 127, disable & 127))
-        if not failed:
+        if disable_report is not None:
             take, paid = edges[2:]
-            require(source["close_cmd"] <= take[0] < paid[0] < source["close_paid"]
-                    and take[2:] == (0, disable, 0, 0, 0, 0, 0, 0, 0)
+            require(take[2:] == (0, disable, 0, 0, 0, 0, 0, 0, 0)
                     and paid[2:] == (1, disable, 1, 0, 0, 0, 0, 0, 4), "unpaid source disable")
     require(len(classes) == 4 and classes.isdisjoint({0, 0x35, 0x08, 0x62, 0x55, 0x15, 0x75, 0x52}),
             "source permission tag aliases a reserved class")
@@ -258,7 +268,8 @@ def _windows(e, failed, member, stock, cycles):
                raw_installed=3, raw_revoked=0 if failed else 3, raw_rollback=0, close_phy_reads=0,
                close_phy_writes=0, close_phy_paid=0, quiet_tail_samples=0 if failed else 4)
     cfg = e.take("SECOND_SOURCE_CFG", count=4 if failed else 8, trace=str)
-    classes = _permissions(_trace(cfg, 11), s, failed)
+    disable_report = None if failed else (s["close_cmd"], s["close_paid"], s["close_held"])
+    classes = _permissions(_trace(cfg, 11), s, disable_report)
     feed = e.take("SECOND_SOURCE_FEED", bytes=len(member), hex=member.hex(), last_cycle=int,
                   terminal_cycle=int, terminal_status=0, terminal_tag=SOURCE_TAG,
                   terminal_bytes=len(member), terminal_corrected=0)
@@ -271,9 +282,11 @@ def _windows(e, failed, member, stock, cycles):
             < feed["last_cycle"] < feed["terminal_cycle"] < s["handoff"] <= cycles,
             "invalid source admission or terminal order")
     if not failed:
+        # REPORT payment enters SETTLE. ACK is sampled in SEALED on the
+        # second edge, then the runner observes exactly four quiet edges.
         require(s["handoff"] < stock["second_host_cycle"] and stock["reuse_cycle"] < s["close_cmd"]
-                < s["close_paid"] < s["ack"] <= cycles - s["quiet_tail_samples"],
-                "source close preceded reuse, payment or quiet tail")
+                and s["ack"] == s["close_paid"] + 2 and cycles == s["ack"] + s["quiet_tail_samples"],
+                "wrong source close order, acknowledgement or quiet tail")
     return s
 
 

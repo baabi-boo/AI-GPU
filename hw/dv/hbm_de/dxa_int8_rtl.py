@@ -433,6 +433,19 @@ def _mutations(path, profile, failed):
         for entry in cfg:
             entry[3] ^= 3  # Offer 0xa2, 0xc2 with matching revokes and responses.
         challenge("SECOND_SOURCE_CFG", "outside runner sequence", "skipped CFG candidate", trace=encode(cfg))
+        for offset in range(2, len(cfg), 4):
+            phase = "install" if offset == 2 else "disable"
+            cfg = rows("SECOND_SOURCE_CFG")
+            first, second = cfg[offset:offset+2]
+            first[1:], second[1:] = second[1:], first[1:]  # Preserve both timestamps.
+            challenge("SECOND_SOURCE_CFG", "wrong CFG payment", phase+" reversed", trace=encode(cfg))
+            cfg = rows("SECOND_SOURCE_CFG")
+            cfg[offset][0] += 1
+            challenge("SECOND_SOURCE_CFG", "wrong CFG payment", phase+" delayed", trace=encode(cfg))
+        if not failed:
+            challenge("SECOND_SOURCE", "source close", "early acknowledgement",
+                      ack=int(records["SECOND_SOURCE"]["ack"])-1)
+            challenge("SIM", "source close", "stretched quiet tail", cycles=int(records["SIM"]["cycles"])+1)
         name = "SECOND_SOURCE_GUARD"
         guard = rows(name)
         even = [r for r in guard if r[1] == 0]

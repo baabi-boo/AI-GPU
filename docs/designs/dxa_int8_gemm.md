@@ -211,6 +211,15 @@ and first free Guard tag from the frozen classes. It permits independent
 backpressure on the two lanes. It rejects a request on the same lane
 and cycle as the previous response, skipped free tags and reordered beats
 within either lane.
+
+The file runner uses a fixed schedule for the two configuration (CFG)
+sockets. Both requests follow the command by one cycle. During install,
+lane zero pays at +4 and lane one at +7. During disable the lanes pay in
+reverse order. The typed report appears at +8 and pays at +19 after
+eleven held cycles. Healthy source close adds a separate acknowledgement
+two cycles later, then four quiet cycles. These checks apply to the
+file runner. A standalone owner test can drive other stall schedules.
+
 The first-only 64-byte format is refused by the matrix decoder. The
 manifest uses a fresh run ID plus slot to connect origins, dimensions,
 input digests and payload digests. The wire carries neither coordinates

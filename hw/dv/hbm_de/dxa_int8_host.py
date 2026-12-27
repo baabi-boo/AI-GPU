@@ -18,7 +18,7 @@ from unittest.mock import patch
 from dxa_int8_cases import Case, check_packed, compare_dense, directed, need, random_cases, seeded, sha, smoke
 from dxa_gemm import cli
 from dxa_gemm.model import check_stage_metadata, load_receipt
-from dxa_gemm.monitor import fragments
+from dxa_gemm.monitor import _cfg_schedule, fragments
 from dxa_gemm.reference import Mismatch, check_dense, check_tile
 from dxa_gemm.tiles import Reduction, Shape, Tile, gzip_member, pack
 from dxa_gemm.transport import run_child
@@ -197,6 +197,25 @@ def _aligned_fragments():
         need(fragments(0x25f, n) == first and fragments(0x240, n) == second,
              f"wrong aligned transaction list for {n} source bytes")
     return 2*161
+
+
+def _cfg_controls():
+    # Inert cycle and lane pairs. No model transcript or claimed payment.
+    refused = 0
+    for first, replies in ((0, [(104, 0), (107, 1)]), (1, [(104, 1), (107, 0)])):
+        edges = [(101, 0), (101, 1), *replies]
+        _cfg_schedule(edges, first, 100, 119, 11)
+        _reject(lambda: _cfg_schedule(edges, 1-first, 100, 119, 11), "wrong CFG payment")
+        refused += 1
+        for delta in (-1, 1):
+            for i, (cycle, lane) in enumerate(edges):
+                changed = edges.copy()
+                changed[i] = (cycle + delta, lane)
+                _reject(lambda: _cfg_schedule(changed, first, 100, 119, 11), "wrong CFG payment")
+                refused += 1
+            _reject(lambda: _cfg_schedule(edges, first, 100, 119+delta, 11), "wrong CFG payment")
+            refused += 1
+    return refused
 
 
 def _resource_metadata():
@@ -422,6 +441,7 @@ def test_host(output, evidence):
     evidence["mutations"] = _framing() | _secded()
     _reduction()
     _resource_metadata()
+    evidence["invalid_cfg_schedules"] = _cfg_controls()
     evidence["checked_fragment_lists"] = _aligned_fragments()
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         scratch = Path(temporary)
