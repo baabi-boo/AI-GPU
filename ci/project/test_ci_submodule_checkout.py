@@ -84,10 +84,22 @@ class SubmoduleCheckoutTests(unittest.TestCase):
                     self.assertEqual(metadata.is_dir(), recursive)
                     traversal = self.git(checkout, "submodule", "foreach", "--recursive", "true", check=False)
                     self.assertEqual(traversal.returncode, 0 if recursive else 128, traversal.stderr)
-                    if not recursive:
-                        self.assertIn("gitfile does not point to a valid repository", traversal.stderr)
+                    if recursive:
+                        self.assertEqual(traversal.stdout, "Entering 'third_party/cocogfx'\n")
+                    else:
+                        # Git 2.47 names the missing repository. Git 2.56 names
+                        # the gitfile referring to it. Bind both errors to this
+                        # fixture and require the same failed traversal and init.
+                        self.assertEqual(traversal.stdout, "")
+                        self.assertIn(traversal.stderr, (
+                            f"fatal: gitfile does not point to a valid repository: {gitfile}\n",
+                            f"fatal: not a git repository: {gitfile.parent}/../../.git/modules/third_party/cocogfx\n",
+                        ))
                         late_init = self.git(checkout, "submodule", "update", "--init", "--recursive", check=False)
                         self.assertEqual(late_init.returncode, 128, late_init.stderr)
+                        self.assertTrue(late_init.stderr.endswith(
+                            "fatal: could not get a repository handle for submodule 'third_party/cocogfx'\n"),
+                            late_init.stderr)
                         self.assertFalse(metadata.exists())
 
 
