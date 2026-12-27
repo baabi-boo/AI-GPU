@@ -101,12 +101,16 @@ STAGES = (
 )
 
 
-# P247 has a separate HDL closure and its own retained-evidence verifier.
-QUARANTINE = runpy.run_path(str(HERE / "test_dxa_cold_kpair_second_read_failure.py"))
+# Both diagnostic stages use the extra observer RTL and independent
+# retained-evidence checkers. Keep mandatory populations outside the checkers.
 FAILURE = Stage(247, "wave16-dxa-second-read-failure", "second_read_failure", "FAILURE", None)
-SEQUENCE = (*STAGES, FAILURE)
-PASS_LINES[247] = (f"P247_SECOND_READ_FAILURE_FILE_PASS invocations={QUARANTINE['CASE_COUNT']} "
-                   "held=11 paid=1 tail=64 denied=128")
+REVOKE = Stage(248, "wave16-dxa-second-source-error-revoke", "second_source_error_revoke", "REVOKE", None)
+SEQUENCE = (*STAGES, FAILURE, REVOKE)
+DIAGNOSTICS = {FAILURE.number: (45, 6), REVOKE.number: (50, 6)}
+for diagnostic in (FAILURE, REVOKE):
+    PASS_LINES[diagnostic.number] = (
+        f"{diagnostic.name}_{diagnostic.feature.upper()}_FILE_PASS "
+        f"invocations={DIAGNOSTICS[diagnostic.number][0]} held=11 paid=1 tail=64 denied=128")
 
 
 def require(ok, reason):
@@ -864,22 +868,30 @@ def selected_build(build, source):
 
 def inspect_run(folder, stage, source, previous):
     run = find_result(folder, stage)
-    if stage == FAILURE:
-        require(previous, "P247 requires the paired source proof")
+    if stage.number in DIAGNOSTICS:
+        require(previous, f"{stage.name} requires its immediately preceding file proof")
         build = load(run / BUILD)
         selected_build(build, source)
-        summary = checked([sys.executable, "-I", "-S", "-B", HERE / "test_dxa_cold_kpair_second_read_failure.py",
-                           "--verify-only", "--binary", run / ELF, "--build-receipt", run / BUILD,
-                           "--failure-off-binary", previous / ELF, "--failure-off-build-receipt", previous / BUILD,
+        require(build["second_read_failure"] is True
+                and ("second_source_error_revoke" in build) == (stage == REVOKE)
+                and build.get("second_source_error_revoke", False) is (stage == REVOKE),
+                f"wrong compiled revocation profile in {stage.name}")
+        checker = HERE / f"test_dxa_cold_kpair_{stage.feature}.py"
+        prefix = "--" + stage.off.lower() + "-off-"
+        summary = checked([sys.executable, "-I", "-S", "-B", checker, "--verify-only",
+                           "--binary", run / ELF, "--build-receipt", run / BUILD,
+                           prefix + "binary", previous / ELF, prefix + "build-receipt", previous / BUILD,
                            "--output", run / "file-proof"], cwd=Path(source["config"]))
-        count = QUARANTINE["CASE_COUNT"]
-        require(summary == f"P247_SECOND_READ_FAILURE_RETAINED_PASS cases={count} invocations=0\n".encode(),
-                "missing retained read-failure validation")
+        count, inputs = DIAGNOSTICS[stage.number]
+        label = stage.name + "_" + stage.feature.upper()
+        require(summary == f"{label}_RETAINED_PASS cases={count} invocations=0\n".encode(),
+                f"missing retained diagnostic validation for {stage.name}")
         proof = load(run / PROOF)
         raw_count = 2 * len(proof["cases"]) + len(proof["inputs"])
-        require(len(proof["cases"]) == count and len(proof["inputs"]) == QUARANTINE["INPUT_COUNT"]
+        require(len(proof["cases"]) == count and len(proof["inputs"]) == inputs
                 and build["second_read_failure_manifest_sha256"] == source["failure_manifest_sha256"]
-                and proof["predecessor_file_proof_sha256"] == sha(previous / PROOF), "incomplete P247 proof")
+                and proof["predecessor_file_proof_sha256"] == sha(previous / PROOF),
+                f"incomplete {stage.name} proof")
     else:
         build = check_build(run, stage, source)
         proof, raw_count = check_cases(run, stage, previous)

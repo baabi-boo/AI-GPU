@@ -476,10 +476,19 @@ VM_GLOBAL_SLOW +=
             G["raw_case"](path)
 
     def test_quarantine_is_an_optional_successor(self):
-        self.assertEqual([step.number for step in G["SEQUENCE"]], [242, 243, 244, 245, 246, 247])
+        self.assertEqual([step.number for step in G["SEQUENCE"]], [242, 243, 244, 245, 246, 247, 248])
         last = G["FAILURE"]
-        self.assertEqual(G["QUARANTINE"]["CASE_COUNT"], 45)
-        self.assertEqual(G["QUARANTINE"]["INPUT_COUNT"], 6)
+        for stage in (last, G["REVOKE"]):
+            checker = runpy.run_path(str(G["HERE"] / f"test_dxa_cold_kpair_{stage.feature}.py"))
+            self.assertEqual((checker["CASE_COUNT"], checker["INPUT_COUNT"]), G["DIAGNOSTICS"][stage.number])
+        self.assertEqual(G["DIAGNOSTICS"], {247: (45, 6), 248: (50, 6)})
+        self.assertEqual(G["PASS_LINES"][248],
+                         "P248_SECOND_SOURCE_ERROR_REVOKE_FILE_PASS invocations=50 held=11 paid=1 tail=64 denied=128")
+        with self.assertRaisesRegex(ValueError, "predecessor"):
+            G["REVOKE"].command(self.root, "/verilator", "strict", None)
+        self.assertEqual(G["REVOKE"].command(self.root, "/verilator", "strict", self.config)[-2:],
+                         ["W16_P248_REVOKE_OFF_BINARY=" + str(self.config / G["ELF"]),
+                          "W16_P248_REVOKE_OFF_RECEIPT=" + str(self.config / G["BUILD"])])
         self.assertEqual(G["PASS_LINES"][247],
                          "P247_SECOND_READ_FAILURE_FILE_PASS invocations=45 held=11 paid=1 tail=64 denied=128")
         build = dict(resource_profile="strict", commands={
@@ -495,6 +504,36 @@ VM_GLOBAL_SLOW +=
         self.assertEqual(last.command(self.root, "/verilator", "strict", self.config)[-2:],
                          ["W16_P247_FAILURE_OFF_BINARY=" + str(self.config / G["ELF"]),
                           "W16_P247_FAILURE_OFF_RECEIPT=" + str(self.config / G["BUILD"])])
+
+    def test_diagnostic_siblings_cannot_share_a_profile_or_checker(self):
+        # A success marker from either sibling must never qualify the other.
+        build = dict(resource_profile="strict", commands={
+            "verilator-version": {"argv": [self.source["verilator"], "--version"]},
+            "product-translate": {"argv": ["arg"] * 14 + ["-I" + str(self.config / "hw")]}},
+            second_read_failure=True)
+        previous = self.config / "preceding"
+        for stage, sibling in ((G["FAILURE"], G["REVOKE"]), (G["REVOKE"], G["FAILURE"])):
+            options = {"second_source_error_revoke": True}
+            good, wrong = (options, {}) if stage == G["REVOKE"] else ({}, options)
+            with self.subTest(stage=stage.name), mock.patch.dict(
+                    G, find_result=lambda *_: self.root, checked=mock.Mock()):
+                for altered in (wrong, {"second_source_error_revoke": False},
+                                {"second_source_error_revoke": 1}, good | {"second_read_failure": False}):
+                    with mock.patch.dict(G, load=mock.Mock(return_value=build | altered)):
+                        with self.assertRaisesRegex(ValueError, "wrong compiled revocation profile"):
+                            G["inspect_run"](self.root, stage, self.source, previous)
+                G["checked"].assert_not_called()
+                label = sibling.name + "_" + sibling.feature.upper()
+                count, _ = G["DIAGNOSTICS"][sibling.number]
+                G["checked"].return_value = f"{label}_RETAINED_PASS cases={count} invocations=0\n".encode()
+                with mock.patch.dict(G, load=mock.Mock(return_value=build | good)):
+                    with self.assertRaisesRegex(ValueError, "missing retained diagnostic validation"):
+                        G["inspect_run"](self.root, stage, self.source, previous)
+                argv, = G["checked"].call_args.args
+                self.assertEqual(argv[4].name, f"test_dxa_cold_kpair_{stage.feature}.py")
+                self.assertIn("--verify-only", argv)
+                self.assertEqual(argv[-6:-2], ["--" + stage.off.lower() + "-off-binary", previous / G["ELF"],
+                                                "--" + stage.off.lower() + "-off-build-receipt", previous / G["BUILD"]])
 
     def test_interpreter_neighbours_cannot_override_make_tools(self):
         sibling = self.config / "bin"

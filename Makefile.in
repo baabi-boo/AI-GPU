@@ -4625,6 +4625,7 @@ wave16-dxa-cold-pair-replay-test:
 	@test "$(VORTEX_HOME)" != "$(CURDIR)"
 	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_replay.py"
 	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_failure_integrity.py"
+	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_revoke_integrity.py"
 	python3 -I -S -B "$(VORTEX_HOME)/ci/project/test_b2_cold_pair_compatibility.py"
 
 .PHONY: wave16-dxa-second-guarded-result-verify wave16-dxa-second-guarded-result-verify-owner
