@@ -155,12 +155,11 @@ def check_roles(receipt, profile, active):
     implicit = CONTRACT["implicit"]
     require(all(opened[root + role] == h for role, h in implicit.items()), "changed implicit RTL inputs")
     source = _recorded_path(root.removesuffix("/"))
-    ver, include = check_recipe(receipt["commands"], source, ordered, active)
-    tools = (ver.with_name("verilator_bin"), include / "verilated_std.sv",
-             include / "verilated_std_waiver.vlt")
-    require(all(str(p) in opened and _digest_field(opened[str(p)]) for p in tools),
-            "missing Verilator component identity")
-    return opened[str(tools[0])]
+    prefix = check_recipe(receipt["commands"], source, ordered, active)
+    tools = CONTRACT["verilator_inputs"]
+    require(all(opened.get(str(prefix / role)) == h for role, h in tools.items()),
+            "missing or changed Verilator component identity")
+    return tools
 
 
 def check_recipe(commands, root, ordered, active):
@@ -176,9 +175,12 @@ def check_recipe(commands, root, ordered, active):
     archive = "V" + module + "__ALL.a"
     translate = commands["product-translate"]["argv"]
     ver = _recorded_path(translate[0])
+    require(ver.name == "verilator" and ver.parent.name == "bin", "wrong Verilator launcher")
     include = ver.parents[1] / "share/verilator/include"
     cfg = _recorded_path(translate[14].removeprefix("-I"))
     require(cfg.name == "hw", "wrong generated configuration include")
+    require(not cfg.parent.is_relative_to(root) and not build.is_relative_to(root),
+            "expected out-of-tree configuration and model build")
     rtl = root / "hw/rtl"
     features = [name.upper() for name in (*FEATURES, *active)]
     params = ["-GENABLE_HOST_RESULT=1'b1", *(f"-GENABLE_{x}=1'b1" for x in features)]
@@ -211,16 +213,25 @@ def check_recipe(commands, root, ordered, active):
         objects.append(target)
     exact("link", ["/usr/bin/g++", *objects, obj / archive, obj / "libverilated.a",
                    "-pthread", "-lpthread", "-latomic", "-o", output], "unexpected host link inputs")
-    return ver, include
+    return ver.parents[1]
 
 
 def check_members(directory, receipt):
     members = []
+    module = "obj/V" + Path(receipt["ordered_rtl"][-1]).stem
     for name in ("model-members", "runtime-members"):
         raw = read_bytes(directory / (name + ".log"), 1 << 20)
         require(raw and digest(raw) == receipt["commands"][name]["output_sha256"],
                 f"missing or inconsistent {name}")
-        members.extend(raw.decode("utf-8").splitlines())
+        listed = raw.decode("utf-8").splitlines()
+        if name == "runtime-members":
+            require(listed == ["obj/verilated.o", "obj/verilated_threads.o"],
+                    "wrong runtime archive ownership")
+        else:
+            pattern = re.compile(re.escape(module) + r"(?:_[A-Za-z0-9_]+)?\.o")
+            require(module + ".o" in listed and all(map(pattern.fullmatch, listed)),
+                    "wrong model archive ownership")
+        members.extend(listed)
     recorded = receipt["model_members"]
     require(len(members) == len(recorded) and recorded.keys() == set(members)
             and all(name == "obj/" + Path(name).name and name.endswith(".o") and _digest_field(h)
@@ -236,6 +247,7 @@ def check_stage_metadata(stage, name, profile):
         keys.update(("timeout_seconds", "elapsed_ns", "peak_child_kib_so_far", "disk_free_after"))
         require(stage.get("timeout_seconds") == limits.get(name, 180)
                 and all(type(stage.get(k)) is int and stage[k] > 0 for k in ("elapsed_ns", "peak_child_kib_so_far"))
+                and stage["elapsed_ns"] <= stage["timeout_seconds"] * 10**9
                 and type(stage.get("disk_free_after")) is int and stage["disk_free_after"] >= 0,
                 f"invalid resource measurements or lifetime for {name}")
     require(stage.keys() == keys, f"missing or unexpected stage fields for {name}")
@@ -254,8 +266,12 @@ def check_commands(directory, commands, profile):
             require(os.fstat(log.fileno()).st_size <= 32 << 20
                     and file_digest(log, "sha256").hexdigest() == stage["output_sha256"],
                     f"changed build log for {name}")
+            if name == "product-translate":
+                log.seek(0)
+                require(all(not line.lstrip().lower().startswith((b"%warning", b"%error")) for line in log),
+                        "unexpected product RTL frontend diagnostics")
     version = read_bytes(directory / "verilator-version.log", 4096)
-    require(version.startswith(b"Verilator 5.050 ")
+    require(version == b"Verilator 5.050 2026-07-01 rev v5.050\n"
             and digest(version) == commands["verilator-version"]["output_sha256"],
             "expected pinned Verilator 5.050")
     return version.decode("ascii").strip()
@@ -274,7 +290,7 @@ def open_model(path):
         require(rec["source_head"] != CONTRACT["source_head"] or rec["source_tree"] == CONTRACT["source_tree"],
                 "model source commit and tree disagree")
         version = check_commands(path.parent, rec["commands"], rec.get("resource_profile"))
-        tool_digest = check_roles(rec, profile, active)
+        tools = check_roles(rec, profile, active)
         check_members(path.parent, rec)
         claimed = rec["elf_sha256"]
     except (KeyError, IndexError, AttributeError, TypeError) as error:
@@ -287,7 +303,8 @@ def open_model(path):
         require(file_digest(elf, "sha256").hexdigest() == claimed, "ELF differs from build receipt")
         data = {k: rec[k] for k in ("elf_sha256", "source_head", "source_tree", "manifest_sha256")}
         data.update(build_receipt_sha256=digest(raw), profile="aigpu-b2-tile", xlen=64,
-                    options=profile.options(), verilator=version, verilator_bin_sha256=tool_digest,
+                    options=profile.options(), verilator=version, verilator_bin_sha256=tools["bin/verilator_bin"],
+                    verilator_input_digests=tools,
                     rtl_files=len(rec["ordered_rtl"]), actual_opens=len(rec["actual_opens"]),
                     object_inventory_entries=len(rec["model_members"]), successful_build_stages=len(STAGES))
         if profile.failure:

@@ -39,11 +39,14 @@ def contract():
     table = read(HOST_ROLES)
     roles = runpy.run_path(str(ROOT / HOST_ROLES))
     cpp = tuple(map(str, roles["CPP_UNITS"]))
-    if len(cpp) != 4 or len({Path(p).stem for p in cpp}) != 4 or read(HOST_ROLES) != table:
+    tools = roles["VERILATOR_INPUTS"]
+    if (len(cpp) != 4 or len({Path(p).stem for p in cpp}) != 4 or read(HOST_ROLES) != table
+            or set(tools) != {"bin/verilator_bin", "share/verilator/include/verilated_std.sv",
+                              "share/verilator/include/verilated_std_waiver.vlt"}):
         raise ValueError("invalid or changing host role table")
     meta = dict(source_head=head, source_tree=tree, dirty=bool(git("status", "--porcelain", "-uall")),
                 cpp_units=cpp, client_include=str(roles["CLIENT_INCLUDE"]),
-                host_roles_sha256=sha256(table).hexdigest(),
+                host_roles_sha256=sha256(table).hexdigest(), verilator_inputs=tools,
                 implicit={role: sha256(read(role)).hexdigest() for role in IMPLICIT},
                 host={role: sha256(read(role)).hexdigest() for role in (*cpp, *HEADERS)})
     for key, name in (("manifest", "product-rtl.json"), ("failure", "product-read-failure-rtl.json")):

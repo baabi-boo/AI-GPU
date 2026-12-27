@@ -193,8 +193,9 @@ def _resource_metadata():
             metadata = dict(**fields, timeout_seconds=limit, elapsed_ns=1, peak_child_kib_so_far=1,
                             disk_free_after=0)
             check_stage_metadata(metadata, name, profile)
+            check_stage_metadata(metadata | {"elapsed_ns": limit*10**9}, name, profile)
             for bad in ({"timeout_seconds": limit+1}, {"elapsed_ns": 0}, {"peak_child_kib_so_far": False},
-                        {"disk_free_after": -1}):
+                        {"disk_free_after": -1}, {"elapsed_ns": limit*10**9+1}):
                 _reject(lambda: check_stage_metadata(metadata | bad, name, profile), "resource measurements")
 
 

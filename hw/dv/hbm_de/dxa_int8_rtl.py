@@ -433,6 +433,17 @@ def _receipt_controls(workspace, model):
             target[keys[-1]] = value
             reject(label, reason, json.dumps(changed).encode())
 
+        def logs(label, reason, changes):
+            # Change *both* the log and the advertised hash to test semantic checks.
+            changed = json.loads(raw)
+            for stage, data in changes.items():
+                (directory / (stage + ".log")).write_bytes(data)
+                changed["commands"][stage]["output_sha256"] = sha(data)
+            reject(label, reason, json.dumps(changed).encode())
+            for stage in changes:
+                name = stage + ".log"
+                shutil.copyfile(model.path.parent / name, directory / name)
+
         reject("duplicate-field", "duplicate field", raw.replace(b"{", b'{"raw_profile":3,', 1))
         field("integer-true", "paired host result", ("second_host_result",), 1)
         field("extra-enable", "unexpected fields", ("undeclared_feature",), True)
@@ -448,6 +459,25 @@ def _receipt_controls(workspace, model):
         ver = next(name for name in shifted if name.endswith("/verilator_bin"))
         shifted[ver + ".other/verilator_bin"] = shifted.pop(ver)
         field("moved-tool-input", "Verilator component", ("actual_opens",), shifted)
+        for component in ("verilator_bin", "verilated_std.sv", "verilated_std_waiver.vlt"):
+            role = next(name for name in original["actual_opens"] if name.endswith("/" + component))
+            field("mismatched-" + component, "Verilator component", ("actual_opens", role), sha(component.encode()))
+        changed = json.loads(raw)
+        for stage in ("verilator-version", "product-translate"):
+            changed["commands"][stage]["argv"][0] += "-different"
+        reject("other-launcher", "Verilator launcher", json.dumps(changed).encode())
+        listing = (directory / "model-members.log").read_bytes()
+        runtime = (directory / "runtime-members.log").read_bytes()
+        logs("archive-swap", "archive ownership", {"model-members": runtime, "runtime-members": listing})
+        rows = listing.splitlines(keepends=True)
+        logs("moved-member", "archive ownership",
+             {"model-members": b"".join(rows[:-1]), "runtime-members": runtime + rows[-1]})
+        version = (directory / "verilator-version.log").read_bytes()
+        logs("extra-version-line", "pinned Verilator", {"verilator-version": version + b"other\n"})
+        report = (directory / "product-translate.log").read_bytes()
+        for kind in ("Error", "Warning"):
+            logs("frontend-" + kind, "frontend diagnostics",
+                 {"product-translate": report + f"\n  %{kind}: injected\n".encode()})
         field("member-omission", "object inventory", ("model_members",), {})
         member = next(iter(original["model_members"]))
         field("zero-member", "object inventory", ("model_members", member), "0"*64)
@@ -463,6 +493,8 @@ def _receipt_controls(workspace, model):
         field("system-include", "compile role", (*main, argv.index("-isystem")+1), "/other/include")
         translate = ("commands", "product-translate", "argv")
         frontend = original["commands"][translate[1]]["argv"]
+        root = frontend[-1].removesuffix(ordered[-1])
+        field("in-source-config", "out-of-tree", (*translate, 14), "-I" + root + "hw")
         field("disabled-assertions", "assertion settings", (*translate, 2), "--no-assert")
         field("split-size", "translation recipe", (*translate, frontend.index("--output-split")+1), "0")
         field("x-init", "translation recipe", (*translate, frontend.index("--x-initial")+1), "fast")
@@ -474,6 +506,7 @@ def _receipt_controls(workspace, model):
             partial = {k: v for k, v in original.items() if k != "resource_profile"}
             reject("partial-profile", "unexpected fields", json.dumps(partial).encode())
             field("wrong-deadline", "lifetime", ("commands", "compile-product-rtl", "timeout_seconds"), 2000)
+            field("missed-deadline", "lifetime", ("commands", "product-translate", "elapsed_ns"), 230*10**9+1)
         else:
             field("legacy-with-timeout", "stage fields", ("commands", "link", "timeout_seconds"), 180)
         field("wrong-elf-digest", "ELF differs", ("elf_sha256",), "0"*64)

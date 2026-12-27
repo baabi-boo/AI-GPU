@@ -63,14 +63,26 @@ The smoke target requires the actual ELF with its original adjacent
 feature chain, ordered RTL roles, source hashes, implicit inputs, tool
 identity and build-stage results. It reconstructs the ten recorded
 argument lists, including the Verilator options, split build recipe,
-compiler flags, includes and link order. The client embeds the C++ role
-order and include path from `sw/common/dxa_cold_product.py` at build
-time. It checks both recorded object inventories against the archive
-member logs. This check needs no original object files. It does not
-recompute each object digest. Current build receipts must include the
-shared supervisor digest and all resource fields. Older receipts without
-these fields are identified separately. Total reported build-stage
-time excludes work between stages.
+compiler flags, out-of-tree configuration, includes and link order.
+It rejects frontend warnings or errors and checks which archive owns
+each listed object. It checks reported hashes against the member logs
+without reopening the original object files or recomputing dependency
+digests.
+
+The client embeds the C++ role order, include path and three translation
+input hashes from `sw/common/dxa_cold_product.py` at build time. It checks
+the recorded `bin/verilator` command, exact version line and identities
+of `verilator_bin`, `verilated_std.sv` and `verilated_std_waiver.vlt`
+in the original Verilator source records. A local build that reports
+the same version with different input hashes is outside this evidence
+profile. There is no hash claim for the launcher script itself.
+
+Current receipts must include the shared supervisor digest and all
+resource fields. Each successful stage needs a positive elapsed time
+within its recorded deadline. Even a small overrun including supervision
+and log hashing needs a fresh build for this check. Older receipts without
+timing fields are identified separately. Total reported build-stage time
+excludes work between stages.
 
 A client and model built at different commits may share these exact
 inputs. The report records **both** source commit/tree pairs. Treat the
@@ -243,8 +255,10 @@ final pairs of an uneven workload. The extended run
 adds signed limits, basis vectors, cancellation, tail lanes and fresh
 deterministic random cases. It also challenges model admission using
 private copies of the receipt, logs and executable. Controls include
-an extra forced include, compiler override, altered split size and a
-misplaced Verilator binary role. These copies are never launched.
+an extra forced include, compiler override, altered split size,
+changed Verilator input hashes and a missed deadline. Archive member
+swaps and inserted frontend errors carry updated log hashes to
+exercise the content checks. These copies are never launched.
 Mutated diagnostics and receipt checks are host tests
 and contribute zero additional RTL launches.
 
