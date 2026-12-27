@@ -493,6 +493,16 @@ class GovernanceEnvironmentTests(unittest.TestCase):
         else:
             self.assertIn(state, ("Z", "X"), "timed-out descendant remained alive")
 
+    def test_cleanup_waits_for_live_members_after_pipe_eof_and_fails_if_they_persist(self):
+        process = environment.baseline_process
+        with mock.patch.object(process, "_group_snapshot", side_effect=[(0, 1), (0, 0)]) as snapshot:
+            environment._verify_group_exit(234)
+        self.assertEqual(snapshot.call_args_list, [mock.call(234), mock.call(234)])
+        with mock.patch.object(process, "_group_snapshot", return_value=(0, 1)), \
+                mock.patch.object(process, "REAP_TIMEOUT_SECONDS", 0), \
+                self.assertRaisesRegex(ValueError, "process group remained live"):
+            environment._verify_group_exit(234)
+
     def test_command_output_bound_rejects_zero_exit_even_with_check_false(self):
         for stream in ("stdout", "stderr"):
             report = {"commands": []}

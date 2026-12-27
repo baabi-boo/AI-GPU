@@ -20,7 +20,9 @@ import stat
 import subprocess
 import sys
 import sysconfig
+import time
 
+import baseline_process
 import governance_yosys as yosys
 
 
@@ -155,6 +157,15 @@ def fresh_output(raw):
     return output
 
 
+def _verify_group_exit(group):
+    # Waiting for the leader and pipe EOF does not mean each signalled
+    # descendant has exited. Ignore zombies awaiting their new parent's reap.
+    deadline = time.monotonic() + baseline_process.REAP_TIMEOUT_SECONDS
+    while baseline_process._group_snapshot(group)[1]:
+        require(time.monotonic() < deadline, "governance process group remained live after SIGKILL")
+        time.sleep(0.01)
+
+
 def command(report, name, argv, environment, cwd, *, input_text=None, check=True, timeout=30):
     row = {"name": name, "argv": [str(item) for item in argv], "cwd": str(cwd),
            "environment": environment, "returncode": None, "timed_out": False}
@@ -167,13 +178,21 @@ def command(report, name, argv, environment, cwd, *, input_text=None, check=True
             stdout, stderr = process.communicate(
                 input_text.encode("utf-8") if input_text is not None else None, timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            os.killpg(process.pid, signal.SIGKILL)
-            stdout, stderr = process.communicate()
             row["timed_out"] = True
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                stdout, stderr = process.communicate(timeout=baseline_process.REAP_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired as error:
+                stdout, stderr = error.output or b"", error.stderr or b""
         row.update(returncode=process.returncode,
                    stdout=stdout[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace"),
                    stderr=stderr[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace"))
-    require(not row["timed_out"], name + " was interrupted or exceeded its time bound")
+    if row["timed_out"]:
+        _verify_group_exit(process.pid)
+        raise ValueError(name + " was interrupted or exceeded its time bound")
     require(len(stdout) <= MAX_OUTPUT_BYTES and len(stderr) <= MAX_OUTPUT_BYTES,
             name + " exceeded its output bound")
     require(not check or row["returncode"] == 0,
