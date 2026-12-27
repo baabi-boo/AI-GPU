@@ -385,21 +385,112 @@ def payload(bytes_out, trace, first, second):
     return [digest(bytes.fromhex(record["data"])) for record in (left, right)]
 
 
+def first_payments(trace):
+    """The file runner fixes the first identity, even when a later failure suppresses stdout."""
+    epoch, prepare = 0x15E09031, 0x1E2A0BEA
+    next_epoch, next_prepare = str(epoch + 1), str(prepare + 1)
+    packet = dict(paid="1", held="11", epoch=str(epoch), descriptor=str(0x72))
+    need(trace["IMPORT"] == dict(status="0", de_status="0", gzip_status="0", tmem_paid="3", rows="3")
+         and trace["PAYLOAD"] == dict(**packet, dst="768", export_tag=str(0x9B), verify_tag=str(0x87)),
+         "wrong first import or host payment")
+    need(trace["LEASE_CLOSE"] == dict(**packet, prepare_id=str(prepare), status="0", stock_seen="3",
+                                      live_payload_samples="12", boundary_live="1", early_departure="0",
+                                      close_timeout="0")
+         and trace["SOURCE_CLOSE"] == dict(paid="1", held="11", boot_id=str(epoch), epoch=str(epoch),
+                                            lease_boundary_live="1", early_departure="0", timeout="0")
+         and trace["BOOT_REARM"] == dict(accepted="1", paid="1", raw_paid="1", raw_boot_id=next_epoch,
+                                          held="11", boot_id=next_epoch, committed="3", verified="3",
+                                          timeout="0", early_blocked="12"),
+         "missing first lease, source or rearm payment")
+    return next_epoch, next_prepare
+
+
+def wire_event(name, fields):
+    return PREFIX + name.encode() + b" " + " ".join(f"{k}={v}" for k, v in fields.items()).encode() + b"\n"
+
+
+def traffic(trace, first, second, failed):
+    """Count aligned 8/4/2/1-byte feeder reads plus boot and result beats for both images."""
+    def reads(data):
+        words, tail = divmod(len(data), 8)
+        return words + tail.bit_count()
+
+    total = trace["SIM"]
+    cycles = number(total["cycles"])
+    fixed = 2 * (3 + 1)
+    requests = fixed + reads(first) + reads(second)
+    need(0 < cycles < 20000 and total == dict(
+            outcome="device_failure" if failed else "complete", cycles=str(cycles),
+            commands="24" if failed else "28", phy_writes=str(fixed), phy_reads=str(requests),
+            phy_paid=str(requests + fixed), media_idle="1", host_paid="17" if failed else "21",
+            undrained="0", verified_bytes="0" if failed else "64", write_closed="1",
+            prepare_held="11", boot_held="11", verify_held="11", timed_out="0"),
+         "ordinary paired outcome, traffic, timeout or response debt")
+    guard = trace["SECOND_SOURCE_GUARD"]
+    guard_rows = PREV["trace_rows"](guard, 5)
+    cfg = PREV["trace_rows"](trace["SECOND_SOURCE_CFG"], 11)
+    source = trace["SECOND_SOURCE"]
+    need(number(trace["SECOND_SOURCE_PHY"]["source_reads"]) == reads(second)
+         and all(PREV["ledger"](guard[f"retired{lane}"]) == {0xD0} for lane in (0, 1))
+         and [(r[1], r[3]) for r in cfg[:2]] == [(0, 0xA1), (1, 0xC1)]
+         and guard_rows and number(source["consume"]) < guard_rows[0][0]
+         < number(trace["SECOND_SOURCE_FEED"]["terminal_cycle"]) < number(source["handoff"]),
+         "wrong feeder count, retired tags or first two stock CFG takes")
+
+
+def paid_tail(trace, identity, failed):
+    """Require the full release sequence on success, and each explicit zero on failure."""
+    stock = trace["SECOND_TMEM_STOCK"]
+    quiet = dict(phy_reads="0", phy_writes="0", phy_paid="0", fault_retired="0", probe="0")
+    tags = dict(install_tag=str(0xB5), write_tag=str(0x62), read_tag=str(0x55), close_tag=str(0xB5 ^ 0x3D))
+    maintenance = trace["SECOND_RESULT_WRITE_CLOSE"]["maintenance"]
+    expected = {
+        "SECOND_WRITE_CLOSE_REVOKE": dict(paid="1", status="1", tag=tags["close_tag"],
+                                          enable="0", read="0", write="0", base="0", end="0"),
+        "SECOND_RESULT_WRITE_CLOSE": dict(**identity, **quiet, **tags, base="832", end="896", cfg_paid="1",
+                                          cfg_status="1", fenced="1", closed="1", allocation_live="1",
+                                          maintenance=maintenance, host_packets="0"),
+        "SECOND_HOST": dict(**{k: v for k, v in identity.items() if k != "status"}, **quiet, **tags, dst="832",
+                            visible="1", read_revoke_paid="1", write_revoke_paid="1", write_close_paid="1",
+                            allocation_live="1", replay_blocked="4", alias_denied="0"),
+        "SECOND_TMEM_LEASE_RETIRE": dict(**identity, **quiet, region="1", owner="2", stock_seen="3",
+                                         lower_paid="1", fenced="1", stock_empty="1", reuse="1", allocation_live="0",
+                                         lease_confirmed="0", alias_denied="0", repeat_retire_blocked="4",
+                                         third_setup_blocked="4", third_host_blocked="4"),
+    }
+    for key, row in expected.items():
+        need(trace[key] == (dict.fromkeys(row, "0") if failed else row), "unowned release or visibility: " + key)
+    lower = ("second_host_cycle", "retire_cmd_cycle", "lower_cmd_cycle", "lower_cmd_id", "lower_paid_cycle",
+             "lower_rsp_id", "lower_status", "lower_stock_seen", "public_paid_cycle", "reuse_cycle")
+    header = ("first_host_cycle setup_cmd_cycle setup_paid_cycle replay_probe_cycle row_fault_cycle replay_denied "
+              "replay_epoch replay_prepare_id replay_desc replay_tag fresh_cookie_ready stale_cookie "
+              "stale_cookie_denied native_lease_fault_samples raw_access_samples").split()
+    need(set(stock) == {*header, *lower, "setup", "retire"}, "unrecognized allocator trace")
+    if failed:
+        need(trace["SECOND_HOST_DATA"] == dict(visible="", paid="") and stock["retire"] == ""
+             and all(stock[k] == "0" for k in lower), "failed read emitted data or allocator traffic")
+    else:
+        clocks = TMEM["exact_stock_trace"](stock["retire"], True)
+        need(number(maintenance) <= number(trace["SIM"]["cycles"])
+             and stock["lower_cmd_id"] == stock["lower_rsp_id"] == identity["prepare_id"]
+             and number(trace["SECOND_SOURCE"]["handoff"]) < number(stock["second_host_cycle"])
+             < number(stock["retire_cmd_cycle"]) < number(stock["lower_cmd_cycle"]) < clocks[0]
+             and number(trace["SECOND_SOURCE"]["ack"]) + 4 == number(trace["SIM"]["cycles"]),
+             "unowned write revoke, host consumption or retirement")
+
+
 def audit_pair(result, first_gz, second_gz, failed):
     """Check retained physical events and identities before using a differential trace."""
     output, log = result
     trace = events(log)
-    need(list(trace) == PAIR_EVENTS, "missing, extra or out-of-order unselected event")
+    need(list(trace) == PAIR_EVENTS and log == b"".join(wire_event(k, v) for k, v in trace.items()),
+         "missing, extra or noncanonical unselected event")
     first, second = gzip.decompress(first_gz), gzip.decompress(second_gz)
     expected = i32(second)
     data = encode(expected)
     total = trace["SIM"]
-    need(total["outcome"] == ("device_failure" if failed else "complete")
-         and total["media_idle"] == total["write_closed"] == "1"
-         and total["undrained"] == total["timed_out"] == "0"
-         and number(total["phy_paid"]) == number(total["phy_reads"]) + number(total["phy_writes"])
-         and total["verified_bytes"] == ("0" if failed else "64") and 0 < number(total["cycles"]) < 20000,
-         "ordinary paired outcome, timeout or response debt")
+    epoch, prepare = first_payments(trace)
+    traffic(trace, first_gz, second_gz, failed)
     setup, stock = trace["SECOND_LEASE"], trace["SECOND_TMEM_STOCK"]
     clocks = TMEM["exact_stock_trace"](stock["setup"], False)
     need(0 < number(stock["first_host_cycle"]) < number(stock["setup_cmd_cycle"]) < clocks[0]
@@ -410,39 +501,33 @@ def audit_pair(result, first_gz, second_gz, failed):
         need(not output and all(source[k] == 0 for k in ("fault", "timeout", "close_held", "quiet_tail_samples"))
              and source["install_held"] == 11 and source["consume"] < source["handoff"] < number(total["cycles"]),
              "ordinary failure must follow a successful spent source")
-        for key in ("SECOND_HOST", "SECOND_RESULT_WRITE_CLOSE", "SECOND_TMEM_LEASE_RETIRE",
-                    "SECOND_WRITE_CLOSE_REVOKE"):
-            need(all(v == "0" for v in trace[key].values()), "false release or visibility: " + key)
-        need(trace["SECOND_HOST_DATA"] == dict(visible="", paid="") and stock["retire"] == "",
-             "failed read emitted data or allocator traffic")
         digests = []
     else:
         source = PREV["clean_evidence"](log, second_gz, TMEM["exact_stock_trace"])["summary"]
         digests = payload(output, trace, first, second)
     auth, write, pins = (trace[key] for key in ("SECOND_RESULT_AUTH", "SECOND_RESULT_WRITE", "SECOND_RESULT_WRITE_PHY"))
-    epoch, prepare = str(source["epoch"]), str(source["prepare_id"])
     need(number(stock["setup_paid_cycle"]) < source["install_cmd"]
+         and str(source["epoch"]) == epoch and str(source["prepare_id"]) == prepare
+         and source["source_tag"] == (0xE3 ^ 0x40)
          and setup == dict(paid="1", raw_paid="1", raw_prepare_id=prepare, live="1", held="11",
                            prepare_id=prepare, status="0", stock_seen="3", alloc="0", query="0", timeout="0")
-         and epoch == trace["BOOT_REARM"]["boot_id"] and number(epoch) == number(trace["PAYLOAD"]["epoch"]) + 1
-         and number(prepare) == number(trace["LEASE_CLOSE"]["prepare_id"]) + 1
          and trace["SECOND_IMPORT"] == dict(accepted="1", paid="1", held="11", epoch=epoch,
                                             tag=str(source["source_tag"]), status="0", tmem_paid="3",
                                             write_mask="65535", timeout="0", lease_live="1"),
          "source, new lease or paid second import does not match")
     identity = dict(accepted="1", paid="1", held="11", epoch=epoch, status="0", timeout="0")
-    desc = write["desc"]
-    need(trace["SECOND_READBACK"] == dict(**identity, prepare_id=prepare, tag=trace["SECOND_READBACK"]["tag"],
+    desc = str(0x24)
+    need(trace["SECOND_READBACK"] == dict(**identity, prepare_id=prepare, tag=str(0x40),
                                          stock_paid="3", corrected="0", rows=second.hex())
          and trace["SECOND_WRITEBACK"] == dict(**identity, desc=desc, st_paid="1", st_status="0",
                                                mask="255", tile=expected.hex())
          and trace["SECOND_RESULT_READBACK"] == dict(**identity, prepare_id=prepare, desc=desc,
-                 tag=trace["SECOND_RESULT_READBACK"]["tag"], ld_paid="1", ld_status="0", ce="0", ue="0",
+                 tag=str(0x52), ld_paid="1", ld_status="0", ce="0", ue="0",
                  row=expected.hex()), "paid stock rows or writeback differ from independent operands and result")
-    need(auth == dict(**identity, prepare_id=prepare, desc=desc, tag=auth["tag"], cfg_paid="1", cfg_status="0")
+    need(auth == dict(**identity, prepare_id=prepare, desc=desc, tag=str(0xB5), cfg_paid="1", cfg_status="0")
          and trace["SECOND_WRITE_CLOSE_INSTALL"] == dict(paid="1", status="0", tag=auth["tag"],
                                                         enable="1", read="0", write="1", base="832", end="896")
-         and write == dict(**identity, prepare_id=prepare, desc=desc, tag=write["tag"], dst="832",
+         and write == dict(**identity, prepare_id=prepare, desc=desc, tag=str(0x62), dst="832",
                            write_paid="1", write_status="0", primary_commits="1", second_accepted="1",
                            second_commits="1", second_errors=str(int(failed))), "unowned C2 authorization or write")
     need(pins == dict(beat="13", captured="1", paid_writes="1", paid_reads="1", injected_write_errors="0",
@@ -450,13 +535,13 @@ def audit_pair(result, first_gz, second_gz, failed):
          "paid native WRITE not bound to computed second payload")
     verify, phy = trace["SECOND_RESULT_VERIFY"], trace["SECOND_VERIFY_PHY"]
     err = str(int(failed))
-    read = number(verify["read_tag"])
+    read = 0x55
     need(verify == dict(accepted="1", paid="1", held="11", epoch=epoch, prepare_id=prepare,
                         desc=write["desc"], write_tag=write["tag"], read_tag=str(read), dst="832", status=err,
                         cfg_install_paid="1", read_paid="1", cfg_revoke_paid="1", read_status="5" if failed else "0",
                         corrected="0", verified_bytes="0" if failed else "64", timeout="0", alias_denied="0",
                         fault_retired="0", data="" if failed else expected.hex()), "wrong paid read verification")
-    need(read < 256 and trace["SECOND_VERIFY_INSTALL"] == dict(paid="1", status="0", tag=str(read ^ 0x40),
+    need(trace["SECOND_VERIFY_INSTALL"] == dict(paid="1", status="0", tag=str(read ^ 0x40),
                                                               enable="1", read="1", write="0", base="832", end="896")
          and trace["SECOND_VERIFY_REVOKE"] == dict(paid="1", status="1", tag=str(read ^ 0x20),
                                                   enable="0", read="0", write="0", base="0", end="0"),
@@ -467,18 +552,7 @@ def audit_pair(result, first_gz, second_gz, failed):
                      codeword=(bytes(72) if failed else data).hex()) and number(phy["token"]) < 64,
          "wrong C3 physical read request or paid completion")
     TMEM["exact_retire_fault_observation"]("read_media_error" if failed else "framed", stock, trace)
-    if not failed:
-        host, close, retire = (trace[key] for key in ("SECOND_HOST", "SECOND_RESULT_WRITE_CLOSE",
-                                                    "SECOND_TMEM_LEASE_RETIRE"))
-        need(all(host[k] == close[k] == verify[k] for k in ("epoch", "prepare_id", "desc", "write_tag", "read_tag"))
-             and host["install_tag"] == close["install_tag"] == auth["tag"] and host["close_tag"] == close["close_tag"]
-             and close["paid"] == close["closed"] == close["cfg_paid"] == "1"
-             and trace["SECOND_WRITE_CLOSE_REVOKE"] == dict(paid="1", status="1", tag=host["close_tag"],
-                                                            enable="0", read="0", write="0", base="0", end="0")
-             and retire["lower_paid"] == retire["paid"] == retire["fenced"] == "1"
-             and retire["allocation_live"] == retire["lease_confirmed"] == "0"
-             and number(stock["setup_paid_cycle"]) < number(stock["second_host_cycle"]) < number(stock["retire_cmd_cycle"]),
-             "unowned write revoke, host consumption or retirement")
+    paid_tail(trace, dict(**identity, prepare_id=prepare, desc=desc), failed)
     return dict(total=total, result_sha256=digests, source=source, verify=verify, phy=phy)
 
 
@@ -504,9 +578,6 @@ def terminal(before, after, denied, fault=None):
     if denied:
         total.update(outcome="protocol_fault", undrained="1", timed_out="1")
 
-    def line(name, fields):
-        return PREFIX + name.encode() + b" " + " ".join(f"{k}={v}" for k, v in fields.items()).encode() + b"\n"
-
     expected = before.splitlines(keepends=True)
     need(expected[0].startswith(PREFIX + b"SIM ") and TERMINAL not in legacy, "bad legacy baseline")
     extra = {}
@@ -522,12 +593,12 @@ def terminal(before, after, denied, fault=None):
         if not late:
             values.update(write_grant_live=0, ownership_known=0, cleanup_fault=1)
             verify["fault_retired"] = "1"
-            expected[list(legacy).index("SECOND_RESULT_VERIFY")] = line("SECOND_RESULT_VERIFY", verify)
-    expected[0] = line("SIM", total)
+            expected[list(legacy).index("SECOND_RESULT_VERIFY")] = wire_event("SECOND_RESULT_VERIFY", verify)
+    expected[0] = wire_event("SIM", total)
     position = list(legacy).index("SECOND_SOURCE_PHY") + 1
-    expected.insert(position, line(TERMINAL, values))
+    expected.insert(position, wire_event(TERMINAL, values))
     if extra:
-        expected.insert(position + 1, line(TERMINAL + "_FAULT", extra))
+        expected.insert(position + 1, wire_event(TERMINAL + "_FAULT", extra))
     need(after == b"".join(expected), "diagnostic or inherited trace does not match the paid failure")
     return dict(terminal=values, fault=extra) if extra else values
 
@@ -553,6 +624,36 @@ def tamper_controls(before, after, evidence, fault=None):
         else:
             raise ValueError("accepted altered diagnostic: " + key)
     return sorted(changes)
+
+
+def paired_controls(before, after, first, second):
+    """Challenge both traces together. Comparing the selected delta alone cannot catch these."""
+    def replace(stream, role, key, replacement):
+        row = events(stream)[role]
+        old = wire_event(role, row)
+        row[key] = str(replacement)
+        new = wire_event(role, row)
+        need(old != new and stream.count(old) == 1, "inactive paired mutation")
+        return stream.replace(old, new)
+
+    refused = []
+    for role, key, replacement in (
+            ("SECOND_RESULT_READBACK", "tag", 0xD2), ("SECOND_READBACK", "tag", 0xC0),
+            ("IMPORT", "tmem_paid", 0), ("PAYLOAD", "held", 0), ("LEASE_CLOSE", "paid", 0),
+            ("SOURCE_CLOSE", "paid", 0), ("BOOT_REARM", "paid", 0), ("SECOND_TMEM_STOCK", "lower_cmd_id", 1),
+            ("SIM", "host_paid", 18)):
+        raw = replace(before, role, key, replacement)
+        selected = replace(after, role, key, replacement)
+        if role == "SECOND_RESULT_READBACK":
+            selected = replace(selected, TERMINAL + "_FAULT", "replay_tag", replacement)
+        try:
+            audit_pair((b"", raw), first, second, True)
+            terminal(raw, selected, False, "collateral")
+        except ValueError:
+            refused.append(role + "." + key)
+        else:
+            raise ValueError("accepted coupled unselected and selected mutation: " + role + "." + key)
+    return sorted(refused)
 
 
 def exercise(run, name, on, off, first, second, predecessor=None):
@@ -609,6 +710,9 @@ def exercise(run, name, on, off, first, second, predecessor=None):
             checks[label] = terminal(raw[failure][1], observed, False, label)
             checks[label]["rejected_trace_mutations"] = tamper_controls(
                 raw[failure][1], observed, checks[label]["fault"], label)
+            if label == "collateral":
+                checks["rejected_paired_mutations"] = paired_controls(
+                    raw[failure][1], observed, first.read_bytes(), second.read_bytes())
     return checks
 
 
