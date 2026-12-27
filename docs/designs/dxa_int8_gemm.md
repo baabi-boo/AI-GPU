@@ -147,7 +147,9 @@ its existing corpus and library requirements.
 Append `--tail` and use a fresh output directory to include the third
 encoding. Each stall schedule then covers 702 members, including 12
 malformed streams and their immediate recovery trials. The original
-two-mode test retains 468 members per schedule.
+two-mode test retains 468 members per schedule. In the configured
+build directory the equivalent extended leaf command is
+`make -j1 wave16-dxa-int8-gemm-gzip-tail W16_VERILATOR="$VERILATOR"`.
 
 ## Run a matrix
 
@@ -459,6 +461,10 @@ padding while including each depth contribution. `dense_output_bytes`
 counts only the final published matrix.
 
 ### Compare the tail strategy
+
+Run `make -j1 wave16-dxa-int8-gemm-tails W16_DXA_MODEL="$ELF"` from
+the build directory. To choose the output directory explicitly, use
+the equivalent command below.
 
 ```sh
 python3 -I -S -B "$DV" --tool "$PWD/dxa-int8-gemm" --model "$ELF" \
