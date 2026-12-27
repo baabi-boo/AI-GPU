@@ -4,7 +4,6 @@
 from contextlib import contextmanager
 import ctypes
 import os
-from pathlib import Path
 import signal
 import subprocess
 import time
@@ -19,16 +18,33 @@ def has_children():
     return True
 
 
-def _adopted():
-    # Linux can omit /proc/thread-self/children when built without
-    # CONFIG_PROC_CHILDREN. Read PPid and still require waitpid ownership.
-    for status in Path("/proc").glob("[0-9]*/stat"):
+def _drain():
+    # Only call after reaping the leader. Collect all completed generations
+    # first. Do not spend the deadline reading other processes' stat files.
+    deadline = time.monotonic() + 3
+    while True:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("could not drain DXA command descendants")
         try:
-            fields = status.read_bytes().rpartition(b") ")[-1].split()
-        except (FileNotFoundError, PermissionError, ProcessLookupError):
-            continue
-        if len(fields) > 1 and int(fields[1]) == os.getpid():
-            yield int(status.parent.name)
+            if os.waitpid(-1, os.WNOHANG)[0]:
+                continue
+        except ChildProcessError:
+            return
+
+        # Some Linux builds omit /proc/thread-self/children. A directory
+        # entry alone never grants authority. waitpid must confirm each live
+        # adopted child. Exclusive ownership prevents PID reuse until reap.
+        for name in os.listdir("/proc"):
+            if not name.isdecimal() or int(name) <= 1:
+                continue
+            pid = int(name)
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0] == 0:
+                    os.kill(pid, signal.SIGKILL)
+            except (ChildProcessError, ProcessLookupError):
+                continue
+        if has_children():
+            time.sleep(0.01)
 
 
 def _stop(process):
@@ -48,22 +64,11 @@ def _stop(process):
 
     # A helper can detach from the group or outlive a failed make. The subreaper
     # owns those children. Reap each generation before returning to the caller.
-    deadline = time.monotonic() + 3
-    while has_children():
-        if time.monotonic() >= deadline:
-            raise RuntimeError("could not drain DXA command descendants")
-        for pid in _adopted():
-            try:
-                if os.waitpid(pid, os.WNOHANG)[0] == 0:
-                    os.kill(pid, signal.SIGKILL)
-            except (ChildProcessError, ProcessLookupError):
-                continue
-        if has_children():
-            time.sleep(0.01)
+    _drain()
 
 
 @contextmanager
-def supervised(argv, **options):
+def supervised(argv, *, stdin=subprocess.DEVNULL, **options):
     """Yield a command and pending signals, then cancel and reap on every exit.
 
     This is for a standalone, single-threaded Linux CLI. The body waits for the
@@ -85,7 +90,7 @@ def supervised(argv, **options):
     try:
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             handlers[number] = signal.signal(number, lambda n, frame: signals.append(n))
-        with subprocess.Popen(argv, start_new_session=True, stdin=subprocess.DEVNULL, **options) as process:
+        with subprocess.Popen(argv, start_new_session=True, stdin=stdin, **options) as process:
             try:
                 yield process, signals
             finally:

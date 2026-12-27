@@ -126,6 +126,37 @@ while not Path("worker").exists():
         self.assertEqual(self.commands["test"]["exit_code"], 0)
         self.check_worker()
 
+    def test_nested_sessions_are_reaped_past_an_already_exited_leader(self):
+        launch = """
+import os, signal, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+for depth in range(4):
+    if os.fork():
+        if depth:
+            os.wait()
+        break
+    os.setsid()
+    Path(str(depth)).write_text(str(os.getpid()))
+else:
+    print("deepest entered", flush=True)
+    time.sleep(60)
+while not Path("3").exists():
+    time.sleep(0.01)
+"""
+        self.failed(PYTHON + [launch], "left child processes")
+        for depth in range(4):
+            pid = int((self.out / str(depth)).read_text())
+            self.assertFalse(Path(f"/proc/{pid}").exists())
+
+    def test_input_pipe_keeps_default_command_ownership(self):
+        with PROCESS["supervised"](PYTHON + ["import sys; print(sys.stdin.read())"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE) as (process, signals):
+            stdout, _ = process.communicate(b"received", timeout=3)
+        self.assertEqual(stdout, b"received\n")
+        self.assertEqual((process.returncode, signals), (0, []))
+        self.assertFalse(PROCESS["has_children"]())
+
     def test_timeout_below_make(self):
         (self.out / "hold.py").write_text(HOLD)
         (self.out / "Makefile").write_text(f"all:\n\t{sys.executable} -I -S -B hold.py hold\n")
