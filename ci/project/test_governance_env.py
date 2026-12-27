@@ -493,6 +493,35 @@ class GovernanceEnvironmentTests(unittest.TestCase):
         else:
             self.assertIn(state, ("Z", "X"), "timed-out descendant remained alive")
 
+    def test_no_leader_can_leave_a_worker_running_even_after_closing_its_pipes(self):
+        program = """
+import os, sys, time
+pid = os.fork()
+if not pid:
+    if sys.argv[1] == 'detach':
+        os.setsid()
+    os.close(0)
+    os.close(1)
+    os.close(2)
+    time.sleep(10)
+    os._exit(0)
+print(pid, flush=True)
+if sys.argv[2] == 'timeout':
+    os.wait()
+"""
+        for mode, outcome in (("group", "success"), ("detach", "success"), ("detach", "timeout")):
+            report = {"commands": []}
+            reason = "exceeded its time bound" if outcome == "timeout" else "left child processes"
+            with self.subTest(mode=mode, outcome=outcome), self.assertRaisesRegex(ValueError, reason):
+                environment.command(report, "worker", [sys.executable, "-I", "-S", "-c", program, mode, outcome],
+                                    environment.clean_environment(sys.executable, self.base),
+                                    self.base, check=False, timeout=1)
+            row, = report["commands"]
+            self.assertEqual(row["timed_out"], outcome == "timeout")
+            self.assertEqual(row["returncode"], -signal.SIGKILL if outcome == "timeout" else 0)
+            self.assertFalse(Path("/proc", str(int(row["stdout"]))).exists())
+            self.assertFalse(environment.PROCESS["has_children"]())
+
     def test_cleanup_waits_for_live_members_after_pipe_eof_and_fails_if_they_persist(self):
         process = environment.baseline_process
         with mock.patch.object(process, "_group_snapshot", side_effect=[(0, 1), (0, 0)]) as snapshot:

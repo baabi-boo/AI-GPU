@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import shutil
 import signal
 import stat
@@ -27,6 +28,7 @@ import governance_yosys as yosys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+PROCESS = runpy.run_path(str(ROOT / "sw/common/dxa_process.py"))
 HOST_TOOLS = ("python", "python3", "cmake", "gcc", "g++", "ar", "ranlib",
               "make", "git", "tclsh", "readelf")
 MAX_OUTPUT_BYTES = 1024 * 1024
@@ -170,29 +172,41 @@ def command(report, name, argv, environment, cwd, *, input_text=None, check=True
     row = {"name": name, "argv": [str(item) for item in argv], "cwd": str(cwd),
            "environment": environment, "returncode": None, "timed_out": False}
     report["commands"].append(row)
-    with subprocess.Popen(row["argv"], cwd=cwd, env=environment,
-                          stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          start_new_session=True) as process:
-        try:
-            stdout, stderr = process.communicate(
-                input_text.encode("utf-8") if input_text is not None else None, timeout=timeout)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            row["timed_out"] = True
+    with PROCESS["supervised"](
+            row["argv"], cwd=cwd, env=environment,
+            stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE) as (process, signals):
+        # Poll for termination even if the probe has inherited a pipe to a
+        # detached worker. Only supply stdin on the first communicate call.
+        deadline = time.monotonic() + timeout
+        pending = input_text.encode("utf-8") if input_text is not None else None
+        while True:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+                stdout, stderr = process.communicate(pending, timeout=max(0, min(0.25, deadline - time.monotonic())))
+                break
+            except subprocess.TimeoutExpired:
+                pending = None
+                if signals or time.monotonic() >= deadline:
+                    row["timed_out"] = True
+                    break
+        if row["timed_out"]:
+            if process.returncode is None:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             try:
                 stdout, stderr = process.communicate(timeout=baseline_process.REAP_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired as error:
                 stdout, stderr = error.output or b"", error.stderr or b""
-        row.update(returncode=process.returncode,
-                   stdout=stdout[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace"),
+        descendants = PROCESS["has_children"]() if process.returncode is not None else True
+        row.update(stdout=stdout[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace"),
                    stderr=stderr[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace"))
+    row.update(returncode=process.returncode, timed_out=row["timed_out"] or bool(signals))
     if row["timed_out"]:
         _verify_group_exit(process.pid)
         raise ValueError(name + " was interrupted or exceeded its time bound")
+    require(not descendants, name + " left child processes running")
     require(len(stdout) <= MAX_OUTPUT_BYTES and len(stderr) <= MAX_OUTPUT_BYTES,
             name + " exceeded its output bound")
     require(not check or row["returncode"] == 0,
@@ -364,7 +378,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         report = prepare_environment(args.output_dir, args.cmake, args.yosys)
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print("governance environment failed: " + str(error), file=sys.stderr)
         return 1
     print(json.dumps({"interpreter": report["interpreter"],
