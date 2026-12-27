@@ -256,6 +256,17 @@ void save_source_edge(const SourcePins& p,RunResult& out) {
         if(a.guard_count==a.guard.size()) a.invalid=true;
         else a.guard[a.guard_count++]=event;
     };
+    bool revoke = a.close_cmd != 0;
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    // The error transfer is distinct from an ordinary close. Credit
+    // either one only on the corresponding post-mux native payments.
+    if (out.second_source_error.cmd_cycle) {
+        a.invalid |= revoke || a.close_paid || a.closed || a.ack || !a.handoff || !a.consume
+            || a.raw_installed != 3 || a.raw_rollback || !out.second_read_failure.paid
+            || out.second_source_error.cmd_cycle >= cycle;
+        revoke = true;
+    }
+#endif
     for(unsigned lane=0;lane<2;++lane) {
         const auto bit=std::uint8_t(1u<<lane);
         const auto wanted=std::uint8_t(a.install_tags>>(8*lane));
@@ -267,7 +278,7 @@ void save_source_edge(const SourcePins& p,RunResult& out) {
             const bool installing=x.enable && x.read && !x.write && x.base==source_begin && x.end==source_end
                 && x.tag==wanted && a.install_cmd && !a.install_paid && !(a.raw_installed&bit);
             const bool removing=!x.enable && !x.read && !x.write && !x.base && !x.end &&
-                x.tag==source_disable_tag(wanted) && ((a.close_cmd && a.handoff && !(a.raw_revoked&bit)) ||
+                x.tag==source_disable_tag(wanted) && ((revoke && a.handoff && !(a.raw_revoked&bit)) ||
                 (!a.consume && (a.raw_installed&bit) && !(a.raw_rollback&bit)));
             if((a.cfg_pending&bit) || (!installing && !removing)) a.invalid=true;
             a.cfg_pending_commands[lane]=x;a.cfg_pending|=bit;
@@ -280,8 +291,8 @@ void save_source_edge(const SourcePins& p,RunResult& out) {
             const auto& prior=a.cfg_pending_commands[lane];
             if(!(a.cfg_pending&bit) || prior.cycle>=cycle || prior.tag!=x.tag ||
                 (prior.enable ? (x.status!=0 || proof!=1 || (a.raw_installed&bit))
-                              : (x.status!=1 || proof!=(a.close_cmd?4:2) ||
-                                    ((a.close_cmd?a.raw_revoked:a.raw_rollback)&bit))))
+                              : (x.status!=1 || proof!=(revoke?4:2) ||
+                                    ((revoke?a.raw_revoked:a.raw_rollback)&bit))))
                 a.invalid=true;
             if(proof==1) a.raw_installed|=bit;
             if(proof==2) a.raw_rollback|=bit;
@@ -1367,17 +1378,22 @@ void run_second_verify_alias(Tile& t,backend::PhyMedia& media,RunResult& out,std
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
 // Reoffer the retired public result-row command after one stalled
 // observation. Keep VALID and identity stable through the final tail.
-void drive_failure_probe(Tile& t, RunResult& out, SecondReadFailureProbe boundary, bool held) {
+void replay_result_row(Tile& t, RunResult& out) {
   auto& a = out.second_read_failure;
+  const auto& row = *out.paid_second_result_readback;
+  t.second_result_readback_epoch = row.epoch;
+  t.second_result_readback_prepare_id = row.prepare_id;
+  t.second_result_readback_desc_id = row.desc;
+  t.second_result_readback_tag = row.tag;
+  t.second_result_readback_valid = 1;
+  a.replay_cycle = out.cycles + 1;
+  a.replay_tag = row.tag;
+}
+
+void drive_failure_probe(Tile& t, RunResult& out, SecondReadFailureProbe boundary, bool held) {
+  const auto& a = out.second_read_failure;
   if (!a.replay_cycle && held && a.probe == boundary) {
-    const auto& row = *out.paid_second_result_readback;
-    t.second_result_readback_epoch = row.epoch;
-    t.second_result_readback_prepare_id = row.prepare_id;
-    t.second_result_readback_desc_id = row.desc;
-    t.second_result_readback_tag = row.tag;
-    t.second_result_readback_valid = 1;
-    a.replay_cycle = out.cycles + 1;
-    a.replay_tag = row.tag;
+    replay_result_row(t, out);
   }
 }
 
@@ -1825,10 +1841,10 @@ bool second_read_error_confirmed(const RunResult& out, const backend::MediaStats
       && !out.paid_second_tmem_retire;
 }
 
-bool quarantine_quiet(const Tile& t, const SecondGuardedWriteReceipt& write) {
+bool quarantine_data_quiet(const Tile& t, const SecondGuardedWriteReceipt& write) {
   // The stock lease stays live even if the policy grant is masked.
   // Accept that independent veto only on a faulted path. Continue to
-  // exclude every physical disable, readmission and consumer payment.
+  // exclude C2 and C3 disables, readmission and consumer payment.
   const bool masked = t.protocol_fault && !t.second_dest_grant_live && !t.second_dest_grant_epoch
       && !t.second_dest_grant_base && !t.second_dest_grant_end && t.allocation_live
       && t.second_stock_lease_confirmed && t.second_stock_lease_boot_id == write.epoch
@@ -1848,8 +1864,12 @@ bool quarantine_quiet(const Tile& t, const SecondGuardedWriteReceipt& write) {
       && !t.second_source_guard_req_take && !t.second_source_guard_rsp_take
       && !t.second_source_install_cmd_ready && !t.second_source_install_rsp_valid
       && !t.second_source_close_cmd_ready && !t.second_source_close_rsp_valid
-      && !t.second_source_cfg_req_take && !t.second_source_cfg_rsp_valid && !t.second_source_cfg_rsp_take
-      && !t.second_source_closed && !t.second_source_close_ack && !t.second_source_protocol_fault;
+      && !t.second_source_closed && !t.second_source_close_ack;
+}
+
+bool quarantine_quiet(const Tile& t, const SecondGuardedWriteReceipt& write) {
+  return quarantine_data_quiet(t, write) && !t.second_source_protocol_fault
+      && !t.second_source_cfg_req_take && !t.second_source_cfg_rsp_valid && !t.second_source_cfg_rsp_take;
 }
 
 void run_second_read_failure(Tile& t, backend::PhyMedia& media, RunResult& out, bool deny,
@@ -1946,6 +1966,200 @@ void run_second_read_failure(Tile& t, backend::PhyMedia& media, RunResult& out, 
         || a.sampled->cleanup_fault != early || a.sampled->ownership_known == early
         || a.sampled->write_grant_live == early || out.second_verify_fault_retired != early
         || a.grant_live || a.write_revoked || !a.lease_live || a.reuse;
+  }
+}
+#endif
+
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+using SourceControl = SecondSourceErrorControl;
+
+bool source_error_options(const SecondImportCase& request, MediaScenario scenario, unsigned hold) {
+  if (request.source_error_revoke && (!request.source_windows || !request.read_failure
+      || request.deny_read_failure || request.read_failure_probe != SecondReadFailureProbe::none)) {
+    return false;
+  }
+  switch (request.source_error_control) {
+    case SourceControl::none:
+      return true;
+    case SourceControl::replay_held:
+      if (hold < 3) {
+        return false;
+      }
+      [[fallthrough]];
+    case SourceControl::replay_final_cfg:
+    case SourceControl::deny_cfg0:
+    case SourceControl::deny_cfg1:
+    case SourceControl::deny_report:
+      return request.source_error_revoke && scenario == MediaScenario::fail_second_destination_read;
+  }
+  return false;
+}
+
+SecondSourceErrorReceipt source_error_payload(const Tile& t) {
+  return {t.second_source_error_rsp_epoch, t.second_source_error_rsp_prepare,
+          t.second_source_error_rsp_source_tag, t.second_source_error_rsp_install_tag,
+          t.second_source_error_rsp_revoke_tag, t.second_source_error_rsp_read_status,
+          t.second_source_error_rsp_booked, t.second_source_error_rsp_known,
+          t.second_source_error_rsp_revoked, bool(t.second_source_error_rsp_cleanup_fault)};
+}
+
+// Reconcile the live ownership outputs with actual commands and payments
+// seen *before* this edge, then validate both native heads and the typed
+// output. A second evaluation after changing READY must agree.
+bool sample_source_error(const Tile& t, RunResult& out, unsigned allow, bool final_fault) {
+  auto& a = out.second_source_error;
+  const auto& s = out.second_source;
+  const auto& original = out.second_read_failure;
+  const bool active = a.cmd_cycle != 0;
+  const bool issue = active && !s.raw_revoked && !s.cfg_pending;
+  const bool offer = s.raw_revoked == 3 && !a.paid_cycle;
+  const bool replayed = original.replay_cycle && out.cycles >= original.replay_cycle;
+  a.booked = t.second_source_error_booked;
+  a.cfg_owed = t.second_source_error_cfg_owed;
+  a.known = t.second_source_error_known;
+  a.revoked = t.second_source_error_revoked;
+  a.protocol_fault = t.second_source_error_protocol_fault;
+  if (!sample_failure_faults(t, out) || !quarantine_data_quiet(t, *out.paid_second_guarded_write)
+      || t.second_read_failure_rsp_valid || bool(t.protocol_fault) != replayed
+      || bool(t.second_source_protocol_fault) != replayed || a.protocol_fault != replayed
+      || bool(t.second_source_error_active) != active || bool(t.second_source_error_cmd_ready) != !active
+      || bool(t.second_source_error_rsp_valid) != offer || a.booked != (s.cfg_pending | s.raw_revoked)
+      || a.known != (active ? 3 : 0) || a.revoked != s.raw_revoked || a.cfg_owed != s.cfg_pending
+      || t.second_source_cfg_req_take != (issue ? 3 : 0) || t.second_source_cfg_rsp_valid != s.cfg_pending
+      || t.second_source_cfg_rsp_take != allow || t.second_source_actual_revoke != allow
+      || t.second_source_actual_install || t.second_source_actual_rollback) {
+    return false;
+  }
+  for (unsigned lane = 0; lane < 2; ++lane) {
+    if ((s.cfg_pending & (1u << lane)) && (std::uint8_t(t.second_source_cfg_rsp_tag >> (8 * lane))
+        != s.cfg_pending_commands[lane].tag || ((t.second_source_cfg_rsp_status >> (2 * lane)) & 3u) != 1)) {
+      return false;
+    }
+  }
+  if (offer) {
+    const auto r = source_error_payload(t);
+    if (r.epoch != s.epoch || r.prepare_id != s.prepare || r.source_tag != s.source_tag
+        || r.install_tag != s.install_tags || r.revoke_tag != a.revoke_tag
+        || r.read_status != original.sampled->read_status || r.booked != a.booked
+        || r.known != a.known || r.revoked != a.revoked || r.cleanup_fault != final_fault
+        || (a.sampled && !(*a.sampled == r))) {
+      return false;
+    }
+    if (!a.sampled) {
+      a.sampled = r;
+      a.offer_cycle = out.cycles + 1;
+    }
+  }
+  return true;
+}
+
+void run_second_source_error(Tile& t, backend::PhyMedia& media, RunResult& out,
+                             SourceControl control, unsigned hold, std::uint32_t budget) {
+  constexpr unsigned denial_limit = 128;
+  constexpr unsigned tail = 64;
+  auto& a = out.second_source_error;
+  const auto& original = out.second_read_failure;
+  const auto& s = out.second_source;
+  const auto before = media.stats();
+  if (!original.paid || original.timed_out || !original.sampled || original.sampled->cleanup_fault
+      || !original.sampled->ownership_known || original.owner_fault_cycle || original.quiet_tail_samples != tail
+      || original.paid_cycle + tail != out.cycles || !second_read_error_confirmed(out, before)
+      || !out.paid_second_result_readback || !media.idle() || !quarantine_quiet(t, *out.paid_second_guarded_write)) {
+    out.adapter_fault = true;
+    return;
+  }
+  const unsigned denied = control == SourceControl::deny_cfg0 ? 1 : control == SourceControl::deny_cfg1 ? 2 : 0;
+  const bool deny_report = control == SourceControl::deny_report;
+  const bool final_fault = control == SourceControl::replay_final_cfg;
+  const bool held_fault = control == SourceControl::replay_held;
+  const auto drive = [&]() {
+    t.clk = 0;
+    drive_command(t, {});
+    drive_responses(t, {});
+    t.second_read_failure_rsp_ready = 1;
+    t.second_source_error_cmd_valid = !a.cmd_cycle;
+    t.second_source_error_cmd_epoch = s.epoch;
+    t.second_source_error_cmd_prepare = s.prepare;
+    t.second_source_error_cmd_tag = s.source_tag;
+    t.second_source_cfg_terminal_allow = 0;
+    t.second_source_error_rsp_ready = 0;
+    drive_phy(t, media);
+    t.eval();
+  };
+  while (!out.adapter_fault && out.cycles < budget && !a.timed_out && a.quiet_tail_samples < tail) {
+    drive();
+    if (!sample_source_error(t, out, 0, final_fault)) {
+      out.adapter_fault = true;
+      break;
+    }
+    // Stall both native heads twice. Normally pay slot 1 first, hold
+    // slot 0 independently, then pay it. Withhold only the chosen slot.
+    unsigned allow = 0;
+    if (s.cfg_pending == 3 && a.cfg_held[0] >= 2 && a.cfg_held[1] >= 2) {
+      allow = denied == 2 ? 1 : 2;
+    } else if (!denied && s.cfg_pending == 1 && a.cfg_held[0] >= 5) {
+      allow = 1;
+    }
+    if (!original.replay_cycle && ((final_fault && allow == 1 && s.raw_revoked == 2)
+        || (held_fault && a.held == 1))) {
+      replay_result_row(t, out);
+    }
+    t.second_source_cfg_terminal_allow = allow;
+    t.second_source_error_rsp_ready = !deny_report && (a.paid_cycle || (a.sampled && a.held >= hold));
+    t.eval();
+    if (!sample_source_error(t, out, allow, final_fault)) {
+      out.adapter_fault = true;
+      break;
+    }
+    const bool command = t.second_source_error_cmd_valid && t.second_source_error_cmd_ready;
+    const bool offered = t.second_source_error_rsp_valid;
+    const bool paid = offered && t.second_source_error_rsp_ready;
+    const bool sealed = a.paid_cycle != 0;
+    const unsigned stalled = t.second_source_cfg_rsp_valid & ~t.second_source_cfg_rsp_take;
+    if (t.second_source_cfg_req_take == 3) {
+      a.revoke_tag = t.second_source_cfg_tag;
+    }
+    advance_host_edge(t, media, out, sample_phy(t, out));
+    if (command) {
+      a.cmd_cycle = out.cycles;
+      ++out.accepted_commands;
+    }
+    for (unsigned lane = 0; lane < 2; ++lane) {
+      if (stalled & (1u << lane)) {
+        ++a.cfg_held[lane];
+        a.timed_out |= (denied & (1u << lane)) && a.cfg_held[lane] == denial_limit;
+      }
+    }
+    if (paid) {
+      a.paid_cycle = out.cycles;
+      ++out.sampled_report_payments;
+    } else if (offered) {
+      ++a.held;
+      a.timed_out |= deny_report && a.held == denial_limit;
+    } else if (sealed) {
+      ++a.quiet_tail_samples;
+    }
+  }
+  drive();
+  const auto& after = media.stats();
+  const bool native_block = denied && s.cfg_pending == denied && !a.sampled && !a.held;
+  const bool report_block = deny_report && a.sampled && a.held == denial_limit;
+  const bool complete = a.sampled && a.paid_cycle && a.held == hold && a.paid_cycle == a.offer_cycle + hold
+      && a.quiet_tail_samples == tail && !s.cfg_pending && s.raw_revoked == 3;
+  a.timed_out |= !complete && out.cycles >= budget;
+  out.adapter_fault |= !sample_source_error(t, out, 0, final_fault) || !media.idle()
+      || a.cmd_cycle != original.paid_cycle + tail + 1 || !a.cmd_cycle || a.booked != 3
+      || a.revoke_tag != std::uint16_t(s.install_tags ^ 0x3d3du) || s.raw_revoked != (3u ^ denied)
+      || s.guard_pending || s.current != s.tracked || s.close_cmd || s.close_paid || s.ack || s.closed
+      || s.fault != (final_fault || held_fault) || s.invalid
+      || after.read_commands != before.read_commands || after.write_commands != before.write_commands
+      || after.paid_completions != before.paid_completions || after.committed_writes != before.committed_writes
+      || (a.timed_out ? (a.paid_cycle || a.quiet_tail_samples || !(native_block || report_block)) : !complete);
+  if (final_fault || held_fault) {
+    const auto event = final_fault ? a.offer_cycle - 1 : a.offer_cycle + 1;
+    out.adapter_fault |= !complete || original.replay_cycle != event || original.row_fault_cycle != event + 1
+        || original.owner_fault_cycle != event + 2 || original.grant_live || original.write_revoked
+        || !original.lease_live || original.reuse || !a.protocol_fault;
   }
 }
 #endif
@@ -2330,6 +2544,11 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
                          Identity id,unsigned hold_cycles,std::uint32_t budget,MediaScenario scenario,
                          DestinationSlot slot,FrameCheck check,std::optional<SecondImportCase> second) {
     RunResult out;
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    if (second && !source_error_options(*second, scenario, hold_cycles)) {
+        return out;
+    }
+#endif
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
     if (second && second->deny_read_failure
         && (!second->read_failure || scenario != MediaScenario::fail_second_destination_read)) {
@@ -2524,6 +2743,13 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
     t.second_read_failure_enable = second && second->read_failure;
     t.second_read_failure_rsp_ready = 0;
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    t.second_source_error_cmd_valid = 0;
+    t.second_source_error_cmd_epoch = 0;
+    t.second_source_error_cmd_prepare = 0;
+    t.second_source_error_cmd_tag = 0;
+    t.second_source_error_rsp_ready = 0;
 #endif
     // Reset both endpoint scopes together. Nothing drives a job, report
     // acceptance, or lower media transaction during these reset clocks.
@@ -2824,6 +3050,12 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
         if (!out.adapter_fault && second->read_failure && second_read_error) {
             run_second_read_failure(t, media, out, second->deny_read_failure, hold_cycles, budget);
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+            if (second->source_error_revoke && !out.adapter_fault && out.second_read_failure.paid
+                && !out.second_read_failure.owner_fault_cycle) {
+                run_second_source_error(t, media, out, second->source_error_control, hold_cycles, budget);
+            }
+#endif
         } else if (!out.adapter_fault) {
             out.adapter_fault |= t.second_read_failure_rsp_valid || t.second_read_failure_quarantined
                 || t.second_read_failure_protocol_fault || t.second_read_failure_verify_owed;
@@ -2856,10 +3088,23 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
        !out.second_tmem_retire_fault_retired && !out.second_tmem_retire_alias_denied && !out.adapter_fault)
         run_second_source_close(t,media,out,hold_cycles,budget);
     if(out.second_source.enabled) {
-        out.adapter_fault|=out.second_source.invalid || bool(out.second_source.cfg_pending || out.second_source.guard_pending);
+        bool error_transfer = false;
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+        error_transfer = out.second_source_error.cmd_cycle != 0;
+        if (error_transfer) {
+            out.adapter_fault |= !second || !second->source_error_revoke || !out.second_read_failure.paid
+                || scenario != MediaScenario::fail_second_destination_read || !t.second_source_error_active
+                || (out.second_source.cfg_pending && !out.second_source_error.timed_out);
+        } else {
+            out.adapter_fault |= t.second_source_error_active || t.second_source_error_rsp_valid
+                || t.second_source_error_protocol_fault || t.second_source_error_cfg_owed;
+        }
+#endif
+        out.adapter_fault |= out.second_source.invalid || out.second_source.guard_pending
+            || (out.second_source.cfg_pending && !error_transfer);
         if(scenario==MediaScenario::fail_second_destination_read)
             out.adapter_fault|=!out.paid_second_guarded_verify || out.paid_second_guarded_verify->status==0 ||
-                out.second_source.close_cmd || out.second_source.raw_revoked || out.second_source.closed ||
+                out.second_source.close_cmd || (out.second_source.raw_revoked && !error_transfer) || out.second_source.closed ||
                 out.paid_second_tmem_retire.has_value() || t.second_tmem_retire_reuse_witness;
     }
 #endif
@@ -2883,6 +3128,14 @@ RunResult run_file_frame(const std::uint8_t* bytes,std::size_t length,
     out.undrained |= out.second_read_failure.timed_out || t.second_read_failure_rsp_valid
         || t.second_read_failure_verify_owed;
     if (out.second_read_failure.owner_fault_cycle) {
+        out.outcome = Outcome::protocol_fault;
+    }
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    out.timed_out |= out.second_source_error.timed_out;
+    out.undrained |= out.second_source_error.timed_out || t.second_source_error_rsp_valid
+        || t.second_source_error_cfg_owed;
+    if (out.second_source_error.protocol_fault) {
         out.outcome = Outcome::protocol_fault;
     }
 #endif

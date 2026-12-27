@@ -98,6 +98,49 @@ void emit_second_read_failure(const sim::SecondReadFailureAudit& audit) {
   }
 }
 #endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+using ErrorControl = sim::SecondSourceErrorControl;
+
+ErrorControl source_error_option(const char* token) {
+  constexpr struct { const char* flag; ErrorControl value; } controls[] = {
+      {"--second-source-error-deny-cfg0-control", ErrorControl::deny_cfg0},
+      {"--second-source-error-deny-cfg1-control", ErrorControl::deny_cfg1},
+      {"--second-source-error-deny-report-control", ErrorControl::deny_report},
+      {"--second-source-error-final-fault-control", ErrorControl::replay_final_cfg},
+      {"--second-source-error-held-fault-control", ErrorControl::replay_held},
+  };
+  for (const auto& option : controls) {
+    if (std::strcmp(token, option.flag) == 0) {
+      return option.value;
+    }
+  }
+  return ErrorControl::none;
+}
+
+void emit_second_source_error(const sim::RunResult& result) {
+  const auto& a = result.second_source_error;
+  const auto& s = result.second_source;
+  const auto& original = result.second_read_failure.sampled;
+  if (!a.cmd_cycle || !original) {
+    return;
+  }
+  // With native debt there is no typed packet. In that case the identity
+  // comes from the accepted command, observed disables and prior payment.
+  // offer_cycle and paid_cycle independently identify the two handshakes.
+  const auto& r = a.sampled;
+  std::fprintf(stderr, "DXA_COLD_KPAIR_SECOND_SOURCE_ERROR_REVOKE epoch=%u prepare_id=%u source_tag=%u "
+               "install_tag=%u revoke_tag=%u read_status=%u cmd_cycle=%u booked=%u cfg_owed=%u known=%u "
+               "revoked=%u cleanup_fault=%u protocol_fault=%u cfg_held0=%u cfg_held1=%u offer_cycle=%u "
+               "held=%u paid_cycle=%u paid=%u timeout=%u quiet_tail_samples=%u\n",
+               unsigned(r ? r->epoch : s.epoch), unsigned(r ? r->prepare_id : s.prepare),
+               unsigned(r ? r->source_tag : s.source_tag), unsigned(r ? r->install_tag : s.install_tags),
+               unsigned(r ? r->revoke_tag : a.revoke_tag), unsigned(r ? r->read_status : original->read_status),
+               unsigned(a.cmd_cycle), unsigned(a.booked), unsigned(a.cfg_owed), unsigned(a.known),
+               unsigned(a.revoked), unsigned(r && r->cleanup_fault), unsigned(a.protocol_fault),
+               a.cfg_held[0], a.cfg_held[1], unsigned(a.offer_cycle), a.held, unsigned(a.paid_cycle),
+               unsigned(a.paid_cycle != 0), unsigned(a.timed_out), a.quiet_tail_samples);
+}
+#endif
 } // namespace
 
 int main(int argc,char** argv) {
@@ -114,6 +157,10 @@ int main(int argc,char** argv) {
     bool read_failure = false, deny_read_failure = false;
     auto read_failure_probe = sim::SecondReadFailureProbe::none;
 #endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    bool source_error_revoke = false;
+    auto source_error_control = ErrorControl::none;
+#endif
     auto slot=DestinationSlot::primary;
     FrameCheck frame_check;
     frame_check.codec=sim::configured_frame_codec();
@@ -128,6 +175,18 @@ int main(int argc,char** argv) {
     int i=1;
     for(;i<argc-1;++i) {
         const char* token=argv[i];
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+        if (!source_error_revoke && std::strcmp(token, "--second-source-error-revoke") == 0) {
+            source_error_revoke = true;
+            continue;
+        }
+        if (source_error_control == ErrorControl::none) {
+            source_error_control = source_error_option(token);
+            if (source_error_control != ErrorControl::none) {
+                continue;
+            }
+        }
+#endif
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
         if (!read_failure && std::strcmp(token, "--second-read-failure") == 0) {
             read_failure = true;
@@ -358,6 +417,17 @@ int main(int argc,char** argv) {
         return 1;
     }
 #endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    if (source_error_revoke && (!read_failure || deny_read_failure
+        || read_failure_probe != sim::SecondReadFailureProbe::none)) {
+        std::fputs("source error revoke requires an enabled, uncontested second read failure report\n", stderr);
+        return 1;
+    }
+    if (source_error_control != ErrorControl::none && (!source_error_revoke || !inject_second_read)) {
+        std::fputs("source error control requires source error revoke and an injected second read error\n", stderr);
+        return 1;
+    }
+#endif
     std::ifstream in(argv[i],std::ios::binary);
     std::array<std::uint8_t,max_frame_bytes+1> frame{};
     if(!in.is_open()) {
@@ -415,6 +485,10 @@ int main(int argc,char** argv) {
         second->read_failure = read_failure;
         second->deny_read_failure = deny_read_failure;
         second->read_failure_probe = read_failure_probe;
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+        second->source_error_revoke = source_error_revoke;
+        second->source_error_control = source_error_control;
 #endif
     } else if(second_retired_tag || readback) {
         std::fprintf(stderr,"second import controls require --second-gzip-input\n");
@@ -720,6 +794,11 @@ int main(int argc,char** argv) {
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
     if (read_failure) {
         emit_second_read_failure(result.second_read_failure);
+    }
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    if (source_error_revoke) {
+        emit_second_source_error(result);
     }
 #endif
     if(imported)

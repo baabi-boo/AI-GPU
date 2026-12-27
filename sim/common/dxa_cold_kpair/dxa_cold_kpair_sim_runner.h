@@ -5,6 +5,9 @@
 #if defined(AIGPU_DXA_SECOND_READ_FAILURE) && !defined(AIGPU_DXA_SECOND_SOURCE_WINDOWS)
 #error "second read failure reporting requires paired source windows"
 #endif
+#if defined(AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE) && !defined(AIGPU_DXA_SECOND_READ_FAILURE)
+#error "second source error revocation requires a paid second read failure report"
+#endif
 
 #include "experimental/dxa_cold_kpair_client.h"
 #include "../dxa_guarded/dxa_hbm_phy_media.h"
@@ -42,6 +45,9 @@ struct LeaseRetireReceipt {
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
 enum class SecondReadFailureProbe { none, held_verify, held_failure };
 #endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+enum class SecondSourceErrorControl { none, deny_cfg0, deny_cfg1, deny_report, replay_final_cfg, replay_held };
+#endif
 
 struct SecondImportCase {
     const std::uint8_t* bytes=nullptr;
@@ -64,6 +70,10 @@ struct SecondImportCase {
     bool read_failure = false;
     bool deny_read_failure = false;
     SecondReadFailureProbe read_failure_probe = SecondReadFailureProbe::none;
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    bool source_error_revoke = false;
+    SecondSourceErrorControl source_error_control = SecondSourceErrorControl::none;
 #endif
 };
 struct SecondImportReceipt {
@@ -187,6 +197,33 @@ struct SecondReadFailureAudit {
   std::uint32_t replay_cycle = 0, row_fault_cycle = 0, owner_fault_cycle = 0;
   std::uint8_t replay_tag = 0;
   bool grant_live = false, write_revoked = false, lease_live = false, reuse = false;
+};
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+struct SecondSourceErrorReceipt {
+  std::uint32_t epoch, prepare_id;
+  std::uint8_t source_tag;
+  std::uint16_t install_tag, revoke_tag;
+  std::uint8_t read_status, booked, known, revoked;
+  bool cleanup_fault;
+
+  auto fields() const {
+    return std::tie(epoch, prepare_id, source_tag, install_tag, revoke_tag,
+                    read_status, booked, known, revoked, cleanup_fault);
+  }
+  bool operator==(const SecondSourceErrorReceipt& other) const {
+    return fields() == other.fields();
+  }
+};
+
+struct SecondSourceErrorAudit {
+  std::optional<SecondSourceErrorReceipt> sampled;
+  std::uint32_t cmd_cycle = 0, offer_cycle = 0, paid_cycle = 0;
+  std::uint16_t revoke_tag = 0;
+  std::array<unsigned, 2> cfg_held{};
+  unsigned held = 0, quiet_tail_samples = 0;
+  std::uint8_t booked = 0, cfg_owed = 0, known = 0, revoked = 0;
+  bool protocol_fault = false, timed_out = false;
 };
 #endif
 struct SecondGuardedWriteCloseReceipt {
@@ -337,6 +374,9 @@ struct RunResult {
 #endif
 #ifdef AIGPU_DXA_SECOND_READ_FAILURE
     SecondReadFailureAudit second_read_failure{};
+#endif
+#ifdef AIGPU_DXA_SECOND_SOURCE_ERROR_REVOKE
+    SecondSourceErrorAudit second_source_error{};
 #endif
     unsigned sampled_report_payments=0;
     bool adapter_fault=false;
