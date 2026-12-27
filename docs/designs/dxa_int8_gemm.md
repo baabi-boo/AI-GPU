@@ -37,9 +37,12 @@ cleanup. It launches no tile.
 
 For a single development build through the P244 second host endpoint,
 run the following in that same configured directory. This builds the
-real product model with its assertions. The build is expensive and has
-separate translation and compilation deadlines. Reuse an existing
-compatible ELF and its retained build directory if available.
+real product model with its assertions. The strict profile allows 230
+seconds for translation and 900 for serial compilation. On a slower
+host add `--resource-profile serial-extended` to the model builder for
+1,350 seconds of serial compilation. The translation limit and other
+180-second stage limits stay fixed. Reuse an existing compatible ELF
+and its retained build directory if available.
 
 ```sh
 mkdir p244
@@ -59,6 +62,11 @@ The smoke target requires the actual ELF with its original adjacent
 `build-receipt.json` and ten build logs. The client checks the ELF digest,
 feature chain, RTL parameter and host define lists, ordered RTL roles,
 source hashes, implicit inputs, tool identity and build-stage results.
+It matches the recorded compile and link roles and both archive member
+lists. Current build receipts must include the shared supervisor
+digest and all resource fields. Older receipts without these fields
+are identified separately. Total reported build-stage time excludes
+work between stages.
 A client and model built at different commits may share these exact
 inputs. The report records **both** source commit/tree pairs. Treat the
 model, source and build directory as trusted. Receipt checks detect
@@ -72,6 +80,28 @@ by the receipt. See the [P244 wire contract](../project/dxa-cold-second-paid-hos
 for the ordered builds and compiled-off gates. A direct build only
 exercises the selected profile. Predecessor comparisons need those
 additional gates.
+
+### Optional gzip leaf check
+
+```sh
+python3 -I -S -B "$SRC/hw/dv/hbm_de/test_dxa_int8_gzip.py" \
+  --tool "$PWD/dxa-int8-gemm" --verilator "$VERILATOR" --out gzip-proof
+```
+
+This separate, smaller RTL check runs the archived client's stored
+and fixed-strategy members through the public pins of `VX_de_gzip`.
+It binds the four product RTL files and the pinned Verilator inputs,
+enables assertions and uses two different stall schedules. The C++
+fixture sees only the member bytes. Python verifies each provisional
+byte against a tile checked from the original A and B. The decoder
+must reject corrupted headers, CRC32 and ISIZE, then accept a fresh
+member without another reset. Trailer errors can occur after all 128
+provisional bytes. Only a paid success authorizes those bytes.
+
+`gzip-proof/receipt.json` records each launch, member counts, holds
+and byte totals. This test has no TMEM, host result, K reduction or
+matrix-model launches. The independent `wave16-de-gzip` gate keeps
+its existing corpus and library requirements.
 
 ## Run a matrix
 
@@ -123,8 +153,10 @@ rearmed second member at `0x240` inside `[0x240,0x300)`.
 
 Use private, stable directories and regular files without symlinks.
 C and the report must have distinct paths and cannot alias operands,
-the client, the model or its receipt and logs. An existing destination
-must have one hard link. New trace and example directories must not
+the client, the model or its build files. The model directory's
+`obj` and `file-proof` subtrees are reserved. Operands can share a
+read-only input. An existing destination must have one hard link.
+New trace and example directories must not
 already exist. `--trace-dir` retains both gzip inputs, `stdout.bin` and
 `stderr.log` under `pair-0001` and subsequent directories. Reports and
 traces can contain input and result data. Protect them accordingly.
@@ -197,5 +229,17 @@ Smoke includes independent compact and legacy replays, CRC rejection,
 a late held-host fault where the selected model allows it, and failures
 in the middle and final pairs of an uneven workload. The extended run
 adds signed limits, basis vectors, cancellation, tail lanes and fresh
-deterministic random cases. Mutated diagnostics are host checker tests
+deterministic random cases. It also challenges model admission using
+private copies of the receipt, logs and executable. These copies are
+never launched. Mutated diagnostics and receipt checks are host tests
 and contribute zero additional RTL launches.
+
+An additional `--qualify` trial launches two genuine pairs and swaps
+columns **only in the host copy** of the second frame. The original
+model must exit zero with complete payments and exact results. The
+driver retains `native-stdout.bin` and `native-stderr.log` in
+`host-column-swap/trace/pair-0002` beside the changed `stdout.bin`.
+The sum is unchanged. The client must still identify the first wrong
+cell, provide the replay bytes, exit 1 and preserve prior C. This
+is a host checker test with successful model transfers. Its separate
+evidence is under `host_perturbation`.

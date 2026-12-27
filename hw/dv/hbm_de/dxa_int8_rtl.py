@@ -8,14 +8,16 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from unittest.mock import patch
 
 from dxa_int8_cases import ANCHORS, Case, check_packed, compare_dense, directed, need, random_cases, sha, smoke
 from dxa_gemm import cli
-from dxa_gemm.model import open_model, read_bytes
+from dxa_gemm.model import CONTRACT, open_model, read_bytes
 from dxa_gemm.monitor import check_events
 from dxa_gemm.tiles import Shape
 from dxa_gemm.transport import run_child
@@ -36,6 +38,13 @@ def _fields(raw):
     return records
 
 
+def _in_process(argv, intercept):
+    out, err = io.StringIO(), io.StringIO()
+    with patch("dxa_gemm.client.run_child", new=intercept), redirect_stdout(out), redirect_stderr(err):
+        code = cli.main(argv[1:])
+    return code, out.getvalue().encode(), err.getvalue().encode()
+
+
 def _exercise_error(argv, ordinal):
     """Change one model argument only. The real ELF must return the failing status and streams."""
     starts = 0
@@ -47,10 +56,7 @@ def _exercise_error(argv, ordinal):
             command = [*command[:-1], "--fail-second-result-read", command[-1]]
         return run_child(command, cwd, fd, timeout)
 
-    out, err = io.StringIO(), io.StringIO()
-    with patch("dxa_gemm.client.run_child", new=inject), redirect_stdout(out), redirect_stderr(err):
-        code = cli.main(argv[1:])
-    return code, out.getvalue().encode(), err.getvalue().encode()
+    return _in_process(argv, inject)
 
 
 def _public_command(argv):
@@ -143,9 +149,7 @@ def _inspect_pair(case, positions, root, run, pair, failed, model, identities):
     return total, useful, useful_ops
 
 
-def _workload(args, evidence, case, model, identities, inject=None):
-    name = case.name if inject is None else f"{case.name}-read-failure-{inject}"
-    directory = args.out / name
+def _request(args, case, model, directory):
     directory.mkdir()
     a, b = directory / "A.i8", directory / "B.i8"
     a.write_bytes(case.a)
@@ -157,6 +161,13 @@ def _workload(args, evidence, case, model, identities, inject=None):
     receipt = directory / "report.json"
     argv = list(map(str, [args.tool, "--model", model.path, *case.options(), "--encoding", case.encoding,
                           "--a", a, "--b", b, "--out", out, "--trace-dir", trace, "--report", receipt]))
+    return argv, out, before, trace, receipt
+
+
+def _workload(args, evidence, case, model, identities, inject=None):
+    name = case.name if inject is None else f"{case.name}-read-failure-{inject}"
+    directory = args.out / name
+    argv, out, before, trace, receipt = _request(args, case, model, directory)
     code, stdout, stderr = _exercise_error(argv, inject) if inject else _public_command(argv)
     (directory / "client.out").write_bytes(stdout)
     (directory / "client.err").write_bytes(stderr)
@@ -210,6 +221,74 @@ def _workload(args, evidence, case, model, identities, inject=None):
     print(f"{name} exit={code} starts={starts} cycles={observed['cycles']} sha256={report['output_sha256']}",
           flush=True)
     return trace
+
+
+def _host_column_swap(args, evidence, case, model, identities):
+    """After a genuine payment, perturb only the host copy consumed by the client."""
+    directory = args.out / "host-column-swap"
+    argv, out, before, trace, receipt = _request(args, case, model, directory)
+    positions = case.positions()
+    starts = 0
+    mutation = dict(scope="host copy after successful native payment")
+
+    def perturb(command, cwd, fd, timeout):
+        nonlocal starts
+        child = run_child(command, cwd, fd, timeout)
+        starts += 1
+        if starts != 2:
+            return child
+        (cwd / "native-stdout.bin").write_bytes(child.stdout)
+        (cwd / "native-stderr.log").write_bytes(child.stderr)
+        frame = child.stdout
+        need(not child.failure and child.exit_code == 0 and len(frame) == 200
+             and struct.unpack_from("<8sHHI", frame) == (b"DXARSLT1", 1, 2, 92), "missing real payment")
+        members = tuple((cwd / (name + ".gz")).read_bytes() for name in ("first", "second"))
+        images = tuple(gzip.decompress(m) for m in members)
+        events = check_events(child.stderr, model.profile, members, images[1], frame[136:], False)
+        for slot, identity in enumerate(IDENTITIES):
+            offset = 16 + 92*slot
+            need(struct.unpack_from("<6BHIIQHH", frame, offset) == identity and
+                 struct.unpack_from("<16i", frame, offset+28) == check_packed(case, positions[2+slot], images[slot]),
+                 "incorrect native result before host perturbation")
+        values = list(struct.unpack_from("<16i", frame, 44))
+        expected = values[0]
+        for row in range(0, 16, 4):
+            values[row], values[row+1] = values[row+1], values[row]
+        modified = frame[:44] + struct.pack("<16i", *values) + frame[108:]
+        need(expected != values[0] and sum(values) == sum(struct.unpack_from("<16i", frame, 44)),
+             "ineffective host perturbation")
+        mutation.update(native_exit=child.exit_code, native_stdout_sha256=sha(frame),
+                        native_stderr_sha256=sha(child.stderr), native_sim=events["SIM"],
+                        changed_stdout_sha256=sha(modified), expected=expected, observed=values[0])
+        return replace(child, stdout=modified)
+
+    code, stdout, stderr = _in_process(argv, perturb)
+    evidence["model_starts"] += starts
+    (directory / "client.out").write_bytes(stdout)
+    (directory / "client.err").write_bytes(stderr)
+    report = json.loads(receipt.read_bytes())
+    need(code == 1 and not stdout and starts == len(report["runs"]) == 2
+         and report["outcome"] == "failed" and report["partial"] is True
+         and report["observed"]["complete_pairs"] == 1 and report["output_sha256"] is None,
+         f"host swap escaped or client continued, exit={code} starts={starts}")
+    _inspect_pair(case, positions, trace, report["runs"][0], 1, False, model, identities)
+    run = report["runs"][1]
+    need(run["outcome"] == "tile_mismatch" and run["exit_code"] == 0
+         and run["stdout_sha256"] == mutation["changed_stdout_sha256"]
+         and run["stderr_sha256"] == mutation["native_stderr_sha256"]
+         and run["run_id"] not in identities, "unattributed host mutation")
+    identities.add(run["run_id"])
+    detail = report["first_mismatch"]
+    row, col, depth = positions[2]
+    replay = [(trace / "pair-0002" / (name + ".gz")).read_bytes() for name in ("first", "second")]
+    need(detail == dict(seed=case.seed, pair=2, slot=1, row=row, column=col, depth=[depth, depth+16],
+                        expected=mutation["expected"], observed=mutation["observed"], argv=run["argv"],
+                        packed_hex=gzip.decompress(replay[0]).hex(), gzip_pair_hex=[m.hex() for m in replay]),
+         "incorrect first mismatch or unreplayable inputs")
+    need(before.st_ino == out.stat().st_ino and before.st_ctime_ns == out.stat().st_ctime_ns
+         and out.read_bytes() == PRIOR_OUTPUT, "host mutation replaced prior C")
+    mutation.update(client_exit=code, model_starts=starts, report_sha256=sha(receipt.read_bytes()))
+    evidence["host_perturbation"] = mutation
 
 
 def _direct(args, evidence, model, first):
@@ -297,6 +376,77 @@ def _mutations(path, profile, failed):
     return ["duplicate", "omission", *fields]
 
 
+def _receipt_controls(workspace, model):
+    """Tamper only with private copies. None of these ELF files is executed."""
+    rejections = []
+    with tempfile.TemporaryDirectory(dir=workspace) as temporary:
+        directory = Path(temporary)
+        path = directory / model.path.name
+        record = directory / "build-receipt.json"
+        raw = (model.path.parent / record.name).read_bytes()
+        original = json.loads(raw)
+        for name in original["commands"]:
+            shutil.copyfile(model.path.parent / (name + ".log"), directory / (name + ".log"))
+        record.write_bytes(raw)
+        shutil.copyfile(model.path, path)
+        path.chmod(0o700)
+        with open_model(path) as checked:
+            need(checked.identity == model.identity, "unchanged model copy refused")
+
+        def reject(label, reason, data=raw):
+            record.write_bytes(data)
+            try:
+                with open_model(path):
+                    raise AssertionError("accepted tampered " + label)
+            except ValueError as exc:
+                need(reason in str(exc), f"wrong rejection for {label}: {exc!r}")
+                rejections.append(dict(control=label, reason=reason))
+
+        def field(label, reason, keys, value):
+            changed = json.loads(raw)
+            target = changed
+            for key in keys[:-1]:
+                target = target[key]
+            target[keys[-1]] = value
+            reject(label, reason, json.dumps(changed).encode())
+
+        reject("duplicate-field", "duplicate field", raw.replace(b"{", b'{"raw_profile":3,', 1))
+        field("integer-true", "paired host result", ("second_host_result",), 1)
+        field("extra-enable", "unexpected fields", ("undeclared_feature",), True)
+        field("missing-manifest", "changed product manifest", ("manifest_sha256",), "0"*64)
+        field("zero-source", "source identity", ("source_head",), "0"*40)
+        inconsistent = dict(original, source_head=CONTRACT["source_head"], source_tree="1"*40)
+        reject("wrong-tree", "commit and tree disagree", json.dumps(inconsistent).encode())
+        ordered = original["ordered_rtl"]
+        field("order", "ordered RTL", ("ordered_rtl",), [ordered[1], ordered[0], *ordered[2:]])
+        role = next(path for path in original["actual_opens"] if path.endswith("/" + ordered[0]))
+        field("changed-rtl", "actual RTL inputs", ("actual_opens", role), "0"*64)
+        field("member-omission", "object inventory", ("model_members",), {})
+        field("boolean-exit", "unsuccessful build", ("commands", "link", "exit_code"), False)
+        field("extra-object", "host link inputs", ("commands", "link", "argv", 1), "extra.o")
+        main = ("commands", "compile-dxa_cold_kpair_sim_main", "argv")
+        field("swapped-role", "compile role", (*main, -3), "wrong.cpp")
+        argv = original["commands"][main[1]]["argv"]
+        field("conflicting-define", "build flags", main, [*argv, "-DAIGPU_DXA_SECOND_HOST_RESULT=0"])
+        field("disabled-assertions", "assertion settings",
+              ("commands", "product-translate", "argv", 2), "--no-assert")
+        if "resource_profile" in original:
+            field("supervisor", "build supervisor", ("supervisor_sha256",), "0"*64)
+            partial = {k: v for k, v in original.items() if k != "resource_profile"}
+            reject("partial-profile", "unexpected fields", json.dumps(partial).encode())
+            field("wrong-deadline", "lifetime", ("commands", "compile-product-rtl", "timeout_seconds"), 2000)
+        else:
+            field("legacy-with-timeout", "stage fields", ("commands", "link", "timeout_seconds"), 180)
+        field("wrong-elf-digest", "ELF differs", ("elf_sha256",), "0"*64)
+        with path.open("ab") as stream:
+            stream.write(b"\0")
+        reject("changed-elf", "ELF differs")
+        with (directory / "link.log").open("ab") as stream:
+            stream.write(b"\n")
+        reject("changed-log", "changed build log")
+    return rejections
+
+
 def test_rtl(args, evidence):
     evidence.update(workloads=[], direct=[], host_mutations={})
     identities = set()
@@ -319,6 +469,8 @@ def test_rtl(args, evidence):
                 failed = _workload(args, evidence, cases[2], model, identities, pair)
             evidence["host_mutations"]["device_failure"] = _mutations(failed / "pair-0002", model.profile, True)
             if args.qualify:
+                evidence["host_mutations"]["build_receipt"] = _receipt_controls(args.out, model)
+                _host_column_swap(args, evidence, cases[1], model, identities)
                 for case in (*directed(), *random_cases(16)):
                     _workload(args, evidence, case, model, identities)
                 _workload(args, evidence, replace(cases[-1], name="stored-repeat", encoding="stored"),
