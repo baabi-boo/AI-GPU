@@ -1,0 +1,669 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Qualify the held second-read failure against a verified source-window sibling."""
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import re
+import runpy
+import selectors
+import shlex
+import stat
+import subprocess
+import time
+
+HOME = Path(__file__).resolve().parent
+ROOT = HOME.parents[2]
+PREV = runpy.run_path(str(HOME / "test_dxa_cold_kpair_second_source_windows.py"))
+TMEM = runpy.run_path(str(HOME / "test_dxa_cold_kpair_second_tmem_lease_retire.py"))
+HOST = runpy.run_path(str(HOME / "test_dxa_cold_kpair_second_host_result.py"))
+_, i32, encode, decode, events, fixtures = HOST["get_sources"](HOME)
+need, regular, sha, load, number = (PREV[k] for k in ("need", "regular", "sha", "load", "number"))
+SUPERVISOR = ROOT / "sw/common/dxa_process.py"
+OWNER = "hw/rtl/dxa/v2/VX_dxa_v2_second_read_failure_owner.sv"
+EXTRA = HOME / "product-read-failure-rtl.json"
+ORDER_SHA = "d9bfc7a650966a3976421c4059c3284e890863381842c8585ad49317be4f7511"
+SPLIT_SHA = "e694b178e0b040bcbe5d8e90a1d717619af90ce2abe2f256c5c384e482fda880"
+TOP = "VX_dxa_v2_guarded_cold_kpair_tile"
+MODEL = "V" + TOP
+HOST_PATH = ROOT / "sw/common/dxa_cold_product.py"
+HOST_SHA256 = sha(HOST_PATH)
+HOST_ROLES = runpy.run_path(str(HOST_PATH))
+SOURCES = tuple(ROOT / path for path in HOST_ROLES["CPP_UNITS"])
+PROFILES = {"strict": 900, "serial-extended": 1350}
+FEATURES = ("paid_lease_retire paid_source_retire paid_boot_rearm second_stock_lease second_import "
+            "second_readback second_compute second_writeback second_result_readback second_result_auth "
+            "second_result_write second_result_verify second_result_write_close second_host_result "
+            "second_tmem_lease_retire second_source_windows").split()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def bounded(path, limit):
+    with regular(path).open("rb") as stream:
+        data = stream.read(limit + 1)
+    need(len(data) <= limit, f"oversize input: {path}")
+    return data
+
+
+def receipt(path):
+    need(regular(path).stat().st_size <= 4 << 20, f"oversize receipt: {path}")
+    return load(path)
+
+
+def equal(left, right):
+    # Python normally equates True and 1 in maps.
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
+
+
+def roles(paths):
+    return {str(p.relative_to(ROOT)): sha(p) for p in paths}
+
+
+def recipe(directory, tools, include, features, roster):
+    """Reconstruct every literal invocation, including assertions and split mode."""
+    ver, cfg = tools
+    rtl, obj = ROOT / "hw/rtl", directory / "obj"
+    parms = ["-GENABLE_HOST_RESULT=1'b1", *(f"-GENABLE_{k.upper()}=1'b1" for k in features)]
+    parms.insert(5, "-GREQUIRE_IMPORT_WRITE_ORIGIN=1'b1")
+    defines = ["-DAIGPU_DXA_PAID_RESULT=1", *(f"-DAIGPU_DXA_{k.upper()}=1" for k in features),
+               "-DAIGPU_DXA_RAW_PROFILE=3"]
+    front = [
+        ver, "--cc", "--assert", "--language", "1800-2012", "--x-initial", "unique", "--x-assign", "unique",
+        "-Wall", "-DASSERTIONS", "-DSIMULATION", "-DVX_CFG_XLEN=64", "-DVX_CFG_XLEN_64",
+        *("-I" + str(path) for path in (cfg / "hw", rtl, rtl / "libs", rtl / "tmem", rtl / "tcu/v2")),
+        ROOT / "hw/unittest/verilator.vlt.in", "--Mdir", obj, "--top-module", TOP, *parms,
+        "-GRAW_RECORD_PROFILE=3", "--output-split", "20000", *(ROOT / name for name in roster),
+    ]
+    archive, runtime = obj / (MODEL + "__ALL.a"), obj / "libverilated.a"
+    stages = {
+        "verilator-version": [ver, "--version"],
+        "product-translate": front,
+        "compile-product-rtl": [
+            "/usr/bin/make", "-C", obj, "-j1", "-f", MODEL + ".mk", "-f", directory / "split-no-pch.mk",
+            "VM_DEFAULT_RULES=0", "VM_PARALLEL_BUILDS=1", "OBJCACHE=", "CXX=/usr/bin/g++",
+            "LINK=/usr/bin/g++", "AR=/usr/bin/ar --thin", "OPT_FAST=-O0", "OPT_SLOW=-O0",
+            archive.name, runtime.name,
+        ],
+        "model-members": ["/usr/bin/ar", "t", archive.relative_to(directory)],
+        "runtime-members": ["/usr/bin/ar", "t", runtime.relative_to(directory)],
+    }
+    compiled = []
+    for source in SOURCES:
+        target = directory / (source.stem + ".o")
+        stages["compile-" + source.stem] = [
+            "/usr/bin/g++", "-std=c++17", "-O0", "-Wall", "-Wextra", "-Werror", "-pedantic",
+            *defines, "-I" + str(obj), "-I" + str(ROOT / HOST_ROLES["CLIENT_INCLUDE"]),
+            "-isystem", include, "-isystem", include / "vltstd", "-c", source, "-o", target,
+        ]
+        compiled.append(regular(target))
+    stages["link"] = ["/usr/bin/g++", *compiled, archive, runtime, "-pthread", "-lpthread", "-latomic",
+                      "-o", directory / "dxa-cold-kpair-sim"]
+    return {name: list(map(str, argv)) for name, argv in stages.items()}
+
+
+def inspect_generated(directory, commands, opens):
+    obj = directory / "obj"
+    meta = obj / (MODEL + "__verFiles.dat")
+    observed, invocation = {}, []
+    for line in bounded(meta, 4 << 20).decode().splitlines():
+        if line.startswith("S "):
+            fields = shlex.split(line)
+            role = regular(Path(fields[-1]))
+            need(str(role) not in observed and role.stat().st_size == number(fields[1]),
+                 "duplicate open or unexpected byte count")
+            observed[str(role)] = sha(role)
+        elif line.startswith("C "):
+            invocation.append(shlex.split(line))
+    need(observed == opens and invocation == [["C", " ".join(commands["product-translate"][1:])]],
+         "generated source records disagree with exact opens or literal invocation")
+    members = {}
+    for label in ("model-members", "runtime-members"):
+        argv = commands[label]
+        with regular(directory / argv[-1]).open("rb") as archive:
+            need(archive.read(8) == b"!<thin>\n", "expected the split thin archive")
+        listing = bounded(directory / (label + ".log"), 4 << 20)
+        need(listing and subprocess.check_output(argv, cwd=directory, timeout=30) == listing,
+             "archive contents differ from retained inventory")
+        for name in listing.decode().splitlines():
+            obj_file = regular(directory / name)
+            need(obj_file.parent == obj and obj_file.suffix == ".o" and name not in members
+                 and name == str(obj_file.relative_to(directory)), "invalid linked object")
+            members[name] = sha(obj_file.with_suffix(".d"))
+    return members
+
+
+def inspect_build(binary, record, ident, active):
+    directory = binary.parent
+    need(binary.name == "dxa-cold-kpair-sim" and record == directory / "build-receipt.json"
+         and not (directory / "build-failure.json").exists(), "expected adjacent successful build")
+    with regular(binary).open("rb") as executable:
+        need(executable.read(4) == b"\x7fELF" and os.access(binary, os.X_OK)
+             and not binary.stat().st_mode & (stat.S_ISUID | stat.S_ISGID), "expected executable model ELF")
+    data = receipt(record)
+    stages = data["commands"]
+    profile = data["resource_profile"]
+    need(profile in PROFILES, "invalid serial build profile")
+    ver = regular(Path(stages["verilator-version"]["argv"][0]))
+    version = bounded(directory / "verilator-version.log", 4096)
+    need(ver.name == "verilator" and version.startswith(b"Verilator 5.050 "), "expected pinned Verilator")
+    include = (ver.parent / "../share/verilator/include").resolve(strict=True)
+    cfg_arg = stages["product-translate"]["argv"][14]
+    cfg = Path(cfg_arg.removeprefix("-I")).parent
+    config = bounded(cfg / "config.mk", 1 << 20).decode()
+    for name, value in (("VORTEX_HOME", ROOT), ("PROFILE", "aigpu-b2-tile"), ("XLEN", "64")):
+        need(re.findall(r"^" + name + r"\s*[:+?]?=\s*(\S+)\s*$", config, re.M) == [str(value)],
+             "configured candidate mismatch: " + name)
+    manifest = HOME / "product-rtl.json"
+    table = receipt(manifest)
+    features = list(FEATURES)
+    if active:
+        need(receipt(EXTRA) == [[OWNER, sha(ROOT / OWNER)]], "changed companion role")
+        table.insert(-1, [OWNER, sha(ROOT / OWNER)])
+        features.append("second_read_failure")
+    roster = [name for name, _ in table]
+    need(len(set(roster)) == len(roster) == 133 + int(active)
+         and digest(("\n".join(roster) + "\n").encode()) == (ORDER_SHA if active else PREV["ROLE_SHA"]),
+         "wrong ordered product manifest")
+    opens = {str(ROOT / name): want for name, want in table}
+    for path in (ROOT / "hw/rtl/VX_scope.vh", ROOT / "hw/rtl/VX_platform.vh", ROOT / "hw/unittest/verilator.vlt.in",
+                 ver.with_name("verilator_bin"), include / "verilated_std.sv", include / "verilated_std_waiver.vlt"):
+        opens[str(path)] = sha(path)
+    expected = recipe(directory, (ver, cfg), include, features, roster)
+    need(set(stages) == set(expected) and sha(directory / "split-no-pch.mk") == SPLIT_SHA,
+         "wrong build stages or split recipe")
+    limits = {"compile-product-rtl": PROFILES[profile], "product-translate": 230}
+    metrics = ("elapsed_ns", "peak_child_kib_so_far", "disk_free_after")
+    for name, argv in expected.items():
+        stage = stages[name]
+        log = regular(directory / (name + ".log"))
+        need(log.stat().st_size <= 32 << 20 and all(type(stage[key]) is int and stage[key] > 0 for key in metrics)
+             and equal(stage, dict(argv=argv, exit_code=0, output_sha256=sha(log),
+                                   timeout_seconds=limits.get(name, 180), **{k: stage[k] for k in metrics})),
+             "wrong invocation, status or build log: " + name)
+    need(not re.search(rb"(?im)^\s*%(?:warning|error)", bounded(directory / "product-translate.log", 32 << 20)),
+         "unresolved product translation diagnostics")
+    required = dict(source_head=ident[0], source_tree=ident[1], result_egress=True, write_error_close=False,
+                    second_slot=False, raw_profile=3, require_import_write_origin=True,
+                    resource_profile=profile, supervisor_sha256=sha(SUPERVISOR),
+                    manifest_sha256=sha(manifest), ordered_rtl=roster, actual_opens=opens, cpp_roles=roles(SOURCES),
+                    model_members=inspect_generated(directory, expected, opens),
+                    header_sha256=sha(directory / "obj" / (MODEL + ".h")), elf_sha256=sha(binary), commands=stages,
+                    second_host_egress_headers=roles([HOME / "dxa_cold_kpair_second_host_frame.h",
+                                                      HOME / "dxa_cold_kpair_sim_runner.h"]),
+                    second_tmem_evidence_header=roles([HOME / "dxa_cold_kpair_second_tmem_evidence.h"]),
+                    second_source_evidence_header=roles([HOME / "dxa_cold_kpair_second_source_evidence.h"]),
+                    **dict.fromkeys(features, True))
+    if active:
+        required["second_read_failure_manifest_sha256"] = sha(EXTRA)
+    need(equal(data, required), "unexpected or missing build evidence")
+    return dict(elf_sha256=data["elf_sha256"], build_sha256=sha(record), profile=profile,
+                configured_sha256=sha(cfg / "config.mk"), tool_sha256=sha(ver.with_name("verilator_bin")),
+                generated_sha256=sha(directory / "obj" / (MODEL + "__verFiles.dat")),
+                roles=len(roster), opens=len(opens), members=len(data["model_members"]))
+
+
+REPORT = "--second-read-failure"
+DENY = "--second-read-failure-deny-control"
+INJECT = "--fail-second-result-read"
+WINDOWS = "--second-source-windows"
+FRAME = "--framed-results"
+RAW = "--binary-result"
+AUDITS = ("--audit-second-host-pins", "--audit-second-verify-pins", "--audit-second-write-pins")
+TERMINAL = "SECOND_READ_FAILURE"
+PREFIX = b"DXA_COLD_KPAIR_"
+FULL = ("paired_frame", "first_raw_with_pair", "result_read_media_error")
+PAIR_EVENTS = (
+    "SIM LEASE_CLOSE SOURCE_CLOSE BOOT_REARM SECOND_LEASE SECOND_IMPORT SECOND_READBACK SECOND_WRITEBACK "
+    "SECOND_RESULT_READBACK SECOND_RESULT_AUTH SECOND_RESULT_WRITE_PHY SECOND_RESULT_WRITE SECOND_RESULT_VERIFY "
+    "SECOND_VERIFY_INSTALL SECOND_VERIFY_REVOKE SECOND_VERIFY_PHY SECOND_WRITE_CLOSE_INSTALL SECOND_WRITE_CLOSE_REVOKE "
+    "SECOND_RESULT_WRITE_CLOSE SECOND_HOST SECOND_HOST_DATA SECOND_TMEM_LEASE_RETIRE SECOND_TMEM_STOCK "
+    "SECOND_SOURCE SECOND_SOURCE_CFG SECOND_SOURCE_GUARD SECOND_SOURCE_FEED SECOND_SOURCE_PHY IMPORT PAYLOAD"
+).split()
+
+
+def command(binary, first, second=None, mode=None, options=()):
+    pair = ["--second-gzip-input", str(second)] if second else []
+    return [str(binary), *([mode] if mode else []), "--codec", "gzip", *pair, *options, str(first)]
+
+
+def stored_cases(on, off, first, second):
+    # The previous source proof replays the P245 command with one extra flag.
+    result = {}
+    flags = ["--second-tmem-lease-retire", *AUDITS]
+    for label, exe in (("on", on), ("off", off)):
+        result["ordinary_first_" + label] = (command(exe, first), 0)
+        result["raw_first_" + label] = (command(exe, first, mode=RAW), 0)
+    for name, mode, extra, program, code in (
+        (FULL[0], FRAME, [], on, 0),
+        (FULL[1], RAW, [], on, 0),
+        (FULL[2], FRAME, [INJECT], on, 2),
+        ("compiled_off_refuses_source_windows", FRAME, [], off, 1),
+    ):
+        result[name] = (command(program, first, second, mode, [*flags, *extra, WINDOWS]), code)
+    return result
+
+
+def previous_proof(binary, record, ident):
+    """Require P246, its raw cases and its same-candidate P245 proof before launching."""
+    directory = binary.parent / "file-proof"
+    proof_path = directory / "receipt.json"
+    proof = receipt(proof_path)
+    old = regular(Path(proof["cases"]["raw_first_off"]["argv"][0]))
+    old_record = old.parent / "build-receipt.json"
+    _, _, _, _, compiled, prior, reference, p245 = PREV["bind"](binary, record, old, old_record, ROOT)
+    need(HOST["verify_build"](binary, record, True, sha, HOME, second_tmem=True, second_source=True) == compiled
+         and HOST["verify_build"](old, old_record, True, sha, HOME, second_tmem=True) == prior,
+         "predecessor failed independent build verification")
+    first, second = directory / "first.input", directory / "second.input"
+    raw = fixtures("lz4")[0]
+    changed = bytes(byte ^ ((69 * i + 157) & 255) for i, byte in enumerate(raw))
+    for path, expected in ((first, raw), (second, changed)):
+        need(sha(path) == p245[path.stem + "_input_sha256"] == sha(reference.parent / path.name)
+             and gzip.decompress(bounded(path, 161)) == expected, "changed predecessor input")
+    cases, evidence = {}, {}
+    for name, (argv, status) in stored_cases(binary, old, first, second).items():
+        out, log = directory / (name + ".output"), directory / (name + ".log")
+        output, stderr = bounded(out, 65536), bounded(log, 65536)
+        cases[name] = dict(argv=argv, exit_code=status, stdout_sha256=sha(out), stderr_sha256=sha(log))
+        need(not status or not output, "failed predecessor emitted a payload")
+        if name == FULL[2]:
+            evidence[name] = PREV["read_media_evidence"](stderr, second.read_bytes())
+        elif name in FULL[:2]:
+            evidence[name] = PREV["clean_evidence"](stderr, second.read_bytes(), TMEM["exact_stock_trace"])
+        elif status:
+            need(stderr == PREV["USAGE"], "missing P245 compiled-off refusal")
+    need(equal(proof, dict(source_head=ident[0], source_tree=ident[1], manifest_sha256=compiled["manifest_sha256"],
+                           on_elf_sha256=sha(binary), off_elf_sha256=sha(old), on_build_sha256=sha(record),
+                           off_build_sha256=sha(old_record), predecessor_file_proof_sha256=sha(reference),
+                           first_input_sha256=sha(first), second_input_sha256=sha(second), cases=cases,
+                           actual_source_evidence=evidence)), "changed P246 proof, invocation or retained raw bytes")
+    return sha(proof_path)
+
+
+def bind(on, on_record, off, off_record):
+    ident = PREV["source_ident"](ROOT)
+    need(sha(HOST_PATH) == HOST_SHA256 and len(SOURCES) == len(set(SOURCES)) == 4,
+         "changed shared host compilation roles")
+    enabled = inspect_build(on, on_record, ident, True)
+    disabled = inspect_build(off, off_record, ident, False)
+    need(enabled["elf_sha256"] != disabled["elf_sha256"]
+         and all(enabled[k] == disabled[k] for k in ("configured_sha256", "tool_sha256", "profile")),
+         "expected independent sibling builds under the same configuration and tools")
+    return dict(source_head=ident[0], source_tree=ident[1], on=enabled, off=disabled,
+                on_elf_sha256=enabled["elf_sha256"], off_elf_sha256=disabled["elf_sha256"],
+                on_build_sha256=enabled["build_sha256"], off_build_sha256=disabled["build_sha256"],
+                predecessor_file_proof_sha256=previous_proof(off, off_record, ident),
+                supervisor_sha256=sha(SUPERVISOR), host_roles_sha256=HOST_SHA256,
+                checker_sha256=sha(Path(__file__).resolve()))
+
+
+def run_case(supervisor, seen, directory, name, argv, expected):
+    """Retain separate bounded streams and insist on a clean child tree."""
+    need(name not in seen, "repeated case")
+    out, log = directory / (name + ".output"), directory / (name + ".log")
+    started = time.monotonic_ns()
+    with out.open("xb") as payload, log.open("xb") as audit, selectors.DefaultSelector() as selector:
+        with supervisor["supervised"](argv, cwd=directory, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE) as (process, signals):
+            selector.register(process.stdout, selectors.EVENT_READ, payload)
+            selector.register(process.stderr, selectors.EVENT_READ, audit)
+            while selector.get_map() or process.poll() is None:
+                need(not signals, name + ": interrupted")
+                need(time.monotonic_ns() - started < 90_000_000_000, name + ": child timeout")
+                for key, _ in selector.select(0.1):
+                    chunk = os.read(key.fd, 8192)
+                    if chunk:
+                        need(key.data.tell() + len(chunk) <= 65536, name + ": output limit")
+                        key.data.write(chunk)
+                    else:
+                        selector.unregister(key.fileobj)
+            need(not supervisor["has_children"](), name + ": unreaped child")
+    elapsed = time.monotonic_ns() - started
+    need(not signals and process.returncode == expected, f"{name}: got exit {process.returncode}, wanted {expected}")
+    output, stderr = out.read_bytes(), log.read_bytes()
+    need(not expected or not output, name + ": failed run emitted stdout")
+    seen[name] = dict(argv=argv, exit_code=process.returncode, stdout_sha256=sha(out), stderr_sha256=sha(log),
+                      elapsed_ns=elapsed)
+    return output, stderr
+
+
+def payload(bytes_out, trace, first, second):
+    left, right = HOST["decode_frame"](bytes_out)
+    a, b = trace["PAYLOAD"], trace["SECOND_HOST"]
+    need(left == dict(slot=1, desc=number(a["descriptor"]), install=0, write=number(a["export_tag"]),
+                      read=number(a["verify_tag"]), close=0, epoch=number(a["epoch"]), prepare=0, dst=768,
+                      data=i32(first).hex()) and a["paid"] == "1" and a["dst"] == "768",
+         "first result does not match the paid identity and independent I32 result")
+    need(right == dict(slot=2, desc=number(b["desc"]), install=number(b["install_tag"]),
+                       write=number(b["write_tag"]), read=number(b["read_tag"]), close=number(b["close_tag"]),
+                       epoch=number(b["epoch"]), prepare=number(b["prepare_id"]), dst=832, data=i32(second).hex())
+         and 0 < left["epoch"] < right["epoch"] and right["prepare"] > 0
+         and right["close"] == right["install"] ^ 0x3D and b["paid"] == b["visible"] == "1"
+         and b["held"] == "11" and b["dst"] == "832"
+         and trace["SECOND_HOST_DATA"] == dict(visible=right["data"], paid=right["data"]),
+         "second result does not match the paid identity and independent I32 result")
+    return [digest(bytes.fromhex(record["data"])) for record in (left, right)]
+
+
+def audit_pair(result, first_gz, second_gz, failed):
+    """Check retained physical events and identities before using a differential trace."""
+    output, log = result
+    trace = events(log)
+    need(list(trace) == PAIR_EVENTS, "missing, extra or out-of-order unselected event")
+    first, second = gzip.decompress(first_gz), gzip.decompress(second_gz)
+    expected = i32(second)
+    data = encode(expected)
+    total = trace["SIM"]
+    need(total["outcome"] == ("device_failure" if failed else "complete")
+         and total["media_idle"] == total["write_closed"] == "1"
+         and total["undrained"] == total["timed_out"] == "0"
+         and number(total["phy_paid"]) == number(total["phy_reads"]) + number(total["phy_writes"])
+         and total["verified_bytes"] == ("0" if failed else "64") and 0 < number(total["cycles"]) < 20000,
+         "ordinary paired outcome, timeout or response debt")
+    setup, stock = trace["SECOND_LEASE"], trace["SECOND_TMEM_STOCK"]
+    clocks = TMEM["exact_stock_trace"](stock["setup"], False)
+    need(0 < number(stock["first_host_cycle"]) < number(stock["setup_cmd_cycle"]) < clocks[0]
+         < clocks[-1] < number(stock["setup_paid_cycle"]) and setup["live"] == setup["paid"] == "1"
+         and trace["PAYLOAD"]["paid"] == "1", "missing paid first packet or second stock lease")
+    if failed:
+        source = PREV["read_media_evidence"](log, second_gz)["summary"]
+        need(not output and all(source[k] == 0 for k in ("fault", "timeout", "close_held", "quiet_tail_samples"))
+             and source["install_held"] == 11 and source["consume"] < source["handoff"] < number(total["cycles"]),
+             "ordinary failure must follow a successful spent source")
+        for key in ("SECOND_HOST", "SECOND_RESULT_WRITE_CLOSE", "SECOND_TMEM_LEASE_RETIRE",
+                    "SECOND_WRITE_CLOSE_REVOKE"):
+            need(all(v == "0" for v in trace[key].values()), "false release or visibility: " + key)
+        need(trace["SECOND_HOST_DATA"] == dict(visible="", paid="") and stock["retire"] == "",
+             "failed read emitted data or allocator traffic")
+        digests = []
+    else:
+        source = PREV["clean_evidence"](log, second_gz, TMEM["exact_stock_trace"])["summary"]
+        digests = payload(output, trace, first, second)
+    auth, write, pins = (trace[key] for key in ("SECOND_RESULT_AUTH", "SECOND_RESULT_WRITE", "SECOND_RESULT_WRITE_PHY"))
+    epoch, prepare = str(source["epoch"]), str(source["prepare_id"])
+    need(number(stock["setup_paid_cycle"]) < source["install_cmd"]
+         and setup == dict(paid="1", raw_paid="1", raw_prepare_id=prepare, live="1", held="11",
+                           prepare_id=prepare, status="0", stock_seen="3", alloc="0", query="0", timeout="0")
+         and epoch == trace["BOOT_REARM"]["boot_id"] and number(epoch) == number(trace["PAYLOAD"]["epoch"]) + 1
+         and number(prepare) == number(trace["LEASE_CLOSE"]["prepare_id"]) + 1
+         and trace["SECOND_IMPORT"] == dict(accepted="1", paid="1", held="11", epoch=epoch,
+                                            tag=str(source["source_tag"]), status="0", tmem_paid="3",
+                                            write_mask="65535", timeout="0", lease_live="1"),
+         "source, new lease or paid second import does not match")
+    identity = dict(accepted="1", paid="1", held="11", epoch=epoch, status="0", timeout="0")
+    desc = write["desc"]
+    need(trace["SECOND_READBACK"] == dict(**identity, prepare_id=prepare, tag=trace["SECOND_READBACK"]["tag"],
+                                         stock_paid="3", corrected="0", rows=second.hex())
+         and trace["SECOND_WRITEBACK"] == dict(**identity, desc=desc, st_paid="1", st_status="0",
+                                               mask="255", tile=expected.hex())
+         and trace["SECOND_RESULT_READBACK"] == dict(**identity, prepare_id=prepare, desc=desc,
+                 tag=trace["SECOND_RESULT_READBACK"]["tag"], ld_paid="1", ld_status="0", ce="0", ue="0",
+                 row=expected.hex()), "paid stock rows or writeback differ from independent operands and result")
+    need(auth == dict(**identity, prepare_id=prepare, desc=desc, tag=auth["tag"], cfg_paid="1", cfg_status="0")
+         and trace["SECOND_WRITE_CLOSE_INSTALL"] == dict(paid="1", status="0", tag=auth["tag"],
+                                                        enable="1", read="0", write="1", base="832", end="896")
+         and write == dict(**identity, prepare_id=prepare, desc=desc, tag=write["tag"], dst="832",
+                           write_paid="1", write_status="0", primary_commits="1", second_accepted="1",
+                           second_commits="1", second_errors=str(int(failed))), "unowned C2 authorization or write")
+    need(pins == dict(beat="13", captured="1", paid_writes="1", paid_reads="1", injected_write_errors="0",
+                      scope_probe="0", fault_retired="0", codeword=data.hex()) and decode(data) == expected,
+         "paid native WRITE not bound to computed second payload")
+    verify, phy = trace["SECOND_RESULT_VERIFY"], trace["SECOND_VERIFY_PHY"]
+    err = str(int(failed))
+    read = number(verify["read_tag"])
+    need(verify == dict(accepted="1", paid="1", held="11", epoch=epoch, prepare_id=prepare,
+                        desc=write["desc"], write_tag=write["tag"], read_tag=str(read), dst="832", status=err,
+                        cfg_install_paid="1", read_paid="1", cfg_revoke_paid="1", read_status="5" if failed else "0",
+                        corrected="0", verified_bytes="0" if failed else "64", timeout="0", alias_denied="0",
+                        fault_retired="0", data="" if failed else expected.hex()), "wrong paid read verification")
+    need(read < 256 and trace["SECOND_VERIFY_INSTALL"] == dict(paid="1", status="0", tag=str(read ^ 0x40),
+                                                              enable="1", read="1", write="0", base="832", end="896")
+         and trace["SECOND_VERIFY_REVOKE"] == dict(paid="1", status="1", tag=str(read ^ 0x20),
+                                                  enable="0", read="0", write="0", base="0", end="0"),
+         "wrong C3 install or revoke")
+    need(phy == dict(issued="1", paid="1", beat="13", lane="1", bank="0", row="0", column="6",
+                     token=phy["token"], return_token=phy["token"], read_error=err, accepted_reads="1",
+                     paid_reads="1", committed_writes="1", injected_read_errors=err,
+                     codeword=(bytes(72) if failed else data).hex()) and number(phy["token"]) < 64,
+         "wrong C3 physical read request or paid completion")
+    TMEM["exact_retire_fault_observation"]("read_media_error" if failed else "framed", stock, trace)
+    if not failed:
+        host, close, retire = (trace[key] for key in ("SECOND_HOST", "SECOND_RESULT_WRITE_CLOSE",
+                                                    "SECOND_TMEM_LEASE_RETIRE"))
+        need(all(host[k] == close[k] == verify[k] for k in ("epoch", "prepare_id", "desc", "write_tag", "read_tag"))
+             and host["install_tag"] == close["install_tag"] == auth["tag"] and host["close_tag"] == close["close_tag"]
+             and close["paid"] == close["closed"] == close["cfg_paid"] == "1"
+             and trace["SECOND_WRITE_CLOSE_REVOKE"] == dict(paid="1", status="1", tag=host["close_tag"],
+                                                            enable="0", read="0", write="0", base="0", end="0")
+             and retire["lower_paid"] == retire["paid"] == retire["fenced"] == "1"
+             and retire["allocation_live"] == retire["lease_confirmed"] == "0"
+             and number(stock["setup_paid_cycle"]) < number(stock["second_host_cycle"]) < number(stock["retire_cmd_cycle"]),
+             "unowned write revoke, host consumption or retirement")
+    return dict(total=total, result_sha256=digests, source=source, verify=verify, phy=phy)
+
+
+def terminal(before, after, denied):
+    """Only a separate diagnostic and the corresponding SIM fields can differ."""
+    legacy = events(before)
+    total = legacy["SIM"]
+    verify = legacy["SECOND_RESULT_VERIFY"]
+    source = legacy["SECOND_SOURCE"]
+    cycle = number(total["cycles"])
+    held = 128 if denied else 11
+    paid_cycle = 0 if denied else cycle + 1 + held
+    tail = 0 if denied else 64
+    values = dict(epoch=number(verify["epoch"]), prepare_id=number(verify["prepare_id"]),
+                  source_tag=number(source["source_tag"]), desc=number(verify["desc"]),
+                  write_tag=number(verify["write_tag"]), read_tag=number(verify["read_tag"]),
+                  dst=832, op=0, read_status=5, installed=3, revoked=0, cfg_owed=0, guard_owed=0,
+                  verify_owed=0, data_fenced=1, read_revoked=1, write_grant_live=1, host_visible=0,
+                  tmem_live=1, reuse=0, reset_required=1, ownership_known=1, cleanup_fault=0,
+                  verify_cycle=cycle, offer_cycle=cycle + 1, paid_cycle=paid_cycle, held=held,
+                  paid=int(not denied), timeout=int(denied), quiet_tail_samples=tail)
+    total["cycles"] = str(cycle + held if denied else paid_cycle + tail)
+    if denied:
+        total.update(outcome="protocol_fault", undrained="1", timed_out="1")
+
+    def line(name, fields):
+        return PREFIX + name.encode() + b" " + " ".join(f"{k}={v}" for k, v in fields.items()).encode() + b"\n"
+
+    expected = before.splitlines(keepends=True)
+    need(expected[0].startswith(PREFIX + b"SIM ") and TERMINAL not in legacy, "bad legacy baseline")
+    expected[0] = line("SIM", total)
+    position = list(legacy).index("SECOND_SOURCE_PHY") + 1
+    expected.insert(position, line(TERMINAL, values))
+    need(after == b"".join(expected), "diagnostic or inherited trace does not match the paid failure")
+    return values
+
+
+def tamper_controls(before, after, evidence):
+    """Each substitution is an in-memory checker control, never an RTL execution."""
+    original = next(row for row in after.splitlines(keepends=True) if row.startswith(PREFIX + TERMINAL.encode()))
+    changes = dict(missing=b"", duplicate=original * 2)
+    for key in ("epoch", "prepare_id", "source_tag", "write_tag", "read_tag", "dst", "read_status",
+                "revoked", "verify_owed", "reuse", "reset_required", "ownership_known", "offer_cycle",
+                "paid_cycle", "held", "paid", "timeout", "quiet_tail_samples"):
+        value = evidence[key]
+        change = value ^ (128 if key.endswith("_tag") else 1)
+        changes[key] = original.replace(f" {key}={value}".encode(), f" {key}={change}".encode())
+    for key, substitute in changes.items():
+        need(original != substitute, "inactive evidence mutation")
+        try:
+            terminal(before, after.replace(original, substitute), False)
+        except ValueError as exc:
+            need(str(exc) == "diagnostic or inherited trace does not match the paid failure", "wrong refusal")
+        else:
+            raise ValueError("accepted altered diagnostic: " + key)
+    return sorted(changes)
+
+
+def exercise(run, name, on, off, first, second, predecessor=None):
+    """Run each ELF with diagnostics unselected, then select the new payment."""
+    cases = stored_cases(off, off, first, second)
+    pair, _, failure = FULL
+    if predecessor is not None:
+        labels = ("ordinary_first_on", "raw_first_on", *FULL)
+    else:
+        labels = (pair, failure)
+        for case, extra, code in ((pair, [], 0), (failure, [INJECT], 2)):
+            cases[case] = (command(off, first, second, FRAME, [WINDOWS, *AUDITS, *extra]), code)
+    raw, checks = {}, {}
+    for case in labels:
+        argv, status = cases[case]
+        before = run(name + "_off_" + case, argv, status)
+        after = run(name + "_on_" + case, [str(on), *argv[1:]], status)
+        need(after == before, case + ": compile option changed the inactive result or trace")
+        if predecessor is not None:
+            want = tuple((predecessor / (case + suffix)).read_bytes() for suffix in (".output", ".log"))
+            need(before == want, case + ": previous paid result or trace no longer reproducible")
+        raw[case] = before
+        if case in (pair, failure):
+            checks[case] = audit_pair(before, first.read_bytes(), second.read_bytes(), case == failure)
+    need(all(checks[pair]["total"][key] == checks[failure]["total"][key]
+             for key in ("phy_writes", "phy_reads", "phy_paid")), "unpaid or additional failure PHY traffic")
+    need(all(number(checks[pair]["total"][key]) == number(checks[failure]["total"][key]) + 4
+             for key in ("commands", "host_paid")), "wrong write-close, egress, retirement and source-close delta")
+    for case, denied in ((pair, False), (failure, False), (failure, True)):
+        argv, status = cases[case]
+        opts = [REPORT, DENY] if denied else [REPORT]
+        label = "denied" if denied else ("paid" if status else "success")
+        selected = [str(on), *argv[1:-1], *opts, argv[-1]]
+        observed = run(name + "_" + label, selected, 1 if denied else status)
+        if not status:
+            need(observed == raw[case], "active diagnostic changed the healthy paired result or trace")
+        else:
+            checks[label] = terminal(raw[case][1], observed[1], denied)
+            if not denied:
+                checks["rejected_trace_mutations"] = tamper_controls(raw[case][1], observed[1], checks[label])
+        if predecessor is None:
+            compact = run(name + "_compact_" + label, [x for x in selected if x not in AUDITS],
+                          1 if denied else status)
+            optional = ("SECOND_RESULT_WRITE_PHY", "SECOND_VERIFY_INSTALL", "SECOND_VERIFY_REVOKE",
+                        "SECOND_VERIFY_PHY", "SECOND_HOST_DATA")
+            prefixes = tuple(PREFIX + key.encode() + b" " for key in optional)
+            want = b"".join(row for row in observed[1].splitlines(keepends=True) if not row.startswith(prefixes))
+            need(compact == (observed[0], want), "compact CLI changed result or non-audit behavior")
+    return checks
+
+
+def refuse(run, on, off, first, second):
+    usage = PREV["USAGE"]
+    missing = b"second read failure reporting requires paired source windows and framed results\n"
+    pairing = b"second source windows build requires --second-source-windows with --second-gzip-input\n"
+    denial = b"denial control requires the paired failure report and injected second read error\n"
+    for label, exe, other, mode, flags, expected in (
+        ("off_report", off, second, FRAME, [WINDOWS, REPORT, INJECT], usage),
+        ("off_control", off, second, FRAME, [WINDOWS, DENY], usage),
+        ("needs_pair", on, None, FRAME, [REPORT], missing),
+        ("needs_windows", on, second, FRAME, [REPORT], pairing),
+        ("needs_frames", on, second, RAW, [WINDOWS, REPORT], missing),
+        ("needs_injection", on, second, FRAME, [WINDOWS, REPORT, DENY], denial),
+        ("needs_report", on, second, FRAME, [WINDOWS, INJECT, DENY], denial),
+        ("duplicate", on, second, FRAME, [WINDOWS, REPORT, REPORT], usage),
+    ):
+        got = run("invalid_" + label, command(exe, first, other, mode, flags), 1)
+        need(got == (b"", expected), label + ": unexpected startup refusal")
+
+
+def collect(on, off, out, bound, saved=None):
+    """Generate the same command and check set for a live run and for retained evidence."""
+    if saved is None:
+        supervisor = runpy.run_path(str(SUPERVISOR))
+        need(sha(SUPERVISOR) == bound["supervisor_sha256"], "changed child supervisor")
+    original = off.parent / "file-proof"
+    seed = 247_025
+    rng = random.Random(seed)
+    inputs, results, cases = {}, {}, {}
+
+    def run(name, argv, status):
+        if saved is None:
+            try:
+                return run_case(supervisor, cases, out, name, argv, status)
+            except Exception as exc:
+                failed = dict(argv=argv, reason=str(exc), completed=cases)
+                (out / "failure.json").write_text(json.dumps(failed, indent=2) + "\n")
+                raise
+        elapsed = saved["cases"][name]["elapsed_ns"]
+        need(type(elapsed) is int and elapsed > 0 and name not in cases, "invalid retained case timing or name")
+        stdout = bounded(out / (name + ".output"), 65536)
+        stderr = bounded(out / (name + ".log"), 65536)
+        need(not status or not stdout, name + ": retained failure leaked stdout")
+        cases[name] = dict(argv=argv, exit_code=status, elapsed_ns=elapsed,
+                           stdout_sha256=digest(stdout), stderr_sha256=digest(stderr))
+        need(equal(cases[name], saved["cases"][name]), name + ": changed command, result or raw digest")
+        return stdout, stderr
+
+    for name in ("prior", "fresh", "compressed"):
+        paths = []
+        for slot in ("first", "second"):
+            path = out / f"{name}_{slot}.input"
+            if name == "prior":
+                data = bounded(original / (slot + ".input"), 161)
+            elif name == "fresh":
+                data = gzip.compress(rng.randbytes(128), compresslevel=0, mtime=0)
+            else:
+                data = gzip.compress(rng.randbytes(64) * 2, compresslevel=9, mtime=0)
+                need(64 < len(data) < 128, "compressed control must use both physical source slots")
+            need(len(data) <= 161 and len(gzip.decompress(data)) == 128, "wrong gzip fixture")
+            if saved is None:
+                path.write_bytes(data)
+            else:
+                need(bounded(path, 161) == data, "retained input differs from reconstructed fixture")
+            inputs[path.name] = digest(data)
+            paths.append(path)
+        results[name] = exercise(run, name, on, off, *paths, original if name == "prior" else None)
+    refuse(run, on, off, *paths)
+    need(len(set(inputs.values())) == 6, "fresh gzip vectors must differ from one another and the originals")
+    need(all(sha(out / name) == want for name, want in inputs.items()), "fixture changed")
+    need(all(sha(out / (case + suffix)) == row[key] for case, row in cases.items()
+             for suffix, key in ((".output", "stdout_sha256"), (".log", "stderr_sha256"))), "changed raw evidence")
+    names = set(inputs) | {c + ext for c in cases for ext in (".log", ".output")}
+    if saved is not None:
+        names.add("receipt.json")
+    need({p.name for p in out.iterdir()} == names, "unexpected raw proof population")
+    return dict(**bound, seed=seed, inputs=inputs, cases=cases, evidence=results)
+
+
+def verify_saved(on, off):
+    """Revalidate both builds and their raw evidence without executing the models."""
+    out = on.parent / "file-proof"
+    bound = bind(on, on.parent / "build-receipt.json", off, off.parent / "build-receipt.json")
+    proof = receipt(out / "receipt.json")
+    checked = collect(on, off, out, bound, proof)
+    need(equal(proof, checked), "changed retained proof or scenario inventory")
+    return checked
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for arg in ("binary", "build-receipt", "failure-off-binary", "failure-off-build-receipt", "output"):
+        parser.add_argument("--" + arg, type=Path, required=True)
+    parser.add_argument("--verify-only", action="store_true", help="check retained files without model launches")
+    args = parser.parse_args()
+    on, on_record, off, off_record = (p.absolute() for p in (
+        args.binary, args.build_receipt, args.failure_off_binary, args.failure_off_build_receipt))
+    out = args.output.absolute()
+    need(out == on.parent / "file-proof" and not out.is_relative_to(ROOT)
+         and on_record == on.parent / "build-receipt.json" and off_record == off.parent / "build-receipt.json",
+         "expected adjacent receipts and file-proof")
+    if args.verify_only:
+        proof = verify_saved(on, off)
+        print(f"P247_SECOND_READ_FAILURE_RETAINED_PASS cases={len(proof['cases'])} invocations=0")
+        return
+    bound = bind(on, on_record, off, off_record)
+    out.mkdir()
+    proof = collect(on, off, out, bound)
+    need(equal(bound, bind(on, on_record, off, off_record)), "compiled input or source identity changed")
+    with (out / "receipt.json").open("x") as stream:
+        stream.write(json.dumps(proof, sort_keys=True, indent=2) + "\n")
+    print(f"P247_SECOND_READ_FAILURE_FILE_PASS invocations={len(proof['cases'])} held=11 paid=1 tail=64 denied=128")
+
+
+if __name__ == "__main__":
+    main()
