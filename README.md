@@ -26,8 +26,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**320,807 verified production lines** and 411,904 separate verification
-lines at `bc4397384` against the ADR-007 base. Try the
+**328,478 verified production lines** and 416,275 separate verification
+lines at `b8550f2ff` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
@@ -42,8 +42,10 @@ lines at `bc4397384` against the ADR-007 base. Try the
 [training from local model weights](docs/designs/b2_torch_decoder.md),
 [fused feed-forward blocks](docs/designs/b2_torch_feedforward.md),
 [streaming state-space layers](docs/designs/b2_torch_sequence.md),
-[gated delta memory](docs/designs/b2_kernels.md#grouped-gated-delta-rule-and-gated-linear-attention),
-[spatial convolution](docs/designs/b2_kernels.md#grouped-depthwise-and-transposed-convolution),
+[gated delta mixers](docs/designs/b2_torch_delta.md),
+[tiled and transposed PyTorch convolution](docs/designs/b2_torch_vision.md),
+[weighted patches and adaptive pooling](docs/designs/b2_kernels.md#window-extraction-overlap-add-and-pooling),
+[routed expert compilation](docs/designs/b2_compiler.md#routed-expert-layers),
 [PyTorch distributed training](docs/designs/b2_torch_distributed.md),
 [distributed collectives](docs/designs/b2_distributed.md),
 [local decoder commands](docs/designs/b2_serving_cli.md),

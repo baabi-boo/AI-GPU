@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**320,807** production lines and **411,904** separate verification lines
-at `bc4397384`. This is **64.16%** of the 500,000-line minimum.
+**328,478** production lines and **416,275** separate verification lines
+at `b8550f2ff`. This is **65.70%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `bc4397384` |
+| Sector | Lines at `b8550f2ff` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 43,075 |
-| Kernels | 53,569 |
-| Driver and runtime | 43,757 |
-| Frameworks and tools | 35,805 |
+| Compiler | 45,514 |
+| Kernels | 55,355 |
+| Driver and runtime | 45,906 |
+| Frameworks and tools | 37,102 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -120,6 +120,12 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `07a10edbb` | [Lossless evictions](../designs/b2_driver.md#evicting-managed-pages-with-lossless-backing). 1,016,046 checks plus the C++ client per build. The optional suite added 103,208 checks. | Mock driver, release, ASan with UBSan, TSan and offline Kbuild |
 | `34d0d05f1` | [Spatial convolution](../designs/b2_kernels.md#grouped-depthwise-and-transposed-convolution). C17, 63,033 C++ checks, 228 independent host cases and simulated device comparisons passed. | Host and RV64 SimX |
 | `bc4397384` | [Low-bit PyTorch](../designs/b2_torch_weights.md). 350 framework tests, two examples and nine calls on each backend passed. | Host and RV64 SimX |
+| `5b30a4d58` | [Working-set service](../designs/b2_driver.md#working-set-fault-service). 1,826,504 checks per build and 103,208 additional checks with the optional provider. C++17, ILP32 and the offline Linux module build passed. | Mock driver, release, ASan with UBSan and TSan |
+| `73738c835` | [Patches and pooling](../designs/b2_kernels.md#window-extraction-overlap-add-and-pooling). Two C17 clients, 4,932 patch and 564,099 pooling checks and independent Python comparisons passed. | Host and RV64 SimX |
+| `c5bfe4310` | [Grouped delta training](../designs/b2_torch_delta.md). 362 framework tests, two examples and four offline Qwen3-Next mixer comparisons passed. | Host and RV64 SimX |
+| `90ee06969` | [Routed expert compilation](../designs/b2_compiler.md#routed-expert-layers). 383 compiler, 18 SDK and 88 DSL tests passed. After a correction to host work accounting, 29 compiler and five DSL cases passed. | Host, RV64 SimX and cached schedule replay |
+| `1b68eff5d` | [Page-aware runtime](../designs/b2_runtime.md#managed-cache-and-pressure). 4,047,817 host checks and 14,007 native integration checks passed, including four simulated affine launches. | Mock driver and RV64 SimX |
+| `b8550f2ff` | [Spatial training](../designs/b2_torch_vision.md). 382 framework tests and two examples passed. The final 21 convolution tests include both BatchNorm axis regressions. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -449,6 +455,27 @@ Both backends reported 1,404 bytes of avoided copying and no remaining
 images after release. This quantifies reuse, with no claim about
 physical traffic or accuracy on a deployed model.
 
+### Recurrent and spatial training
+
+The [delta comparison](../designs/b2_torch_delta.md#checks) exercised
+one forward and one pullback against an FP64 recurrence. The output,
+terminal matrix memory and ten gradients agreed within 1.5 × 10⁻⁸.
+Four separate offline comparisons used tiny random Qwen3-Next mixers
+in Transformers 4.57.6. They exercised only the linear-attention block.
+
+The [convolution comparison](../designs/b2_torch_vision.md#reproduce)
+used a shared filter for a grouped, lowered encoder and an indexed
+transposed decoder. Four calls included two pullbacks. Both outputs
+and five gradients agreed within 7.46 × 10⁻⁹ of a separate FP64
+PyTorch calculation. The two comparisons used distinct operator builds.
+Keep each library and image paired. The recorded SHA-256 values are
+specific to these builds.
+
+| Example | RV64 image | Host library |
+| --- | --- | --- |
+| Delta | `57a068c1b7708cabcdcb2e383fb1334d5fa8750d71f719c9825901b7d6fc6fb3` | `c03ea4faea90bffe229b29ea9001db58f77aa09b108119ae91d98687b694f142` |
+| Convolution | `19d7aef26747c1626a7317f278790f0202a4b36248a71f229fde7e6be6d8442f` | `1b076e5f32f617b6ac4d59f80355ba805b9065252b68e14238d5307aa3938277` |
+
 ## DXA copy parity
 
 A delayed input wakes local memory when the port reservation is made.
@@ -529,6 +556,10 @@ build inside a source tree reached through a symbolic link.
 More recent regressions cover affine zero-point ties, cancellation
 in a normalized key prediction, one-row normalization shapes, view
 aliasing, loss overflow and precision loss during format selection.
+The expert host evaluator now computes the hidden vector once across
+output stripes. A 4,097-column regression counts projection calls.
+BatchNorm folding rejects ambiguous unbatched and channel-last logical
+axes, while keeping batched channels-last memory formats available.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -555,8 +586,11 @@ checkout at `5efc024f4` passed the generated configuration checks but
 hit a 30-second timeout in the local helper identity test. The same
 test passed separately in 17.7 seconds with a memory-backed temporary
 directory. The first checkout also recorded a managed runtime setup
-error. These are local runs on unpublished revisions.
+error and two generated benchmark setup errors. A third clean
+rehearsal at `bc4397384` with memory-backed temporary storage also
+recorded an inherited-process timeout error. These are local runs
+on unpublished revisions. No rehearsal establishes qualification.
 
-Next, exercise compiled vision models and train gated recurrent layers.
+Next, exercise compiled vision models and hybrid recurrent decoders.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.

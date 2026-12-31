@@ -11,9 +11,9 @@ remain unassigned until an actual owner is identified.
 
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
   Extend the compiled PyTorch workload set to image models.
-  Exercise recurrent layers across decoding and training boundaries.
-  Validate pressure, recovery and managed storage through the runtime
-  and driver bridge.
+  Integrate gated recurrent layers with dense attention and decoding.
+  Check sparse checkpoint and restore across managed driver contexts.
+  Compare full vision models against the individual native operators.
   Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248
   public demo on a suitable build host.
