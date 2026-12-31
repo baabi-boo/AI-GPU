@@ -40,14 +40,14 @@ def arrays(config, seed=100):
     return values
 
 
-def export(path, data, *, precision="F32", seed=100):
+def export(path, data, *, precision="F32", seed=100, max_shard_bytes=1550):
     config = ModelConfig.from_dict(data)
     values = arrays(config, seed)
     params = {}
     for name, value in values.items():
         raw = encode_tensor_bytes(precision, value.ravel().tolist())
         params[name] = TensorData(precision, value.shape, raw)
-    receipt = save_weights(path, params, max_shard_bytes=1550)
+    receipt = save_weights(path, params, max_shard_bytes=max_shard_bytes)
     (path / "config.json").write_text(json.dumps(data))
     return receipt, values
 

@@ -57,6 +57,7 @@ class Sampling:
     forbidden: tuple[tuple[int, ...], ...] = ()
     allowed: tuple[int, ...] | None = None
     top_logprobs: int = 0
+    blocked: tuple[int, ...] = ()
 
     def __post_init__(self):
         maximum = integer(self.max_tokens, "max tokens", 1, 1 << 24)
@@ -78,10 +79,12 @@ class Sampling:
             ids = tokens(self.allowed, 1 << 31, limit=1 << 20, name="allowed tokens")
             object.__setattr__(self, "allowed", tuple(sorted(set(ids))))
         object.__setattr__(self, "top_logprobs", integer(self.top_logprobs, "top logprobs", 0, 256))
+        blocked = tokens(self.blocked, 1 << 31, limit=1 << 21, name="blocked tokens", empty=True)
+        object.__setattr__(self, "blocked", tuple(sorted(set(blocked))))
 
     def validate(self, vocab):
         vocab = integer(vocab, "vocabulary size", 1, 1 << 31)
-        for group in (self.eos, self.allowed or (), *(self.stop + self.forbidden)):
+        for group in (self.eos, self.allowed or (), self.blocked, *(self.stop + self.forbidden)):
             check(all(token < vocab for token in group), "sampling token outside vocabulary")
         check(all(token < vocab for token, _ in self.bias), "biased token outside vocabulary")
         return self
@@ -144,6 +147,7 @@ class Processor:
             choices = self.graph.allowed(self.nodes[-1], self.options.eos)
             allowed = set(choices) if allowed is None else allowed.intersection(choices)
         excluded = self.history.excluded()
+        excluded.update(self.options.blocked)
         if self.generated < self.options.min_tokens:
             excluded.update(self.options.eos)
         return allowed, excluded
