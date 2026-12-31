@@ -13,6 +13,7 @@ from .engine import Engine
 from .errors import (Closed, ResourceLimit, array, check, integer, readonly, state, tokens)
 from .inventory import EMBEDDINGS, NORM
 from .layers import DecoderLayer, Paged, finite, rms_norm
+from .latent import LatentPaged
 from .parameters import ArrayWeights, ParameterSource, SafeWeights, Storage
 from .rotary import Rotary
 
@@ -28,6 +29,7 @@ class ModelOptions:
     rotary_bytes: int = 1 << 24
     max_batch_tokens: int = 4096
     context: int | None = None
+    latent_cache: bool = False
 
     def __post_init__(self):
         for name, hi in (("page_size", 4096), ("query_tile", 4096), ("attention_splits", 256),
@@ -35,6 +37,7 @@ class ModelOptions:
                          ("rotary_bytes", 1 << 34), ("max_batch_tokens", 1 << 20)):
             object.__setattr__(self, name, integer(getattr(self, name), name, 1, hi))
         check(self.cache_dtype in ("f32", "f16", "bf16", "i8"), "unsupported cache format")
+        check(type(self.latent_cache) is bool, "latent_cache must be boolean")
         if self.context is not None:
             object.__setattr__(self, "context", integer(self.context, "context", 1, 1 << 30))
 
@@ -62,14 +65,18 @@ class Decoder:
         self.vocab = config.vocab
         self.context = options.context if options.context is not None else config.context
         check(self.context <= config.context, "requested context exceeds checkpoint limit")
-        self.geometry = config.geometry(page_size=options.page_size, dtype=options.cache_dtype)
+        self.geometry = config.geometry(page_size=options.page_size, dtype=options.cache_dtype,
+                                        latent_cache=options.latent_cache)
         self.rotary = Rotary(config.rotary, self.context, byte_limit=options.rotary_bytes)
         if attention is None:
-            attention = Paged(query_tile=options.query_tile, split=options.attention_splits,
-                              score_limit=options.score_limit, output_bytes=weights.storage.output_bytes)
-        check(callable(getattr(attention, "apply", None)), "missing attention implementation")
+            implementation = LatentPaged if options.latent_cache else Paged
+            attention = implementation(query_tile=options.query_tile, split=options.attention_splits,
+                                       score_limit=options.score_limit, output_bytes=weights.storage.output_bytes)
+        method = "apply_latent" if options.latent_cache else "apply"
+        check(callable(getattr(attention, method, None)), f"missing {method} attention implementation")
         self.attention = attention
         self.layers = tuple(DecoderLayer(weights, i, self.rotary, attention,
+                                         latent_cache=options.latent_cache,
                                          expert_chunk=options.expert_chunk,
                                          score_limit=options.score_limit)
                             for i in range(config.layers))

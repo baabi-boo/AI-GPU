@@ -220,7 +220,15 @@ class ModelConfig:
     logit_cap: float | None
     attention_cap: float | None
 
-    def geometry(self, *, page_size=16, dtype="f16"):
+    def geometry(self, *, page_size=16, dtype="f16", latent_cache=False):
+        if boolean(latent_cache, "latent cache"):
+            check(self.latent is not None, "compressed KV requires latent attention")
+            check(self.latent.kv_rank + self.latent.rotary_width <= 65536,
+                  "combined latent and rotary key exceeds the attention width limit")
+            # Store the normalized content in K and the shared rotated key
+            # in V. There is no head replication or value projection yet.
+            return Geometry(self.layers, 1, self.latent.kv_rank, self.latent.rotary_width,
+                            page_size, dtype)
         return Geometry(self.layers, self.kv_heads, self.key_width, self.value_width, page_size, dtype)
 
     def policy(self, layer):

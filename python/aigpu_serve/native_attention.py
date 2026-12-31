@@ -232,7 +232,7 @@ class NativeAttention:
         self._closed = True
         check(_OWNER.acquire(blocking=False), "native attention session already active", Conflict)
         try:
-            self._lib = _bind(self.library)
+            self._lib = self._bind()
             code = self._lib.aigpu_flash_open(os.fsencode(self.module), self.max_blocks, ct.byref(self._handle))
             self._check(code)
             state(self._handle.value, "empty native session handle")
@@ -240,6 +240,9 @@ class NativeAttention:
         except BaseException:
             _OWNER.release()
             raise
+
+    def _bind(self):
+        return _bind(self.library)
 
     @property
     def closed(self):

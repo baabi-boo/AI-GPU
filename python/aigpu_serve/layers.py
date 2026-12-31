@@ -11,6 +11,7 @@ import numpy as np
 
 from .attention import attend_batch
 from .errors import (InvalidModel, NumericalError, array, check, integer)
+from .latent import Projection
 from .routing import GroupedExperts, sigmoid
 
 
@@ -131,7 +132,7 @@ class Paged:
 
 
 class SelfAttention:
-    def __init__(self, weights, layer, rotary, backend):
+    def __init__(self, weights, layer, rotary, backend, *, latent_cache=False):
         self.config = weights.config
         self.weights = weights
         self.index = layer
@@ -139,6 +140,7 @@ class SelfAttention:
         self.rotary = rotary
         self.policy = self.config.policy(layer)
         self.backend = backend
+        self.projection = Projection(weights, layer) if latent_cache else None
 
     def _project(self, name, x):
         return self.weights.linear(f"{self.root}.{name}", x)
@@ -156,8 +158,8 @@ class SelfAttention:
         q, k = self.rotary.pair(q, k, positions)
         return q, k, v
 
-    def _latent(self, hidden, positions):
-        """Expand low-rank KV for a numerical MLA reference before paging."""
+    def compressed(self, hidden, positions):
+        """Rotate the shared position component before writing the latent page."""
         c = self.config
         spec = c.latent
         n = len(hidden)
@@ -170,11 +172,20 @@ class SelfAttention:
         kv = self._project("kv_a_proj_with_mqa", hidden)
         low = self._norm("kv_a_layernorm", kv[:, :spec.kv_rank])
         positional = kv[:, spec.kv_rank:].reshape(n, 1, spec.rotary_width)
+        q, positional = self.rotary.pair(q, positional, positions, query_offset=spec.content_width)
+        return q, low[:, None, :], positional
+
+    def _latent(self, hidden, positions):
+        """Expand low-rank KV for a numerical MLA reference before paging."""
+        q, low, positional = self.compressed(hidden, positions)
+        c = self.config
+        spec = c.latent
+        n = len(hidden)
+        low = low[:, 0, :]
         kv = self._project("kv_b_proj", low)
         kv = kv.reshape(n, c.heads, spec.content_width + spec.value_width)
         content = kv[:, :, :spec.content_width]
         values = kv[:, :, spec.content_width:]
-        q, positional = self.rotary.pair(q, positional, positions, query_offset=spec.content_width)
         shape = n, c.heads, spec.rotary_width
         keys = np.concatenate((content, np.broadcast_to(positional, shape)), axis=-1)
         return q, keys, values
@@ -190,9 +201,14 @@ class SelfAttention:
         return q, k, v
 
     def __call__(self, hidden, batch):
-        q, k, v = self.project(hidden, batch.positions)
-        batch.kv.write_batch(self.index, k, v)
-        context, costs = self.backend.apply(q, batch, self.index, self.policy)
+        if self.projection is not None:
+            q, low, position = self.compressed(hidden, batch.positions)
+            batch.kv.write_batch(self.index, low, position)
+            context, costs = self.backend.apply_latent(q, batch, self.projection, self.policy)
+        else:
+            q, k, v = self.project(hidden, batch.positions)
+            batch.kv.write_batch(self.index, k, v)
+            context, costs = self.backend.apply(q, batch, self.index, self.policy)
         shape = len(hidden), self.config.heads, self.config.value_width
         array(context, shape, "attention context", exact_dtype=np.float32)
         folded = context.reshape(len(hidden), self.config.attention_width)
@@ -208,10 +224,10 @@ class LayerStats:
 
 
 class DecoderLayer:
-    def __init__(self, weights, index, rotary, backend, *, expert_chunk, score_limit):
+    def __init__(self, weights, index, rotary, backend, *, expert_chunk, score_limit, latent_cache=False):
         self.index = index
         self.root = f"model.layers.{index}"
-        self.attention = SelfAttention(weights, index, rotary, backend)
+        self.attention = SelfAttention(weights, index, rotary, backend, latent_cache=latent_cache)
         self.ffn = FeedForward(weights, index, expert_chunk=expert_chunk, score_limit=score_limit)
         self.weights = weights
 

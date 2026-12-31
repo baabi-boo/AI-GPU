@@ -39,7 +39,7 @@ def variants():
     yield "DeepseekV3", {**latent, "rope_interleave": False, "attention_bias": True}
 
 
-def compare(folder, family, variant, *, seed, torch, transformers, length=11):
+def compare(folder, family, variant, *, seed, torch, transformers, length=11, latent_cache=False):
     kwargs = dict(vocab_size=43, hidden_size=32, intermediate_size=24, num_hidden_layers=2,
                   num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=48,
                   bos_token_id=1, eos_token_id=2, tie_word_embeddings=False)
@@ -60,7 +60,8 @@ def compare(folder, family, variant, *, seed, torch, transformers, length=11):
             generated.append(int(step))
             running = torch.cat([running, step.reshape(1, 1)], dim=1)
     storage = Storage(chunk_bytes=768, cache_bytes=384 * 1024)
-    opts = ModelOptions(page_size=3, query_tile=2, attention_splits=2, expert_chunk=3)
+    opts = ModelOptions(page_size=3, query_tile=2, attention_splits=2, expert_chunk=3,
+                        latent_cache=latent_cache)
     with Decoder.open(folder, options=opts, storage=storage) as decoder:
         errors = {}
         for chunk in (length, 4, 1):
@@ -80,6 +81,7 @@ def compare(folder, family, variant, *, seed, torch, transformers, length=11):
                 raise AssertionError((family, generated, a.tokens, repeat.tokens, repeat.usage))
         decoder.weights.audit(scan=True)
         return {"model": family, "seed": seed, "max_abs": errors, "tokens": generated,
+                "latent_cache": latent_cache,
                 "shards": len(decoder.weights.shards), "parameters": decoder.weights.manifest.parameters}
 
 
@@ -87,6 +89,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--family", action="append")
     parser.add_argument("--seed", type=int, default=1234)
+    parser.add_argument("--latent-cache", action="store_true")
     args = parser.parse_args()
     import torch
     import transformers
@@ -96,9 +99,11 @@ def main():
     for index, (family, item) in enumerate(variants()):
         if args.family and family not in args.family:
             continue
+        if args.latent_cache and not family.startswith("Deepseek"):
+            continue
         with tempfile.TemporaryDirectory() as folder:
             result = compare(Path(folder), family, item, seed=args.seed + index,
-                             torch=torch, transformers=transformers)
+                             torch=torch, transformers=transformers, latent_cache=args.latent_cache)
             print(json.dumps(result), flush=True)
         tested += 1
     if not tested:
