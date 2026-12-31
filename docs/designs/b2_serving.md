@@ -77,6 +77,8 @@ page table. A checkpoint is trusted local model state. Do not accept
 checkpoints from clients. `View.tiles` yields borrowed arrays that must be
 consumed before the next mutation. `materialize` and `gather` return
 detached arrays with a caller-configurable byte limit.
+See [moving KV state between local decoders](b2_serving_kv.md) for
+page-by-page transfer, atomic restore and model identity requirements.
 
 The prefix radix tree uses full pages of token IDs as edges. Lookups
 normally leave the last prompt token for logits. The caller must
