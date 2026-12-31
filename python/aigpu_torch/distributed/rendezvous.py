@@ -23,17 +23,35 @@ _PEER = struct.Struct("=iII")
 
 
 class _Deadline:
-    def __init__(self, duration):
+    def __init__(self, duration, cancel):
         self._end = time.monotonic() + duration.total_seconds()
+        self._cancel = cancel
 
     def remaining(self):
+        if self._cancel is not None and self._cancel.is_set():
+            raise RuntimeError("B2 rendezvous aborted")
         seconds = self._end - time.monotonic()
         if seconds <= 0.:
             raise TimeoutError("B2 local rank rendezvous timed out")
         return seconds
 
     def wait(self, store, keys):
-        store.wait(keys, timedelta(seconds=self.remaining()))
+        if self._cancel is None:
+            store.wait(keys, timedelta(seconds=self.remaining()))
+            return
+        # A blocking Store.wait can serialize other pending channels
+        # sharing this Store. Only use it for collective construction.
+        while not store.check(keys):
+            self._cancel.wait(min(.005, self.remaining()))
+
+    def accept(self, listener):
+        while True:
+            timeout = self.remaining()
+            listener.settimeout(timeout if self._cancel is None else min(.1, timeout))
+            try:
+                return listener.accept()[0]
+            except TimeoutError:
+                continue
 
 
 def _listener_id(random):
@@ -77,8 +95,7 @@ def _connect(stack, rank, entries, listener, deadline):
         conn.sendall(_HELLO.pack(_MAGIC, rank, i, len(entries), me, epoch))
         sockets[i] = conn
     for _ in range(rank + 1, len(entries)):
-        listener.settimeout(deadline.remaining())
-        conn = stack.enter_context(listener.accept()[0])
+        conn = stack.enter_context(deadline.accept(listener))
         magic, origin, target, count, remote, epoch = _receive(conn, deadline)
         check(magic == _MAGIC and target == rank and count == len(entries)
               and rank < origin < len(entries) and sockets[origin] is None,
@@ -92,7 +109,7 @@ def _connect(stack, rank, entries, listener, deadline):
     return tuple(-1 if peer is None else peer.fileno() for peer in sockets)
 
 
-def connect(store, rank, size, settings=Settings()):
+def connect(store, rank, size, settings=Settings(), *, cancel=None):
     """Open private Linux stream sockets for trusted ranks on the same host.
 
     The Store carries endpoint advertisements only. CCL duplicates the
@@ -103,7 +120,7 @@ def connect(store, rank, size, settings=Settings()):
     number(size, "world size", 1, 128)
     number(rank, "group rank", 0, size - 1)
     check(isinstance(settings, Settings), "expected collective Settings")
-    deadline = _Deadline(settings.timeout)
+    deadline = _Deadline(settings.timeout, cancel)
     keys = [f"b2/local/v1/{i}" for i in range(size)]
     nonce = int.from_bytes(os.urandom(8), "little") or 1
     name = os.urandom(16)

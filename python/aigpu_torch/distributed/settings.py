@@ -38,6 +38,7 @@ class Settings:
     reduction_window: int = 16 << 20
     pending: int = 128
     history: int = 128
+    peer_channels: int = 32
     library: str | None = None
 
     def __post_init__(self):
@@ -49,6 +50,7 @@ class Settings:
         number(self.reduction_window, "reduction window", 1024)
         number(self.pending, "pending collective count", 1, 65536)
         number(self.history, "diagnostic history", 0, 65536)
+        number(self.peer_channels, "point-to-point channels", 0, 512)
 
 
 @dataclass(frozen=True, slots=True)

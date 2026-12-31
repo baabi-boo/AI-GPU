@@ -106,6 +106,45 @@ and the overflow information needed for loss scaling. Floating results
 can vary by reduction order and rounding. Averages require floating
 or complex inputs. Min and max exclude complex numbers.
 
+## Point-to-point transfers
+
+Use `dist.isend`, `dist.irecv`, `dist.batch_isend_irecv` or their
+blocking counterparts. One pair can communicate without requiring
+the participation of any other rank. Each directed pair and tag gets
+its own lazily opened two-rank CCL session. Tensor data travels over
+that session. The Store carries offer counts and connection metadata.
+Each FIFO has its own sequence space independent of group collectives.
+The two participants agree on source, target, tag, ordinal, dtype and
+shape at the process-group boundary before either publishes data.
+PyTorch 2.9.1 converts complex tensors to real views before calling
+the group, so a complex vector and a matching two-column real matrix
+can have the same transfer signature. Tags range from zero to 2³¹−1.
+Use the asynchronous operations for loopback.
+
+Omit the source on a receive to accept any rank offering the matching
+tag. `recv` returns the sender's global rank. After an asynchronous
+receive, `work.source_rank()` returns the rank inside the group. The
+matcher considers posted receives in order and rotates between eligible
+senders. A new offer cannot bypass an earlier compatible receive. The
+matcher checks active offers about every five milliseconds while a
+receive is outstanding. Keep the Store available until group shutdown.
+If constructing `ProcessGroupAIGPU` directly, provide a shared Store
+with a fresh prefix to use these operations.
+
+`peer_channels` defaults to 32 directional channels per rank. Each
+distinct route retains its worker, socket and at most two cached
+programs until shutdown. Reuse tags within the bound. A loopback
+route consumes two channels. Set the limit to zero to disable peer
+traffic. `pending` bounds the peer queue separately from collectives.
+`peer_stats()` reports operations and transport bytes separately,
+and `peer_history()` holds the most recent transfer records. Traffic
+includes returned CCL reports for the operation and excludes connection
+setup and Store probes. The peer timeout starts at admission, including
+time waiting for the other endpoint. Order dependent work explicitly
+across different channels and collectives. Wait before reading or
+reusing the tensor, including after an asynchronous send. A group
+barrier does not drain peer traffic.
+
 ## Progress and limits
 
 One worker per rank processes commands in submission order. `Work`
@@ -143,13 +182,14 @@ rolled back across processes. Never use failed results.
 
 ```sh
 export PYTHONPATH="$SRC/tests/python/aigpu_torch:$PYTHONPATH"
-python -X faulthandler -W error -m unittest -v test_distributed_reductions test_distributed_moves test_distributed_errors
+python -X faulthandler -W error -m unittest -v test_distributed_reductions test_distributed_moves test_distributed_errors test_distributed_peers
 python -X faulthandler "$SRC/tests/python/aigpu_torch/distributed_roundtrip.py"
 ```
 
 The threaded checks include partial failure, whole-command shape
 agreement, empty output ranks, non-contiguous storage, asynchronous
-callbacks and cancellation. The separate-process script uses
+callbacks, bidirectional rings, wildcard ordering and cancellation.
+The separate-process script checks tagged transfers and uses
 `DistributedDataParallel`, rank-dependent initialization, two
 microbatches per rank with `no_sync` and momentum SGD. It compares
 each gradient, updated parameter and momentum tensor to a full-batch

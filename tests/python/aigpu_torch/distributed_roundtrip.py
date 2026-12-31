@@ -65,6 +65,32 @@ def flat_transfers(rank, device):
     dist.barrier()
 
 
+def messages(rank, device):
+    peer = 1 - rank
+    payload = torch.arange(6, dtype=torch.float32).reshape(2, 3)
+    value = (payload + 10 * rank).to(device)
+    result = torch.empty_like(value)
+    jobs = dist.batch_isend_irecv([
+        dist.P2POp(dist.isend, value, peer, tag=70),
+        dist.P2POp(dist.irecv, result, peer, tag=70),
+    ])
+    for job in jobs:
+        job.wait()
+    compare(result, payload + 10 * peer)
+    if rank == 0:
+        dist.send(value, dst=1, tag=10)
+        origin = dist.recv(result, tag=20)
+        if origin != 1:
+            raise AssertionError("wrong wildcard source")
+        compare(result, payload + 4)
+    else:
+        if dist.recv(result, src=0, tag=10) != 0:
+            raise AssertionError("wrong explicit source")
+        compare(result, payload)
+        dist.isend(result + 4, dst=0, tag=20).wait()
+    dist.barrier()
+
+
 def network():
     return nn.Sequential(nn.Linear(5, 9), nn.Tanh(), nn.Linear(9, 3))
 
@@ -144,9 +170,15 @@ def worker(rank, path):
                 raise AssertionError("unexpected PyTorch backend")
             for device in ("cpu", f"aigpu:{rank}"):
                 flat_transfers(rank, device)
+                messages(rank, device)
                 update(rank, device)
             subgroup(rank)
             stats = group.stats()
+            group._wait_for_pending_works()
+            peers = group.peer_stats()
+            if peers["completed"] != 8 or peers["failed"] or not peers["traffic_bytes"]:
+                raise AssertionError(peers)
+            print(json.dumps(dict(rank=rank, peers=peers), sort_keys=True), flush=True)
             if (stats["completed"] != stats["submitted"] or not stats["traffic_bytes"]
                     or stats["failed"] or len(group.history()) != 8):
                 raise AssertionError(stats)

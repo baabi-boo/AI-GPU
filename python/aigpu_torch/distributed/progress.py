@@ -81,6 +81,7 @@ class Progress:
         self.session = session
         self._pid = os.getpid()
         self._worker = None
+        self._peers = None
         self._lock = threading.Lock()
         self._closing = threading.Lock()
         self._aborted = False
@@ -103,6 +104,15 @@ class Progress:
         if os.getpid() != self._pid:
             raise RuntimeError("a B2 collective rank cannot cross fork")
 
+    def attach_peers(self, peers):
+        check(self._peers is None, "duplicate peer matcher")
+        self._peers = peers
+
+    def check_caller(self):
+        self.check_process()
+        if threading.current_thread() is self._worker:
+            raise RuntimeError("recursive submission from the progress thread")
+
     def set_timeout(self, duration):
         self.check_process()
         with self._lock:
@@ -122,9 +132,7 @@ class Progress:
             return tuple(self._history)
 
     def submit(self, command, timeout):
-        self.check_process()
-        if threading.current_thread() is self._worker:
-            raise RuntimeError("recursive collective from the progress thread")
+        self.check_caller()
         command.validate(self.session.size, self.settings)
         with self._lock:
             if self._aborted or self._closed or self._stopping:
@@ -175,6 +183,8 @@ class Progress:
                     # A failed rank or previously closed peer can already
                     # have transitioned the communicator to terminal.
                     pass
+        if self._peers is not None:
+            self._peers.abort()
 
     def drain(self):
         self.check_process()
@@ -192,6 +202,8 @@ class Progress:
         self.check_process()
         if threading.current_thread() is self._worker:
             raise RuntimeError("cannot shut down from a progress callback")
+        if self._peers is not None:
+            self._peers.shutdown()
         with self._closing:
             with self._lock:
                 if self._closed:

@@ -14,6 +14,7 @@ import torch.distributed as dist
 import aigpu_ccl as ccl
 
 from .agreement import Command, Lane
+from .peers import Peers
 from .progress import Progress
 from .rendezvous import connect
 from .settings import Settings, check, number
@@ -24,7 +25,8 @@ def _guard(fn):
     """On a local preflight error wake any ranks already waiting for this operation."""
     @wraps(fn)
     def method(self, *args, **kwargs):
-        self._progress.check_process()
+        self._progress.check_caller()
+        self._peers.check_caller()
         try:
             return fn(self, *args, **kwargs)
         except BaseException:
@@ -52,13 +54,19 @@ def _columns(outputs, inputs, count, kind):
 class ProcessGroupAIGPU(dist.ProcessGroup):
     """An ordered local rank. Takes exclusive ownership of the supplied session."""
 
-    def __init__(self, session, settings=Settings()):
+    def __init__(self, session, settings=Settings(), *, store=None):
         check(isinstance(session, ccl.Session) and not session.closed, "expected an open CCL session")
         check(isinstance(settings, Settings), "expected collective Settings")
         super().__init__(session.rank, session.size)
         self._name = f"local-{session.epoch}"
         self._description = ""
         self._progress = Progress(session, settings)
+        try:
+            self._peers = Peers(store, self._progress)
+            self._progress.attach_peers(self._peers)
+        except BaseException:
+            self._progress.shutdown()
+            raise
 
     # Native ProcessGroup forwards these calls to its C++ device
     # backends. A Python group has no such table. Keep the registered
@@ -99,11 +107,20 @@ class ProcessGroupAIGPU(dist.ProcessGroup):
     def history(self):
         return self._progress.history()
 
+    def peer_stats(self):
+        return self._peers.stats()
+
+    def peer_history(self):
+        return self._peers.history()
+
     def set_timeout(self, timeout):
         self._progress.set_timeout(timeout)
+        self._peers.set_timeout(timeout)
 
     def _wait_for_pending_works(self):
+        self._peers.check_caller()
         self._progress.drain()
+        self._peers.drain()
 
     def abort(self):
         self._progress.abort()
@@ -233,10 +250,18 @@ class ProcessGroupAIGPU(dist.ProcessGroup):
         targets = shards(output, self.size(), output_split_sizes)
         return self._submit("alltoall", [Lane.make(sources, targets)], opts, flavor="tensor")
 
-    def _point_to_point(self, *args, **kwargs):
-        raise NotImplementedError("independent point-to-point calls require a dedicated peer channel")
+    @_guard
+    def send(self, tensors, dstRank, tag=0):
+        return self._peers.submit(tensors, dstRank, tag, True)
 
-    send = recv = recv_anysource = _point_to_point
+    @_guard
+    def recv(self, tensors, srcRank, tag=0):
+        number(srcRank, "source rank", 0, self.size() - 1)
+        return self._peers.submit(tensors, srcRank, tag, False)
+
+    @_guard
+    def recv_anysource(self, tensors, tag=0):
+        return self._peers.submit(tensors, None, tag, False)
 
 
 @contextmanager
@@ -247,7 +272,8 @@ def local(size, *, epoch=1, settings=Settings()):
         sessions = ccl.Session.local(size, epoch, limits=settings.limits, library=settings.library)
         for session in sessions:
             stack.callback(session.close)
-        groups = tuple(stack.enter_context(ProcessGroupAIGPU(s, settings)) for s in sessions)
+        store = dist.HashStore()
+        groups = tuple(stack.enter_context(ProcessGroupAIGPU(s, settings, store=store)) for s in sessions)
         yield groups
 
 
@@ -257,7 +283,7 @@ def _factory(options, settings):
     settings = replace(settings, timeout=options.timeout)
     session = connect(options.store, options.group_rank, options.group_size, settings)
     try:
-        return ProcessGroupAIGPU(session, settings)
+        return ProcessGroupAIGPU(session, settings, store=options.store)
     except BaseException:
         session.close()
         raise
