@@ -12,10 +12,12 @@ from torch.utils import _pytree as tree
 from aigpu_cc import Graph, fingerprint
 
 from .builder import Call, Context
+from .convolution import CONVOLUTIONS, convolution
 from .elementwise import ELEMENTS, elementwise
 from .movement import MOVEMENT, movement
 from .neural import NEURAL, neural
 from .objectives import OBJECTIVES, objective
+from .pooling import POOLING, pooling
 from .types import Fixed, Port, Unsupported, Value, Uninitialized, need, static_shape, strides
 
 
@@ -120,6 +122,10 @@ def _apply(ctx, target, args, kwargs):
         return movement(ctx, call)
     if call.name in ELEMENTS:
         return elementwise(ctx, call)
+    if call.name in CONVOLUTIONS:
+        return convolution(ctx, call)
+    if call.name in POOLING:
+        return pooling(ctx, call)
     if call.name in NEURAL:
         return neural(ctx, call)
     if call.name in OBJECTIVES:
