@@ -2,8 +2,8 @@
 
 ## Measured scope
 
-The [tracker](../../ci/project/b2_program_tracker.py) at `7927d2c36` counted
-392,046 production and 446,971 verification lines against `96424fa`.
+The [tracker](../../ci/project/b2_program_tracker.py) at `f741fea75` counted
+402,875 production and 453,062 verification lines against `96424fa`.
 The baseline for this integration is the [PR #28 merge](https://github.com/baabi-boo/AI-GPU/commit/1d246c8515b532a24ac6df6e2364f22095eef2ff)
 with 392,043 production and 446,932 verification lines. See the
 [earlier handoff](b2-software-handoff.md) for the individual component
@@ -73,6 +73,57 @@ replay matched 76 fetched words, 1,024 instructions and 960 accesses.
   also passed separately in a fresh RV64 tile build with
   `--osversion=ubuntu/focal`. See the [serving guide](../designs/b2_serving.md)
   for the wider suite.
+
+## Resizing local worker groups
+
+At `e53fa0b00`, 45 [live migration tests](../designs/b2_distributed_elastic.md)
+passed, including training across changes from two to three workers
+and back to two. At `08b6392dc`, the
+[checkpoint reader](../designs/b2_distributed_checkpoint.md) restored
+shards directly to their new owners on a shared local filesystem.
+The release collective library passed the checkpoint (36), dense
+training (36), sparse (42) and migration (45) suites. The worker
+launches covered two, four and three owners in sequence and restored
+unfinished gradient accumulation from three to two owners. The
+workers ran on one Linux host.
+
+## Adapter selection and attention
+
+- `8fa882923` reads and composes [PEFT factors](../designs/b2_serving_adapters.md).
+  PEFT 0.18.0 comparisons on tied and untied Llama and untied Qwen2
+  checked 621 outputs. Maximum absolute error was below 5.97 × 10⁻⁸. Reload in
+  PEFT reproduced the original PEFT outputs exactly.
+- `7d8ec8d84` adds [sequence-owned KV histories](../designs/b2_compiler_decode.md).
+  The compiler passed 32 host checks and a 35-stage incremental
+  attention graph across nine RV64 SimX runs.
+- `90062b3e1` mixes [base and adapted requests](../designs/b2_serving_live.md)
+  in a decoder batch. In the native comparison, Llama and DeepSeek V2
+  each used eight simulated RV64 attention calls. Token selections
+  matched the independent reference. Maximum absolute error in selected
+  log probabilities was below 2.86 × 10⁻⁷. Each repeated mixed prompt
+  reused four tokens. The host executed all low-rank updates.
+  Separate parallel decoder comparisons with Transformers passed on
+  nine local checkpoints and four compressed-cache cases.
+- `f741fea75` connects [local model aliases](../designs/b2_serving_manifest.md)
+  to the CLI, JSONL and HTTP interfaces. The 54 adapter tests include
+  a loopback server reloading after malformed Unicode and a separate
+  test rejecting larger factors before they replace usable weights.
+  The optional tokenizer checks and OpenAI client examples exercised
+  byte splits, text, chat and ten simultaneous chat streams.
+
+## SimX memory experiments
+
+Both experiments are opt-in and leave the processor's timing path
+unchanged. Run `make -j1 -C tests/unittest/simx_b2 run` in the configured
+RV64 tile build with Verilator available.
+
+- At `6ebbc266b`, [HBM timing](../designs/b2_simx_hbm.md) passed
+  106,944 native checks. Two RTL comparisons covered 47,193 and
+  47,832 edges respectively.
+- At `6a7cb0f88`, [guarded transfers and patrol](../designs/b2_simx_guard.md)
+  passed 199,834 native checks. Across four Verilated configurations,
+  1,382,837 checks covered 105,113 edges. Both native suites and eight
+  replay tests also passed with address and undefined behavior sanitizers.
 
 ## Remaining checks
 

@@ -15,10 +15,10 @@ remain unassigned until an actual owner is identified.
   Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.
   Integrate gated recurrent layers with dense attention and decoding.
-  Benchmark sparse optimizer recovery after further changes in owner count.
+  Measure recovery time when the original owners are unavailable.
   Check that waveform and precomputed inputs produce the same encoder updates.
-  Combine adapter routing with incremental attention. Check that a
-  request switching adapters cannot reuse another adapter's cache.
+  Exercise structured output during adapter replacement. Compare
+  speculative and ordinary decoding with constrained token sets.
   Measure beam search accuracy on held-out speech and evaluate retrieval
   rankings after sharded training with changes in process count.
   Compare compiled vision models against the individual native operators.

@@ -10,25 +10,25 @@ serve local checkpoints with the experimental B2 stack. Each path has its
 own execution limits. There are no measured FPGA or silicon results.
 
 [Project status](docs/project/status.md) · [Roadmap](ROADMAP.md) ·
-[Software guides](docs/project/b2-software-guides.md) · [Evidence](docs/project/b2-software-handoff.md) ·
+[Software guides](docs/project/b2-software-guides.md) · [Evidence](docs/project/b2-integration.md) ·
 [CI runs](https://github.com/baabi-boo/AI-GPU/actions?query=branch%3Amaster)
 
 ## B2 progress
 
-At `7927d2c36`, the [ADR-007 tracker](ci/project/b2_program_tracker.py)
-verified **392,046 of 500,000 production lines** (78.41%). **107,954 remain.**
-The **446,971 verification lines** are counted separately.
+At `f741fea75`, the [ADR-007 tracker](ci/project/b2_program_tracker.py)
+verified **402,875 of 500,000 production lines** (80.58%). **97,125 remain.**
+The **453,062 verification lines** are counted separately.
 The audit reported zero anti-bloat warnings and zero frozen-path violations.
 
 | Production area | Lines | Implementation and examples |
 |---|---:|---|
 | RTL and silicon design | 127,178 | [Tensor cores](hw/rtl/tcu/v2/), [tensor memory](hw/rtl/tmem/), [coherence](hw/rtl/coherence/), [HBM](hw/rtl/hbm3e/) and [tensor transfers](hw/rtl/dxa/v2/) |
 | Kernel libraries | 76,150 | [Matrix multiplication, attention, quantization and expert routing](docs/designs/b2_kernels.md) |
-| Compiler | 61,630 | [Tensor graphs, automatic differentiation and RV64 code generation](docs/designs/b2_compiler.md) |
-| Driver and runtime | 61,613 | [Streams and storage](docs/designs/b2_runtime.md), [collectives](docs/designs/b2_distributed.md) and [Linux driver](docs/designs/b2_driver.md) |
-| Frameworks and tools | 48,052 | [PyTorch](docs/designs/b2_torch.md), [serving](docs/designs/b2_serving.md), [profiler](docs/designs/b2_profiler.md) and [debugger](docs/designs/b2_debugger.md) |
+| Compiler | 63,622 | [Tensor graphs, automatic differentiation and RV64 code generation](docs/designs/b2_compiler.md) |
+| Driver and runtime | 64,658 | [Streams and storage](docs/designs/b2_runtime.md), [collectives](docs/designs/b2_distributed.md) and [Linux driver](docs/designs/b2_driver.md) |
+| Frameworks and tools | 49,712 | [PyTorch](docs/designs/b2_torch.md), [serving](docs/designs/b2_serving.md), [profiler](docs/designs/b2_profiler.md) and [debugger](docs/designs/b2_debugger.md) |
 | Profiles and project tools | 9,712 | [Tile](profiles/aigpu-b2-tile.json), [single-die](profiles/aigpu-b2.json) and [dual-die](profiles/aigpu-b2-dual.json) design targets |
-| SimX | 7,711 | [Instruction simulation](sim/simx/) and [shared models](sim/common/) |
+| SimX | 11,843 | [Instruction simulation](sim/simx/), [shared models](sim/common/), [HBM timing](docs/designs/b2_simx_hbm.md) and [memory scrubbing](docs/designs/b2_simx_guard.md) |
 
 The tracker compares committed source with `96424fa`. It ignores blank and
 comment-only lines and excludes documentation, third-party code and tests
@@ -45,8 +45,8 @@ tensor transfers. Work on later software and simulator components is preparatory
 |---|---|---|
 | Reproduce the first model | [Tiny MLP and reference outputs](docs/project/evidence/p04-executor/README.md) | Fixed native RV64 configuration on SimX and processor RTL |
 | Train a model | [Decoder training](docs/designs/b2_torch_decoder.md), [optimizer](docs/designs/b2_torch_optimizer.md) and [compiled graphs](docs/designs/b2_torch_compile.md) | CPU reference comparisons and selected native kernels on RV64 SimX |
-| Generate text | [Command line](docs/designs/b2_serving_cli.md), [HTTP API](docs/designs/b2_http.md) and [parallel execution](docs/designs/b2_parallel.md) | Local weights, host execution by default, optional native attention |
-| Test distributed recovery | [Training and checkpoints](docs/designs/b2_distributed.md) | Local CPU processes and software devices |
+| Generate text | [Command line](docs/designs/b2_serving_cli.md), [HTTP API](docs/designs/b2_http.md), [adapter variants](docs/designs/b2_serving_manifest.md) and [parallel execution](docs/designs/b2_parallel.md) | Local weights, host execution by default, optional native attention |
+| Test distributed recovery | [Training](docs/designs/b2_distributed.md), [live migration](docs/designs/b2_distributed_elastic.md) and [checkpoint recovery](docs/designs/b2_distributed_checkpoint.md) | Local CPU processes and software devices |
 | Exercise a hardware block | [Signed INT8 matrix demo](docs/project/dxa-cold-pair-replay.md) | A Verilated model computes pairs of 4 × 4 partial products. The host accumulates and checks them. |
 
 [PR #28](https://github.com/baabi-boo/AI-GPU/pull/28) brought the software

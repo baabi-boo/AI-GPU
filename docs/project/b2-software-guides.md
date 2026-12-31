@@ -2,7 +2,8 @@
 
 Use these guides for entry points, dependencies and limits of the opt-in
 software. The [software handoff](b2-software-handoff.md) ties individual
-results to revisions. See [project status](status.md) for open gates.
+results to revisions through PR #28. See the [current integration](b2-integration.md)
+for newer checks and [project status](status.md) for open gates.
 
 ## PyTorch, compilation and native kernels
 
@@ -61,6 +62,9 @@ results to revisions. See [project status](status.md) for open gates.
 - [Distributed ranking evaluation](../designs/b2_distributed.md#distributed-ranking-evaluation)
 - [Incremental grouped-query attention](../designs/b2_compiler.md#incremental-grouped-query-attention)
 - [Multi-adapter inference](../designs/b2_compiler.md#route-live-batches-across-adapter-slots)
+- [Sequence-owned attention histories](../designs/b2_compiler_decode.md)
+- [Live training migration](../designs/b2_distributed_elastic.md)
+- [Direct restore to new owners](../designs/b2_distributed_checkpoint.md)
 - [Sparse optimizer recovery](../designs/b2_distributed.md#sparse-training-on-table-owners)
 - [Distributed retrieval](../designs/b2_distributed.md#exhaustive-distributed-retrieval)
 - [Resumable compiled optimization](../designs/b2_compiler.md#execute-a-resumable-optimizer-step)
@@ -80,6 +84,9 @@ results to revisions. See [project status](status.md) for open gates.
 - [Compressed DeepSeek attention](../designs/b2_latent.md)
 - [Model parallelism with B2 collectives](../designs/b2_parallel.md)
 - [Local completion API](../designs/b2_http.md)
+- [Loading and composing PEFT adapters](../designs/b2_serving_adapters.md)
+- [Serving mixed adapters](../designs/b2_serving_live.md)
+- [Model aliases and live reload](../designs/b2_serving_manifest.md)
 
 ## Kernel libraries, runtime and tools
 
@@ -95,3 +102,5 @@ results to revisions. See [project status](status.md) for open gates.
 - [Linux driver and PCI mock](../designs/b2_driver.md)
 - [SimX profiler](../designs/b2_profiler.md)
 - [Trace debugger](../designs/b2_debugger.md)
+- [HBM timing and trace replay](../designs/b2_simx_hbm.md)
+- [Guarded transfers and background scrubbing](../designs/b2_simx_guard.md)

@@ -2,10 +2,16 @@
 
 ## B2 integration
 
-The [current integration](b2-integration.md) at `7927d2c36` has
-392,046 verified production lines and 446,971 separate verification
+The [current integration](b2-integration.md) at `f741fea75` has
+402,875 verified production lines and 453,062 separate verification
 lines. The [README](../../README.md#b2-progress) lists each production
-area. The developer tools now live outside the hosted compiler cache
+area. The local decoder supports PEFT adapters and isolated prefix
+reuse. The compiler handles per-sequence adapter selection. Local
+workers can restore training state into different owner counts.
+An opt-in SimX experiment compares HBM command timing, transfers and
+scrubbing to the existing RTL.
+
+The developer tools now live outside the hosted compiler cache
 after [PR #28](https://github.com/baabi-boo/AI-GPU/pull/28) exposed a
 source relocation conflict. Check the linked runs for hosted results.
 Wave 16 remains in progress. P01-A03 remains blocked on vendor XRT
