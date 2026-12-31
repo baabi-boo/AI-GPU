@@ -10,6 +10,7 @@ from numbers import Real
 import numpy as np
 
 from .._util import instance, integer, sequence
+from . import norm
 from .accumulation import Accumulator, publish
 from .inputs import immutable, indices, numeric
 from .table import Table
@@ -94,8 +95,7 @@ class RowGradient:
 
     def norm(self):
         """Euclidean norm of this owner's values only, before any caller scaling."""
-        flat = self._values.astype(np.float64).reshape(-1)
-        return math.sqrt(float(np.einsum("i,i->", flat, flat, optimize=False)))
+        return norm.finish(norm.squares(self._values))
 
     def dense(self, *, max_bytes=256 << 20):
         """Expand the local shard, with zero rows for IDs absent from this lookup."""

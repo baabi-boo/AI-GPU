@@ -4,19 +4,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
 import struct
 
 from .._util import instance, sequence
 from ..embedding import Forward, RowGradient, Tape
-from ..training.arithmetic import NumericalIssue, squared, weights
+from ..embedding import norm
+from ..training.arithmetic import NumericalIssue, weights
 from .layout import LIMIT
 from .state import Failure, Observation
 from .update import propose
 
 
 _COUNTS = struct.Struct("<QQ")
-_NORM = struct.Struct("<d")
 _STAGES = ("", "first", "second", "velocity", "maximum", "accumulator", "linear",
            "master", "weights")
 
@@ -49,17 +48,32 @@ def _activity(tx, table, gradient):
     return rows, tokens
 
 
+def _frame(tx):
+    limits = tx.group.session.limits
+    room = (limits.gathered_bytes - 4 * (tx.size + 1)) // tx.size
+    return min(norm.PACKED_BYTES, limits.metadata_bytes, room)
+
+
 def _norm(tx, gradient):
-    values = tx._gather("norm", _NORM.pack(squared(gradient.values)))
-    squares = []
-    for record in values:
-        if len(record) != _NORM.size:
-            raise ValueError("invalid gradient statistic")
-        part = _NORM.unpack(record)[0]
-        if not math.isfinite(part) or part < 0:
+    """Gather exact owner statistics, framing even under small metadata limits."""
+    local = norm.squares(gradient.values).to_bytes(norm.PACKED_BYTES, "little")
+    width = _frame(tx)
+    squares = [0] * tx.size
+    for start in range(0, len(local), width):
+        frame = local[start:start + width]
+        records = tx._gather("norm", frame)
+        if len(records) != tx.size or records[tx.rank] != frame:
+            raise ValueError("invalid local gradient statistic")
+        for rank, data in enumerate(records):
+            if len(data) != len(frame):
+                raise ValueError("invalid gradient statistic")
+            squares[rank] |= int.from_bytes(data, "little") << (8 * start)
+    table = gradient.table
+    for rank, value in enumerate(squares):
+        first, end = table.interval(rank)
+        if value > (end - first) * table.width * norm.MAX_SQUARE:
             raise ValueError("invalid squared gradient norm")
-        squares.append(part)
-    return math.sqrt(math.fsum(squares))
+    return norm.finish(sum(squares))
 
 
 def _pair(value, state):
@@ -79,7 +93,7 @@ def _transpose(tx, state, pairs, average):
     if type(average) is not bool:
         raise TypeError("batch averaging must be bool")
     inputs = sequence(pairs, "input gradients", 64, 1)
-    tx.agree(b"SBAT", struct.pack("<B?", len(inputs), average))
+    tx.agree(b"SBV2", struct.pack("<B?B", len(inputs), average, _frame(tx)))
     tapes = tuple(_pair(value, state) for value in inputs)
     tx.budget.admit(sum(tape.work.backward_bytes for tape, _ in tapes))
     gradients = []

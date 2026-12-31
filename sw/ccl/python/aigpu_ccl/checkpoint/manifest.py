@@ -20,7 +20,7 @@ from ..managed.protocol import encode
 from ..shards import Box, ShardMap
 from ..training.state import snapshot_identity
 from .catalog import KINDS, MAX_MANIFEST, Revision
-from .frames import Encoding, Part
+from .frames import ABSENT, Encoding, Part
 
 _MAGIC = b"ACCLSET1"
 _HEADER = struct.Struct("<8s16sBB")
@@ -126,6 +126,19 @@ class Schema:
 
     def signature(self):
         return encode((self.kind.encode("ascii"), *self.fields()))
+
+    def manifest_bytes(self, encoding):
+        """Exact metadata length before any owner creates or encodes its payload."""
+        codec = instance(encoding, Encoding, "frame encoding")
+        fixed = len(codec.encode()) + sum(len(field) for field in self.fields())
+        # Both the owner content digest and the two-half collective
+        # optimizer identity are fixed-width SHA-256 values in format v1.
+        identity = 0 if self.kind == "tensor" else len(ABSENT.digest)
+        data = fixed + identity + self.size * len(ABSENT.encode())
+        total = _HEADER.size + (5 + self.size) * _LENGTH.size + data
+        if total > MAX_MANIFEST:
+            raise ValueError("checkpoint manifest exceeds format limit")
+        return total
 
     def check(self, destination):
         if self.kind != destination.kind:

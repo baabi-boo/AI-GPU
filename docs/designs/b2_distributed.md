@@ -1051,6 +1051,22 @@ in any of the lookups are active, including repeated IDs that cancel.
 Clip the combined gradient by its global Euclidean norm before
 adding any regularizer. Apply exactly one update per active row.
 
+For a fixed FP32 gradient the clipping factor is independent of
+owner boundaries. Each owner accumulates the exact sum of FP32
+squares in units of 2⁻²⁹⁸. The largest square needs 554 bits. The
+table extents are each bounded by 31 bits, so the sum fits a
+fixed 80-byte unsigned record even in the worst case. If needed,
+split the record over several metadata gathers. Each worker sums
+the same integers before a single binary64 rounding and square
+root. The owner-local `RowGradient.norm()` uses the same arithmetic.
+
+This replaces the earlier binary64 reduction of already rounded
+owner partials. The update protocol version and frame size must
+agree across the group. A restored optimizer can use the new code
+without changing the stored state schema. Fully reproducing an old
+run still requires matching software versions and the original
+order of floating-point input contributions.
+
 * SGD uses the first visit of each row to initialize its velocity.
   Choose coupled or decoupled decay. Nesterov requires momentum.
 * AdamW corrects its moments using row visits, with an optional
@@ -1370,6 +1386,17 @@ exp(entropy). These are zero for no exposure. Counts are exact and
 the nonlinear moments are binary64 approximations. The aggregate
 checks owner totals against the independently counted returned
 positions at every cutoff.
+
+Each item's squared count is accumulated as an integer. The
+binary64 term nᵢ log(nᵢ) is accumulated in units of 2⁻⁵². Every
+nonzero term is at least one, so this conversion loses no bits.
+The dataset admits at most 2³⁴ positions and 2²² hits per item.
+The larger sum needs at most 90 bits, transported as two 46-bit
+limbs per moment. With at most 128 owners, a limb sum is exactly
+representable in binary64. This keeps the final rounding of the
+catalog moments independent of owner splits. The dataset header
+identifies this wire format. All participants must agree on it.
+Query-weighted means still depend on their reduction order.
 
 `Resources` limits the full dataset, number of rounds, positions,
 per-owner coordinate products and sparse histogram entries. Each

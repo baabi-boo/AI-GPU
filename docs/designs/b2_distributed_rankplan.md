@@ -251,3 +251,8 @@ These checks cover a trusted local experiment. They do not make
 a hand-edited report trustworthy, prove numerical equivalence of two
 different training runs or guarantee that a cheaper modeled placement
 will execute faster.
+
+For a placement that fits on both sides, use the
+[paired comparison](b2_distributed_rankcheck.md) to check exact
+state, training and validation observations and compare the
+recorded costs of independent local process runs.
