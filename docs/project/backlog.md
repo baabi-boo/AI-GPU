@@ -12,8 +12,9 @@ remain unassigned until an actual owner is identified.
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
   Check mixed-precision normalization metadata on later PyTorch versions.
   Integrate gated recurrent layers with dense attention and decoding.
-  Extend sharded recovery to optimizer state and sparse tables.
-  Compare acoustic models trained from waveform and precomputed inputs.
+  Benchmark sparse optimizer recovery after further changes in owner count.
+  Check that waveform and precomputed inputs produce the same encoder updates.
+  Extend multi-adapter replay to workloads with cached attention.
   Compare compiled vision models against the individual native operators.
   Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248

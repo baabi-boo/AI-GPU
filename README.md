@@ -26,8 +26,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**372,450 verified production lines** and 437,407 separate verification
-lines at `b951b248b` against the ADR-007 base. Try the
+**384,967 verified production lines** and 443,697 separate verification
+lines at `133879cda` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
@@ -59,6 +59,13 @@ lines at `b951b248b` against the ADR-007 base. Try the
 [CTC training](docs/designs/b2_torch_ctc.md),
 [transcript search and timing](docs/designs/b2_torch_search.md),
 [fused transducer training](docs/designs/b2_torch_transducer.md),
+[streaming Fourier analysis](docs/designs/b2_torch_spectral.md),
+[trainable acoustic features](docs/designs/b2_torch_features.md),
+[sample-rate conversion](docs/designs/b2_torch_resample.md),
+[acoustic encoders and speech objectives](docs/designs/b2_torch_recognizer.md),
+[multi-adapter inference](docs/designs/b2_compiler.md#route-live-batches-across-adapter-slots),
+[sparse optimizer recovery](docs/designs/b2_distributed.md#sparse-training-on-table-owners),
+[distributed retrieval](docs/designs/b2_distributed.md#exhaustive-distributed-retrieval),
 [resumable compiled optimization](docs/designs/b2_compiler.md#execute-a-resumable-optimizer-step),
 [distributed checkpoint recovery](docs/designs/b2_distributed.md#recovery-across-changes-in-rank-count),
 [automatic differentiation](docs/designs/b2_compiler.md#differentiate-and-compile-a-training-graph),

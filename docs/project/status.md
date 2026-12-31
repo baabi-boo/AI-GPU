@@ -1,7 +1,7 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `b951b248b`
-has 372,450 verified production lines and 437,407 separate verification
+The [B2 software checkpoint](b2-software-handoff.md) at `133879cda`
+has 384,967 verified production lines and 443,697 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter
 steps matched the CPU reference using host SGD. Separate optimizer
@@ -38,6 +38,13 @@ restored with new tensor axes. Compiled AdamW and Adafactor runs
 matched their reference updates across 1,038 RV64 simulator stages.
 Native comparisons now include CTC prefix search, forced alignment,
 joint transducer gradients and short-time Fourier transforms.
+A recurrent acoustic encoder, projection and CTC objective completed
+three forward and three backward calls on each backend. The loss
+and all seven derivatives agreed with PyTorch within 4.77e-7.
+The compiler routed four clients through two batches, then replayed
+each client result with its assigned adapter. A separate host test
+restarted sparse optimizer state on two processes after saving with
+three. These are local software measurements.
 The RV64 tests include an update to a tiny decoder and separate
 selective scan, grouped convolution and gated delta comparisons.
 The mock driver now exercises queue dispatch, thermal and ECC reporting,

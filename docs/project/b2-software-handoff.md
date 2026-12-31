@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**372,450** production lines and **437,407** separate verification lines
-at `b951b248b`. This is **74.49%** of the 500,000-line minimum.
+**384,967** production lines and **443,697** separate verification lines
+at `133879cda`. This is **76.99%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `b951b248b` |
+| Sector | Lines at `133879cda` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 55,755 |
-| Kernels | 70,005 |
-| Driver and runtime | 57,374 |
-| Frameworks and tools | 44,715 |
+| Compiler | 60,176 |
+| Kernels | 72,977 |
+| Driver and runtime | 60,621 |
+| Frameworks and tools | 46,592 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -164,6 +164,19 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `3f9f0727c` | [Timed speech decoding](../designs/b2_torch_search.md). 69 tests and two examples passed. All three selected transcripts, frame paths and scores matched exhaustive search on the tiny fixture. | Host and RV64 SimX |
 | `7dcba54b1` | [Short-time Fourier transforms](../designs/b2_kernels.md#short-time-fourier-analysis-and-synthesis). C17, 79,641 C++ checks and Python tests of analysis, synthesis, gap handling and pullbacks passed. | Host and RV64 SimX |
 | `b951b248b` | [Fused transducer training](../designs/b2_torch_transducer.md). 62 tests and two examples passed. The loss, both posterior arrays and all six gradients agreed with monotone path enumeration within 4.77e-7. | Host and RV64 SimX |
+| `6cf0d2baf` | [Mel analysis](../designs/b2_kernels.md#mel-spectra-cepstra-and-temporal-derivatives). C17, 71,431 C++ checks and Python comparisons passed for filter banks and temporal features. | Host and RV64 SimX |
+| `28938d17b` | [Streaming Fourier transforms](../designs/b2_torch_spectral.md). 57 tests and two examples passed. Four native calls per backend compared analysis, synthesis, envelope and both gradients within 1.19e-7. | Host and RV64 SimX |
+| `7aaac9bec` | [Sharded optimizers](../designs/b2_distributed.md#synchronous-sharded-optimizers). The 35 training tests, 33 managed tensor tests and one example passed. | Host CCL and software boards |
+| `ac672597e` | [Projection adapters](../designs/b2_compiler.md#projection-adapters). 589 compiler, 18 SDK and 96 frontend tests passed, followed by 41 focused checks. Two updates each used 68 stages including six WMMA stages. | Host and RV64 SimX |
+| `d8da7f9d8` | [Rational resampling](../designs/b2_kernels.md#rational-resampling-and-its-transpose). C17, 368,429 C++ checks and Python comparisons passed. | Host and RV64 SimX |
+| `10f298125` | [Acoustic features](../designs/b2_torch_features.md). 54 tests and two examples passed. The fixed example matched both reference gradients exactly and the features within 1.78e-15. | Host and RV64 SimX |
+| `6cd93a77b` | [Sharded embeddings](../designs/b2_distributed.md#row-sharded-embeddings). 38 tests and one example passed, including maximum-rank index pullbacks. | Host CCL |
+| `b6ecbba8a` | [Sample-rate conversion](../designs/b2_torch_resample.md). 51 tests and two examples passed. The selected two-channel input matched the independent interpolation matrix and all four derivatives after rounding to FP32. | Host and RV64 SimX |
+| `0aa841ec4` | [Energy normalization](../designs/b2_kernels.md#streaming-per-channel-energy-normalization). C17, 307,881 C++ checks and Python tests passed, including clipped maximum selection, reset and state gradients. | Host and RV64 SimX |
+| `cbf9cd415` | [Sparse optimizers](../designs/b2_distributed.md#sparse-training-on-table-owners). 42 tests and one example passed, with sparse updates, precision checks and a three-to-two process restart. | Host CCL with `ml_dtypes` |
+| `8fd513e37` | [Speech models](../designs/b2_torch_recognizer.md). 70 tests and two examples passed. Three forward and three backward calls compared a GRU, projection and CTC loss to PyTorch within 4.77e-7 including all seven gradients. | Host and RV64 SimX |
+| `c6dc5e429` | [Distributed retrieval](../designs/b2_distributed.md#exhaustive-distributed-retrieval). 26 tests and an example passed, including candidate exclusions, hard negatives and a sparse parameter update. | Host CCL |
+| `133879cda` | [Multi-adapter deployments](../designs/b2_compiler.md#route-live-batches-across-adapter-slots). 624 compiler, 18 SDK and 96 frontend tests passed. Dense and grouped convolution each exercised two revisions and four clients, with exact results after packing and replay. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -261,7 +274,7 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
   for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal weights delta conv \
-      patch pool unpool resize grid channel_norm deform roi cross recurrent ctc decode rnnt stft; do
+      patch pool unpool resize grid channel_norm deform roi cross recurrent ctc decode rnnt stft mel resample pcen; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -550,6 +563,10 @@ specific to these builds.
 | Search | `e89382b481f21413942677f6b38620a9d711cc6c80c78d7965cd738ad6558cef` | `0aad4589e4a96a4ef5c4483f0c02a9c0564876c8f0f32feca35ce307e22a6c61` |
 | Transducer | `3df6d75705ff422bcc523a270af2585ad782a789e24d4a26661d36b95d53e481` | `21a3cf68add7bb8a8b2662bdf4f8a5bcaf9f78952da94e64c5de0af375866fab` |
 | Fourier | `3657c580cbdc598d8dee39fd3dc0194b833c9a5ecfffff82e232074e0765095b` | `cf433084914a2d7082bace2ae278f9be9dca146ccb4bbc781ba5cafed7ce41c6` |
+| Mel | `119fbcc491535b20f20ec9a0edc72cbe937b89cb29759f6ce3ed28251d9f3ede` | `02078d74efe9364bc4e4ecd792f3c2de43b1a89a43246a989704dac47715b116` |
+| Resampling | `1f6c94181cdc47fc817bfd3a6de9156a3989df6420691cfd821340b55d46aa12` | `7fb3cbdc176d6dac5c27373f4d3a153c5a7cac730886446e146c1aaaa2cf357e` |
+| Recognizer | `30598ee1ab4aea2826300ded0a4e92a4742b08c4b03920bf10b2e858a1f646e5` | `1d9d3ca44bff2b9059746ad997445ffac26c97dd9a53b9b0ac26754d71987bbc` |
+| Corrected energy kernel | `8b4c59d64e0573f2a15fec459a13eb4d848f88aaedf5bb268a17826f176ee293` | `431124eef9eb91feca3040f8f72938a3a8676794a6ef7a3d6d6125c1034244c8` |
 
 The [training ABI setup](../designs/b2_torch_kernels.md) supplies
 the library, dispatch plugin and matching image. Run these checks
@@ -566,6 +583,27 @@ python -B -W error -m unittest -v test_recurrent test_ctc test_speech_decode tes
 for example in recurrent ctc search transducer; do
   python -B -W error "$SRC/tests/python/aigpu_torch/${example}_roundtrip.py"
 done
+```
+
+The recognizer comparison used the earlier PCEN-capable image. Its
+three operators do not use the energy kernel. For a fresh run, use
+the newest matching pair. The sharded tests below use the distributed
+CCL library and mock driver environment in the
+[distributed guide](../designs/b2_distributed.md). Run from the
+configured build tree with the appropriate Python environment for
+each suite.
+
+```sh
+python -B -W error -m unittest -v test_spectral test_audio_features test_resample test_recognizer
+for example in spectral mel resample recognizer; do
+  python -B -W error "$SRC/tests/python/aigpu_torch/${example}_roundtrip.py"
+done
+for suite in training managed embedding sparse retrieval; do
+  PYTHONPATH="$SRC/tests/ccl/managed:$SRC/sw/runtime_b2/python:$SRC/sw/ccl/python:$PYTHONPATH" \
+    python3 -B -W error -m unittest discover -s "$SRC/tests/ccl/$suite"
+done
+python3 -B -W error "$SRC/tests/compiler/test_adapters_simx.py" --runtime "$BUILD"
+python3 -B -W error "$SRC/tests/compiler/test_routing_simx.py" --runtime "$BUILD"
 ```
 
 ### Compiled residual training
@@ -680,6 +718,14 @@ empty transcript budgets, large grouped losses, optimizer clipping
 flags and cancellation in a joint network's hidden adjoint. One
 median boundary case discarded both sides of an occupied frame
 distribution. Complementary sums now keep those decisions exclusive.
+Later reviews caught FP16 gradient overflow across Fourier frames,
+large polyphase allocations during crop selection, premature feature
+expansion and an exponent derivative that lost a tiny bias. The
+sparse optimizer now applies decoupled weight decay before subtracting
+the update, preserving a small gradient on full decay. The compiler
+reviewer checked the PyTorch changes, the kernel reviewer checked
+the distributed tools and the runtime reviewer checked the compiler
+and C++ kernels.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -728,6 +774,6 @@ covering subprocess collection, Git filtering, generated configuration,
 managed runtime and benchmark compiler records. Time limits were
 unchanged. The original strict run still records failures.
 
-Next, integrate acoustic feature extraction and sequence training.
+Next, compare waveform and precomputed inputs through a full update.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.
