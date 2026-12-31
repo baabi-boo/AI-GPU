@@ -40,6 +40,28 @@ class Reference(DeviceCase):
             torch.special.i0e(torch.ones(2, device="aigpu"))
         self.assertNotIn("aten::special_i0e", self.api.counters())
 
+    def test_multiply_into_gradient_buffer(self):
+        x = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+        tensor = x.to("aigpu")
+        target = torch.empty((4, 3), device="aigpu").T
+        before = target._version
+        result = torch.mul(tensor, torch.tensor(2.), out=target)
+        self.assertIs(result, target)
+        self.assertGreater(target._version, before)
+        self.compare(target, x * 2)
+        torch.ops.aten.mul.Scalar_out(tensor, .5, out=target)
+        self.compare(target, x * .5)
+        torch.ops.aten.mul.out(tensor, tensor, out=tensor)
+        self.compare(tensor, x.square())
+        empty = torch.empty(0, device="aigpu")
+        torch.ops.aten.mul.Scalar_out(tensor, -1., out=empty)
+        self.compare(empty, -x.square())
+        with self.assertRaises(RuntimeError):
+            torch.mul(tensor[:-1], tensor[:-1], out=tensor[1:])
+        with self.assertRaises(RuntimeError):
+            torch.mul(tensor, tensor, out=tensor[:1].expand_as(tensor))
+        self.compare(tensor, x.square())
+
     def test_unary(self):
         tensor = torch.linspace(.1, .9, 11).reshape(1, 11)
         for name in ("reciprocal", "neg", "abs", "sign", "sgn", "ceil", "trunc", "floor", "round",

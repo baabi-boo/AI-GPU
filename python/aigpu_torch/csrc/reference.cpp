@@ -227,7 +227,8 @@ void dispatch(const Handle& op, Stack* stack) {
 constexpr const char* operators[] = {
     "add.Tensor", "add.Scalar", "add_.Tensor", "add_.Scalar", "sub.Tensor", "sub.Scalar",
     "sub_.Tensor", "sub_.Scalar", "rsub.Tensor", "rsub.Scalar", "mul.Tensor", "mul.Scalar",
-    "mul_.Tensor", "mul_.Scalar", "div.Tensor", "div.Scalar", "div_.Tensor", "div_.Scalar",
+    "mul_.Tensor", "mul_.Scalar", "mul.out", "mul.Scalar_out",
+    "div.Tensor", "div.Scalar", "div_.Tensor", "div_.Scalar",
     "div.Tensor_mode", "div.Scalar_mode", "div_.Tensor_mode", "div_.Scalar_mode",
     "addcmul", "addcmul_", "addcdiv", "addcdiv_", "lerp.Scalar", "lerp.Tensor",
     "lerp_.Scalar", "lerp_.Tensor", "pow.Tensor_Scalar", "pow.Tensor_Tensor", "pow.Scalar",
