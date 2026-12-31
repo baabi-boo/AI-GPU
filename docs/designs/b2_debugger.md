@@ -6,6 +6,10 @@ on local files. They never attach to a running kernel or resume a device.
 When a question concerns aggregate performance, use the
 [PMU and DXA profiler](b2_profiler.md) first.
 
+The [source entry point](../../tools.py) locates the
+[debugger package](../../python/aigpu_sdk/devtools/aigpu_dbg/) outside
+the hosted toolchain cache. Its imports work before and after cache relocation.
+
 ## A trace session
 
 For a new capture, configure a separate RV64 `aigpu-b2-tile` build with

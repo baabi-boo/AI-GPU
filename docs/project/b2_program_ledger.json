@@ -410,8 +410,9 @@
       "target_prod_loc": 15000,
       "target_test_loc": 3000,
       "owned_paths": [
-        "tools/aigpu_prof",
-        "tools/aigpu_dbg",
+        "python/aigpu_sdk/devtools/aigpu_prof",
+        "python/aigpu_sdk/devtools/aigpu_dbg",
+        "tools.py",
         "tests/tools"
       ],
       "required_gates": [
@@ -428,7 +429,7 @@
       "target_prod_loc": 5000,
       "target_test_loc": 2500,
       "owned_paths": [
-        "tools/dashboard",
+        "python/aigpu_sdk/devtools/dashboard",
         "docs/dataroom",
         "docs/project/b2_program_ledger.json"
       ],

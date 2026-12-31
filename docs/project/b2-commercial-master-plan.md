@@ -34,13 +34,13 @@ To satisfy the explicit requirement of **at least 500,000 lines of genuine, prod
 
 | Program Pillar | Production Directories | Target Net Production LOC | Verification / DV / Test LOC (Separate) |
 |---|---|---:|---:|
-| **0. Bootstrap, Profiles & Data Room Tooling** | `profiles/`, `ci/project/`, `tools/dashboard/` | `10,000` | `5,000` |
+| **0. Bootstrap, Profiles & Data Room Tooling** | `profiles/`, `ci/project/`, `python/aigpu_sdk/devtools/dashboard/` | `10,000` | `5,000` |
 | **1. Blackwell-Class Silicon RTL & ASIC/PnR Collateral** | `hw/rtl/`, `hw/asic/` | `150,000` | `45,000` (`hw/dv/` SVA + formal + TB) |
 | **2. Cycle-Accurate SimX Lockstep Models** | `sim/simx/`, `sim/common/` | `75,000` | `15,000` (parity & unit suites) |
 | **3. Tensor Compiler, Triton-like DSL & Autotuner** | `compiler/aigpu_cc/`, `python/aigpu_triton/` | `90,000` | `20,000` |
 | **4. Production AI/Math Kernel Libraries** | `sw/libs/aigpu_{blas,flash,moe,dnn,quant}/` | `80,000` | `18,000` |
 | **5. Linux DRM/KFD Driver, Async Runtime & `aigpuCCL`** | `sw/driver/`, `sw/runtime_b2/`, `sw/ccl/` | `65,000` | `15,000` |
-| **6. PyTorch `PrivateUse1`/Inductor, vLLM Serving, Training & Profiler/Debugger** | `python/aigpu_{torch,serve}/`, `tools/aigpu_{prof,dbg}/` | `55,000` | `12,000` |
+| **6. PyTorch `PrivateUse1`/Inductor, vLLM Serving, Training & Profiler/Debugger** | `python/aigpu_{torch,serve}/`, `python/aigpu_sdk/devtools/aigpu_{prof,dbg}/` | `55,000` | `12,000` |
 | **Program Total** | **All Production Subsystems** | **`525,000` (`>=500,000` gate)** | **`130,000` (separate verification)** |
 
 ---
@@ -151,8 +151,8 @@ manager and implementers use GPT-6.2 Astra at Max reasoning through the verified
 - **Wave 30 — `aigpu_serve` vLLM/SGLang-Class LLM Serving Engine (`~20K` Python/C++ LOC):**
   - Build `python/aigpu_serve/`: continuous-batching scheduler (chunked prefill + decode), PagedAttention KV-cache block allocator with Radix/prefix caching, speculative decoding, tensor/expert/pipeline parallelism over `aigpuCCL`, `.safetensors` & HuggingFace config loaders for Llama-3, Qwen-2.5, and DeepSeek-MoE architectures, plus an OpenAI-compatible HTTP/streaming server.
 - **Wave 31 — Nsight-Class Profiler (`aigpu-prof`) & Kernel Debugger (`aigpu-dbg`) (`~15K` C++/Python LOC):**
-  - Build `tools/aigpu_prof/`: hardware PMU counter collector, warp-stall & TMEM/DXA/NoC/HBM bottleneck attribution, automated roofline plotter, Perfetto Chrome-trace & interactive HTML report generator.
-  - Build `tools/aigpu_dbg/`: DWARF/ELF kernel symbolizer, warp/lane register & TMEM inspector, out-of-bounds/race/NaN/Inf compute sanitizer, and deterministic SimX trace-diff localizer.
+  - Build `python/aigpu_sdk/devtools/aigpu_prof/`: hardware PMU counter collector, warp-stall & TMEM/DXA/NoC/HBM bottleneck attribution, automated roofline plotter, Perfetto Chrome-trace & interactive HTML report generator.
+  - Build `python/aigpu_sdk/devtools/aigpu_dbg/`: DWARF/ELF kernel symbolizer, warp/lane register & TMEM inspector, out-of-bounds/race/NaN/Inf compute sanitizer, and deterministic SimX trace-diff localizer.
 - **Wave 32 — Hierarchical OpenROAD 0-DRC GDSII, Full-Stack Qualification & Investor/Foundry Data Room (`~5K` prod LOC + full evidence closure):**
   - Run OpenROAD ORFS RTL→GDSII (`foundry_signoff: false`) on key `aigpu-b2` macros (`TFRv2` slice, `TMEM` bank wrapper, 2D NoC router, `VX_asic_b2_soc_top`) and record 0-DRC / STA / power metrics.
   - Execute live end-to-end qualification: `aigpu-b2-tile` SimX + Verilator `rtlsim` parity, multi-precision FP4/FP8/BF16 GEMM + FlashAttention + MoE, multi-layer Llama/MoE `.safetensors` serving through `aigpu_serve` + PyTorch `PrivateUse1` + backward training convergence check + multi-device `aigpuCCL` AllReduce/AllToAll.
