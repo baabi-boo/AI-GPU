@@ -2210,3 +2210,133 @@ after reconfiguring. The live migration example runs affine kernels
 on the shared RV64 SimX device around an archive transfer between two
 fresh software PCI models. It owns no physical accelerator state and
 makes no live-migration, hardware isolation or throughput claim.
+
+## C17 software DRM client
+
+The optional `libaigpu_drm.so` bundles the host runtime and software
+DRM model. Choose this one library for the process. It exports the
+host C API with the same symbol versions plus the interfaces below.
+All use the same object registry. No kernel module, device node, native
+runtime or external board is involved. The software model is useful
+for host integration and fault recovery tests.
+
+| Header | Operations |
+| --- | --- |
+| [drm_client.h](../../sw/runtime_b2/include/aigpu/drm_client.h) | PCI model, file ownership, inventory, health, leases, private memory, mappings and I/O |
+| [drm_policy.h](../../sw/runtime_b2/include/aigpu/drm_policy.h) | Working-set rules, eviction, service logs and page surveys |
+| [drm_program.h](../../sw/runtime_b2/include/aigpu/drm_program.h) | Queue programs, scheduling reports, page packets and host commands |
+| [drm_image.h](../../sw/runtime_b2/include/aigpu/drm_image.h) | Checkpoints, restoration, incremental archives and shared journals |
+
+Use the configured build tree. Put the runtime include directory
+first so `aigpu/memory.h` resolves to the host runtime. Driver
+dependencies include their own memory declarations by relative path.
+
+```sh
+make -j1 -C tests/runtime_b2/drm_api check
+lib=$PWD/sw/runtime_b2/drm_api/obj/release
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -pthread \
+  -I"$VORTEX_HOME/sw/runtime_b2/include" -I"$VORTEX_HOME/sw/driver/aigpu_drm/include" \
+  sample.c -L"$lib" -Wl,-rpath,"$lib" -laigpu_drm -o sample
+./sample
+```
+
+The following example writes an eight-page allocation with a one-page
+resident quota, records it from a host stream, closes the original
+objects and reads the first bytes from the host checkpoint.
+
+```c
+#include <aigpu/drm_image.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static void check(aigpuResult code) {
+  if (code != AIGPU_SUCCESS) {
+    fprintf(stderr, "%s\n", aigpuLastError());
+    exit(1);
+  }
+}
+
+int main(void) {
+  struct drm_aigpu_resources capacity = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct ag_placement quota = {0, 0, 0, 4096, 1, AG_ANY_SLICE};
+  struct drm_aigpu_service_policy policy = {.flags = DRM_AIGPU_SERVICE_EVICT};
+  aigpuDrmBoard board;
+  aigpuDrmFile file;
+  aigpuDrmLease lease;
+  aigpuDrmRegion data;
+  check(aigpuDrmBoardCreate(&capacity, 4, NULL, &board));
+  check(aigpuDrmBoardOpen(board, 42, 0, &file));
+  check(aigpuDrmLeaseCreate(file, &quota, AIGPU_DRM_FAULT_MANUAL, &lease));
+  check(aigpuDrmCacheEnable(lease, &policy));
+  check(aigpuDrmAllocate(lease, 32768, DRM_AIGPU_DOMAIN_MANAGED, &data));
+  const unsigned char word[] = {17, 19};
+  check(aigpuDrmCacheFill(lease, data, word, 2, 0));
+
+  aigpuContext context;
+  aigpuStream stream;
+  aigpuDrmBridge bridge;
+  aigpuDrmJournal journal;
+  aigpuCommand command;
+  aigpuTicket ticket;
+  aigpuDrmBinding binding = {"hidden", data, 0};
+  check(aigpuContextCreateHost(NULL, &context));
+  check(aigpuStreamCreate(context, AIGPU_PRIORITY_NORMAL, &stream));
+  check(aigpuDrmBridgeCreate(stream, lease, &bridge));
+  check(aigpuDrmJournalCreate(NULL, &journal));
+  check(aigpuDrmCommandCapture(bridge, journal, 1, &binding, NULL, &command));
+  check(aigpuStreamSubmit(stream, command, 0, NULL, &ticket));
+  check(aigpuRelease(command));
+  check(aigpuRelease(bridge));
+  check(aigpuRelease(data));
+  check(aigpuRelease(lease));
+  check(aigpuRelease(file));
+  check(aigpuRelease(board));
+  check(aigpuTicketWait(ticket, AIGPU_WAIT_FOREVER, NULL));
+  check(aigpuRelease(ticket));
+  check(aigpuRelease(stream));
+  check(aigpuRelease(context));
+
+  aigpuDrmImage image;
+  unsigned char bytes[2];
+  check(aigpuDrmJournalRead(journal, 0, &image));
+  check(aigpuRelease(journal));
+  check(aigpuDrmImageRead(image, "hidden", 0, bytes, sizeof(bytes)));
+  check(aigpuRelease(image));
+  return bytes[0] == 17 && bytes[1] == 19 ? 0 : 1;
+}
+```
+
+### Ownership and errors
+
+The handle, callback, graph and worker rules of the host C interface
+apply. A successful handle output owns one reference. Every region
+retains its lease and mapping. Programs pin operands at creation.
+Commands and graphs retain all referenced objects. Arrays, bindings,
+expected revision pointers and pattern bytes are copied or consumed
+during the API call. Caller-owned memory must be valid for its stated
+type and extent, with outputs disjoint from inputs and one another.
+Use `aigpuHandleType` to inspect a live handle and `aigpuRetain` when
+another owner needs to release a separate reference.
+
+Invalid arguments and driver failures return the host status codes.
+Read `aigpuLastError()` for the thread's diagnostic. Synchronous
+driver exceptions also populate `aigpuDrmLastFailure()` with negative
+errno, confirmed transfer bytes and the last guard. For a mapped
+transfer the progress guard is a VM revision. For direct transfers
+it is a data version. The next DRM operation returning an
+`aigpuResult` replaces the record on that thread. A worker failure
+appears on its ticket. Use program and batch report handles to
+inspect explicit synchronous dispatches even after a backend error.
+Pass the returned report to `aigpuDrmReportCheck` or
+`aigpuDrmBatchCheck` to convert execution failure to a status.
+
+Zero-initialize descriptors. Fill the requested fields only. Scripts
+and survey submissions accept up to 65,536 entries before per-lane,
+page, recording and memory limits. Use checkpoint names of
+1–63 ASCII letters, digits and underscores, with dots and hyphens
+allowed after the first character. Archives, logs, immutable point-in-time
+surveys and reclamation ordering follow the corresponding C++ rules.
+Size queries for encoded data and reclaim candidates accept NULL and
+zero capacity. On a short destination the required count is returned
+without writing a prefix. Save a journal record handle first so both
+size and data refer to the same revision through concurrent pruning.
