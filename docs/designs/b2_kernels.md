@@ -3758,3 +3758,68 @@ Python uses direct sine and cosine matrices for analysis, overlap-add,
 window gradients and input transposes. The native cases exercise a
 prime-length frame with reflection, preemphasis, a trainable window,
 unitary one-sided synthesis and rollback on a missing denominator.
+
+## Mel spectra, cepstra and temporal derivatives
+
+The [Mel feature ABI](../../sw/libs/aigpu_dnn/mel/native.h) can take
+the one-sided complex output of STFT directly. A real input contains
+nonnegative magnitudes. Use power one for an existing power spectrum.
+The magnitude exponent is in the closed interval from one to four.
+At zero, the complex magnitude pullback is zero. The real power-one
+path has the identity derivative even at zero.
+
+HTK and Slaney space triangular peaks on their respective Mel scales.
+LINEAR_HZ spaces them uniformly in Hertz. The lower and upper bounds
+are the outer feet of the first and last bands. All triangles are
+linear in Hertz between adjacent vertices. AREA normalizes each by
+its continuous area. The generated form stores one interval number
+and two weights per bin. It supports the input transpose without a
+dense filter matrix. CUSTOM accepts a nonnegative dense matrix,
+including zero entries with nonzero gradients. REQUIRE_NONEMPTY
+can reject any band with no positive weight on the discrete FFT grid.
+RETURN_BANK reports the weights for inspection.
+
+Compression can be identity, natural log, base-ten log, decibels
+or natural log of one plus energy. The three plain logarithmic modes
+floor energy before taking the logarithm. Decibels use a multiplier
+of 20 divided by the configured power on the base-ten logarithm.
+A positive `top` limits the range in compressed units relative to the
+largest active value in the same record. The gradient of every
+strictly clipped element propagates through that maximum, divided
+equally among ties. The derivative at the energy floor itself is zero.
+
+Gain and bias follow clipping. An optional DCT-II projects to the
+leading cepstral coefficients with optional orthonormal scaling and
+sinusoidal liftering. Zero cepstra selects the band values directly.
+Order one appends a temporal regression slope and order two also
+appends a slope of that slope. The result layout is
+`[batch, frame, order+1, channel]` where channel indexes bands or
+cepstra. Missing taps near a sequence end repeat the closest active
+frame. The transpose accumulates every repeated tap into the same
+endpoint. Optional lengths are frame counts, so padding does not
+participate in clipping, temporal neighborhoods or filter gradients.
+
+The requirements query reports table, energy, temporal and pullback
+scratch separately. One kernel builds the shared filter and cosine
+tables. Each record then processes its active frames in order. A
+final pass computes independent custom filter derivatives from retained
+bin powers and energy adjoints. Diagnostic bank results, features and
+requested derivatives are staged until the entire operation succeeds.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators mel-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_mel/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The C17 checks exercise tied maxima, empty bands, clipping and large
+feature offsets. C++ compares triangle supports against dense slopes
+and checks the temporal transpose on short records. Python computes
+a dense filter, projection and explicit temporal Jacobian for comparison.
+Native cases include complex input, a learned filter, decibel clipping,
+orthonormal cepstra, second derivatives in time, a rejected negative
+weight and a generated Slaney filter on an odd FFT grid.
