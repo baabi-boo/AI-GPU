@@ -544,3 +544,106 @@ submitters, pitched transfers, guard bytes around 3D launch results,
 page fragmentation, scratch lifetime reuse, four-stage affine batches
 and graph replay of resident split-K INT8 projections checked against
 an independent host dot product.
+
+## C clients
+
+The [C17 API](../../sw/runtime_b2/include/aigpu.h) exposes the host
+scheduler through a separate Linux shared library. Its optional headers
+cover [graphs](../../sw/runtime_b2/include/aigpu/graph.h),
+[profiles](../../sw/runtime_b2/include/aigpu/profile.h),
+[sparse and managed memory](../../sw/runtime_b2/include/aigpu/memory.h)
+and [tensor views](../../sw/runtime_b2/include/aigpu/tensor.h). The
+`AIGPU_1.0` symbol version applies to these host functions. The current
+build targets the configured host architecture and its C data model.
+Keep the DSO loaded while any work, API call or reference is live.
+
+Use a fresh configuration as above. The C checks require a C17 compiler
+and GNU `nm` in addition to the host tools. They compile real C callers
+and match their imports and the shared library exports to the headers.
+
+```sh
+make -j1 -C tests/runtime_b2/capi check
+make -j1 -C tests/runtime_b2/capi SANITIZE=address,undefined check
+make -j1 -C tests/runtime_b2/capi SANITIZE=thread check
+lib="$PWD/sw/runtime_b2/capi/obj/release"
+cc -std=c17 -I"$SRC/sw/runtime_b2/include" example.c -L"$lib" -Wl,-rpath,"$lib" -laigpu -pthread
+./a.out
+```
+
+Save this example as `example.c`. The download follows the fill on the
+same stream and propagates an asynchronous failure to the copy call.
+
+```c
+#include <aigpu.h>
+#include <stdio.h>
+
+int main(void) {
+  aigpuContext ctx = 0;
+  aigpuStream stream = 0;
+  aigpuBuffer buffer = 0;
+  aigpuTicket done = 0;
+  aigpuReadback readback = 0;
+  uint8_t bytes[16];
+  size_t size;
+  int code = 1;
+  if (aigpuContextCreateHost(NULL, &ctx) ||
+      aigpuStreamCreate(ctx, AIGPU_PRIORITY_NORMAL, &stream) ||
+      aigpuBufferAllocate(ctx, sizeof(bytes), &buffer) ||
+      aigpuStreamFill(stream, buffer, 27, &done) ||
+      aigpuStreamDownload(stream, buffer, &readback) ||
+      aigpuReadbackCopy(readback, bytes, sizeof(bytes), &size)) {
+    fprintf(stderr, "%s\n", aigpuLastError());
+  } else if (size == sizeof(bytes)) {
+    code = 0;
+    for (size_t i = 0; i < size; ++i) {
+      code |= bytes[i] != 27;
+    }
+  }
+  if (ctx) {
+    aigpuContextClose(ctx);
+  }
+  aigpuHandle objects[] = {readback, done, buffer, stream, ctx};
+  for (size_t i = 0; i < sizeof(objects) / sizeof(objects[0]); ++i) {
+    if (objects[i]) {
+      aigpuRelease(objects[i]);
+    }
+  }
+  return code;
+}
+```
+
+### Handle and error rules
+
+* Each successful handle output transfers a reference, including query
+  results such as `aigpuGraphPlanNode`. Transfer an existing reference
+  or call `aigpuRetain` before giving another thread independent
+  ownership. Release each reference exactly once with `aigpuRelease`.
+  Handles are local to a library instance. They encode a slot and a
+  generation. Stale and wrong-type tokens return `AIGPU_INVALID_HANDLE`.
+* A successful lookup keeps the object alive for the call. Final release
+  invalidates the token while admitted work and derived views can still
+  hold the underlying resource. Close and drain contexts before tearing
+  down callers or callback code. A retained host mapping keeps its
+  pointers valid until the final mapping reference goes away.
+* Supply valid arrays and strings, and distinct writable destinations
+  for outputs. Keep them alive for the call. Initialize options through
+  their matching initialization functions. A null options argument
+  selects defaults. Use nonempty labels of at most 256 bytes. On
+  failure, discard outputs except documented status and sizing results.
+* A submit call reports admission. Wait or query a ticket for the
+  execution result. A completion includes the root job of a propagated
+  failure. Wait durations use signed-range nanoseconds with
+  `AIGPU_WAIT_FOREVER` as the designated infinite value. Copy the
+  current thread's `aigpuLastError()` string before another status call.
+  Use `aigpuTicketMessage` for the asynchronous diagnostic.
+* A successful `aigpuCallbackCreate` transfers ownership of user data
+  when a destructor was provided. The destructor can run on a worker.
+  Keep both functions reentrant and avoid blocking a worker on work
+  scheduled in the same context. Non-success discards staged writes.
+  Reserved statuses such as `AIGPU_PENDING` become
+  `AIGPU_CALLBACK_FAILED`. Foreign exceptions must stay inside the client.
+* A mutable graph or capture admits one operation at a time. Concurrent
+  entry can return `AIGPU_BUSY`. Capture mutations require the creating thread.
+  Plans, trace records, mapping reports, page lists, fault lists and graph
+  profiles are independent immutable snapshots. An empty context trace
+  returns `AIGPU_BUSY`. A fault drain can succeed with an empty list.
