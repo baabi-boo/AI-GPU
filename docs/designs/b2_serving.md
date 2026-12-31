@@ -219,3 +219,90 @@ Tests cover 40-request interleaving against independent serial runs,
 rejection with rollback, bounded queue bypass, timeout and cancellation,
 ordered streaming, analytic reconstruction of the target distribution and
 3,500 randomized rejection samples. These are host reference tests.
+
+## Local model execution
+
+`Decoder.open` accepts a local directory with `config.json` and either
+`model.safetensors` or `model.safetensors.index.json` plus its shards.
+It uses the SDK reader for file identity, range and header checks.
+No remote code or credentials are needed. Model execution requires NumPy.
+The following self-contained experiment writes a temporary SDK checkpoint,
+generates tokens and scores multiple continuations against one cached prefix.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from aigpu_sdk.safetensors_io import make_deterministic_micro_llama_safetensors
+from aigpu_serve import Decoder, Filters, ModelOptions, Request, Sampling, rank
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / "model.safetensors"
+    make_deterministic_micro_llama_safetensors(path, n_kv_heads=1)
+    with Decoder.open(path, micro_context=32, options=ModelOptions(page_size=4)) as model:
+        prompt = [1, 3, 4, 6, 12, 10]
+        options = Sampling(max_tokens=5, filters=Filters(temperature=0))
+        with model.engine(pages=10, prefix_pages=4) as engine:
+            first, = engine.generate([Request("first", prompt, options)])
+            second, = engine.generate([Request("second", prompt, options)])
+            assert first.require_success().tokens == second.require_success().tokens
+            assert second.usage.cached_tokens == 4
+        ranking = rank(model, prompt, [[2, 5], [2, 7], [4, 2, 7]], length_penalty=1)
+        assert len(ranking.items) == 3
+```
+
+### Supported model layouts
+
+| Configuration | Implemented evaluation path |
+|---|---|
+| `llama` | Llama-style dense SiLU, grouped heads, optional tied output, linear biases, partial and Llama 3 rotary scaling |
+| `qwen2` | Qwen2 and Qwen2.5 dense gated layers, Q/K/V biases, per-layer full or sliding attention |
+| `qwen2_moe` | Periodic sparse layers, selected and shared experts, shared sigmoid gate |
+| `deepseek` | Standard grouped attention, periodic sparse layers and routed plus shared experts |
+| `deepseek_v2` | Direct or low-rank queries, latent KV expansion, shared rotary keys, greedy or group-limited expert routing |
+| `deepseek_v3` | Low-rank attention and grouped sigmoid routing with expert-selection correction, top-two group scores, optional normalization and scaling |
+
+The implementation covers the tensor layouts above, without promising
+every checkpoint extension. The latent path expands keys and values before
+paging. Its cache budget uses the expanded geometry. Attention, normalization
+and projections use floating-point host operations. No training loss, draft
+model, tokenizer or accelerator is inferred from an architecture name.
+
+The model inventory checks every required storage shape and dtype, including
+the distinction between shared and gated experts. It accepts FP16, BF16
+and FP32 weights. A block-scaled FP8 checkpoint additionally requires
+`quant_method=fp8`, `weight_block_size`, E4M3FN matrices and matching
+`weight_scale_inv` tensors. This path expands tiles to FP32 and does
+not simulate activation quantization. Scale values and payload finiteness
+are checked on use. Call `decoder.weights.audit(scan=True)` for a full scan.
+When tied output weights are serialized twice, the copies must be identical.
+
+`Storage.chunk_bytes` bounds each decoded weight read. `cache_bytes` bounds
+the retained row tiles. `output_bytes` limits individual output buffers,
+including dense scoring. These limits do not include the process runtime,
+temporary NumPy arrays, in-memory caller parameters or KV allocation.
+Use `model.chunks` for bounded logits when scoring longer prompts.
+`score_tokens` uses overlapping contexts, counting each target once and
+resetting positions for each window. `perplexity` micro-averages across
+independent documents. `rank` forks one common prompt, scores the first
+suffix token from the last prompt row, then evaluates only the remaining
+conditional probabilities. Set `length_penalty=1` for mean log probability.
+
+### Independent checks
+
+The ordinary tests compare dense SiLU/GQA logits to a separate complex
+rotary and triangular-mask NumPy oracle. An optional comparison uses CPU
+PyTorch 2.9.1 and Transformers 4.57.6 with eager attention. It locally
+initializes and shards nine small two-layer models. No external model is
+downloaded. Run with these optional packages available in the test environment.
+
+```sh
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+  python3 "$SRC/tests/python/aigpu_serve/hf_reference.py"
+```
+
+This compares full logits with chunk sizes 11, 4 and 1 and five greedy
+tokens for each checkpoint. It repeats generation with prefix hits and
+a second, reversed prompt in the first batch. The CPU reference covers
+two Llama configurations, two Qwen2 configurations, Qwen2-MoE, two
+DeepSeek-V2 and two DeepSeek-V3 configurations. The FP8 path is checked
+separately with explicit block-scale fixtures.
