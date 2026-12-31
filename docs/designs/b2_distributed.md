@@ -852,3 +852,114 @@ for suite in managed training; do
     python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/$suite" -v
 done
 ```
+
+## Row-sharded embeddings
+
+The [embedding package](../../sw/ccl/python/aigpu_ccl/embedding/__init__.py)
+supports a two-dimensional managed table. Each worker owns a whole
+row interval, possibly empty. Intervals can be uneven or permuted.
+The table may use FP32, FP16, BF16, E4M3FN or E5M2 with the same
+optional datatype requirements as the sharded optimizer.
+
+This example routes a repeated lookup across two local workers. Each
+source requests the same three active positions. The owners receive
+one request for each distinct ID on each source.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+import aigpu_ccl as c
+import aigpu_ccl.embedding as e
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+table = e.Table.split([3, 1], 2, dtype="float16")
+lookup = e.Embedding(table, pool="sum", padding=0)
+matrix = np.arange(8, dtype=np.float16).reshape(4, 2)
+
+
+def worker(session):
+    with session, c.Group(session) as group:
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            local = table.local(group.rank)
+            data = local.extract({table.name: matrix})
+            with local.upload(lease, data) as source:
+                result = lookup.lookup(group, source, np.array([0, 1, 3, 3]),
+                                       offsets=np.array([0, 2, 4]))
+            np.testing.assert_array_equal(result.output, [[2, 3], [12, 14]])
+            assert result.work.distinct == 2
+            gradient = result.backward(np.ones_like(result.output)).gradient
+            return gradient.ids, gradient.values
+
+
+with ThreadPoolExecutor(2) as workers:
+    left, right = workers.map(worker, c.Session.local(2, epoch=55))
+    np.testing.assert_array_equal(left[0], [1])
+    np.testing.assert_array_equal(left[1], [[2, 2]])
+    np.testing.assert_array_equal(right[0], [3])
+    np.testing.assert_array_equal(right[1], [[4, 4]])
+```
+
+### Indexing and pooling
+
+Pass plain C-contiguous signed or unsigned 32- or 64-bit integer
+arrays. Row IDs must fall in the table. Padding denotes a valid ID
+whose occurrences yield zero and never contribute to table reads,
+bag lengths or gradients. An unpooled lookup appends the feature
+width to the index shape. A scalar ID yields a vector. Pooled lookup
+requires a flat vector and nondecreasing offsets starting at zero and
+ending at the number of positions. Empty batches and bags are valid.
+Pooling emits one row per bag. Sum and mean skip padding and produce
+zeros for an empty bag. Max uses the first active occurrence for a
+tie in each feature, again producing zero for an empty bag.
+
+For `weighted=True`, supply finite FP32 weights of the same shape as
+the IDs. This multiplies each plain lookup or contribution to sum
+pooling by its sample weight. The backward result also reports the
+local sample-weight derivatives, including derivatives at a weight
+of zero. The output and its upstream are FP32.
+
+### Communication and transpose
+
+The request path deduplicates each local ID, exchanges destination
+counts and then sends ID and occurrence count pairs through native
+all-to-all. Each owner coalesces requests from all workers, reads
+contiguous logical runs from a single typed snapshot and returns
+FP32 rows with the transposed count matrix. These are sparse host
+reads from a complete native snapshot. Image capture still covers
+the backing allocations. Only accessed numeric values must be
+finite. Signed strides and gaps remain valid. Views of a row are
+logical coordinates, including where the storage aliases.
+
+The tape owns private routing and saved values and borrows its
+original CCL group. Each backward call checks the original lookup
+sequence and optional shared application context. Do not mutate
+inputs until the call returns. Subsequent writes to the source
+table, indices, sample weights or output do not change the transpose.
+Use matching collective order on every worker. A malformed input,
+overflow or transport failure aborts the session.
+
+Table gradients for repeated occurrences accumulate in token order
+on a source, then rank order at the owner. The return path sends both
+terms of a compensated binary64 partial per component. Publish one
+FP32 gradient per accessed row with exact global occurrence counts.
+Use `frequency=True` to divide by those counts and `average=True` to
+divide by group size. The options compose and affect only the table
+gradient. Counts include zero-weight occurrences and max losers.
+
+`RowGradient` stores sorted global IDs and exposes local offsets.
+Its `combine` method takes pre-scaled sparse results on the same
+owner. When averaging, missing rows contribute zero. `dense()`
+expands only the local table interval under an explicit byte limit.
+`work` records the source and owner cardinalities, owner read bytes
+and logical array admission charges. Its traffic counts include self
+transfers. Inspect the receipt for actual transport traffic. Native
+packet, typed snapshot, tensor span and software-board limits apply
+separately.
+
+```sh
+PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
+  python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/embedding" -v
+```
