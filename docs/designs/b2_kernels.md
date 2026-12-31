@@ -3047,3 +3047,73 @@ fill gradients. The size query reports stencil, scatter and slope
 storage separately. Standalone generation and its pullback need no
 intermediate arrays. Both interfaces use staged publication and
 the shared RV64 session for native calls.
+
+## Image normalization and running statistics
+
+Use [channel_norm/native.h](../../sw/libs/aigpu_dnn/channel_norm/native.h)
+for batch, instance, group or frozen normalization. One call can
+compute the forward image, saved statistics, running-state updates
+and selected derivatives. Images use [B,C,\*spatial] or [B,\*spatial,C]
+with LAST. Zero to three spatial dimensions are supported. All
+numeric arrays are finite FP32. The optional ENABLED mask contains
+one byte per [B,\*spatial] location. Give disabled sites a zero byte
+and enabled sites one. A disabled site is omitted from all reductions
+and receives a zero output and zero image and residual derivatives.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators channel_norm-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_channel_norm/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The statistic records and optional SAVE results have these shapes.
+
+| Mode | Records | Observations |
+|---|---|---|
+| BATCH | [C] | Active sites across the batch |
+| INSTANCE | [B,C] | Active sites within each image |
+| GROUP | [B,groups] | Active sites across each contiguous channel group |
+| FROZEN | [C] | Supplied population mean and variance |
+
+BATCH, INSTANCE and GROUP normalize using the population variance
+of the observations. GROUP with RMS uses a zero mean and the second
+moment. Epsilon must be positive. SAVE returns the actual mean and
+inverse standard deviation or inverse root mean square used in each
+record. Empty records save zero in both arrays. FROZEN requires a
+pair of [C] state vectors and supports differentiating each.
+Negative supplied variances are invalid in every mode, including
+when all sites are disabled.
+
+Supplying state vectors to BATCH or INSTANCE requests a new pair of
+running statistics. For each channel, the update blends the old mean
+and variance with the observed mean and unbiased sample variance
+using the same momentum as the weight of each observation. INSTANCE
+first averages these two statistics equally across nonempty images.
+An empty channel preserves its previous state. An update rejects
+singleton records even at zero momentum. Singletons are valid for
+normalization without updates. Running and saved statistics receive
+no upstream derivatives.
+
+The normalized value is scaled by GAIN, shifted by BIAS, added to
+RESIDUAL and passed through the chosen activation. Optional GAIN and
+BIAS default to one and zero. Enable identity, ReLU, SiLU, exact GELU
+or tanh-approximated GELU. ReLU has zero derivative at the origin.
+Provide an output-shaped upstream exactly when selecting derivatives.
+Keep all destination ranges disjoint from one another and from inputs.
+The host and device paths publish results together only on success.
+
+The [partitioned reduction](../../sw/libs/aigpu_dnn/channel_norm/partitions.hpp)
+combines centered moments in FP64, retaining low parts of sums and
+quotients. Training permits 1 to 256 partitions up to the maximum
+observation count per record. FROZEN requires zero. The X pullback
+reuses forward scratch for centered covariances. The projection keeps
+the regularization term separate until after cancellation and uses
+the exact one-dimensional reduction for centered pairs and singleton
+RMS groups. As elsewhere, the FP64 intermediate arithmetic has
+finite precision, particularly for nearly cancelling gradients.
+The query gives partial storage, total workspace including those
+partials, staging and total device bytes separately. On the shared
+RV64 session the most general training path uses seven ordered
+kernel launches. The tests check functionality under simulation.
