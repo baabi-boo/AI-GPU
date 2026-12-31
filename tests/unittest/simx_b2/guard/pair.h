@@ -8,22 +8,8 @@ namespace pair {
 
 using namespace vortex::b2::hbm;
 
-template <class Top>
-void edge(Top& dut) {
-  dut.clk = 1;
-  dut.eval();
-  dut.clk = 0;
-  dut.eval();
-}
-
-template <class Top>
-void reset(Top& dut) {
-  dut.clk = 0;
-  dut.reset = 1;
-  dut.eval();
-  edge(dut);
-  dut.reset = 0;
-}
+using check::edge;
+using check::reset;
 
 inline bool bit(uint32_t value, uint32_t index) {
   return (value >> index) & 1;

@@ -33,6 +33,23 @@ void rejects(Invoke invoke) {
   throw std::runtime_error("accepted invalid input");
 }
 
+template <class Top>
+void edge(Top& dut) {
+  dut.clk = 1;
+  dut.eval();
+  dut.clk = 0;
+  dut.eval();
+}
+
+template <class Top>
+void reset(Top& dut) {
+  dut.clk = 0;
+  dut.reset = 1;
+  dut.eval();
+  edge(dut);
+  dut.reset = 0;
+}
+
 class Random {
 public:
   explicit Random(uint64_t seed) : value_(seed) {}

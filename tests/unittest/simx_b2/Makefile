@@ -39,7 +39,7 @@ HBM_SMALL := -GCHANNELS=1 -GBANKS=4 -GGROUPS=2 -GSLOTS=3 -GTOKEN_GENERATION_BITS
 .PHONY: all run rtl-hbm run-hbm run-guard run-axi clean FORCE
 all: obj/hbm_replay obj/hbm_native obj/hbm_rtl obj/hbm_small_rtl obj/guard_replay obj/guard_native \
      obj/guard_rtl obj/axi_replay obj/axi_native obj/axi_rtl
-run: run-hbm run-guard run-axi
+run: run-hbm run-guard run-axi run-niu
 
 run-axi: obj/axi_replay obj/axi_native obj/axi_rtl
 	python3 $(TEST)/axi/replay.py ./obj/axi_replay
@@ -139,9 +139,43 @@ obj/pair/VPair__ALL.a: $(PAIR_RTL)
 AXI_ARCHIVES := obj/bridge/VBridge__ALL.a obj/cfg/VCfg__ALL.a obj/window/VWindow__ALL.a \
                 obj/drain/VDrain__ALL.a obj/pair/VPair__ALL.a
 
-$(GUARD_ARCHIVES) $(AXI_ARCHIVES): Makefile obj/flags
+NOC_PACKAGES := $(RTL)/noc/VX_noc_pkg.sv $(RTL)/coherence/VX_l2_moesi_pkg.sv \
+                $(RTL)/ucie/VX_ucie_pkg.sv $(RTL)/ucie/VX_p2_coh_bridge_pkg.sv
+NOC_HEADERS := $(RTL)/VX_platform.vh $(RTL)/VX_scope.vh
+NOC_LIBS := $(addprefix $(RTL)/libs/VX_,fifo_queue.sv pending_size.sv dp_ram.sv \
+            onehot_mux.sv find_first.sv)
+NOC_FABRIC := $(RTL)/noc/fabric/VX_noc
+NOC_VFLAGS := -DSIMULATION -I$(RTL) -I$(ROOT_DIR)/hw -y $(RTL)/libs
+NIU_ARGS := -GMESH_X=3 -GMESH_Y=2 -GNODE_ID=4
+NIU_ARCHIVES := obj/enc/VEnc__ALL.a obj/dec/VDec__ALL.a obj/coh/VCoh__ALL.a \
+                obj/tx/VTx__ALL.a obj/rx/VRx__ALL.a obj/pipe/VPipe__ALL.a
+
+$(NIU_ARCHIVES): EXTRA_VFLAGS := $(NOC_VFLAGS)
+$(NIU_ARCHIVES): $(NOC_PACKAGES) $(NOC_HEADERS)
+
+obj/enc/VEnc__ALL.a: NAME := VEnc
+obj/enc/VEnc__ALL.a: TOP := VX_noc_flit_ecc_enc
+obj/enc/VEnc__ALL.a: $(NOC_FABRIC)_flit_ecc_enc.sv
+obj/dec/VDec__ALL.a: NAME := VDec
+obj/dec/VDec__ALL.a: TOP := VX_noc_flit_ecc_dec
+obj/dec/VDec__ALL.a: $(NOC_FABRIC)_flit_ecc_dec.sv
+obj/coh/VCoh__ALL.a obj/tx/VTx__ALL.a obj/rx/VRx__ALL.a: PARAMS := $(NIU_ARGS)
+obj/coh/VCoh__ALL.a obj/tx/VTx__ALL.a obj/rx/VRx__ALL.a: $(NOC_FABRIC)_coh_bridge.sv
+obj/coh/VCoh__ALL.a: NAME := VCoh
+obj/coh/VCoh__ALL.a: TOP := VX_noc_coh_bridge
+obj/tx/VTx__ALL.a: NAME := VTx
+obj/tx/VTx__ALL.a: TOP := VX_noc_niu_tx
+obj/tx/VTx__ALL.a: $(NOC_FABRIC)_niu_tx.sv $(NOC_FABRIC)_flit_ecc_enc.sv $(NOC_LIBS)
+obj/rx/VRx__ALL.a: NAME := VRx
+obj/rx/VRx__ALL.a: TOP := VX_noc_niu_rx
+obj/rx/VRx__ALL.a: $(NOC_FABRIC)_niu_rx.sv $(NOC_FABRIC)_flit_ecc_dec.sv $(NOC_LIBS)
+obj/pipe/VPipe__ALL.a: NAME := VPipe
+obj/pipe/VPipe__ALL.a: TOP := VX_noc_link_pipe
+obj/pipe/VPipe__ALL.a: $(NOC_FABRIC)_link_pipe.sv
+
+$(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
-	$(VERILATOR) --cc --assert -DASSERTIONS --top-module $(TOP) --prefix $(NAME) \
+	$(VERILATOR) --cc --assert -DASSERTIONS $(EXTRA_VFLAGS) --top-module $(TOP) --prefix $(NAME) \
 	  --Mdir $(@D) $(PARAMS) $(filter %.sv,$^)
 	$(MAKE) -C $(@D) -f $(NAME).mk OBJCACHE= $(NAME)__ALL.a
 
@@ -178,7 +212,34 @@ obj/axi_rtl: $(AXI_CHECK) $(AXI_MODEL) $(AXI_ARCHIVES) obj/pair/verilated.o obj/
 obj/axi_native: obj/tests/axi/native.o $(AXI_MODEL)
 	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
 
+NOC_RECORDS := obj/common/noc/flit.o obj/common/noc/coherence.o obj/common/noc/protection.o \
+               obj/common/noc/payload.o
+NIU_MODEL := $(NOC_RECORDS) obj/noc/bridge.o obj/noc/transmitter.o obj/noc/receiver.o \
+             obj/noc/device.o obj/noc/traffic.o
+NIU_CHECK := obj/tests/noc/protection.o obj/tests/noc/bridge.o obj/tests/noc/niu.o
+NIU_INCLUDES := $(foreach d,enc dec coh tx rx pipe,-isystem obj/$(d))
+
+obj/enc/verilated.o obj/enc/verilated_threads.o: obj/enc/VEnc__ALL.a
+	$(MAKE) -C $(@D) -f VEnc.mk OBJCACHE= $(@F)
+
+$(NIU_CHECK): obj/tests/noc/%.o: $(TEST)/noc/%.cpp $(NIU_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(NIU_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/niu_rtl: $(NIU_CHECK) $(NIU_MODEL) $(NIU_ARCHIVES) obj/enc/verilated.o obj/enc/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/niu_native: obj/tests/noc/native.o $(NIU_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+.PHONY: run-niu
+all: obj/niu_native obj/niu_rtl
+run-niu: obj/niu_native obj/niu_rtl
+	./obj/niu_native
+	./obj/niu_rtl
+
 clean:
 	rm -rf obj
 
--include $(wildcard obj/common/*.d obj/hbm/*.d obj/guard/*.d obj/axi/*.d obj/tests/*/*.d obj/*/check.d)
+-include $(wildcard obj/common/*.d obj/common/noc/*.d obj/tests/*/*.d obj/*/check.d)
+-include $(wildcard obj/hbm/*.d obj/guard/*.d obj/axi/*.d obj/noc/*.d)
