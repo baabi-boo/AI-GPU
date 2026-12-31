@@ -2969,3 +2969,153 @@ python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_training
 python3 "$SRC/tests/compiler/test_training_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/compiler/test_training_factor_simx.py" --runtime "$SIM_BUILD"
 ```
+
+
+## Projection adapters
+
+`aigpu_cc.adapters` rewrites eligible TensorIR operations into ordinary
+TensorIR. A target is one named right-hand matrix of a floating
+`matmul` or an OIHW filter of `conv2d`. An input or embedded weight
+can be shared across several projections when the use, orientation
+and group count are consistent. The target becomes a frozen value.
+Other source arguments, including any unrelated parameters, remain
+explicit. `discover` lists eligible targets and their maximum ranks.
+Use a fresh directory with the compiler and SDK on `PYTHONPATH`.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from aigpu_cc import Builder, Tensor, training as tr
+from aigpu_cc.frontend import write_checkpoint
+from aigpu_cc.ir import dumps
+
+b = Builder("project")
+w = b.constant("head.weight", Tensor.from_array([[0., 0.], [0., 0.]], dtype="fp16"))
+x = b.input("x", (2, 2), "fp16")
+target = b.input("target", (2, 2))
+y = b.op("matmul", x, w, transpose_b=True, name="projection")
+loss = tr.regression(b, y, target, name="loss")
+Path("model.json").write_bytes(dumps(b.finish(y, loss)))
+write_checkpoint("batch", {
+    x: Tensor.from_array([[1., 0.], [0., 1.]], b.type(x)),
+    target: Tensor.from_array([[1., -1.], [-1., 1.]], b.type(target)),
+})
+PY
+python3 -m aigpu_cc.adapters discover model.json
+python3 -m aigpu_cc.adapters select model.json --rank 1 --precision base -o adapter.json
+python3 -m aigpu_cc.adapters init model.json --recipe adapter.json --seed 7 -o initial
+python3 -m aigpu_cc.adapters prepare initial --loss loss --method sgd --rate .25 \
+    --low-precision-products -o job
+python3 -m aigpu_cc.training run job/forward.json --recipe job/optimizer.json \
+    --target reference --state job/initial --batch batch --count 4 -o steps
+python3 -m aigpu_cc.adapters recover initial --optimizer job/optimizer.json \
+    --state steps/final -o trained
+python3 -m aigpu_cc.adapters audit trained --batch batch --atol .002 --deploy merged.json
+```
+
+`select` accepts repeated `--target NAME` and can initialize a common
+rank across the entire list. For different ranks, alpha values or
+modes, build `Recipe([Target(...), ...])` and write `recipe.dumps()`.
+When projection weights are still graph arguments, `--base` names a
+safetensors checkpoint containing exactly those targets. `init`
+chooses bounded fan-in uniform input factors and zero output factors.
+Its package includes source, recipe, selected external parameters and
+the factors. `status` reconstructs the typed plan from this data
+before accepting it. `emit` exports individual graph entry points or
+checkpoint components, while `pack` restores a native factor archive.
+
+### Execution and training semantics
+
+The internal matrix is output-major. Dense transposition is inferred
+from `transpose_b`. Convolution flattens channel and kernel dimensions
+per group, with independent A and B matrices and the same rank for
+each group. A maps input features to rank and B maps rank to output
+features. Scaling defaults to one. Supplying `alpha` sets the factor
+to `alpha/rank` or `alpha/sqrt(rank)` with rank stabilization.
+
+* `parallel` adds the scaled factor path after the original projection
+  and its bias, before activation. For convolution, A uses the
+  original stride, dilation, padding and groups. B is grouped 1x1.
+  With `precision="base"`, A, B and the intermediate activation
+  use the original operand dtype. The default is FP32.
+* `materialized` computes the updated weight once in the graph and
+  shares the rounded result across all uses. The sum of the base
+  and the scaled matrix update uses FP32.
+* `dora` additionally normalizes each updated row by its length,
+  bounded below by a positive floor, then applies a trainable
+  magnitude. Initial magnitudes are the original row lengths clamped
+  to that floor. The gradient includes the direction denominator.
+  Magnitudes may be signed, and rounding can affect even the
+  initial reconstruction.
+
+Only parallel paths accept dropout. The training graph has explicit
+boolean masks per site. Inverted dropout affects the factor branch
+alone. Use `batch --batch DATA --seed N --attempt I` to emit a
+training checkpoint for attempt I, starting at zero. Supply a
+separate batch to the training command per attempt to avoid mask
+reuse. `FineTune.batches` addresses draws by the state's attempt
+clock so a skipped update still consumes its mask. Inference omits
+dropout. `prepare --freeze-a` embeds input factors as constants before
+differentiation. Choose `--b-rate` for separate matrix schedules or
+`--magnitude-rate` for normalized layers. A full `--optimizer` recipe
+can target any nonempty subset of the factors. `recover` extracts
+accepted model parameters and restores the fixed factors. The
+complete optimizer state remains necessary to resume training.
+
+### Extraction and combination
+
+`fit` reads an exact `--tuned` checkpoint of full floating target
+weights. It computes reduced FP64 SVDs of the updates on the host.
+Repeated `--batch` checkpoints enable diagonal activation weighting.
+The compiler pools per-feature input squares across live tied sites
+of the original model. Each convolution output location contributes
+a receptive field, including zero padding. The square root of the
+mean has a positive floor. Weighting scales each matrix column by
+that value and reverses the scaling on the reconstructed right
+factor. This models diagonal second moments and ignores cross terms.
+
+`--byte-limit` enables bounded Pareto search for ranks from one up
+to each requested ceiling. The search minimizes the exact sum of
+the supplied binary64 squared residuals, breaking ties by fewer
+bytes and then the lexicographic rank vector. Exhausting a search
+limit fails. This objective concerns the truncated SVDs before
+factor storage conversion and direction normalization. `fit` also
+measures actual merged errors, including a worst-coordinate example
+in the source's logical indexing. Repeated singular values can
+yield different bases across LAPACK implementations. `FitBudget`
+bounds reduced factors, order, matrix count, elements and an SVD
+work proxy. Library workspace is separate.
+
+`mix` accepts repeated packages and coefficients for the same frozen
+source and selected weights. The additive forms concatenate factor
+blocks, with rank equal to the sum. Direction-normalized layers and
+oversized ranks require materialization. `--form blend` combines
+resolved updates relative to the shared base, writing a frozen
+graph. `--form compress` refits that combination to the first
+package's recipe. `NameMap` and the `export` and `import` commands
+handle conventional linear or convolution safetensors using explicit
+keys. External checkpoints require `--foreign` when they lack this
+compiler's provenance. The user supplies the corresponding base,
+scale and orientation through the source and recipe.
+
+### Deployment checks
+
+An expanded projection and a merged projection can round differently.
+`emit --member merged` gives an unchecked host materialization.
+`audit` measures expanded versus merged outputs on explicit finite
+host examples. `run` compiles three RV64 modules, uses the actual
+device materialization in the deployed graph and records each launch.
+`verify` rechecks the three recordings against the source graphs
+without rerunning the device. Supply `--run` and `--run-sha256`
+and repeat the original inputs and tolerances. `--oracle-atol` and
+`--oracle-rtol` govern the individual interpreter comparisons.
+`--atol` and `--rtol` govern model drift. A failed drift gate returns
+status 3 and leaves `--deploy` unpublished. A passing gate applies
+only to the measured examples. The opt-in test covers two native
+optimizer updates, deployment, and replay with dense WMMA.
+
+```sh
+cd "$APP_BUILD"
+python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_adapters*.py'
+python3 "$SRC/tests/compiler/test_adapters_simx.py" --runtime "$SIM_BUILD"
+```
