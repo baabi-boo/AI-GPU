@@ -448,6 +448,31 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(stream[-1]["parallel"]["communication"]["operations"], stats["operations"])
         self.assertEqual([token for part in stream for token in part["tokens"]], expected["tokens"])
 
+    def test_beam_command(self):
+        import os
+        import subprocess
+        import sys
+
+        def run(*extra):
+            argv = [sys.executable, "-B", "-W", "error", "-m", "aigpu_serve", "beam", self.root,
+                    "--prompt", "pick", "--byte-offset", "3", "--guided-regex", "(tea|cup|kettle)",
+                    "--width", "4", "--results", "3", "--max-tokens", "8", "--stream",
+                    "--decode-batch", "2", "--prefill-chunk", "3", "--audit", *extra]
+            result = subprocess.run(argv, capture_output=True, check=True, timeout=45)
+            return [json.loads(line) for line in result.stdout.splitlines()]
+
+        *host, reference = run()
+        *mesh, final = run("--tensor-parallel", "2", "--expert-parallel", "2",
+                           "--pipeline-parallel", "2", "--ccl-library", os.environ["AIGPU_CCL_LIBRARY"],
+                           "--verify-ccl", "--microbatches", "2")
+        self.assertEqual(host, mesh)
+        self.assertEqual(final["usage"], reference["usage"])
+        self.assertGreater(final["model_counters"]["communication"]["operations"]["all_to_all"], 0)
+        self.assertEqual({p["text"] for p in final["choices"]}, {"tea", "cup", "kettle"})
+        for path, expected in zip(final["choices"], reference["choices"], strict=True):
+            self.assertEqual(path["tokens"], expected["tokens"])
+            self.assertAlmostEqual(path["score"], expected["score"], delta=3.e-6)
+
     def test_early_limits(self):
         from aigpu_serve.deployment import Deployment, LocalCheckpoint, TextOptions
         app = Deployment(LocalCheckpoint(self.root), parallel=replace(self.settings, rank_resident_bytes=16),

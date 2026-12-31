@@ -54,6 +54,62 @@ generation defaults to greedy sampling. A streamed CLI response uses
 one complete JSON value per line, including final usage, without SSE
 framing. Raw generated scores correspond to visible tokens only.
 
+## Ranked generation
+
+Use `beam` to [rank possible continuations](b2_serving_beam.md) of a
+single prompt. Raw IDs, text and chat use the same input flags as
+`generate`. Search defaults to a width of four, one returned path,
+unit temperature and a unit length penalty. The command is deterministic.
+`--stop-ids` adds single-token stops. Use token IDs for termination.
+There is no string stop matcher or random seed in beam mode.
+
+```sh
+python3 -m aigpu_serve beam "$MODEL" --ids 1,5,3 --max-tokens 8 \
+  --width 4 --results 3 --length-penalty 0.7 --logprobs 2 --stream
+```
+
+Each `delta` lists the new stable token IDs of the best answer. A text
+or chat request also includes the newly decoded `text`, which can be
+empty while the tokenizer buffers a partial character. The last
+`result` contains the full ranking, including the complete winning
+answer. Concatenate only the deltas when displaying a stream. Discard
+unfinished streams if the process fails.
+
+The `tokens` and `text` fields omit stop markers. Each item's `parents`,
+`scored_tokens`, cumulative `logprob`, normalized `score` and optional
+`scores` cover the entire generated path, including `stop_tokens`.
+See `usage` for actual model calls, pages, forks and candidates and
+`reservation` for the preflight memory budget. `--decode-batch` can
+reduce the size of individual forwards without changing beam width.
+`--score-bytes` and `--history-items` limit search scratch and logical
+history. `--kv-budget` limits the private arena. Temperature zero uses
+untempered log probabilities and requires default probability filters.
+
+`beam-batch` keeps a decoder and its text constraints open while reading
+one text or chat request per JSON line. A row may include a `search`
+object with `width`, `results`, `length_penalty` and `stopping`.
+Width and result count cannot exceed the command-line values. Supply
+one prompt per row and leave `n` at one. Use `--template` if any row
+contains messages. The following example assumes a byte model with
+the first byte at vocabulary position 3.
+
+```sh
+cat > questions.jsonl <<'JSONL'
+{"prompt":"Select a colour","guided_choice":["red","blue"],"search":{"width":2}}
+{"prompt":"Ready?","guided_json":{"type":"boolean"},"stream":true}
+JSONL
+python3 -m aigpu_serve beam-batch "$MODEL" questions.jsonl \
+  --byte-offset 3 --width 4 --results 2 --max-rows 2
+```
+
+Request rows carry the original one-based line number. Every result
+includes usage. Omit `stream_options` and `seed`. A final summary
+aggregates successful work and peak page count. With `--keep-going` a
+request error produces an error record and a nonzero final status.
+Invalid JSON framing or an internal execution error stops the file.
+There is no cross-row KV reuse. The optional collective or expert
+`model_counters` cover the lifetime of the loaded model.
+
 ## Budgets and speculative decoding
 
 ```sh

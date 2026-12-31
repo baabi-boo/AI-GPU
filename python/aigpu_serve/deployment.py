@@ -350,15 +350,22 @@ class Deployment:
             yield engine
 
     @contextmanager
-    def runtime(self):
-        """Open one engine together with the matching optional adapter catalog."""
+    def decoder(self):
+        """Open a decoder and its matching catalog without allocating a KV arena."""
         with ExitStack() as stack:
             factory = self._make_decoder if self.parallel is not None else None
             model = stack.enter_context(self.checkpoint.open(factory=factory))
-            cap = self.capacity(model.config)
             models = None
             if self.adapter_manifest is not None:
                 models = stack.enter_context(LocalModels(self.adapter_manifest, self.name, model.config))
+            yield model, models
+
+    @contextmanager
+    def runtime(self):
+        """Open one engine together with the matching optional adapter catalog."""
+        with ExitStack() as stack:
+            model, models = stack.enter_context(self.decoder())
+            cap = self.capacity(model.config)
             draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
             engine = stack.enter_context(model.engine(
                 pages=cap.pages, prefix_pages=self.cache.prefix_pages, limits=self.scheduler,

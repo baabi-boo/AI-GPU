@@ -52,6 +52,16 @@ def build_parser():
     options.add_input(generate, messages=True)
     options.add_sampling(generate)
     generate.add_argument("--variant", help="select a public model ID from --adapter-manifest")
+    from .beam.command import add_search, run_corpus
+    beam = add("beam", "Rank continuations with shared KV pages", _beam, chat=True)
+    options.add_input(beam, messages=True)
+    options.add_sampling(beam, beam=True)
+    beam.add_argument("--variant", help="select a public model ID from --adapter-manifest")
+    add_search(beam)
+    corpus = add("beam-batch", "Rank one prompt at a time from a local JSONL file", run_corpus, chat=True)
+    add_search(corpus)
+    options.add_jsonl(corpus)
+    corpus.add_argument("--keep-going", action="store_true", help="continue after a request error")
     score = add("score", "Score a document, optionally with a context prefix", _score)
     options.add_input(score)
     options.add_evaluation(score, ranking=False)
@@ -129,21 +139,25 @@ def _raw(args):
     check(args.byte_offset is None and args.tokenizer is None, "raw IDs bypass tokenizer options")
 
 
-def _raw_generate(args, app):
+def _raw_request(args, model, models):
     _raw(args)
-    check(args.name is None and args.batch_delay is None and args.max_requests is None,
-          "raw generation bypasses --name, --max-requests and --batch-delay")
     check(not args.guided_choice and args.guided_regex is None and args.json_schema is None and not args.stop,
           "text options require --prompt or --messages")
+    eos = tuple(dict.fromkeys((*model.config.eos, *(args.stop_ids or ()))))
+    filters = Filters(temperature=args.temperature, top_k=args.top_k, top_p=args.top_p, min_p=args.min_p)
+    sampling = Sampling(
+        min_tokens=args.min_tokens, max_tokens=args.max_tokens, seed=args.seed, filters=filters,
+        eos=eos, no_repeat_ngram=args.no_repeat_ngram_size,
+        repetition_penalty=args.repetition_penalty, top_logprobs=args.logprobs or 0)
+    selection = models.resolve(args.variant) if args.variant is not None else None
+    return Request("generate", args.ids, sampling, timeout=args.timeout, adapter=selection)
+
+
+def _raw_generate(args, app):
+    check(args.name is None and args.batch_delay is None and args.max_requests is None,
+          "raw generation bypasses --name, --max-requests and --batch-delay")
     with app.runtime() as (engine, models):
-        eos = tuple(dict.fromkeys((*engine.model.config.eos, *(args.stop_ids or ()))))
-        filters = Filters(temperature=args.temperature, top_k=args.top_k, top_p=args.top_p, min_p=args.min_p)
-        sampling = Sampling(
-            min_tokens=args.min_tokens, max_tokens=args.max_tokens, seed=args.seed, filters=filters,
-            eos=eos, no_repeat_ngram=args.no_repeat_ngram_size,
-            repetition_penalty=args.repetition_penalty, top_logprobs=args.logprobs or 0)
-        selection = models.resolve(args.variant) if args.variant is not None else None
-        job = Request("generate", args.ids, sampling, timeout=args.timeout, adapter=selection)
+        job = _raw_request(args, engine.model, models)
         if args.stream:
             engine.submit(job)
             for event in engine.stream():
@@ -193,6 +207,21 @@ def _generation_request(args, name):
         if args.logprobs is not None:
             body["logprobs"] = args.logprobs
     return body, chat
+
+
+def _beam(args, target):
+    from .beam.command import command
+    _input_options(args)
+    check(args.variant is None or args.adapter_manifest is not None, "--variant requires --adapter-manifest")
+    name = args.name if args.variant is None else args.variant
+    with command(args, target, raw=args.ids is not None) as runner:
+        if args.ids is not None:
+            job = _raw_request(args, runner.model, runner.models)
+            result = runner.run(job, name, logprobs=args.logprobs is not None, stream=args.stream)
+        else:
+            body, _ = _generation_request(args, name)
+            result = runner.complete(body)
+        emit(result)
 
 
 def _generate(args, target):

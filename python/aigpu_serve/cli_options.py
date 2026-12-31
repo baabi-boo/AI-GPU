@@ -112,6 +112,10 @@ def add_engine(parser):
     draft.add_argument("--draft-kv-budget", type=size)
     draft.add_argument("--draft-prefix-pages", type=int)
     draft.add_argument("--draft-seed", type=int)
+    add_parallel(parser)
+
+
+def add_parallel(parser):
     group = parser.add_argument_group("logical model parallelism with the host B2 collective library")
     group.add_argument("--tensor-parallel", type=int, help="tensor lanes per expert owner")
     group.add_argument("--expert-parallel", type=int, help="expert owners per pipeline stage")
@@ -135,12 +139,15 @@ def add_input(parser, *, messages=False):
         source.add_argument("--messages", type=Path, help="JSON file containing a messages array in an object")
 
 
-def add_sampling(parser):
+def add_sampling(parser, *, beam=False):
     sampling = parser.add_argument_group("generation")
     sampling.add_argument("--max-tokens", type=int, default=16)
     sampling.add_argument("--min-tokens", type=int, default=0)
-    sampling.add_argument("--temperature", type=float, default=0.)
-    sampling.add_argument("--seed", type=int, default=0)
+    sampling.add_argument("--temperature", type=float, default=1. if beam else 0.)
+    if beam:
+        parser.set_defaults(seed=0, stop=None)
+    else:
+        sampling.add_argument("--seed", type=int, default=0)
     sampling.add_argument("--top-k", type=int, default=0)
     sampling.add_argument("--top-p", type=float, default=1.)
     sampling.add_argument("--min-p", type=float, default=0.)
@@ -148,7 +155,8 @@ def add_sampling(parser):
     sampling.add_argument("--repetition-penalty", type=float, default=1.)
     sampling.add_argument("--no-repeat-ngram-size", type=int, default=0)
     sampling.add_argument("--stop-ids", type=token_list, help="comma-separated single-token stops")
-    sampling.add_argument("--stop", action="append", help="decoded stop string, repeatable")
+    if not beam:
+        sampling.add_argument("--stop", action="append", help="decoded stop string, repeatable")
     sampling.add_argument("--guided-choice", action="append", help="allowed completion string, repeatable")
     sampling.add_argument("--guided-regex", help="full-match pattern constraining the generated text")
     sampling.add_argument("--json-schema", type=Path, help="local JSON schema for structured output")
@@ -221,7 +229,7 @@ def text_options(args):
                        args.bos, getattr(args, "system", None))
 
 
-def _parallel(args):
+def parallel_options(args):
     mesh_options = _given(args, {"tensor_parallel": "tensor", "expert_parallel": "expert",
                                  "pipeline_parallel": "pipeline"})
     config = _given(args, {"stage_lengths": "stage_lengths", "microbatches": "microbatches",
@@ -253,7 +261,8 @@ def deployment(args, target):
     else:
         check(not extra, "draft options require --draft")
     name = args.name if args.name is not None else "aigpu"
-    return Deployment(target, name=name, cache=cache, scheduler=limits, dispatch=dispatch, parallel=_parallel(args),
+    return Deployment(target, name=name, cache=cache, scheduler=limits, dispatch=dispatch,
+                      parallel=parallel_options(args),
                       api=ApiLimits(timeout=args.timeout), text=text_options(args), draft=draft, audit=args.audit,
                       adapter_manifest=args.adapter_manifest)
 
