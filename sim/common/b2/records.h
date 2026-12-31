@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace vortex::b2 {
 
@@ -25,6 +26,8 @@ public:
   bool next();
   std::string_view field();
   void finish();
+  std::vector<uint8_t> payload();
+  std::vector<uint8_t> mask(size_t size);
 
   template <typename T>
   T number() {

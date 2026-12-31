@@ -23,13 +23,28 @@ GUARD_RTL := $(RTL)/hbm3e/VX_hbm3e_beat_guard.sv
 STACK_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_top.sv $(GUARD_RTL) $(HBM_RTL)
 PORT_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_scrub_port.sv
 PATROL_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv $(PORT_RTL)
+AXI_CORE := obj/common/axi.o obj/axi/bridge.o obj/axi/window.o obj/axi/coordinator.o \
+            obj/axi/drain.o obj/axi/pair.o obj/axi/device.o $(GUARD_CORE) $(HBM_MODEL)
+AXI_MODEL := obj/axi/program.o obj/axi/runner.o obj/axi/ledger.o obj/axi/trace.o $(AXI_CORE)
+AXI_RTL := $(RTL)/hbm3e/VX_hbm3e_axi.sv
+CFG_RTL := $(RTL)/hbm3e/VX_hbm3e_axi_window_pair_cfg.sv
+WINDOW_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_window_port.sv
+DRAIN_RTL := $(RTL)/hbm3e/VX_hbm3e_axi_guarded_window_drain.sv \
+             $(RTL)/hbm3e/VX_hbm3e_axi_guarded.sv $(AXI_RTL) $(WINDOW_RTL)
+PAIR_RTL := $(RTL)/hbm3e/VX_hbm3e_axi_window_pair_top.sv $(CFG_RTL) $(DRAIN_RTL) $(STACK_RTL)
 HBM_SMALL := -GCHANNELS=1 -GBANKS=4 -GGROUPS=2 -GSLOTS=3 -GTOKEN_GENERATION_BITS=2 \
              -GT_REFI=91 -GAGE_LIMIT=5 -GT_RCD=2 -GT_RAS=5 -GT_RP=3 -GT_FAW=13 \
              -GT_RRD_S=1 -GT_RRD_L=3 -GT_CCD_S=1 -GT_CCD_L=2 -GT_RFC_PB=9
 
-.PHONY: all run rtl-hbm run-hbm run-guard clean FORCE
-all: obj/hbm_replay obj/hbm_native obj/hbm_rtl obj/hbm_small_rtl obj/guard_replay obj/guard_native obj/guard_rtl
-run: run-hbm run-guard
+.PHONY: all run rtl-hbm run-hbm run-guard run-axi clean FORCE
+all: obj/hbm_replay obj/hbm_native obj/hbm_rtl obj/hbm_small_rtl obj/guard_replay obj/guard_native \
+     obj/guard_rtl obj/axi_replay obj/axi_native obj/axi_rtl
+run: run-hbm run-guard run-axi
+
+run-axi: obj/axi_replay obj/axi_native obj/axi_rtl
+	python3 $(TEST)/axi/replay.py ./obj/axi_replay
+	./obj/axi_native
+	./obj/axi_rtl
 
 run-hbm: obj/hbm_replay obj/hbm_native rtl-hbm
 	python3 $(TEST)/hbm/replay.py ./obj/hbm_replay
@@ -106,7 +121,25 @@ obj/patrol/VPatrol__ALL.a: $(PATROL_RTL)
 GUARD_ARCHIVES := obj/beat/VGuard__ALL.a obj/guarded/VGuarded__ALL.a \
                   obj/port/VScrub__ALL.a obj/patrol/VPatrol__ALL.a
 
-$(GUARD_ARCHIVES): Makefile obj/flags
+obj/bridge/VBridge__ALL.a: NAME := VBridge
+obj/bridge/VBridge__ALL.a: TOP := VX_hbm3e_axi
+obj/bridge/VBridge__ALL.a: $(AXI_RTL)
+obj/cfg/VCfg__ALL.a: NAME := VCfg
+obj/cfg/VCfg__ALL.a: TOP := VX_hbm3e_axi_window_pair_cfg
+obj/cfg/VCfg__ALL.a: $(CFG_RTL)
+obj/window/VWindow__ALL.a: NAME := VWindow
+obj/window/VWindow__ALL.a: TOP := VX_hbm3e_guarded_window_port
+obj/window/VWindow__ALL.a: $(WINDOW_RTL)
+obj/drain/VDrain__ALL.a: NAME := VDrain
+obj/drain/VDrain__ALL.a: TOP := VX_hbm3e_axi_guarded_window_drain
+obj/drain/VDrain__ALL.a: $(DRAIN_RTL)
+obj/pair/VPair__ALL.a: NAME := VPair
+obj/pair/VPair__ALL.a: TOP := VX_hbm3e_axi_window_pair_top
+obj/pair/VPair__ALL.a: $(PAIR_RTL)
+AXI_ARCHIVES := obj/bridge/VBridge__ALL.a obj/cfg/VCfg__ALL.a obj/window/VWindow__ALL.a \
+                obj/drain/VDrain__ALL.a obj/pair/VPair__ALL.a
+
+$(GUARD_ARCHIVES) $(AXI_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --assert -DASSERTIONS --top-module $(TOP) --prefix $(NAME) \
 	  --Mdir $(@D) $(PARAMS) $(filter %.sv,$^)
@@ -127,7 +160,25 @@ obj/guard_rtl: $(GUARD_CHECK) $(GUARD_MODEL) $(GUARD_ARCHIVES) obj/beat/verilate
 obj/guard_native: obj/tests/guard/native.o $(GUARD_MODEL)
 	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
 
+obj/pair/verilated.o obj/pair/verilated_threads.o: obj/pair/VPair__ALL.a
+	$(MAKE) -C $(@D) -f VPair.mk OBJCACHE= $(@F)
+
+AXI_CHECK := obj/tests/axi/rtl.o obj/tests/axi/management.o obj/tests/axi/system.o
+AXI_INCLUDES := $(foreach d,bridge cfg window drain pair,-isystem obj/$(d))
+$(AXI_CHECK): obj/tests/axi/%.o: $(TEST)/axi/%.cpp $(AXI_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(AXI_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/axi_replay: obj/axi/replay.o $(REPLAY) $(AXI_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/axi_rtl: $(AXI_CHECK) $(AXI_MODEL) $(AXI_ARCHIVES) obj/pair/verilated.o obj/pair/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/axi_native: obj/tests/axi/native.o $(AXI_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
 clean:
 	rm -rf obj
 
--include $(wildcard obj/common/*.d obj/hbm/*.d obj/guard/*.d obj/tests/*/*.d obj/*/check.d)
+-include $(wildcard obj/common/*.d obj/hbm/*.d obj/guard/*.d obj/axi/*.d obj/tests/*/*.d obj/*/check.d)

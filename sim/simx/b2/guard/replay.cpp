@@ -11,39 +11,6 @@ namespace {
 using namespace vortex::b2;
 using namespace vortex::b2::hbm;
 
-Bytes payload(Records& fields) {
-  auto text = fields.field();
-  if (text.size() % 2) {
-    fields.fail("partial write byte");
-  }
-  Bytes data(text.size() / 2);
-  for (auto& byte : data) {
-    const char* first = text.data();
-    auto result = std::from_chars(first, first + 2, byte, 16);
-    if (result.ec != std::errc{} || result.ptr != first + 2) {
-      fields.fail("invalid write byte");
-    }
-    text.remove_prefix(2);
-  }
-  return data;
-}
-
-Bytes enable(Records& fields, size_t size) {
-  auto text = fields.field();
-  if (text.size() != size) {
-    fields.fail("one enable digit required per write byte");
-  }
-  Bytes mask;
-  mask.reserve(size);
-  for (auto digit : text) {
-    if (digit != '0' && digit != '1') {
-      fields.fail("invalid enable digit");
-    }
-    mask.push_back(digit == '1');
-  }
-  return mask;
-}
-
 class Workload {
 public:
   explicit Workload(std::istream& input)
@@ -137,10 +104,10 @@ private:
         request.bytes = fields.number<uint64_t>();
       } else if (name == "write" || name == "masked") {
         request.kind = Kind::write;
-        request.data = payload(fields);
+        request.data = fields.payload();
         request.bytes = request.data.size();
         if (name == "masked") {
-          request.enable = enable(fields, request.bytes);
+          request.enable = fields.mask(request.bytes);
         }
       } else {
         fields.fail("unknown guarded command");

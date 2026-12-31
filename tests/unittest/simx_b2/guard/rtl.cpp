@@ -11,7 +11,8 @@ namespace {
 using namespace pair;
 
 Access random_access(check::Random& random) {
-  uint64_t strobe = (uint64_t{random.next()} << 32) | random.next();
+  uint64_t strobe = uint64_t{random.next()} << 32;
+  strobe |= random.next();
   switch (random.next() % 4) {
   case 0:
     strobe = 0;
@@ -113,43 +114,11 @@ void guard_only() {
 void compare(VGuarded& dut, const GuardSample& sample) {
   ++check::cycle;
   clients(dut, sample.clients);
-  dut.phy_cmd_ready = 0;
-  dut.phy_cpl_valid = 0;
-  dut.phy_cpl_error = 0;
-  for (uint32_t c = 0; c < 2; ++c) {
-    const auto& input = sample.native.channels.at(c).input;
-    if (input.ready) {
-      dut.phy_cmd_ready |= 1u << c;
-    }
-    if (input.completion) {
-      auto& record = *input.completion;
-      dut.phy_cpl_valid |= 1u << c;
-      dut.phy_cpl_error |= unsigned(record.error) << c;
-      dut.phy_cpl_token[c] = record.token;
-      check::write(dut.phy_cpl_rcode[c], record.payload);
-    }
-  }
-  dut.eval();
+  physical(dut, sample.native);
   REQUIRE(dut.req_ready == (sample.admission ? (1u << *sample.admission) : 0));
   REQUIRE(bool(dut.guard_protocol_fault) == sample.fault);
   for (uint32_t c = 0; c < 3; ++c) {
     client_result(dut, c, sample.results.at(c));
-  }
-  for (uint32_t c = 0; c < 2; ++c) {
-    const auto& signals = sample.native.channels[c];
-    REQUIRE(bit(dut.refresh_overdue, c) == signals.overdue);
-    REQUIRE(bit(dut.phy_protocol_fault, c) == signals.protocol_fault);
-    REQUIRE(bit(dut.phy_cpl_ready, c));
-    auto& cmd = signals.command;
-    REQUIRE(bit(dut.phy_cmd_valid, c) == cmd.has_value());
-    if (cmd) {
-      REQUIRE(dut.phy_cmd_op[c] == static_cast<unsigned>(cmd->op));
-      REQUIRE(dut.phy_cmd_token[c] == cmd->token);
-      REQUIRE(dut.phy_cmd_bank[c] == cmd->location.bank);
-      REQUIRE(dut.phy_cmd_col[c] == cmd->location.column);
-      REQUIRE(dut.phy_cmd_row[c] == cmd->location.row);
-      REQUIRE(check::read<Codeword>(dut.phy_cmd_wcode[c]) == cmd->payload);
-    }
   }
   edge(dut);
 }

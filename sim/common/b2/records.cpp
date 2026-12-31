@@ -56,6 +56,39 @@ std::string_view Records::field() {
   return token;
 }
 
+std::vector<uint8_t> Records::payload() {
+  auto text = field();
+  if (text.size() % 2) {
+    fail("partial write byte");
+  }
+  std::vector<uint8_t> data(text.size() / 2);
+  for (auto& byte : data) {
+    const char* first = text.data();
+    auto result = std::from_chars(first, first + 2, byte, 16);
+    if (result.ec != std::errc{} || result.ptr != first + 2) {
+      fail("invalid write byte");
+    }
+    text.remove_prefix(2);
+  }
+  return data;
+}
+
+std::vector<uint8_t> Records::mask(size_t size) {
+  auto text = field();
+  if (text.size() != size) {
+    fail("one enable digit required per write byte");
+  }
+  std::vector<uint8_t> mask;
+  mask.reserve(size);
+  for (auto digit : text) {
+    if (digit != '0' && digit != '1') {
+      fail("invalid enable digit");
+    }
+    mask.push_back(digit == '1');
+  }
+  return mask;
+}
+
 void Records::finish() {
   skip();
   if (!remaining_.empty()) {
