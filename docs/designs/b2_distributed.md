@@ -963,3 +963,139 @@ separately.
 PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
   python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/embedding" -v
 ```
+
+## Sparse training on table owners
+
+`aigpu_ccl.sparse.Optimizer` combines the lookup and transpose above
+with a row update on the same owners. Use it with the distributed
+CCL library and the managed software board. Each rank holds a sealed
+local model for lookups, FP32 masters and optimizer slots, and two
+uint64 vectors. `visits` counts the successful updates of each row.
+`last` gives the one-based global update number at which that row
+was last updated. Both start at zero. Rank zero also holds the small
+policy and step record. During training the complete table never
+needs to be gathered on a worker.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+
+import aigpu_ccl as c
+import aigpu_ccl.embedding as e
+import aigpu_ccl.sparse as s
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+table = e.Table.split((2, 2), 3, dtype="float16")
+plan = s.Optimizer(table, s.Policy(s.SGD(), rate=.25), padding=0)
+
+
+def worker(session):
+    with session, c.Group(session) as group:
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            local = table.local(group.rank)
+            data = {table.name: np.zeros((2, 3), dtype="f2")}
+            with local.upload(lease, data) as source:
+                history = plan.initialize(group, source, lease)
+            with history:
+                ids = np.array([0, 1, 3, 3])
+                lookup = plan.lookup(group, history.state, ids)
+                seed = np.ones_like(lookup.output)
+                with plan.step(group, history.state, lookup, seed, lease) as trained:
+                    assert trained.observation.touched == 2
+                    assert trained.observation.occurrences == 6
+                    return trained.state.inspect()["master"]
+
+
+with ThreadPoolExecutor(2) as workers:
+    left, right = workers.map(worker, c.Session.local(2, epoch=56))
+    np.testing.assert_array_equal(left[1], [-.5] * 3)
+    np.testing.assert_array_equal(right[1], [-1.] * 3)
+```
+
+### Update semantics
+
+Use a matching lookup and prior state on all ranks. The tape carries
+a content identity covering the policy, placement, step and owner
+histories. A collective compares the history, the original group,
+and the original lookup sequence before using each upstream. These
+checks assume trusted peers, immutable internal fields and ordinary
+use of the public API.
+
+For `step_many`, supply one to 64 ordered pairs of a lookup or its
+tape and a local upstream. All must refer to the same state. Each
+lookup may have its own pooling, sample weights and scaling. Sum or
+average their FP32 sparse gradients in the supplied order. Average
+is the default, with absent rows contributing zero. The sample
+weight derivatives in the result correspond directly to the seeds
+before optimizer-specific scaling. All nonpadding IDs participating
+in any of the lookups are active, including repeated IDs that cancel.
+Clip the combined gradient by its global Euclidean norm before
+adding any regularizer. Apply exactly one update per active row.
+
+* SGD uses the first visit of each row to initialize its velocity.
+  Choose coupled or decoupled decay. Nesterov requires momentum.
+* AdamW corrects its moments using row visits, with an optional
+  uncorrected running second-moment maximum. Lion uses the sign of
+  the first momentum blend and stores the second blend.
+* AdaGrad adds the squared gradient to a per-coordinate accumulator
+  or its mean across features to one scalar per row. Divide by the
+  square root of the accumulated value plus epsilon. AdaGrad, Lion
+  and AdamW use decoupled weight decay.
+* FTRL-Proximal starts from a zero model and uses a fixed positive
+  learning rate, positive beta and its own L1 and L2 penalties.
+  It accumulates squared gradients and subtracts the weight times
+  the change in the square root divided by the learning rate from
+  the running sum of gradients. Soft-threshold this linear term at
+  L1, negate and divide by `(beta + sqrt(accumulator))/rate + L2`.
+
+The global successful step indexes the optional training schedule.
+After the update, an optional per-row norm limit projects the new
+master before FP32 rounding. FTRL excludes projection and scheduling.
+Owner arithmetic uses binary64 working values and rounds moments to
+FP32 before using them in the update. Retain the master independently
+of any subsequent rounding to the model type. No state changes for
+an inactive row, including its moments and weight decay.
+
+### Recovery and storage
+
+Global emptiness returns an `empty` step. An unrepresentable proposed
+moment, master or model returns a coordinated `skipped` step with all
+vetoing owners and their failed stages. Both outcomes retain the
+previous state, including its update number. A well-formed retry can
+reuse its tape. Nonfinite upstreams, transpose or combination overflow,
+stale history, allocation errors and protocol failures abort the
+session. No previous state is modified. Keep the previous result open
+until every participating rank reports success.
+
+Sparse traffic and arithmetic still require complete owner-local
+copies for publication. `storage(rank)` reports the host working
+charge and the two output allocations. Additional host charges apply
+for the tapes, their sparse gradients, sample derivatives and
+`proposal(touched)`. These logical array limits exclude Python object
+overhead and internal library buffers. `state.model()` returns an
+independently retained sealed shard. `state.inspect()` returns local
+copies of masters, histories and moments.
+
+Use `save` and `restore` with the managed checkpoint protocol above.
+The leader assembles a full portable checkpoint. Store the masters,
+slots and control record and regenerate the narrower model on load.
+Restoring may change the rank count and ownership map. It requires
+the original table name, precision, shape, padding and optimizer
+policy. Check finite fields, moment bounds, dormant rows, padding
+and consistency of the visit and step counters before publication.
+These checks cannot reconstruct all past gradients. Use a trusted
+store. Lost leader acknowledgement has the same publication
+semantics as other managed checkpoints.
+
+The test suite trains tied embeddings with row ownership split across
+three private processes, saves a checkpoint, resumes with two new
+processes under permuted ownership and compares all rows to a dense
+reference. Run it with the library paths from the preceding examples.
+
+```sh
+PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
+  python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/sparse" -v
+```
