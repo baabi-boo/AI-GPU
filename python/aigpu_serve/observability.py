@@ -120,6 +120,15 @@ def prometheus(snapshot, model):
     for key in ("page_pool", "prefix"):
         w.group(snapshot["cache"].get(key, {}), "cache_" + key + "_")
     w.group(snapshot["speculation"], "speculation_")
+    if "adapters" in snapshot:
+        data = snapshot["adapters"]
+        w.field("adapter_requests", data["requests"])
+        w.group(data["bank"], "adapter_bank_")
+        for name, count in data["work"].items():
+            if name == "workspace_peak":
+                w.field("adapter_workspace_peak_bytes", count)
+            else:
+                w.field("adapter_" + name + "_total", count, "counter")
     for name, record in sorted(snapshot["histograms"].items()):
         w.field(name + "_count", record["count"], "counter")
         w.field(name + "_sum", record["sum"], "counter")

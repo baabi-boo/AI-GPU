@@ -93,6 +93,7 @@ def add_engine(parser):
     api = ApiLimits()
     group = parser.add_argument_group("scheduler and KV allocation")
     group.add_argument("--name", help="public model ID, defaults to aigpu")
+    group.add_argument("--adapter-manifest", type=Path, help="local PEFT manifest with public model IDs")
     group.add_argument("--pages", type=int, help="request an exact KV page count")
     group.add_argument("--prefix-pages", type=int, default=0, help="limit retained prefix pages")
     group.add_argument("--kv-guard", type=size, default=0, help="reserve bytes from the KV budget")
@@ -251,7 +252,8 @@ def deployment(args, target):
         check(not extra, "draft options require --draft")
     name = args.name if args.name is not None else "aigpu"
     return Deployment(target, name=name, cache=cache, scheduler=limits, dispatch=dispatch, parallel=_parallel(args),
-                      api=ApiLimits(timeout=args.timeout), text=text_options(args), draft=draft, audit=args.audit)
+                      api=ApiLimits(timeout=args.timeout), text=text_options(args), draft=draft, audit=args.audit,
+                      adapter_manifest=args.adapter_manifest)
 
 
 def evaluation(args):

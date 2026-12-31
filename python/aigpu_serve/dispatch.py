@@ -9,6 +9,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 import threading
 import time
+import weakref
 
 from .engine import BackendFailure, DeadlineExceeded, Engine
 from .errors import (Closed, Conflict, NotFound, ResourceLimit, ServingError, boolean,
@@ -231,6 +232,10 @@ class Dispatcher:
         with self._condition:
             return self._ready and not self._closing
 
+    def serves_adapters(self, bank):
+        """Compare catalog identity without extending the worker's ownership."""
+        return bank is not None and self._bank is not None and self._bank() is bank
+
     def _ensure(self):
         if self._failure:
             raise _detached(self._failure)
@@ -417,6 +422,8 @@ class Dispatcher:
         with self._condition:
             self.vocab = engine.vocab
             self.context = engine.context
+            bank = engine.adapter_bank
+            self._bank = weakref.ref(bank) if bank is not None else None
             self._geometry = engine.cache.geometry
             self._pages = engine.scheduler.capacity
             self._max_batch = engine.limits.max_batch

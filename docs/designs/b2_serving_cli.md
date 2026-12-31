@@ -129,6 +129,10 @@ record excluding its line ending.
 
 ## Native attention and serving
 
+The optional [adapter manifest](b2_serving_manifest.md) applies to
+`plan`, `generate`, `batch` and `serve`. Use `--variant` in `generate`
+or the request's `model` field in the batch and HTTP interfaces.
+
 Use only trusted, matched local shared libraries and device images.
 Reconfigure before building the native code. For expanded KV see
 [RV64 attention](b2_serving.md#rv64-attention-inside-the-decoder).

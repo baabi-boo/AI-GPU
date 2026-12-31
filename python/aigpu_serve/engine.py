@@ -96,6 +96,11 @@ class Engine:
         return len(self._live)
 
     @property
+    def adapter_bank(self):
+        """The borrowed catalog used for version checks during admission."""
+        return None if self._adapters is None else self._adapters.bank
+
+    @property
     def names(self):
         return tuple(self._live)
 

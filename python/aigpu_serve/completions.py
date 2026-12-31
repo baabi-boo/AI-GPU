@@ -195,6 +195,8 @@ class Completions:
               "expected an endpoint and dispatcher")
         check(endpoint.codec.vocab == dispatcher.vocab and endpoint.context <= dispatcher.context,
               "model and endpoint dimensions disagree", InvalidModel)
+        check(endpoint.models is None or dispatcher.serves_adapters(endpoint.models.bank),
+              "endpoint and model worker must share the same adapter bank", InvalidModel)
         self.endpoint = endpoint
         self.dispatcher = dispatcher
 
@@ -202,6 +204,11 @@ class Completions:
         """Validate the request and reserve work immediately. Use as a context manager."""
         plan = self.endpoint.plan(body, chat=chat)
         return Exchange(self, plan)
+
+    def reload_adapters(self):
+        """Reload only the local manifest configured at deployment time."""
+        check(self.endpoint.models is not None, "no configured adapter manifest")
+        return self.endpoint.models.reload()
 
     def complete(self, body, *, chat=False):
         plan = self.endpoint.plan(body, chat=chat)

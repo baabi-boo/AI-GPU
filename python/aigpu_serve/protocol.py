@@ -9,6 +9,7 @@ import re
 import time
 from uuid import uuid4
 
+from .adapters.manifest import LocalModels, model_id
 from .chat import ChatTemplate
 from .decoding import TokenGraph
 from .distribution import Filters
@@ -163,18 +164,18 @@ _TEXT = _STANDARD | _EXTENSION | {"prompt", "echo"}
 
 
 class Endpoint:
-    """One configured model. Construct job groups without accessing the model thread."""
+    """Construct job groups for a base decoder and its installed adapter aliases."""
 
     def __init__(self, name, codec, context, *, chat=None, bos=False, limits=ApiLimits(),
-                 namespace="default", created=None):
+                 namespace="default", created=None, models=None):
         check(isinstance(codec, Tokenizer), "expected a tokenizer")
         check(isinstance(limits, ApiLimits), "invalid API limits")
         check(chat is None or isinstance(chat, ChatTemplate) and chat.tokenizer is codec,
               "chat template and tokenizer disagree", InvalidModel)
-        self.name = identifier(name, "model ID", limit=128)
-        check(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/-]*", self.name) and
-              all(part not in ("", ".", "..") for part in self.name.split("/")),
-              "invalid model ID")
+        self.name = model_id(name)
+        check(models is None or isinstance(models, LocalModels) and models.base == self.name,
+              "adapter catalog base mismatch", InvalidModel)
+        self.models = models
         self.namespace = identifier(namespace, "cache namespace")
         self.context = integer(context, "model context", 1, 1 << 24)
         self.codec = codec
@@ -185,16 +186,25 @@ class Endpoint:
         self.created = int(time.time()) if created is None else integer(created, "creation time")
         self._unusable = frozenset(codec.undefined) | codec.control
 
-    def describe(self):
-        return {"object": "model", "id": self.name, "created": self.created, "owned_by": "local",
+    def _description(self, name):
+        return {"object": "model", "id": name, "created": self.created, "owned_by": "local",
                 "max_model_len": self.context}
 
+    def describe(self, name=None):
+        name = self.name if name is None else name
+        self.require_model(name)
+        return self._description(name)
+
     def list_models(self):
-        return {"object": "list", "data": [self.describe()]}
+        names = self.models.names() if self.models is not None else (self.name,)
+        return {"object": "list", "data": [self._description(name) for name in names]}
 
     def require_model(self, value):
+        if self.models is not None:
+            return self.models.resolve(value)
         check(isinstance(value, str), "missing model ID")
         check(value == self.name, "unknown model", NotFound)
+        return None
 
     def _prompts(self, raw, chat, scores):
         if chat:
@@ -279,7 +289,7 @@ class Endpoint:
     def plan(self, body, *, chat=False):
         chat = boolean(chat, "chat")
         raw = _object(body, _CHAT if chat else _TEXT, "completion")
-        self.require_model(raw.get("model"))
+        adapter = self.require_model(raw.get("model"))
         if "user" in raw:
             text(raw["user"], "user", maximum=256)
         if "response_format" in raw:
@@ -313,6 +323,6 @@ class Endpoint:
             prompt = prompts[i // n]
             options = replace(sampling, seed=(sampling.seed + i) % (1 << 64)) if i else sampling
             jobs.append(Request(f"{label}-{i}", prompt.ids, options, namespace=self.namespace,
-                                priority=priority, timeout=timeout, grammar=grammar))
-        return Completion(label, int(time.time()), self.name, chat, stream, include,
+                                priority=priority, timeout=timeout, grammar=grammar, adapter=adapter))
+        return Completion(label, int(time.time()), raw["model"], chat, stream, include,
                           scores, prompts, n, tuple(jobs), stops, timeout)

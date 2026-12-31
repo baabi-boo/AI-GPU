@@ -160,8 +160,8 @@ class AdapterBank:
 
     def _require(self, name, version=None):
         current = self._names.get(name)
-        check(current is not None, f"unknown adapter {name}", NotFound)
-        check(version is None or version == current, f"stale adapter version for {name}", Conflict)
+        check(current is not None, "unknown adapter", NotFound)
+        check(version is None or version == current, "stale adapter version", Conflict)
         return self._entries[current]
 
     def get(self, name):

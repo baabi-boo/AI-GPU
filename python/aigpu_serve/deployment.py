@@ -7,6 +7,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from .adapters.manifest import LocalModels
 from .chat import ChatTemplate
 from .completions import Completions
 from .dispatch import Dispatcher, DispatchLimits
@@ -265,6 +266,7 @@ class Deployment:
     draft: DraftOptions | None = None
     audit: bool = False
     parallel: ParallelOptions | None = None
+    adapter_manifest: Path | None = None
 
     def __post_init__(self):
         for name, required in (("checkpoint", LocalCheckpoint), ("cache", CacheOptions),
@@ -275,6 +277,11 @@ class Deployment:
         check(self.parallel is None or isinstance(self.parallel, ParallelOptions), "invalid parallel plan")
         check(self.parallel is None or self.checkpoint.experts is None,
               "the parallel decoder owns its expert exchange")
+        if self.adapter_manifest is not None:
+            check(isinstance(self.adapter_manifest, (str, Path)), "expected a local adapter manifest")
+            object.__setattr__(self, "adapter_manifest", Path(self.adapter_manifest))
+            check(self.parallel is None and self.checkpoint.experts is None,
+                  "adapter routing requires the local decoder")
         if self.draft is not None:
             check(isinstance(self.draft, DraftOptions) and self.scheduler.speculation > 0,
                   "a draft checkpoint requires a positive proposal limit")
@@ -290,7 +297,7 @@ class Deployment:
               "insufficient budget for one decoder output", ResourceLimit)
         return self.cache.plan(geometry, size, self.scheduler.max_sequences)
 
-    def endpoint(self, config):
+    def endpoint(self, config, *, models=None):
         codec = self.text.codec(self.checkpoint, config)
         chat = self.text.chat(codec, config)
         # Align the public choice limit with the atomic group and admission caps.
@@ -298,7 +305,7 @@ class Deployment:
                       self.api.choices, self.scheduler.max_waiting)
         limits = replace(self.api, choices=choices)
         return Endpoint(self.name, codec, self.checkpoint.context(config), chat=chat,
-                        bos=self.text.text_bos, limits=limits)
+                        bos=self.text.text_bos, limits=limits, models=models)
 
     def describe(self):
         with self.checkpoint.weights() as store:
@@ -321,12 +328,16 @@ class Deployment:
                                                  latent_cache=self.checkpoint.options.latent_cache)
                 placement = {"layout": assignment.as_record(), "microbatches": self.parallel.microbatches,
                              "transport": asdict(self.parallel.transport)}
-            return {"model": endpoint.describe(), "tokenizer": endpoint.codec.describe(),
-                    "chat_template": endpoint.chat.name if endpoint.chat else None,
-                    "cache": asdict(capacity), "prefix_pages": self.cache.prefix_pages,
-                    "scheduler": asdict(self.scheduler), "dispatch": asdict(self.dispatch),
-                    "limits": asdict(endpoint.limits), "backend": self.checkpoint.backend,
-                    "draft": plan, "parallel": placement, "experts": experts}
+            details = {"model": endpoint.describe(), "tokenizer": endpoint.codec.describe(),
+                       "chat_template": endpoint.chat.name if endpoint.chat else None,
+                       "cache": asdict(capacity), "prefix_pages": self.cache.prefix_pages,
+                       "scheduler": asdict(self.scheduler), "dispatch": asdict(self.dispatch),
+                       "limits": asdict(endpoint.limits), "backend": self.checkpoint.backend,
+                       "draft": plan, "parallel": placement, "experts": experts}
+            if self.adapter_manifest is not None:
+                with LocalModels(self.adapter_manifest, self.name, store.config) as models:
+                    details["adapters"] = models.summary()
+            return details
 
     def _make_decoder(self, source, *, options, attention):
         cap = self.capacity(source.config)
@@ -335,16 +346,25 @@ class Deployment:
 
     @contextmanager
     def engine(self):
+        with self.runtime() as (engine, _):
+            yield engine
+
+    @contextmanager
+    def runtime(self):
+        """Open one engine together with the matching optional adapter catalog."""
         with ExitStack() as stack:
             factory = self._make_decoder if self.parallel is not None else None
             model = stack.enter_context(self.checkpoint.open(factory=factory))
             cap = self.capacity(model.config)
+            models = None
+            if self.adapter_manifest is not None:
+                models = stack.enter_context(LocalModels(self.adapter_manifest, self.name, model.config))
             draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
             engine = stack.enter_context(model.engine(
                 pages=cap.pages, prefix_pages=self.cache.prefix_pages, limits=self.scheduler,
                 byte_limit=cap.resident_bytes, drafter=draft, audit=self.audit,
-                queue_tokens=self.dispatch.prompt_tokens))
-            yield engine
+                queue_tokens=self.dispatch.prompt_tokens, adapters=models.bank if models else None))
+            yield engine, models
 
     @contextmanager
     def serve(self):
@@ -354,10 +374,11 @@ class Deployment:
 
         @contextmanager
         def factory():
-            with self.engine() as engine:
-                configs.append(engine.model.config)
+            with self.runtime() as (engine, models):
+                configs.append((engine.model.config, models))
                 yield engine
 
         with Dispatcher(factory, limits=self.dispatch) as dispatcher:
             state(len(configs) == 1, "model failed to initialize")
-            yield Completions(self.endpoint(configs[0]), dispatcher)
+            config, models = configs[0]
+            yield Completions(self.endpoint(config, models=models), dispatcher)

@@ -5,7 +5,8 @@ that share a local base model and tokenizer. The [continuous batch engine](b2_se
 can schedule the base model, a single adapter and a mixture together.
 This path supports `Decoder` with a host or native attention backend.
 It rejects parallel and packed expert decoder subclasses. Standard
-routed experts execute on the host.
+routed experts execute on the host. For model IDs and live reload in
+the CLI and HTTP service see the [local manifest](b2_serving_manifest.md).
 
 ## Submit and replace
 

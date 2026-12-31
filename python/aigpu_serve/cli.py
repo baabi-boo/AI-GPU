@@ -50,6 +50,7 @@ def build_parser():
                    chat=True, engine=True)
     options.add_input(generate, messages=True)
     options.add_sampling(generate)
+    generate.add_argument("--variant", help="select a public model ID from --adapter-manifest")
     score = add("score", "Score a document, optionally with a context prefix", _score)
     options.add_input(score)
     options.add_evaluation(score, ranking=False)
@@ -70,6 +71,8 @@ def build_parser():
     batch.add_argument("--keep-going", action="store_true", help="report individual request errors and continue")
     serve = add("serve", "Start a loopback text and chat server", _serve, chat=True, engine=True)
     options.add_http(serve)
+    serve.add_argument("--reload-adapters", action="store_true",
+                       help="reload the configured adapter manifest on SIGHUP")
     return parser
 
 
@@ -131,14 +134,15 @@ def _raw_generate(args, app):
           "raw generation bypasses --name, --max-requests and --batch-delay")
     check(not args.guided_choice and not args.stop,
           "text options require --prompt or --messages")
-    with app.engine() as engine:
+    with app.runtime() as (engine, models):
         eos = tuple(dict.fromkeys((*engine.model.config.eos, *(args.stop_ids or ()))))
         filters = Filters(temperature=args.temperature, top_k=args.top_k, top_p=args.top_p, min_p=args.min_p)
         sampling = Sampling(
             min_tokens=args.min_tokens, max_tokens=args.max_tokens, seed=args.seed, filters=filters,
             eos=eos, no_repeat_ngram=args.no_repeat_ngram_size,
             repetition_penalty=args.repetition_penalty, top_logprobs=args.logprobs or 0)
-        job = Request("generate", args.ids, sampling, timeout=args.timeout)
+        selection = models.resolve(args.variant) if args.variant is not None else None
+        job = Request("generate", args.ids, sampling, timeout=args.timeout, adapter=selection)
         if args.stream:
             engine.submit(job)
             for event in engine.stream():
@@ -191,9 +195,10 @@ def _generation_request(args, name):
 def _generate(args, target):
     _input_options(args)
     app = options.deployment(args, target)
+    check(args.variant is None or app.adapter_manifest is not None, "--variant requires --adapter-manifest")
     if args.ids is not None:
         return _raw_generate(args, app)
-    body, chat = _generation_request(args, app.name)
+    body, chat = _generation_request(args, app.name if args.variant is None else args.variant)
     with app.serve() as service:
         with service.start(body, chat=chat) as call:
             if call.plan.streaming:
@@ -262,19 +267,27 @@ def _batch(args, target):
 
 
 @contextmanager
-def _stop_flag():
+def _stop_flag(*, reload_adapters=False):
     """Keep blocking socket and worker cleanup outside the signal handler."""
     stopped = False
+    requested = 0
 
     def stop(signum, frame):
         nonlocal stopped
         stopped = True
 
+    def reload(signum, frame):
+        nonlocal requested
+        requested += 1
+
     previous = {}
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, stop)
-        yield lambda: stopped
+        if reload_adapters:
+            check(hasattr(signal, "SIGHUP"), "SIGHUP unavailable on this host")
+            previous[signal.SIGHUP] = signal.signal(signal.SIGHUP, reload)
+        yield lambda: stopped, lambda: requested
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
@@ -289,15 +302,28 @@ def _serve(args, target):
     http = HttpOptions(host=args.listen, port=args.port, max_clients=args.clients, io_timeout=args.io_timeout,
                        heartbeat=args.heartbeat, api_key=api_key, metrics=not args.no_metrics)
     app = options.deployment(args, target)
-    with _stop_flag() as stopped, app.serve() as service:
+    check(not args.reload_adapters or app.adapter_manifest is not None,
+          "--reload-adapters requires --adapter-manifest")
+    with _stop_flag(reload_adapters=args.reload_adapters) as (stopped, reloads), app.serve() as service:
         server = LocalServer(service, http).start()
         try:
             emit({"status": "ready", "base_url": server.base_url, "model": app.name,
                   "backend": target.backend, "authentication": api_key is not None,
                   "logical_ranks": app.parallel.mesh.size if app.parallel else 1})
+            consumed = 0
             while not stopped():
                 state(not server.wait(.2), "HTTP listener stopped unexpectedly")
                 state(service.dispatcher.accepting, "engine worker stopped unexpectedly")
+                if reloads() != consumed and not stopped():
+                    consumed = reloads()
+                    try:
+                        revision = service.reload_adapters()
+                    except (ServingError, OSError) as exc:
+                        # A third-party loader may quote malformed Unicode.
+                        diagnostic = str(exc).encode("utf-8", "backslashreplace").decode("utf-8")
+                        emit({"status": "reload_failed", "error": diagnostic}, output=sys.stderr)
+                    else:
+                        emit({"status": "reloaded", **asdict(revision)})
         finally:
             server.close(grace=grace)
         emit({"status": "stopped", "http": server.snapshot()["http"]})
