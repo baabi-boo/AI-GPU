@@ -102,6 +102,12 @@ class Activity:
     logical_reads: int = 0
     owner_occurrences: int = 0
     owner_fetches: int = 0
+    context_issued: int = 0
+    context_requests: int = 0
+    context_fetches: int = 0
+    context_occurrences: int = 0
+    candidate_issued: int = 0
+    candidate_requests: int = 0
 
     def add(self, step):
         work = step.activity
@@ -115,6 +121,12 @@ class Activity:
         self.logical_reads += work.logical_reads
         self.owner_occurrences += context.owner_occurrences + candidates.owner_occurrences
         self.owner_fetches += context.owner_rows + candidates.owner_rows
+        self.context_issued += context.distinct
+        self.context_requests += context.traffic.inbound
+        self.context_fetches += context.owner_rows
+        self.context_occurrences += context.owner_occurrences
+        self.candidate_issued += candidates.distinct
+        self.candidate_requests += candidates.traffic.inbound
 
     def as_dict(self):
         return {name: int(value) for name, value in asdict(self).items()}

@@ -74,10 +74,17 @@ def _batch_counts(schedule, first, after):
 
 
 def _owner(study, trainer, first, after, rank):
+    start, _ = trainer.table.interval(rank)
+    storage = trainer.optimizer.storage(rank)
+    return _size_owner(study, trainer, first, after, rank, start, storage)
+
+
+def _size_owner(study, trainer, first, after, rank, start, storage):
+    """Validate an owner or a projected storage allocation under the same fixed charges."""
     budget = study.limits.budget
     table = trainer.table
-    start, stop = table.interval(rank)
-    rows = stop - start
+    rows = storage.rows
+    stop = start + rows
     examples = trainer.sessions.validation
     begin, end = partition(examples, rank, table.size)
     targets = products = 0
@@ -95,7 +102,6 @@ def _owner(study, trainer, first, after, rank):
     integer(checked, "validation products", evaluation.Resources().products)
     integer(min(study.capacity, examples) * rows * table.width,
             "validation batch products", limits.products)
-    storage = trainer.optimizer.storage(rank)
     expected = storage.output_storage * (2 if after != first else 1)
     if expected > study.limits.system_bytes:
         raise ValueError(f"rank {rank} needs {expected} system page bytes")

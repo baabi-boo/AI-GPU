@@ -77,8 +77,27 @@ def _operations(plan, entries):
     }
 
 
+def _routes(local, training=False):
+    """Requests are counted after source deduplication and before owner deduplication."""
+    for key in ("context", "candidate") if training else ("context",):
+        _require(_sum(local, key + "_issued") == _sum(local, key + "_requests"), key + " routes")
+    _require(_sum(local, "context_items") == _sum(local, "context_occurrences"), "context routing")
+    _require(_sum(local, "candidates_received") == _sum(local, "candidates_sent"), "retrieval slots")
+    for entry in local:
+        _require(0 <= entry["context_fetches"] <= entry["context_requests"] <= entry["context_occurrences"],
+                 "context owner coalescing")
+        _require(0 <= entry["context_issued"] <= entry["context_items"], "context source coalescing")
+        if training:
+            candidates = entry["owner_occurrences"] - entry["context_occurrences"]
+            fetched = entry["owner_fetches"] - entry["context_fetches"]
+            _require(0 <= fetched <= entry["candidate_requests"] <= candidates, "candidate owner coalescing")
+            _require(0 <= entry["candidate_issued"] <= entry["targets"] + entry["negatives"],
+                     "candidate source coalescing")
+
+
 def _evaluation(name, plan, entries, result, trainer, updates, cutoffs):
     local = [entry[name] for entry in entries]
+    _routes(local)
     for owner, report in zip(plan.owners, local, strict=True):
         _require((report["start"], report["stop"]) == (owner.validation_start, owner.validation_stop),
                  f"{name} validation source interval")
@@ -105,7 +124,7 @@ def _training(plan, trainer, entries, training):
         width = trainer.table.width * trainer.table.scalar.width
         _require(work["logical_reads"] == work["owner_fetches"] * width, "embedding row reads")
     total = {field.name: _sum(local, field.name) for field in fields(telemetry.Activity)}
-    _require(total["candidates_received"] == total["candidates_sent"], "retrieval candidate exchange")
+    _routes(local, training=True)
     if not plan.updates:
         _require(training is None and not any(total.values()), "updates in a read-only phase")
         return total

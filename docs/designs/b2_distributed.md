@@ -734,6 +734,8 @@ The [next-item ranker](b2_distributed_ranker.md) combines owner-side
 training, held-out evaluation and online queries across such a restart.
 Use [rankbench](b2_distributed_rankbench.md) to launch local workers,
 compare checkpoint and prediction bits and measure socket traffic.
+[Rankplan](b2_distributed_rankplan.md) uses the scheduled histories
+to select row intervals under rank-specific capacities and rates.
 
 The [training package](../../sw/ccl/python/aigpu_ccl/training/__init__.py)
 keeps FP32 master weights, moments and accumulation buffers at the

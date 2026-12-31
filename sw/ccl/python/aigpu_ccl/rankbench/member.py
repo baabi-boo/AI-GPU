@@ -75,6 +75,13 @@ class Member:
             "products": checked.result.products,
             "impressions": int(checked.result.impressions),
             "rounds": len(checked.result.rounds),
+            "context_items": int(checked.encoding.tokens),
+            "context_issued": int(checked.encoding.distinct),
+            "context_requests": int(checked.encoding.traffic.inbound),
+            "context_fetches": int(checked.encoding.owner_rows),
+            "context_occurrences": int(checked.encoding.owner_occurrences),
+            "candidates_sent": sum(int(item.search.candidates_sent) for item in checked.result.rounds),
+            "candidates_received": sum(int(item.search.candidates_received) for item in checked.result.rounds),
             "exposure_bytes": int(checked.result.exposure_bytes),
         }
         self.shared[name] = {
