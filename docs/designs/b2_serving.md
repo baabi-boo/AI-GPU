@@ -8,6 +8,8 @@ end-to-end qualification.
 
 For adapted checkpoints, see [PEFT loading and composition](b2_serving_adapters.md)
 and [live multi-adapter batches](b2_serving_live.md).
+Use [paged beam search](b2_serving_beam.md) to rank several
+continuations and stream the part of the answer they agree on.
 
 ## Paged grouped-query attention
 

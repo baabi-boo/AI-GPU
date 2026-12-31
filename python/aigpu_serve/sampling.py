@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from copy import deepcopy
+from copy import copy, deepcopy
 
 import numpy as np
 
@@ -215,6 +215,14 @@ class Processor:
         # must be private, including the caches nested in pattern matchers.
         return deepcopy(self)
 
+    def _branch(self):
+        # Search siblings stay on one owner thread. Their grammar and
+        # penalty tables are read-only and the matcher cache is shared.
+        other = copy(self)
+        other.history = self.history.clone()
+        other.nodes = self.nodes.copy()
+        return other
+
 
 @dataclass(slots=True)
 class Bookmark:
@@ -282,10 +290,13 @@ class Sampler:
         self.audit()
 
     def clone(self, *, seed=None):
+        return self._copy(seed, branch=False)
+
+    def _copy(self, seed, *, branch):
         other = object.__new__(Sampler)
         other.options = self.options
-        other.processor = self.processor.clone()
-        other.stop = deepcopy(self.stop)
+        other.processor = self.processor._branch() if branch else self.processor.clone()
+        other.stop = self.stop.clone() if branch else deepcopy(self.stop)
         other.rng = deepcopy(self.rng) if seed is None else np.random.Generator(
             np.random.PCG64(integer(seed, "seed", 0, (1 << 64) - 1)))
         other.choices = self.choices.copy()
@@ -313,6 +324,12 @@ class Sampler:
         token = integer(token, "selection", 0, distribution.vocab - 1)
         check(distribution.probability(token) > 0, "zero probability selection")
         choice = Choice(token, distribution.logprob(token), distribution.top(self.options.top_logprobs))
+        return self._commit(choice)
+
+    def _commit(self, choice):
+        """Advance a verified sampled token or a finite, ranked search edge."""
+        state(not self.done, "request has terminated")
+        token = choice.token
         self.processor.push(token)
         self.choices.append(choice)
         previous = self.emitted

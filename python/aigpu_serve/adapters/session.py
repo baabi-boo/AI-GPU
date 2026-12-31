@@ -145,14 +145,22 @@ class Session:
         binding = self._bindings.get(name)
         return () if binding is None else binding.revisions
 
-    def _groups(self, batch):
+    @staticmethod
+    def _groups(batch, bindings):
         for span in batch.spans:
-            binding = self._bindings.get(span.work.name)
+            binding = bindings.get(span.work.name)
             yield len(span.work.ids), binding.blend if binding is not None else None
 
-    def forward(self, batch):
+    def forward(self, batch, *, shared=None):
         model = self.model
-        plan = RowPlan(self._groups(batch))
+        bindings = self._bindings
+        if shared is not None:
+            # A single request can have several independently named
+            # search branches, all retaining its original version.
+            state(shared in self._scopes, "missing shared adapter scope")
+            binding = bindings.get(shared)
+            bindings = {span.work.name: binding for span in batch.spans} if binding else {}
+        plan = RowPlan(self._groups(batch, bindings))
         if not plan.active:
             return model.forward(batch)
         model.last_stats = ()
@@ -162,7 +170,7 @@ class Session:
         weights = RoutedWeights(model.weights, plan, limit, self._stats)
         backend = model.attention
         if model.options.latent_cache:
-            backend = _LatentBackend(backend, model.weights, self._bindings, limit, self._stats)
+            backend = _LatentBackend(backend, model.weights, bindings, limit, self._stats)
         hidden = weights.gather(EMBEDDINGS, batch.token_ids)
         results = []
         for layer in model._layers_for(weights, backend):
