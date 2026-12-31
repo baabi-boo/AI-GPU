@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**294,709** production lines and **398,993** separate verification lines
-at `9d6cf546b`. This is **58.94%** of the 500,000-line minimum.
+**306,785** production lines and **405,327** separate verification lines
+at `7c78efbf7`. This is **61.36%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `9d6cf546b` |
+| Sector | Lines at `7c78efbf7` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 36,452 |
-| Kernels | 44,821 |
-| Driver and runtime | 38,173 |
-| Frameworks and tools | 30,662 |
+| Compiler | 39,939 |
+| Kernels | 48,846 |
+| Driver and runtime | 41,447 |
+| Frameworks and tools | 31,952 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -102,6 +102,15 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `ede7afa2f` | [Driver health](../designs/b2_driver.md). 1,000,255 checks per release, ASan with UBSan and TSan build passed. C++17, ILP32, four examples and a module link passed. | Mock and offline Debian 6.12.117 headers |
 | `0e8fe3172` | [Vocabulary objective](../designs/b2_kernels.md). C17, 1,392 plan checks, 170 host cases and five simulated cases plus fault recovery passed. | Host and RV64 SimX |
 | `9d6cf546b` | [Chunked training](../designs/b2_torch_lm.md). 249 host tests and two examples passed. Two simulated head updates matched dense PyTorch within 2.39 × 10⁻⁷. | Host and RV64 SimX |
+| `fc57ec370` | [Feed-forward training](../designs/b2_kernels.md). 67,571 checks, C17, host and simulated forward and derivative comparisons passed. Both build modes produced identical binaries. | Host and RV64 SimX |
+| `23eec245b` | [Driver bridge](../designs/b2_runtime.md). 3,991,458 checks per release, ASan with UBSan and TSan build plus 1,197 checks with three affine kernel launches passed. | Host queue mock and RV64 SimX |
+| `52c3e3a69` | [Local decoder training](../designs/b2_torch_decoder.md). 267 tests and two examples passed. One update used 36 kernel calls including 12 pullbacks. All 18 gradients agreed with the reference within 6.6 × 10⁻⁷. | Host and RV64 SimX |
+| `a6c0f4cfb` | [Online attention compilation](../designs/b2_compiler.md). 313 compiler, 18 SDK and 77 frontend tests passed. Simulated single and triple buffering agreed with the reference within 6 × 10⁻⁸ over 564 stores each. | Host and RV64 SimX |
+| `16a75ad52` | [Selective scan](../designs/b2_kernels.md#selective-state-space-scan). C17 and 660,946 checks passed, along with host complex-step comparisons and simulated derivatives. | Host and RV64 SimX |
+| `98801e4c0` | [Fused decoder branches](../designs/b2_torch_feedforward.md). 282 tests and two examples passed. The simulated branch produced identical forward values and all 11 derivatives agreed within 1.2 × 10⁻⁷. | Host and RV64 SimX |
+| `0fe0d9855` | [Partition evidence](../designs/b2_driver.md). 1,000,255 base and 103,208 optional checks per release, ASan with UBSan and TSan build passed. The Linux module linked separately. | Software-only mock with transient OpenSSL keys, offline Debian 6.12.117 headers |
+| `5efc024f4` | [Configuration staging](../../configure). Six staging cases, header and generated-tree tests passed. 584 file hashes and modes matched a baseline build. | Local out-of-tree build |
+| `7c78efbf7` | [Causal convolution](../designs/b2_kernels.md#streaming-causal-convolution). C17, 286,761 plan and indexing checks, and host and device gradients passed. Default and cached image and library hashes matched. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -150,6 +159,8 @@ make -j1 -C tests/libs/aigpu_flash run-simx
 make -j1 -C tests/runtime_b2/capi check
 make -j1 -C tests/runtime_b2/partition check
 make -j1 -C tests/driver/aigpu_drm check
+make -j1 -C tests/runtime_b2/drm check
+make -j1 -C tests/runtime_b2/drm_native check-native
 make -j1 -C tests/runtime_b2/capi_native check-native
 make -j1 -C tests/runtime_b2/codec check check-port
 python3 -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
@@ -196,7 +207,7 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
-  for suite in objectives attention optimizer delayed packed embedding qkv lm; do
+  for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -221,6 +232,20 @@ before completing successfully. The vocabulary loss image SHA-256 was
 Weighted language-model head loss fell from 1.5775 to 1.5393.
 Full training comparisons use small fixtures. Sequence preference and
 multi-document isolation tests ran against the host library.
+
+Six decoder configurations were compared with the local serving model.
+Four tiny Transformers 4.57.6 comparisons covered Llama and Qwen2 with
+both tied and independent heads. The largest parameter gradient error
+was below 1.2 × 10⁻⁷. The separate simulated training example decreased
+loss from 8.3980 to 7.9767. It used CPU orchestration and staged
+operators, with ten-second command warnings during the run. The image
+hashes below identify the separate native operator checks.
+
+| Kernel | RV64 image SHA-256 |
+|---|---|
+| Feed-forward | `3d75b7b84849b1b74bd2024a3e6cbc511f3a718711ffd2836d025707c0c2442c` |
+| Selective scan | `ed731c6611d8057c0e9919712c0989d43e166af8aaf8cc43f13c0ff3abc1d0f9` |
+| Causal convolution | `d5a8494ef463754928787c531a1b76ee8455f6479154828d717dc5a031a94400` |
 
 The earlier score-gradient image emitted a 10-second command
 processor advisory and completed within its configured 240-second
@@ -465,6 +490,11 @@ attributes on ordinary PyTorch projections.
 Additional fixes covered cancellation in tied and dominant softmax
 gradients, invalid transfer replies, empty CCL split strides, subgroup
 identity during teardown and unsupported sparse reduction metadata.
+Recent checks caught unstable normalized routing at very small scores,
+gradient errors on tied extreme logits, cancellation in relative
+attention scores and premature rounding in selective decay. Filter
+and staging tests cover priority of template outputs and pruning a
+build inside a source tree reached through a symbolic link.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -483,7 +513,14 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, exercise local decoder checkpoints and compiled PyTorch programs,
-then connect the runtime to mock driver queues and managed storage.
+The first local governance rehearsal at `9d6cf546b` recorded errors
+in the inherited-process timeout test and generated-tree setup, and
+a failure in the machine filter timing check. The process test was
+intermittent in isolation. No time limit was raised. A second clean
+checkout at `5efc024f4` uses the revised configuration staging.
+These are local runs on unpublished revisions.
+
+Next, exercise recurrent layers and compiled PyTorch programs,
+then compare sharded and unsharded training.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.

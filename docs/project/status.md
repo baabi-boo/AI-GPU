@@ -1,7 +1,7 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `9d6cf546b`
-has 294,709 verified production lines and 398,993 separate verification
+The [B2 software checkpoint](b2-software-handoff.md) at `7c78efbf7`
+has 306,785 verified production lines and 405,327 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter
 steps matched the CPU reference using host SGD. Separate optimizer
@@ -14,10 +14,14 @@ PyTorch processes reproduced five full-batch momentum updates with
 host communication. Native MX and dense WGMMA programs passed on
 the RV64 tile simulator. So did sparse vocabulary updates, all eight
 QKV derivatives and a chunked language-model loss. The complete
-249-test PyTorch host run covered document isolation, replicated
-attention heads and cancellation between half-precision gradients.
+282-test PyTorch host run covered document isolation, replicated
+attention heads, decoder training and fused feed-forward layers.
+The RV64 tests include an update to a tiny decoder and separate
+selective scan and grouped causal convolution comparisons.
 The mock driver now exercises queue dispatch, thermal and ECC reporting,
-slice quarantine and guarded recovery.
+slice quarantine and guarded recovery. The runtime can use those
+queues with host staging. The optional mock evidence provider uses
+temporary software keys only.
 Paged and compressed attention and grouped experts ran inside small
 decoders with RV64 SimX. Rank-local collective workers completed 160
 verified simulated launches using host transport. Kernel tuning and
