@@ -8,6 +8,8 @@ the requested output rows and expands them to FP32 on the host.
 The same projection code, optional adapters and row cache handle
 dense and packed parameters. Native attention remains optional.
 This path does not run a packed device matrix multiply.
+To create the physical arrays from FP32 rows, see the
+[host calibration and packing guide](b2_serving_quantize.md).
 
 ## Try a local model
 
