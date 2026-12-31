@@ -26,6 +26,8 @@ from .maps_cli import add_diagnostics as add_maps, add_policy as add_map_policy
 from .maps_cli import assembly as map_listing, policy as map_policy
 from .fold_cli import add_diagnostics as add_folds, add_policy as add_fold_policy
 from .fold_cli import assembly as fold_listing, policy as fold_policy
+from .scan_cli import add_diagnostics as add_scans, add_policy as add_scan_policy
+from .scan_cli import assembly as scan_listing, policy as scan_policy
 from .mx_cli import add_diagnostics as add_mx, add_limits as mx_limits, assembly as mx_listing
 from .mx_verify import verify_mx_run, verify_tfr_run
 from .moe_cli import add_diagnostics as add_experts, assembly as expert_listing
@@ -69,6 +71,8 @@ def _summary(module: Module) -> dict:
         "implicit_convolutions": sum(s.conv is not None for s in plan.stages),
         "scalar_maps": sum(s.maps is not None for s in plan.stages),
         "cooperative_reductions": sum(s.fold is not None for s in plan.stages),
+        "cooperative_scans": sum(s.scan is not None for s in plan.stages),
+        "scan_shuffle_sites": sum(len(i.scan_sites) for i in module.inventories),
         "scalar_spill_traffic": sum(s.maps.local_traffic for s in plan.stages if s.maps),
         "selector_load_sites": sum(len(i.selector_sites) for i in module.inventories),
         "wmma_instruction_sites": sum(dict(i.mix).get("wmma", 0) for i in module.inventories),
@@ -100,6 +104,7 @@ def _options(args) -> Options:
     extra.update(policy_options(args))
     extra["maps"] = map_policy(args)
     extra["fold"] = fold_policy(args)
+    extra["scan"] = scan_policy(args)
     storage = StoragePolicy(
         max_bytes=args.max_bytes if args.max_bytes is not None else MAX_ARENA,
         alias_views=not args.no_views,
@@ -161,6 +166,8 @@ def _inspect(args):
         print(map_listing(module.plan))
     elif args.format == "fold-ir":
         print(fold_listing(module.plan))
+    elif args.format == "scan-ir":
+        print(scan_listing(module.plan))
     elif args.format == "wgmma-ir":
         print(group_listing(module.plan))
     elif args.format == "flash-ir":
@@ -274,6 +281,7 @@ def _source(parser):
     add_policy(parser)
     add_map_policy(parser)
     add_fold_policy(parser)
+    add_scan_policy(parser)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -301,6 +309,8 @@ def parser() -> argparse.ArgumentParser:
     add_maps(maps, _source, _options)
     folds = command("fold", None, "schedule and calibrate cooperative row reductions")
     add_folds(folds, _source, _options)
+    scans = command("scan", None, "inspect cumulative and segmented prefix schedules")
+    add_scans(scans, _source, _options)
     group = command("wgmma", None, "inspect descriptor-driven WGMMA products")
     add_group(group, _source, _options)
     online = command("flash", None, "inspect grouped-query online attention")
@@ -323,7 +333,7 @@ def parser() -> argparse.ArgumentParser:
     _module(inspect)
     inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
                                               "tile-ir", "simt-ir", "mx-ir", "wgmma-ir", "flash-ir", "norm-ir",
-                                              "expert-ir", "sparse-ir", "conv-ir", "map-ir", "fold-ir"),
+                                              "expert-ir", "sparse-ir", "conv-ir", "map-ir", "fold-ir", "scan-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)
@@ -336,7 +346,7 @@ def parser() -> argparse.ArgumentParser:
         ("verify-mx", "check a run and compare exact outputs with a scheduled TFR replay"),
         ("verify-tfr", "check dense WGMMA, sparse WMMA, implicit convolution and scaled MX stages"),
         ("verify-flash", "compare a run with online attention and TFR projection replay"),
-        ("verify-scheduled", "check register, fold, expert, normalization, attention and TFR schedules"),
+        ("verify-scheduled", "check register, fold, scan, expert, normalization, attention and TFR schedules"),
         ("export", "verify and export checked output tensors to safetensors"),
         ("profile", "correlate submission events with counters and static inventory"),
     ):

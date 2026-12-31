@@ -122,6 +122,7 @@ def suite(seed=8712):
     op("argmin", i, axis=1, keepdims=True)
     op("cumsum", i, axis=0, exclusive=True, reverse=True)
     op("cumsum", x, axis=1)
+    op("segmented_sum", x, p, v, axis=0, reverse=True, exclusive=True)
     op("topk_indices", indices, axis=1, k=3)
     op("topk_indices", x, axis=0, k=2, largest=False)
 

@@ -102,6 +102,8 @@ class Module:
                 stage.maps.verify(self.vxbin[offset:offset+entry.size], pc=entry.pc)
             if stage.flash is not None:
                 inventory.check_attention()
+            if stage.scan is not None:
+                inventory.check_scan(stage.scan.up_sites, stage.scan.index_sites)
             if stage.fold is not None:
                 shuffles = stage.fold.butterfly_sites
                 barriers = stage.fold.fence_sites

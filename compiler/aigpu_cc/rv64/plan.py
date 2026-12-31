@@ -13,6 +13,7 @@ from .. import scalar as pointwise
 from .. import conv as spatial
 from .. import flash as online
 from .. import fold as folds
+from .. import scan as scans
 from .. import moe as experts
 from .. import norm as rows
 from .. import sparse as structured
@@ -76,6 +77,7 @@ class Options:
     conv: spatial.Policy | None = None
     maps: pointwise.Policy | None = None
     fold: folds.Policy | None = None
+    scan: scans.Policy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -136,6 +138,8 @@ class Options:
             if type(self.fold) is not folds.Policy:
                 raise InvalidIR("expected a cooperative reduction policy")
             self.fold.choices(self.block)
+        if self.scan is not None and type(self.scan) is not scans.Policy:
+            raise InvalidIR("expected a cooperative prefix policy")
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -152,7 +156,7 @@ class Options:
         if type(record) is dict:
             record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None,
                       "flash": None, "norm": None, "moe": None, "sparse": None, "conv": None,
-                      "maps": None, "fold": None, **record}
+                      "maps": None, "fold": None, "scan": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -181,6 +185,8 @@ class Options:
             data["maps"] = pointwise.Policy.parse(data["maps"])
         if data["fold"] is not None:
             data["fold"] = folds.Policy.parse(data["fold"])
+        if data["scan"] is not None:
+            data["scan"] = scans.Policy.parse(data["scan"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -207,6 +213,8 @@ class Options:
             del record["maps"]
         if self.fold is None:
             del record["fold"]
+        if self.scan is None:
+            del record["scan"]
         return record
 
 
@@ -218,12 +226,12 @@ def _tasks(node: Node, inputs: tuple[TensorType, ...]) -> tuple[int, int]:
     if kind in ("layer_norm", "rms_norm"):
         groups = math.prod(node.type.shape[:opts["axis"]])
         return groups, size * (9 if kind == "layer_norm" else 7)
-    if kind in ("softmax", "log_softmax", "cumsum", "topk_indices"):
+    if kind in ("softmax", "log_softmax", "cumsum", "segmented_sum", "topk_indices"):
         width = node.type.shape[opts["axis"]]
         if kind == "topk_indices":
             return size // width, size * inputs[0].shape[opts["axis"]] * 3
-        if kind == "cumsum":
-            return size // width, size
+        if kind in ("cumsum", "segmented_sum"):
+            return size // width, element_work(node, inputs)
         return size // width, size * 8
     if kind == "attention":
         # The scalar baseline streams the dot products three times, requiring
@@ -260,6 +268,7 @@ class Stage:
     conv: spatial.Program | None = None
     maps: pointwise.Program | None = None
     fold: folds.Program | None = None
+    scan: scans.Program | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -274,7 +283,7 @@ class Stage:
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
         programs = (self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash,
-                    self.norm, self.moe, self.sparse, self.conv, self.maps, self.fold)
+                    self.norm, self.moe, self.sparse, self.conv, self.maps, self.fold, self.scan)
         if sum(p is not None for p in programs) > 1:
             raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
@@ -298,6 +307,14 @@ class Stage:
                     or self.block != grid.block_size or self.items != grid.items
                     or self.local_bytes != self.fold.exchange.local_bytes or self.work != self.fold.cost.work):
                 raise InvalidIR("cooperative reduction differs from its launch descriptor")
+        elif self.scan is not None:
+            if type(self.scan) is not scans.Program:
+                raise InvalidIR("expected a cooperative prefix program")
+            grid = self.scan.grid
+            if (self.operation != grid.problem.operation or self.grid != grid.blocks
+                    or self.block != grid.block_size or self.items != grid.items
+                    or self.local_bytes or self.work != self.scan.cost.work):
+                raise InvalidIR("cooperative scan differs from its launch descriptor")
         elif self.sparse is not None or self.operation.kind == "dot_sparse":
             if type(self.sparse) is not structured.Program:
                 raise InvalidIR("expected a sparse matrix program")
@@ -427,6 +444,8 @@ class Stage:
             record["map_ir"] = self.maps.describe()
         if self.fold is not None:
             record["fold_ir"] = self.fold.describe()
+        if self.scan is not None:
+            record["scan_ir"] = self.scan.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -457,6 +476,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         conv = None
         maps = None
         fold = None
+        scan = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
@@ -474,6 +494,10 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
                                  max_work=options.max_work-work)
             items, cost = fold.grid.items, fold.cost.work
             grid, local = fold.grid.blocks, fold.exchange.local_bytes
+        elif options.scan is not None and options.scan.applies(node):
+            scan = scans.Program(scans.Problem(node, args), options.block, options.scan,
+                                 max_blocks=options.max_blocks, max_work=options.max_work-work)
+            items, cost, grid = scan.grid.items, scan.cost.work, scan.grid.blocks
         elif node.kind == "dot_sparse":
             problem = structured.Problem(node, args)
             sparse = structured.lower(problem, options.block, options.sparse or WarpPolicy(),
@@ -541,7 +565,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv, maps, fold))
+                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv, maps,
+                            fold, scan))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -569,6 +594,10 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("cooperative reduction requires a live eligible reduction")
     if options.fold and options.fold.wide and not any(stage.fold and stage.fold.wide for stage in stages):
         raise InvalidIR("FP64 fold precision requires an eligible floating sum, mean or variance")
+    if options.scan and not any(stage.scan for stage in stages):
+        raise InvalidIR("cooperative scan requires a live eligible prefix sum")
+    if options.scan and options.scan.wide and not any(s.scan and s.scan.precision == "fp64" for s in stages):
+        raise InvalidIR("FP64 scan precision requires a floating prefix sum")
     return tuple(stages)
 
 
@@ -639,6 +668,8 @@ class Plan:
             backend = "map" if backend == "scalar" else backend + "+map"
         if any(stage.fold for stage in self.stages):
             backend = "fold" if backend == "scalar" else backend + "+fold"
+        if any(stage.scan for stage in self.stages):
+            backend = "scan" if backend == "scalar" else backend + "+scan"
         return {
             "target": TARGET,
             "profile": PROFILE,

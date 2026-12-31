@@ -8,7 +8,7 @@ from .compare import Comparison, Mismatch, Tolerance, compare_graph, compare_ten
 from .flash_verify import VerifiedFlash, compare_flash, flash_operands, replay_flash, verify_flash_run
 from .flash_verify import VerifiedSchedule, replay_scheduled, verify_scheduled_run
 from .fold_assess import FoldAssessment, RowCheck, assess_folds
-from .mx_verify import ExpertReplay, FoldReplay, MapReplay, NormalizationReplay
+from .mx_verify import ExpertReplay, FoldReplay, MapReplay, NormalizationReplay, ScanReplay
 from .moe_select import ExpertPolicy, ExpertSelection, select_experts, verify_experts
 from .metrics import Fault, Metrics, Progress
 from .mx_verify import MatrixReplay, ScheduleReplay, VerifiedMX, compare_mx, mx_operands, replay_mx, verify_mx_run
@@ -33,7 +33,7 @@ __all__ = (
     "VerifiedTFR", "compare_tfr", "replay_tfr", "tfr_operands", "verify_tfr_run",
     "VerifiedFlash", "compare_flash", "flash_operands", "replay_flash", "verify_flash_run",
     "NormalizationReplay", "VerifiedSchedule", "replay_scheduled", "verify_scheduled_run",
-    "MapReplay", "Selection", "SelectionPolicy", "select_norm", "verify_selection",
+    "MapReplay", "ScanReplay", "Selection", "SelectionPolicy", "select_norm", "verify_selection",
     "ExpertReplay", "ExpertPolicy", "ExpertSelection", "select_experts", "verify_experts",
     "SparseExample", "SparsePolicy", "SparseSelection", "assess_sparse", "select_sparse", "verify_sparse",
 )

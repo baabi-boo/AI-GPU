@@ -69,10 +69,15 @@ def _scan(k: Kernel):
     width = k.shape[axis]
     reverse = k.opts["reverse"]
     exclusive = k.opts["exclusive"]
-    k.line(f"{calculation_type(k.dtype)} running = 0;")
+    batch = k.shape[:axis]+k.shape[axis+1:]
+    initial = k.values[2].read(coordinates(batch), broadcast=batch) if len(k.values) == 3 else "0"
+    k.line(f"{calculation_type(k.dtype)} running = {initial};")
     with k.loop("step", width):
         position = f"({width-1}u - step)" if reverse else "step"
         index = axis_coordinates(k.shape, axis, position)
+        if k.kind == "segmented_sum":
+            head = k.values[1].read(index, broadcast=k.shape)
+            k.line(f"if ({head}) running = 0;")
         if exclusive:
             k.store("running", index)
         k.line(f"running += {k.values[0].read(index)};")
@@ -172,7 +177,7 @@ def _logsumexp(k: Kernel, count: int, expression: str):
 
 def reduction(k: Kernel):
     kind = k.kind
-    if kind == "cumsum":
+    if kind in ("cumsum", "segmented_sum"):
         _scan(k)
         return
     if kind == "topk_indices":

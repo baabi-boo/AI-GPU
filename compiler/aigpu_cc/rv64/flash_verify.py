@@ -32,16 +32,17 @@ def replay_scheduled(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits
     Normalization is explicit TensorIR with a declared lane ordering.
     Routed experts replay every admitted output stripe and hidden band.
     MX, sparse WMMA, implicit convolution, WGMMA and online attention use scheduled interpreters.
-    Cooperative folds replay packet, lane and warp order. Unscheduled
+    Cooperative folds replay packet, lane and warp order. Scans replay
+    the lane prefix network and the inter-wave recurrence. Unscheduled
     floating sum and mean retain serial device order, including bias gradients.
     Scalar maps decode their physical RV64F register stream in host packets.
     Other stages use scalar TensorIR, including ordinary dense matmul.
     """
     if type(plan) is not Plan or type(online_limits) is not flash.ReplayLimits:
         raise InvalidIR("expected a checked plan and online attention limits")
-    if not any(s.moe or s.norm or s.flash or s.mx or s.wgmma or s.sparse or s.conv or s.maps or s.fold
+    if not any(s.moe or s.norm or s.flash or s.mx or s.wgmma or s.sparse or s.conv or s.maps or s.fold or s.scan
                for s in plan.stages):
-        raise InvalidIR("no expert, normalization, attention, map, fold or TFR schedules to replay")
+        raise InvalidIR("no expert, normalization, attention, map, fold, scan or TFR schedules to replay")
     graph = plan.graph
     if operands is not None:
         if type(operands) is not Stage or operands not in plan.stages:

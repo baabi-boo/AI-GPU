@@ -3395,3 +3395,11 @@ calibration and exact rational references. Use `--fold` to opt into
 the cooperative schedule. The Python entry point is
 `rv64.Options(fold=fold.Policy())`. The original sequential path
 remains available for order-sensitive comparisons.
+
+## Prefix scans and ragged sequences
+
+The [prefix guide](b2_compiler_scan.md) covers resettable sums, seeded
+reverse traversal, per-prefix accuracy checks and streaming windows.
+Use `--scan` or `rv64.Options(scan=scan.Policy())` to select an
+eight-lane prefix network. The Triton-like DSL exposes the same
+operation within each program through `tl.segmented_sum`.

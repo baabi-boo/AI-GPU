@@ -88,6 +88,11 @@ def _prove(node, types, batched, routed, capacity):
     elif kind in REDUCTIONS:
         axes = attrs["axes"] if "axes" in attrs else (attrs["axis"],)
         _require(node, 0 not in axes, "a reduction spans independent examples")
+        if kind == "segmented_sum":
+            _require(node, varying[0], "scan data must carry the leading batch dimension")
+            _broadcast(node, inputs[1], varying[1], node.type.rank)
+            if len(inputs) == 3:
+                _broadcast(node, inputs[2], varying[2], node.type.rank-1)
     elif kind in ("softmax", "log_softmax", "layer_norm", "rms_norm"):
         _require(node, attrs["axis"] > 0 and varying[0] and not any(varying[1:]),
                  "normalization must act within examples with shared parameters")

@@ -8,7 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from .. import conv, flash, fold, moe, norm, scalar, sparse
+from .. import conv, flash, fold, moe, norm, scalar, scan, sparse
 from ..ir import Graph, InvalidIR, Tensor
 from ..ir.types import integer
 from ..mx import Receipt, replay
@@ -132,6 +132,13 @@ class FoldReplay:
 
 
 @dataclass(frozen=True, slots=True)
+class ScanReplay:
+    stage: int
+    name: str
+    receipt: scan.Receipt
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduleReplay:
     """A bounded execution of a scheduled graph or its requested input slice."""
 
@@ -145,6 +152,7 @@ class ScheduleReplay:
     ordered_folds: tuple[str, ...] = ()
     maps: tuple[MapReplay, ...] = ()
     reductions: tuple[FoldReplay, ...] = ()
+    scans: tuple[ScanReplay, ...] = ()
 
     @property
     def issued(self):
@@ -169,7 +177,7 @@ class ScheduleReplay:
         label = "scheduled-tfr-replay" if dense or compressed or implicit else "scheduled-mx-tfr-replay"
         if self.attention:
             label = "scheduled-attention-tfr-replay" if self.matrices else "scheduled-attention-replay"
-        if self.normalization or self.experts or self.maps or self.reductions:
+        if self.normalization or self.experts or self.maps or self.reductions or self.scans:
             names = ["experts"] if self.experts else []
             if self.normalization:
                 names.append("normalization")
@@ -181,6 +189,8 @@ class ScheduleReplay:
                 names.append("maps")
             if self.reductions:
                 names.append("fold")
+            if self.scans:
+                names.append("scan")
             label = "scheduled-"+"-".join(names)+"-replay"
         return {
             "reference": label,
@@ -199,6 +209,7 @@ class ScheduleReplay:
             **({"experts": [asdict(item) for item in self.experts]} if self.experts else {}),
             **({"maps": [asdict(item) for item in self.maps]} if self.maps else {}),
             **({"reductions": [asdict(item) for item in self.reductions]} if self.reductions else {}),
+            **({"scans": [asdict(item) for item in self.scans]} if self.scans else {}),
             "output_sha256": {name: value.digest() for name, value in self.outputs.items()},
         }
 
@@ -214,7 +225,9 @@ def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits
             if s.maps is not None and s.operation.name in graph.values}
     reductions = {s.operation.name: s for s in plan.stages
                   if s.fold is not None and s.operation.name in graph.values}
-    if online_limits is None and not experts and not maps and not reductions:
+    scans = {s.operation.name: s for s in plan.stages
+             if s.scan is not None and s.operation.name in graph.values}
+    if online_limits is None and not experts and not maps and not reductions and not scans:
         limits.check(graph)
     else:
         if online_limits is not None and type(online_limits) is not flash.ReplayLimits:
@@ -241,6 +254,8 @@ def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits
                     cost = max(cost, maps[node.name].work)
                 if node.name in reductions:
                     cost = max(cost, reductions[node.name].fold.replay_work)
+                if node.name in scans:
+                    cost = max(cost, scans[node.name].work)
                 ordinary += experts[node.name].work if node.name in experts else cost
                 if ordinary > limits.max_work:
                     raise InvalidIR(f"{node.name}: exceeds reference work limit")
@@ -253,7 +268,7 @@ def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits
                        for stage in stages.values())
     outputs = sum(stage.operation.type.numel for stage in stages.values())
     replay_limits.check(instructions, outputs)
-    return {**stages, **attention, **experts, **maps, **reductions}
+    return {**stages, **attention, **experts, **maps, **reductions, **scans}
 
 
 def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
@@ -278,6 +293,7 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
     maps = []
     folds = []
     reductions = []
+    scans = []
     row_stages = {s.operation.name: s for s in plan.stages if s.norm is not None}
     ordinary = 0
     for node in graph.nodes:
@@ -309,6 +325,13 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
                 normalization.append(NormalizationReplay.capture(stage, result))
             else:
                 ordinary += 1
+        elif stage.scan is not None:
+            if stage.operation != node:
+                raise InvalidIR(f"{node.name}: inconsistent cooperative scan")
+            evaluation = scan.replay(stage.scan, tuple(values[k] for k in node.inputs), limits=limits)
+            result = evaluation.output
+            scans.append(ScanReplay(stage.ordinal, node.name, evaluation.receipt))
+            del evaluation
         elif stage.fold is not None:
             if stage.operation != node:
                 raise InvalidIR(f"{node.name}: inconsistent cooperative reduction")
@@ -374,7 +397,8 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
                 del values[key]
     table = MappingProxyType({name: values[name] for name in graph.outputs})
     return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest(), tuple(attention),
-                          tuple(normalization), tuple(experts), tuple(folds), tuple(maps), tuple(reductions))
+                          tuple(normalization), tuple(experts), tuple(folds), tuple(maps), tuple(reductions),
+                          tuple(scans))
 
 
 def _check(plan: Plan):
@@ -468,6 +492,9 @@ def _compare_schedule(plan: Plan, reference: ScheduleReplay, outputs: Mapping[st
     reductions = [(s.ordinal, s.operation.name) for s in plan.stages if s.fold is not None]
     if reductions != [(item.stage, item.name) for item in reference.reductions]:
         raise InvalidIR("replay does not cover the cooperative reductions")
+    scans = [(s.ordinal, s.operation.name) for s in plan.stages if s.scan is not None]
+    if scans != [(item.stage, item.name) for item in reference.scans]:
+        raise InvalidIR("replay does not cover the cooperative scans")
     return compare_outputs(plan.graph, reference.outputs, outputs, tolerance)
 
 

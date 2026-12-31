@@ -109,7 +109,7 @@ _BINARY = {"minimum": "minimum", "maximum": "maximum", "div": "div", "pow": "pow
 _ATOMICS = {"atomic_add": "add", "atomic_xchg": "xchg", "atomic_min": "min", "atomic_max": "max"}
 _BLOCKS = frozenset({
     "reshape", "broadcast", "broadcast_to", "expand_dims", "squeeze", "repeat", "flip",
-    "join", "split", "interleave", "cumsum", "topk_indices", "take_along_axis", "softmax",
+    "join", "split", "interleave", "cumsum", "segmented_sum", "topk_indices", "take_along_axis", "softmax",
 })
 _METHODS = {
     "to": "cast", "reshape": "reshape", "trans": "trans", "permute": "permute",

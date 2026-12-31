@@ -166,12 +166,15 @@ def movement(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> Te
 
 REDUCTIONS = frozenset({
     "sum", "mean", "max", "min", "argmax", "argmin", "topk_indices",
-    "variance", "logsumexp", "any", "all", "cumsum",
+    "variance", "logsumexp", "any", "all", "cumsum", "segmented_sum",
 })
 
 
 def reduction(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> TensorType:
-    check_arity(inputs, 1)
+    if kind == "segmented_sum":
+        check_arity(inputs, 2, 3)
+    else:
+        check_arity(inputs, 1)
     source = inputs[0]
     dtype = source.dtype
     if kind in ("any", "all"):
@@ -187,10 +190,18 @@ def reduction(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> T
         attrs.flag("largest", True)
         shape = tuple(k if i == axis else d for i, d in enumerate(source.shape))
         return TensorType(shape, DType.I32)
-    if kind == "cumsum":
-        attrs.axis(source.rank)
+    if kind in ("cumsum", "segmented_sum"):
+        axis = attrs.axis(source.rank)
         attrs.flag("exclusive")
         attrs.flag("reverse")
+        if kind == "segmented_sum":
+            if inputs[1].dtype != DType.BOOL:
+                raise InvalidIR("segmented sum requires boolean start flags")
+            broadcast_into(inputs[1], source.shape)
+            if len(inputs) == 3:
+                if inputs[2].dtype != dtype.accumulator:
+                    raise InvalidIR("scan initial state must have accumulator dtype")
+                broadcast_into(inputs[2], source.shape[:axis]+source.shape[axis+1:])
         return source.cast(dtype.accumulator)
     if kind in ("argmax", "argmin"):
         dtype = DType.I32

@@ -99,6 +99,8 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
         return batch * heads * length * inputs[1].shape[2] * (2 * (width + inputs[2].shape[3]) + 6)
     if kind == "topk_indices":
         return inputs[0].numel * inputs[0].shape[opts["axis"]].bit_length()
+    if kind == "segmented_sum":
+        return 3*n + n//node.type.shape[opts["axis"]]
     if kind in REDUCTIONS:
         return inputs[0].numel
     if kind == "scatter_add":

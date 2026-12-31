@@ -52,6 +52,12 @@ class Profile:
                     "sites": [site.describe() for site in stats.matrix_sites],
                     "balance": balance(stage.wmma).describe(),
                 }
+            if stage.scan is not None:
+                records[-1]["static_scan"] = {
+                    "grid": stage.scan.grid.describe(), "precision": stage.scan.precision,
+                    "estimate": stage.scan.cost.describe(),
+                    "sites": [{"pc": pc, "word": word} for pc, word in stats.scan_sites],
+                }
             if stage.fold is not None:
                 records[-1]["static_fold"] = {
                     "grid": stage.fold.grid.describe(),

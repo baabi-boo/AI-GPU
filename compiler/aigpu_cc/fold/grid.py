@@ -90,24 +90,10 @@ class Route:
         return {**asdict(self), "task": self.task.describe()}
 
 
-@dataclass(frozen=True, slots=True)
-class Grid:
-    """A power-of-two subgroup of whole warps owns one independent row."""
+class RowPackets:
+    """Shared worker assignment for row reductions and ordered scans on the same tile."""
 
-    problem: Problem
-    block_size: int
-    max_blocks: int
-    warps: int
-    chunk: int
-
-    def __post_init__(self):
-        if type(self.problem) is not Problem:
-            raise InvalidIR("expected a checked reduction problem")
-        integer(self.max_blocks, "reduction grid size limit", 1, MAX_BLOCKS)
-        warp_count(self.warps)
-        packet_size(self.chunk)
-        if block_size(self.block_size) % self.workers:
-            raise InvalidIR("row warps must divide the thread block")
+    __slots__ = ()
 
     @property
     def workers(self):
@@ -172,6 +158,26 @@ class Grid:
         integer(thread, "reduction thread", 0, self.threads-1)
         for item in range(thread, self.items, self.threads):
             yield self.task(item)
+
+
+@dataclass(frozen=True, slots=True)
+class Grid(RowPackets):
+    """A power-of-two subgroup of whole warps owns one independent row."""
+
+    problem: Problem
+    block_size: int
+    max_blocks: int
+    warps: int
+    chunk: int
+
+    def __post_init__(self):
+        if type(self.problem) is not Problem:
+            raise InvalidIR("expected a checked reduction problem")
+        integer(self.max_blocks, "reduction grid size limit", 1, MAX_BLOCKS)
+        warp_count(self.warps)
+        packet_size(self.chunk)
+        if block_size(self.block_size) % self.workers:
+            raise InvalidIR("row warps must divide the thread block")
 
     def route(self, row, position):
         """Invert source ownership for a direct diagnostic on any tensor size."""

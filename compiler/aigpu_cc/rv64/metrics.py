@@ -61,6 +61,12 @@ class DeviceFault:
         stage = plan.stages[self.stage - 1]
         if stage.operation.name != self.name:
             raise InvalidIR("device fault names a different stage")
+        if stage.scan is not None:
+            packet = stage.scan.grid.task(self.item)
+            if (self.code != Fault.INTEGER_OVERFLOW or not stage.operation.type.dtype.integral
+                    or packet.thread != self.thread or not packet.count):
+                raise InvalidIR("unexpected cooperative scan fault or worker")
+            return packet
         if stage.fold is not None:
             p = stage.fold.problem
             task = stage.fold.grid.task(self.item)
@@ -209,7 +215,7 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
             if (stage.tile or stage.warp_program or stage.mx or stage.wgmma
-                    or stage.norm or stage.moe or stage.sparse or stage.fold):
+                    or stage.norm or stage.moe or stage.sparse or stage.fold or stage.scan):
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:
