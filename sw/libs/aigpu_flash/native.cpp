@@ -34,6 +34,10 @@
 #include "../aigpu_blas/packed/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_EMBEDDING
+#include "../aigpu_dnn/embedding/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -586,6 +590,43 @@ extern "C" int32_t aigpu_mm_run(void* handle, const aigpu_mm_shape* shape,
         return fail(AIGPU_FLASH_INVALID, "missing packed linear shape or arrays");
       }
       return finish("packed linear", mm_api::run(current.engine(), current.capacity(), *shape, *arrays));
+    });
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_EMBEDDING
+
+namespace emb_api = aigpu::dnn::embedding::native;
+
+extern "C" int32_t aigpu_emb_requirements(const aigpu_emb_shape* shape, aigpu_emb_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected embedding shape and size destination");
+    }
+    return finish("embedding shape", emb_api::requirements(*shape, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_emb_host(const aigpu_emb_shape* shape, const aigpu_emb_arrays* arrays,
+                                  uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing embedding shape or arrays");
+    }
+    return finish("host embedding", emb_api::host(*shape, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_emb_run(void* handle, const aigpu_emb_shape* shape,
+                                 const aigpu_emb_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing embedding shape or arrays");
+      }
+      return finish("embedding", emb_api::run(current.engine(), current.capacity(), *shape, *arrays));
     });
   });
 }

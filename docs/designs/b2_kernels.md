@@ -1943,3 +1943,98 @@ column-oriented MX E2M3 weights, E5M2 upstream, broadcast weight and
 bias gradients, and a second projection with INT4 weights and an MXFP4
 adapter factor. These are correctness runs of scalar mixed-precision
 kernels.
+
+## Embeddings and variable-length bags
+
+[Embedding C17 interface](../../sw/libs/aigpu_dnn/embedding/native.h)
+uses the combined operator library. `aigpu_emb_requirements` sizes a
+request from its geometry, `aigpu_emb_host` runs on the caller's CPU
+and `aigpu_emb_run` uses an open native flash session. All operations
+are synchronous. The native library keeps a single live session.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators embedding-host
+make -j1 -C tests/libs/aigpu_operators native
+```
+
+### Caller layout
+
+Use an immutable vocabulary table of shape `[rows,width]` and
+`tokens` unsigned 32-bit row indices. Positive rows and width are
+required. Empty token lists are legal. The ordinary representation
+is contiguous row-major FP32. For delayed encodings set
+`AIGPU_EMB_PACKED`, the encoder's format number and the multiplier
+used to produce the payload. Supply the matching scale bytes, if any.
+Set `AIGPU_EMB_COLUMNS` to consume the column payload with its own
+scale bytes. The implementation reads encoded values on demand.
+Keep packed lines canonical and all participating values finite.
+Unused table elements are outside the numerical checks.
+
+| Mode | Output rows | Padding behavior | Reduction |
+| --- | ---: | --- | --- |
+| LOOKUP | tokens | Read stored row | None |
+| SUM | bags | Skip | Weighted or unweighted sum |
+| MEAN | bags | Skip | Sum divided by active token count |
+| MAX | bags | Skip | First occurrence of each column maximum |
+
+For LOOKUP set `bags=0` and omit offsets. For the other modes use
+positive `bags` and a nondecreasing unsigned array of `bags+1`
+offsets with endpoints 0 and `tokens`. Bags containing zero active
+entries emit zeros. The optional MAX source gives an absolute token
+position per output element or `UINT32_MAX` for an empty bag. SUM
+accepts optional FP32 sample weights, including signed and zero values.
+
+`AIGPU_EMB_RENORM` normalizes a private copy of each referenced row,
+including a referenced padding row. It divides by the peak absolute
+element while computing the p-norm, with a separate infinity-norm
+case. Set p at least 1. If the norm exceeds `max_norm`, the row is
+multiplied by `max_norm / (norm + epsilon)`. The updated FP32 rows
+are returned separately. Apply them to the caller's model only when
+the entire request succeeds. A packed caller chooses how to reencode
+them. The returned derivatives treat these updated rows as leaves.
+
+### Gradients and execution
+
+Set `AIGPU_EMB_TABLE_GRAD` for dense FP32 table derivatives. Add
+`AIGPU_EMB_SPARSE` for sorted distinct active rows only. Set
+`AIGPU_EMB_FREQUENCY` to divide each table derivative by that row's
+total occurrence count across the whole input. The padding row
+always receives zero derivative. In weighted SUM mode,
+`AIGPU_EMB_SAMPLE_GRAD` returns an independent derivative per sample
+weight, including zero weights. Both derivative requests consume
+an FP32 upstream tensor matching the output shape.
+
+Compact outputs reserve `min(tokens,rows)` rows. The first
+`summary.unique` row IDs are sorted active IDs. With renormalization,
+a referenced padding row follows those active IDs. In this case
+`summary.touched` gives the length of the update list. Unused row
+IDs equal `UINT32_MAX`, and unused compact rows are zero. Supply the
+summary on every call. Omit all unused pointers, including pointers
+to zero-length arrays. Caller writes must be disjoint from all other
+array ranges. Outputs are published together after successful
+validation, execution and readback.
+
+The host groups token positions by row, breaking ties by original
+position. Forward walks each segment in its original order. The
+gradient walk uses those same positions grouped by row, with one
+owner per output strip and compensated FP64 sums. Table gradients
+need no atomics or vocabulary-sized histogram. Row-major tables
+with fewer tokens than vocabulary rows use compacted whole lines
+for device transfer. Column encodings preserve the complete
+physical groups. Empty token lists skip table upload entirely.
+
+The reported byte counts have separate uses.
+
+| Field | Scope |
+| --- | --- |
+| `workspace_bytes` | Routing records, norm summaries and private MAX winners |
+| `device_bytes` | Workspace plus resident table planes, side inputs and device outputs |
+| `planning_bytes` | Host workspace and any compact table copy |
+| `staging_bytes` | Private caller results, row IDs and summary |
+
+These counts exclude container overhead, allocator rounding, stacks,
+the native session, per-launch arguments and the loaded image.
+The typed C++ operations accept pitched inputs and designated output
+formats. Validate a hand-built `Index` with `Cursor::validate` before
+launch. Keep routing buffers and borrowed descriptors live and
+immutable through every dependent operation.
