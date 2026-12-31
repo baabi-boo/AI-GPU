@@ -2620,3 +2620,144 @@ little-endian CRC-32 covers every preceding byte. Both checksums
 detect accidental corruption and provide no authentication. Parsing
 bounds counts and lengths before variable-sized reads. Materializing
 all arrays has a separate aggregate byte limit to account for aliases.
+
+## File-backed tensor histories on Linux
+
+The optional `aigpu_drm.store` package keeps a bounded sequence of typed
+checkpoints in a private local directory. It uses the same software
+board and NumPy bindings as the tensor example. The CLI reads the
+archives offline with the configured native library. No board is
+needed to inspect a stored image.
+
+Run the following with `PYTHONPATH`, `AIGPU_DRM_LIB` and `VORTEX_HOME`
+from the tensor setup above.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B -W error -m unittest discover \
+  -s "$VORTEX_HOME/tests/runtime_b2/drm_store"
+python3 -B - <<'PY'
+from io import BytesIO
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+import aigpu_drm as d
+from aigpu_drm.store import Policy, Store
+from aigpu_drm.tensor import Bundle
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+with TemporaryDirectory() as temp, runtime.mock() as board, board.open() as file:
+    db = Store.create(runtime, Path(temp) / "train", policy=Policy(entries=8))
+    data = np.arange(4096, dtype=np.float32)
+    with file.reserve() as lease, Bundle.from_arrays(lease, {"weights": data}) as model:
+        db.capture(model, expected=0, label="initial")
+    with db.checkout(file) as edit, edit.bundle() as model, model.at("weights") as weights:
+        data[34] += 2
+        weights.write(data)
+        edit.commit(label="adjusted")
+    assert db.compare("initial").fields[0].first == (34,)
+    packed = BytesIO()
+    db.send(packed)
+    copy = Store.create(runtime, Path(temp) / "inference")
+    packed.seek(0)
+    copy.receive(packed)
+    assert copy.audit().revisions == 2
+    with copy.read("adjusted") as snapshot:
+        np.testing.assert_array_equal(snapshot.read("weights"), data)
+PY
+```
+
+### Publication and recovery
+
+`Store.create` makes an exclusive directory under an existing parent.
+`Store(runtime, path)` reopens it. Each operation checks the original
+directory identity and holds a shared or exclusive Linux `flock` on a
+fresh directory descriptor. Use a trusted local filesystem supporting
+directory locks, same-directory atomic replacement and file and
+directory `fsync`. Keep the directory private to cooperating processes.
+The lock is advisory. All paths and binary streams must come from
+trusted callers. CRC-32 detects accidental changes and does not
+authenticate a source.
+
+Revision numbers begin at 1. The selector 0 means the latest revision.
+A nonempty string selects a label in the retained interval. Labels use
+the checkpoint binding grammar and must be unique among the records
+present when appending. A catalog generation advances on each append
+and on each change to retention. A new store starts at generation 0.
+An append may require an `expected` latest revision, a `generation`
+or both. Mismatch raises `Conflict` under the writer lock. Snapshot
+capture occurs before the lock. Supply `versions` from the live bundle
+to reject intervening device writes. A checkout restores an independent
+lease and commits only at its base revision. Use the same `Runtime`
+instance for live handles and their store. Different processes load
+their own library and reopen the directory.
+
+For compatible snapshots the writer compares actual native archive
+sizes. It uses a delta only if smaller than a full image and within the
+depth limit. The retention planner selects the longest suffix satisfying
+all three limits after promoting its first entry to full when necessary.
+The newest image must fit by itself. `Policy.bytes` counts typed wire
+payloads only. Reserve additional space for the index, staged files,
+old generations and deferred cleanup. `resize` replaces a nonempty
+store's policy under a generation guard. `compact` drops a prefix.
+Neither reassigns a retained revision number.
+
+The writer syncs new record files and their directory entries before
+renaming the new index over `catalog.agt`. A second directory sync
+confirms the commit. A sync failure after rename raises
+`CommitUncertain` with the visible catalog. Inspect the directory
+before deciding whether to retry. Earlier failures can leave files
+outside the authoritative index. Cleanup of retired records follows
+a durable commit. `Publication.deferred` names failed retirements.
+`collect()` previews orphaned regular files matching the exact reserved
+names. `collect(remove=True)` syncs the directory before removal.
+`audit()` verifies all retained chains and reports orphan bytes.
+These checks do not repair damaged archives.
+
+`compare` reports whether the named fields have identical metadata
+and whether corresponding logical values have identical bits. It
+includes alias sets, strides, region extents, access permissions and
+addresses. Missing fields, changed shapes and changed scalar types
+are incomparable. Signed zeros, NaN payloads and optional low-precision
+codes are compared without numeric conversion. The report excludes
+unbound bytes and page placement. The aggregate comparison limit
+counts each comparable logical field once per side, including aliases.
+
+### History transport and offline inspection
+
+`send` exports an inclusive range in order, retaining source numbers,
+labels and catalog generation. The first exported revision expands to
+a full image if it had a dependency. `receive` requires an empty store,
+applies local limits and publishes once after validating the whole
+chain. It rejects trailing bytes unless called with `end=False` for a
+sequence of framed transfers. Both operations accept blocking binary
+streams and support short transfers. Stream callbacks run under the
+directory lock. Avoid reentry or simultaneous transfers that depend on
+a conflicting lock. Discard a partial send on failure.
+
+The little-endian catalog begins with `AGTCAT01`, 64-bit generation
+and retention bytes, 16-bit entry and delta limits and a 32-bit count.
+Each 124-byte record contains six 64-bit values for revision, publication
+generation, base revision, stored bytes, expanded bytes and Unix
+timestamp in nanoseconds. Two 32-bit CRC fields identify the envelope
+prefix and native result for integrity checking. They are followed by
+16-bit depth, 16 reserved zero bits and a 64-byte NUL-padded ASCII
+label. A 32-bit CRC covers the entire preceding catalog. A stream
+begins with `AGTPAK01`, a 32-bit catalog length and a zero 32-bit word,
+followed by the catalog and each exact envelope in catalog order.
+
+Use `python3 -m aigpu_drm.store --library "$AIGPU_DRM_LIB" DIRECTORY`
+with one of the subcommands below. Output is JSON. Select revisions by
+number or by label prefixed with `@`. Exports require a new filename
+outside the store.
+
+| Subcommand | Purpose |
+|---|---|
+| `create`, `list`, `audit` | Initialize, inspect the current index or replay every record |
+| `show @epoch`, `compare 1 2` | Inspect metadata or compare logical states |
+| `append image --expected 0` | Publish an initial typed image |
+| `apply patch --expected 1` | Publish a compatible delta |
+| `export file 2` | Export the full image, or use `--stored` to preserve a delta |
+| `pack file`, `receive file` | Migrate a complete or selected history |
+| `compact`, `resize`, `collect` | Change retention or inspect and remove deferred files |
