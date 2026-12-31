@@ -3379,3 +3379,86 @@ route exercises shared memory, distinct key masks, soft cap, dropout,
 all sixteen derivatives, a rejected head scale and a second request
 without projection caches. These are scalar functional checks and
 do not establish tensor-core throughput.
+
+## Directional recurrent layers
+
+The [recurrent ABI](../../sw/libs/aigpu_dnn/recurrent/native.h)
+executes a single tanh RNN, ReLU RNN, GRU or LSTM layer. A direction
+can read the tokens in forward or reverse order. Bidirectional mode
+keeps independent parameters for both, with the forward bank first.
+The result has shape `[batch,time,direction,output]` in chronological
+order. Flatten the last two dimensions to feed a stacked layer. All
+inputs, state, outputs and gradients are finite contiguous FP32.
+Intermediate values and recurrent feedback remain in binary64 within
+one execution. Carrying a public state across calls introduces the
+FP32 conversion at that boundary.
+
+Two byte controls express sequence boundaries. ENABLED selects active
+tokens by batch and time. Inactive tokens produce zero and preserve
+both states. They can be interleaved with active tokens. RESET selects
+a boundary independently per direction, batch and time. Immediately
+before processing an enabled token marked for reset, the stream uses
+zero prior state and disconnects the preceding state derivative. A
+bidirectional packed input should mark the first token of each new
+forward segment and the last token of each new reverse segment.
+Terminal states are the last states in traversal order. For a sequence
+without enabled tokens they are exactly the initial states.
+
+Weights store output rows first. The optional input and recurrent
+biases are independent. Input and hidden factors are shared across
+tokens in each stream. They multiply the inputs to the respective
+matrix operations. This supports caller-supplied locked dropout masks
+with rescaling, or learned factors. A zero multiplier blocks the
+corresponding activation gradient. The factor itself can still have a
+nonzero gradient.
+
+* Tanh and ReLU cells use one affine plane per matrix. The ReLU slope
+  is zero at the origin.
+* GRU gate order is reset, update, candidate. The update gate weights
+  the unscaled prior hidden state. GRU_AFTER multiplies the recurrent
+  candidate affine including its bias by reset. GRU_BEFORE multiplies
+  the incoming recurrent features by reset before the candidate matrix.
+  The latter reset gradient gathers over all candidate rows.
+* LSTM order is input, forget, candidate, output. COUPLED omits the
+  input gate and uses the logistic complement of forget. The forget
+  bias is added after the two affines. Optional diagonal peepholes
+  connect the prior cell to input and forget and the new cell to
+  output. An optional projection maps the gated hidden vector to a
+  smaller or equal width. The per-stream public state concatenates
+  the projected or direct hidden vector and the complete cell.
+  Symmetric clipping applies to the new cell before output and
+  separately to a projected hidden vector. Its derivative vanishes
+  at and outside each bound.
+
+The forward pass owns one stream per task and uses two alternating
+state rows during inference. Its workspace is independent of sequence
+length when no gradients are selected. Training retains the state
+trajectory. RECOMPUTE replaces the gate trajectory with one row and
+replays its affine evaluations in the transpose. Two rolling adjoint
+rows carry the terminal seed through each stream. Input owners gather
+both directions. Parameter owners gather one direction across streams
+and skip all masked visits. Unrequested gradients have no destination,
+and scratch used exclusively for those reductions is omitted. The
+shape query accounts for private workspace, public staging and total
+device storage. Nonfinite operands, noncanonical masks and overflow
+stop the operation before publication.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators recurrent-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_recurrent/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 controls distinguish the two reset conventions with a recurrent
+bias, check a clipped cell and projection, and propagate final seeds
+through a masked bidirectional ReLU sequence. The C++ checks cover
+direction indexing, parameter ownership and shape bounds. A separate
+scalar differentiation tape compares forward values and all selected
+derivatives. The native route uses a projected bidirectional LSTM with
+peepholes, recomputed gates and both masks, followed by a reverse
+reset-after GRU with a terminal seed. These are software functional
+tests with one layer per request.
