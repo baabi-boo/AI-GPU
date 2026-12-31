@@ -577,7 +577,15 @@ public:
     for (auto& r : rsp_regs_) {
       idle = idle && !r.valid;
     }
-    if (idle && !this->dma_pending()) {
+    // The endpoint is woken at reservation, before a delayed packet
+    // becomes readable. Keep ticking until all reservations have drained.
+    for (const auto& in : simobject_->DmaInputs) {
+      idle = idle && in.size() == 0;
+    }
+    for (const auto& in : simobject_->ReqIn) {
+      idle = idle && in.size() == 0;
+    }
+    if (idle) {
       simobject_->tick_sleep();
     }
   }
