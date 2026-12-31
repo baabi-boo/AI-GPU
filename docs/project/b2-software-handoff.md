@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**361,705** production lines and **432,306** separate verification lines
-at `2836f3b33`. This is **72.34%** of the 500,000-line minimum.
+**372,450** production lines and **437,407** separate verification lines
+at `b951b248b`. This is **74.49%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `2836f3b33` |
+| Sector | Lines at `b951b248b` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 53,283 |
-| Kernels | 66,316 |
-| Driver and runtime | 55,176 |
-| Frameworks and tools | 42,329 |
+| Compiler | 55,755 |
+| Kernels | 70,005 |
+| Driver and runtime | 57,374 |
+| Frameworks and tools | 44,715 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -154,6 +154,16 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `0ca7045de` | [CTC objective](../designs/b2_kernels.md#connectionist-temporal-classification). C17, 15,901 C++ checks and Python path enumeration passed. Coverage includes capped score differences under large shared biases. | Host and RV64 SimX |
 | `fd517ed2f` | [Local tensor history](../designs/b2_runtime.md#file-backed-tensor-histories-on-linux). 26 tests and three Python client examples passed. | Trusted local Linux filesystem and software board |
 | `2836f3b33` | [Trainable cross-attention](../designs/b2_torch_cross.md). 59 focused tests and two examples passed. The native comparison covered all 16 derivatives with maximum absolute error below 1.2e-7. | Host and RV64 SimX |
+| `00eb43e95` | [Packed and streaming recurrence](../designs/b2_torch_recurrent.md). 71 tests and two examples passed. A projected bidirectional LSTM matched both outputs and 11 gradients. | Host and RV64 SimX |
+| `613fc30c1` | [Transcript search](../designs/b2_kernels.md#transcript-search-and-forced-alignment). C17, 53,501 C++ checks and Python enumeration passed, including forced timing and constrained paths. | Host and RV64 SimX |
+| `61c8e6a44` | [Sharded checkpoints](../designs/b2_distributed.md#sharded-software-board-tensors). 33 tests and one example passed, including three save participants, two restore processes and an axis change. | Unix sockets, software boards and host CCL |
+| `43155bf4b` | [CTC training](../designs/b2_torch_ctc.md). 74 tests and two examples passed. A weighted example matched the reference loss, posterior, score gradients, weights and bias within 4.77e-7. | Host and RV64 SimX |
+| `27421bc18` | [Compiled optimizer steps](../designs/b2_compiler.md#execute-a-resumable-optimizer-step). The 59 focused checks passed. Ten AdamW microsteps and two factored Adafactor steps matched reference execution across 1,038 stages. | Host, RV64 SimX and offline replay |
+| `94fb18833` | [Transducer objective](../designs/b2_kernels.md#recurrent-neural-transducer-objective). C17, 54,417 C++ checks and Python comparisons passed for direct scores, joint projections and edge probabilities. | Host and RV64 SimX |
+| `b353d291a` | [Replica transfers](../designs/b2_distributed.md#replication-and-reduction-of-managed-tensors). 23 tests and a Python example passed, including the optional low-precision encodings. | Host CCL with `ml_dtypes` |
+| `3f9f0727c` | [Timed speech decoding](../designs/b2_torch_search.md). 69 tests and two examples passed. All three selected transcripts, frame paths and scores matched exhaustive search on the tiny fixture. | Host and RV64 SimX |
+| `7dcba54b1` | [Short-time Fourier transforms](../designs/b2_kernels.md#short-time-fourier-analysis-and-synthesis). C17, 79,641 C++ checks and Python tests of analysis, synthesis, gap handling and pullbacks passed. | Host and RV64 SimX |
+| `b951b248b` | [Fused transducer training](../designs/b2_torch_transducer.md). 62 tests and two examples passed. The loss, both posterior arrays and all six gradients agreed with monotone path enumeration within 4.77e-7. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -250,7 +260,8 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
-  for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal weights delta conv; do
+  for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal weights delta conv \
+      patch pool unpool resize grid channel_norm deform roi cross recurrent ctc decode rnnt stft; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -534,6 +545,28 @@ specific to these builds.
 | Deformation | `a717d9630e4515099baf4c7bca5c7e1e3b3246b7de1161a38eea13dbb4690a6b` | `055d23936655918b736f3dad2cacc3f4e6948948f716de01fe467b13b2e4409c` |
 | Rotated regions | `f406ab6791ac8cc9ed619bf313fb1da8778b83126f374757ff475b1bce1423fb` | `6a84a295249560d638c0471d5d44c97bdc8b27ea4c2df851571c585afaf3ef5c` |
 | Cross-attention | `b44da408c186975aec133b3c2d11f6cfa15750e461c461da486b47ce3a30af5c` | `43cdc3784b25c87e0301a5eef74eeeeb69c3db84acc49590a7635f89da8ca82e` |
+| Recurrence | `3db37b838c5e8176c23e849ae6a0b2320a1769ce457f7ff44d3ea8d585182042` | `2bfa1c4a566b725775add67e563d819d38f881092d19e0e1653f1d7f2d54a659` |
+| CTC | `d54400949603e7f8b933628959e2e3baf91c3e5f097b324f2aec1cf777c62016` | `3569959d4401386e98e58e2d326b00f612d34dc46e6753acd3c5bbc20a51324f` |
+| Search | `e89382b481f21413942677f6b38620a9d711cc6c80c78d7965cd738ad6558cef` | `0aad4589e4a96a4ef5c4483f0c02a9c0564876c8f0f32feca35ce307e22a6c61` |
+| Transducer | `3df6d75705ff422bcc523a270af2585ad782a789e24d4a26661d36b95d53e481` | `21a3cf68add7bb8a8b2662bdf4f8a5bcaf9f78952da94e64c5de0af375866fab` |
+| Fourier | `3657c580cbdc598d8dee39fd3dc0194b833c9a5ecfffff82e232074e0765095b` | `cf433084914a2d7082bace2ae278f9be9dca146ccb4bbc781ba5cafed7ce41c6` |
+
+The [training ABI setup](../designs/b2_torch_kernels.md) supplies
+the library, dispatch plugin and matching image. Run these checks
+with the bank simulator. The Python examples use small deterministic
+inputs. Command-processor polling advisories occurred during several
+examples. All four completed within the configured limit.
+The full 684-test PyTorch host run passed in 207.619 seconds with
+the Fourier-capable library. The first run loaded the earlier
+emission interval code and reproduced the median regression.
+
+```sh
+export PYTHONPATH="$SRC/tests/python/aigpu_torch:$SRC/python:$SRC/compiler"
+python -B -W error -m unittest -v test_recurrent test_ctc test_speech_decode test_transducer
+for example in recurrent ctc search transducer; do
+  python -B -W error "$SRC/tests/python/aigpu_torch/${example}_roundtrip.py"
+done
+```
 
 ### Compiled residual training
 
@@ -642,6 +675,11 @@ The expert host evaluator now computes the hidden vector once across
 output stripes. A 4,097-column regression counts projection calls.
 BatchNorm folding rejects ambiguous unbatched and channel-last logical
 axes, while keeping batched channels-last memory formats available.
+Recent regressions check packed sequence limits before copying,
+empty transcript budgets, large grouped losses, optimizer clipping
+flags and cancellation in a joint network's hidden adjoint. One
+median boundary case discarded both sides of an occupied frame
+distribution. Complementary sums now keep those decisions exclusive.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -690,6 +728,6 @@ covering subprocess collection, Git filtering, generated configuration,
 managed runtime and benchmark compiler records. Time limits were
 unchanged. The original strict run still records failures.
 
-Next, exercise variable-length recurrent workloads and hybrid decoders.
+Next, integrate acoustic feature extraction and sequence training.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.

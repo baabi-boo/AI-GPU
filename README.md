@@ -26,8 +26,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**361,705 verified production lines** and 432,306 separate verification
-lines at `2836f3b33` against the ADR-007 base. Try the
+**372,450 verified production lines** and 437,407 separate verification
+lines at `b951b248b` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
@@ -55,6 +55,12 @@ lines at `2836f3b33` against the ADR-007 base. Try the
 [compiled image training](docs/designs/b2_torch_fx_vision.md),
 [functional normalization and running state](docs/designs/b2_torch_fx_norm.md),
 [encoder-decoder attention](docs/designs/b2_torch_cross.md),
+[packed and streaming recurrent layers](docs/designs/b2_torch_recurrent.md),
+[CTC training](docs/designs/b2_torch_ctc.md),
+[transcript search and timing](docs/designs/b2_torch_search.md),
+[fused transducer training](docs/designs/b2_torch_transducer.md),
+[resumable compiled optimization](docs/designs/b2_compiler.md#execute-a-resumable-optimizer-step),
+[distributed checkpoint recovery](docs/designs/b2_distributed.md#recovery-across-changes-in-rank-count),
 [automatic differentiation](docs/designs/b2_compiler.md#differentiate-and-compile-a-training-graph),
 [compiled convolution and gradients](docs/designs/b2_compiler.md#grouped-convolution-and-its-two-adjoints),
 [sparse matrix compilation](docs/designs/b2_compiler.md#structured-sparse-matrix-instructions),
