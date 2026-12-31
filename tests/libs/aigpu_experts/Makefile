@@ -36,33 +36,38 @@ HOST_TEST_FLAGS := -std=c++17 -Wall -Wextra -Werror -pedantic -O1 -g1 \
                    -fsanitize=undefined -fno-sanitize-recover=all -I$(LIB_ROOT) -I$(TEST_ROOT)
 NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON)
-NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h
+NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h $(MOE)/training/native.h
+TRAIN_HEADERS := $(wildcard $(MOE)/training/*.hpp)
 NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE
 
 .PHONY: experts-host native python-simx
 all: $(NATIVE)
 
-experts-host: test_forward test_backward test_plan native-c
+experts-host: test_forward test_backward test_plan native-c train-c
 	./test_forward
 	./test_backward
 	./test_plan
 	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./native-c
+	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./train-c
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(SRC_DIR)/test_train.py ./$(NATIVE)
 
 test_%: $(SRC_DIR)/test_%.cpp $(HDRS)
 	$(CXX) $(HOST_TEST_FLAGS) $< -o $@
 
-test_native.o: $(SRC_DIR)/test_native.c $(NATIVE_HEADERS)
+test_%.o: $(SRC_DIR)/test_%.c $(NATIVE_HEADERS)
 	$(CC) -std=c17 -Wall -Wextra -Werror -pedantic -I$(LIB_ROOT) -c $< -o $@
 
-native-c: test_native.o $(NATIVE)
+%-c: test_%.o $(NATIVE)
 	$(CC) $^ -Wl,-rpath-link=$(RT_LIB_DIR) -o $@
 
 native: $(NATIVE) kernel.vxbin
 
-$(NATIVE): $(NATIVE_SRCS) $(NATIVE_HEADERS) $(HDRS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
+$(NATIVE): $(NATIVE_SRCS) $(NATIVE_HEADERS) $(TRAIN_HEADERS) $(HDRS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
 	$(CXX) $(CXXFLAGS) $(NATIVE_FLAGS) -shared -Wl,--no-undefined $(NATIVE_SRCS) $(LDFLAGS) -o $@
 
 python-simx: native runtime-simx
 	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
 	  python3 -B $(SRC_DIR)/test_native.py ./$(NATIVE) kernel.vxbin
+	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
+	  python3 -B $(SRC_DIR)/test_train.py ./$(NATIVE) kernel.vxbin

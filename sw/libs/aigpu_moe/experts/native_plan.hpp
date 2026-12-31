@@ -55,14 +55,14 @@ public:
     return sizes;
   }
 
-  static Status build(const aigpu_moe_shape& shape, Request& result) {
+  static Status build(const aigpu_moe_shape& shape, Request& result, Mode mode = Mode::fused) {
     Request next;
     Status status = next.parse(shape);
     if (status == Status::ok) {
       status = moe::Plan::build(next.spec, SIZE_MAX, next.routing);
     }
     if (status == Status::ok) {
-      status = experts::Plan::build(next.spec, next.geometry, Mode::fused, {}, SIZE_MAX, next.memory);
+      status = experts::Plan::build(next.spec, next.geometry, mode, {}, SIZE_MAX, next.memory);
     }
     if (status == Status::ok) {
       status = next.arrange(shape.flags);
@@ -102,7 +102,7 @@ public:
     return kernels::contiguous<float>({values, elements_[output]}, spec.tokens, geometry.widths.output);
   }
 
-  Status check(const aigpu_moe_arrays& arrays) const {
+  Status check(const aigpu_moe_arrays& arrays, Region (*destinations)[4] = nullptr) const {
     if (!routing.ready() || !memory.ready()) {
       return Status::invalid_argument;
     }
@@ -145,6 +145,11 @@ public:
         if (region.overlaps(matrix.region())) {
           return Status::overlap;
         }
+      }
+    }
+    if (destinations) {
+      for (size_t i = 0; i < 4; ++i) {
+        (*destinations)[i] = writes[i];
       }
     }
     return Status::ok;

@@ -1316,3 +1316,124 @@ router-gradient and residual kernels against that objective. A Python
 ctypes test alternates grouped experts with attention in one live
 session. These are functional RV64 scalar kernels. No timing or
 tensor-core utilization claim follows from these checks.
+
+### Selecting expert gradients from C17
+
+The [training interface](../../sw/libs/aigpu_moe/training/native.h)
+extends the same library and module. `aigpu_moe_train_requirements`
+reports the forward storage with a training tape, the additional
+gradient arena and their combined device byte count. Leave room for
+the runtime and allocation overhead. Each call recomputes the forward
+pass and returns its outputs together with the selected gradients.
+
+Set `leaves` to a bitwise union of the requested derivative flags.
+Supply a finite FP32 upstream matrix with the same shape as the output.
+Use the same dimensions for each selected gradient as for its forward
+operand. Initialize every other destination pointer to null. A bias
+gradient also requires the associated weight gradient. The optional
+load-balancing and router z-loss coefficients apply to the logit
+derivative and use the batch-wide active-token mean. Ranking correction,
+discrete choices and capacity decisions remain fixed.
+
+For a residual tied to the token input, set `tied=1`, pass the identical
+pointer in both forward slots and request only the combined input
+gradient for those slots. An untied request can ask for either or both
+gradients separately. All writes, including forward metadata, wait for
+the last successful step. A late gradient overflow therefore leaves
+every caller destination unchanged.
+
+Use `aigpu_moe_train_host` for explicit host execution and
+`aigpu_moe_train` for an existing device handle. The `experts-host`
+and `python-simx` targets also exercise training. They compare the
+pullback against central differences of a separate objective with
+grouped routing, dropped requests, both auxiliary penalties and a
+shared input and residual.
+
+## Linear and row operators from C17
+
+The [operator ABI](../../sw/libs/aigpu_blas/operators/native.h)
+exposes matrix products, pointwise activations, layer and RMS
+normalization, softmax and log-softmax. A combined module supplies
+the paged, latent and expert entries along with the operators. Build
+and test from a configured RV64 B2 tile directory.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators native
+make -j1 -C tests/libs/aigpu_operators operators-host
+make -j1 -C tests/libs/aigpu_operators all
+make -j1 -C tests/libs/aigpu_operators run-simx
+make -j1 -C tests/libs/aigpu_operators python-simx
+```
+
+Open `kernel.vxbin` once through `aigpu_flash_open` from that
+directory's `libaigpu_flash_native.so`. Pass the handle to
+`aigpu_op_run`. The synchronous `aigpu_op_host` entry evaluates the
+same typed sequence on host-accessible arrays with an explicit worker
+count. The API uses finite FP32 arrays in contiguous C order. Internal
+products use scalar code on RV64. The device path makes no tensor-core
+performance claim.
+
+### Shapes and memory
+
+Zero-initialize the configuration and pointer structures. Set rows M,
+output columns N and the desired operation. Choose `alpha=1` for an
+unscaled input. Use `1u << AIGPU_ARG_*` to form the optional operand
+mask and the independent derivative mask. The input X is implicit.
+The linear operator also requires the weight and, for positive rank,
+both adapter matrices. Keep mandatory bits out of the optional mask.
+
+Call `aigpu_op_requirements` before allocating the arrays. The elements
+table gives the count for each input and any selected derivative.
+The result and, for differentiation, the upstream both have M × N
+elements. Three byte counts sum to the per-call device budget.
+
+| Field | Contents |
+| --- | --- |
+| `external_bytes` | All supplied input arrays and all output arrays in a single aligned arena |
+| `temporary_bytes` | Additional arena space for internal projections, saved products and partial gradients |
+| `record_bytes` | Saved statistics for normalization or softmax differentiation |
+
+The computation also requires host staging for the result and each
+requested derivative. Every output must be disjoint from the other
+outputs and all inputs. Read operands can share their storage. These
+rules apply to both execution paths. Individual arrays publish only
+after all operations and all readbacks succeed.
+
+### Operations
+
+For linear maps, set depth K and supply X[M,K] and weight[N,K]. The
+parameter order allows the projection to consume the transposed view
+of a framework weight. Its gradient writes in the original weight order.
+For rank R, supply down[R,K], up[N,R] and a nonzero adapter scale. The
+low-rank update projects to R columns first, then adds the second product
+to the main matrix result. The dot selector applies to all forward and
+reverse matrix products. Its choices are FP32 fused multiply-add,
+compensated FP32 and FP64 accumulation.
+
+Pointwise takes an M × N input. Pointwise and linear share the same
+postprocessing order. Apply alpha first, optional row gain and bias,
+optional column gain and bias, scaled residual addition, activation
+and finally the optional elementwise gate. The activation selector
+supports all functions listed in the header. Parameter gradients
+reduce over the opposite axis. A gain-only request uses private
+storage for the bias reduction and leaves the bias pointer null.
+
+Layer and RMS normalization use positive epsilon and a group count
+from one through N. Group widths differ by at most one. The normalized
+input is the sum of the scaled token matrix and an optional scaled
+residual. Column gain and bias, then a gate, act on each normalized
+value. The gain can be expressed relative to one. Group-specific
+statistics are reused during the pullback.
+
+Softmax and log-softmax operate over complete rows. Multiply by
+positive alpha, add optional column and per-entry biases, then apply
+an optional positive soft cap. The backward operation reconstructs
+probabilities from the scores and row records. A column bias gradient
+sums the score derivatives over all rows.
+
+The C17 example test checks matrix and parameter gradients and a late
+overflow. The Python test independently evaluates each operator,
+perturbs individual operands to check selected gradients and compares
+host and device calls. The C++ test verifies plan immutability after
+a failed shape query, exact scratch choices and rejection before
+launch when the device budget is short.

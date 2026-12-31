@@ -51,11 +51,21 @@ private:
   std::vector<float> output_;
 };
 
+/// Inference does not consume the saved training records.
+struct Inference {
+  template <typename Runner>
+  Outcome operator()(Runner&, const Tape&, Memory, const Forward&) const {
+    return {};
+  }
+};
+
 /// Explicit CPU invocation shares route selection, FP32 projection
 /// order, mixture accumulation, and strict input validation.
 class HostExecution {
 public:
-  Outcome run(const Request& request, aigpu_moe_arrays arrays, uint32_t workers) {
+  template <typename Pullback = Inference>
+  Outcome run(const Request& request, aigpu_moe_arrays arrays, uint32_t workers,
+              Pullback pullback = {}) {
     if (!workers) {
       return {Status::invalid_argument, Stage::validate};
     }
@@ -87,6 +97,10 @@ public:
     auto result = forward.run(runner);
     if (!result.success()) {
       return {result.status, Stage::multiply};
+    }
+    Outcome backward = pullback(runner, routing.workspace.tape, memory_.views(), forward);
+    if (!backward.success()) {
+      return backward;
     }
     published.publish(arrays, map);
     return {};
@@ -124,7 +138,9 @@ private:
 /// tensors and leaves all staged values private until final publication.
 class Execution {
 public:
-  Outcome run(Engine& engine, uint64_t capacity, const Request& request, aigpu_moe_arrays arrays) {
+  template <typename Pullback = Inference>
+  Outcome run(Engine& engine, uint64_t capacity, const Request& request,
+              aigpu_moe_arrays arrays, Pullback pullback = {}) {
     Status status = request.check(arrays);
     if (status != Status::ok) {
       return {status, Stage::validate};
@@ -149,6 +165,10 @@ public:
     auto result = forward.run(runner);
     if (!result.success()) {
       return failed(runner, result.status, Stage::multiply);
+    }
+    outcome = pullback(runner, routing.workspace.tape, state.memory.views(), forward);
+    if (!outcome.success()) {
+      return outcome;
     }
     Publication published(request);
     Map host;

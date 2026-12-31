@@ -7,7 +7,11 @@
 #endif
 
 #ifdef AIGPU_FLASH_ENABLE_MOE
-#include "../aigpu_moe/experts/bridge.hpp"
+#include "../aigpu_moe/training/bridge.hpp"
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_OPERATORS
+#include "../aigpu_blas/operators/bridge.hpp"
 #endif
 
 #include <cstdio>
@@ -150,8 +154,8 @@ extern "C" int32_t aigpu_flash_close(void* handle) {
 }
 
 extern "C" int32_t aigpu_flash_run(void* handle, const aigpu_flash_shape* shape,
-                                  const float* q, const float* k, const float* v,
-                                  const uint32_t* pages, float* y) {
+                                   const float* q, const float* k, const float* v,
+                                   const uint32_t* pages, float* y) {
   return protect([&]() {
     return with_session(handle, [&](Session& current) {
       Request request;
@@ -255,6 +259,117 @@ extern "C" int32_t aigpu_moe_host(const aigpu_moe_shape* shape,
     }
     expert_api::HostExecution host;
     return finish("host experts", host.run(request, *arrays, workers));
+  });
+}
+
+namespace expert_training = aigpu::moe::training;
+
+extern "C" int32_t aigpu_moe_train_requirements(const aigpu_moe_shape* shape,
+                                                const aigpu_moe_training* settings,
+                                                aigpu_moe_training_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !settings || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected expert training geometry and size destination");
+    }
+    expert_training::Plan plan;
+    auto status = expert_training::Plan::build(*shape, *settings, plan);
+    if (status == aigpu::kernels::Status::ok) {
+      *sizes = plan.sizes();
+    }
+    return finish("expert training shape", {status, aigpu::moe::Stage::validate});
+  });
+}
+
+extern "C" int32_t aigpu_moe_train(void* handle, const aigpu_moe_shape* shape,
+                                   const aigpu_moe_arrays* arrays,
+                                   const aigpu_moe_training* settings,
+                                   const aigpu_moe_derivatives* derivatives) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !settings || !arrays || !derivatives) {
+        return fail(AIGPU_FLASH_INVALID, "missing expert training geometry or arrays");
+      }
+      expert_training::Plan plan;
+      auto status = expert_training::Plan::build(*shape, *settings, plan);
+      if (status != aigpu::kernels::Status::ok) {
+        return finish("expert training shape", {status, aigpu::moe::Stage::validate});
+      }
+      expert_training::Bindings bound(*arrays, *derivatives);
+      expert_training::Training launch;
+      return finish("expert training", launch.run(current.engine(), current.capacity(), plan, bound));
+    });
+  });
+}
+
+extern "C" int32_t aigpu_moe_train_host(const aigpu_moe_shape* shape,
+                                        const aigpu_moe_arrays* arrays,
+                                        const aigpu_moe_training* settings,
+                                        const aigpu_moe_derivatives* derivatives,
+                                        uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !settings || !arrays || !derivatives) {
+      return fail(AIGPU_FLASH_INVALID, "missing expert training geometry or arrays");
+    }
+    expert_training::Plan plan;
+    auto status = expert_training::Plan::build(*shape, *settings, plan);
+    if (status != aigpu::kernels::Status::ok) {
+      return finish("expert training shape", {status, aigpu::moe::Stage::validate});
+    }
+    expert_training::Bindings bound(*arrays, *derivatives);
+    expert_training::HostTraining host;
+    return finish("host expert training", host.run(plan, bound, workers));
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_OPERATORS
+
+namespace op_api = aigpu::blas::operators;
+
+extern "C" int32_t aigpu_op_requirements(const aigpu_op_shape* shape, aigpu_op_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected operator geometry and size destination");
+    }
+    op_api::Plan plan;
+    auto status = op_api::Plan::build(*shape, plan);
+    if (status == op_api::Status::ok) {
+      *sizes = plan.sizes();
+    }
+    return finish("operator shape", {status, op_api::Stage::validate});
+  });
+}
+
+extern "C" int32_t aigpu_op_run(void* handle, const aigpu_op_shape* shape,
+                                const aigpu_op_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing operator geometry or arrays");
+      }
+      op_api::Plan plan;
+      auto status = op_api::Plan::build(*shape, plan);
+      if (status != op_api::Status::ok) {
+        return finish("operator shape", {status, op_api::Stage::validate});
+      }
+      return finish("operator", op_api::run(current.engine(), current.capacity(), plan, {*arrays}));
+    });
+  });
+}
+
+extern "C" int32_t aigpu_op_host(const aigpu_op_shape* shape, const aigpu_op_arrays* arrays,
+                                 uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing operator geometry or arrays");
+    }
+    op_api::Plan plan;
+    auto status = op_api::Plan::build(*shape, plan);
+    if (status != op_api::Status::ok) {
+      return finish("operator shape", {status, op_api::Stage::validate});
+    }
+    return finish("host operator", op_api::host(plan, {*arrays}, workers));
   });
 }
 
