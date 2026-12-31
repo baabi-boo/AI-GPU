@@ -3539,3 +3539,77 @@ full and checkpointed execution on a longer transcript. Native cases
 exercise constrained logits, score, bias and sample derivatives,
 projected log probabilities, padding and an invalid window. These
 functional checks use scalar arithmetic on the selected backend.
+
+## Transcript search and forced alignment
+
+The [decoder ABI](../../sw/libs/aigpu_dnn/decode/native.h) consumes
+the same batch-major CTC acoustic emissions, blank ID, input lengths,
+optional class bias, multiplier and tanh cap as the objective. Choose
+LOGITS or caller-normalized LOG_PROBS. Nonpositive finite log scores
+are required on active frames in the latter mode. Padding is finite
+but ignored. Each batch item returns a count and the labels, lengths
+and log rank scores for up to the requested number of transcripts.
+A real empty transcript has length zero and consumes one rank. Extra
+slots past the count are padding.
+
+* GREEDY chooses the largest score on each frame, favoring lower
+  class IDs on exact ties. It collapses runs and removes blanks. The
+  rank score is the sum of the selected frame log probabilities.
+* PREFIX keeps separate blank-ending and nonblank-ending masses
+  for each active transcript. A repeated symbol extends a prefix only
+  from a preceding blank. Continuing the same run incurs no insertion
+  score. A genuine extension can add a constant log bonus and an
+  optional bigram score. The start symbol for the latter is blank.
+  The rank score sums retained paths in log space, including bonuses.
+  The beam can return fewer than the requested number of paths.
+* FORCED checks a reference transcript and optional label windows
+  using the CTC objective's admissibility rules. Its rank score is the
+  best matching path's acoustic log probability. ALLOW_MISSING changes
+  an impossible match to count zero. Invalid metadata always fails.
+
+Prefix search can filter the extensions at each frame to the top
+nonblank classes. Ties favor lower class IDs. All blank and repeat
+continuations remain eligible. A positive threshold drops candidates
+more than that many log units below the leader. Each surviving prefix
+is interned in a trie. A newly expanded prefix may already have a
+continuation in the beam. Active parent-child links make this merge
+before final ranking. Exact candidate ties retain prior prefixes first
+in their preceding rank order, then extensions in parent rank and
+class ID order. The search keeps at most `1 + T * beam` trie nodes
+per sequence and a bounded candidate heap. No vocabulary-sized
+collection of extended transcripts is needed.
+
+TIMESTAMPS runs a separate exact acoustic alignment for every returned
+transcript. It is required in FORCED mode. The outputs include both
+the Viterbi and total acoustic log likelihoods, the best path's frame
+symbols and log scores, and inclusive starts and exclusive stops of
+nonblank runs. Alignment ignores beam pruning, transition weights
+and insertion bonuses. Ties between predecessors favor stay, advance
+and then skip. A terminal tie favors the last label over the last blank.
+Consequently a tied optimal alignment can differ from a greedy path.
+
+The alignment takes checkpoints before each chunk of `stride` frames
+and retains traceback decisions only for the chunk currently being
+replayed. The workspace is reused between hypotheses of a batch item.
+The requirements query separates search, candidates including saved
+normalizers, and traceback bytes. Index arrays carry all 32 bits through
+staging. Metadata, arithmetic and storage failures prevent publication
+of both indices and floating-point outputs.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators decode-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_decode/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 cases cover blank separation, boosted extensions, forced timing
+and rollback. C++ checks compare heap ordering with a stable sort,
+exercise trie reactivation and verify the memory bounds. Python
+enumerates complete short paths, prunes by collapsed transcript after
+each step and compares reported alignments against all legal paths.
+Native checks cover all three modes, transition scores, optional and
+required matches, and a rejected window-constrained transcript.
