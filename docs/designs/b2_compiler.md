@@ -3408,3 +3408,10 @@ The [ragged row guide](b2_compiler_ragged.md) shows the compressed
 input format, bounded tile partitioning, cooperative kernels and
 measured SimX dispatch. It includes a CLI example for exact integer
 selection from cumulative row weights.
+
+## Named tensor contractions
+
+The [Einstein summation front end](b2_compiler_einsum.md) plans binary
+trees under arithmetic and storage limits. It emits typed TensorIR,
+can produce all input gradients and checks alternative compiled paths
+against one exact summation oracle.
