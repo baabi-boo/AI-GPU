@@ -86,7 +86,10 @@ void normalization(const fixture::Device& device, dev::Engine& engine, const Dev
   }
   y.expect(expected, 1e-6, 1e-6);
   NormDerivative source{op.norm, dy.tensor(), stats.location()};
-  run(engine, NormalizeBackward{source, {}, dx.output(), {}, {}, {}});
+  NormalizeBackward backward{source, {}, dx.output(), {}, {}, {}};
+  run(engine, backward);
+  dx.expect(derivative, 1e-6, 2e-6);
+  run(engine, WarpNormalizeBackward{backward, VX_CFG_NUM_THREADS});
   dx.expect(derivative, 1e-6, 2e-6);
   DeviceTensor dw(device, {1, n, cols, {q::Format::f32}});
   DeviceTensor db(device, dw.host.shape);
@@ -218,6 +221,11 @@ void cooperative(const fixture::Device& device, dev::Engine& engine) {
   REQUIRE(runner.run(engine, back).success());
   dx.expect(expected, 1e-6, 1e-5);
   limits.topology = Topology::warp;
+  REQUIRE(ScorePlan::choose(back, limits, plan) == Status::ok);
+  REQUIRE(ScoreRunner::create(engine, plan, runner).success());
+  REQUIRE(runner.run(engine, back, &metrics).success());
+  REQUIRE(metrics.elements == count);
+  dx.expect(expected, 1e-6, 1e-5);
   REQUIRE(ScorePlan::choose(soft, limits, plan) == Status::ok);
   REQUIRE(ScoreRunner::create(engine, plan, runner).success());
   soft.representation = Representation::logarithm;
@@ -235,6 +243,33 @@ void cooperative(const fixture::Device& device, dev::Engine& engine) {
   x.host.scales[1] = 255;
   x.upload();
   run(engine, WarpNormalize{norm, VX_CFG_NUM_THREADS}, Status::nonfinite);
+  back.state = {};
+  run(engine, WarpSoftmaxBackward{back, VX_CFG_NUM_THREADS}, Status::nonfinite);
+}
+
+void distant(const fixture::Device& device, dev::Engine& engine) {
+  constexpr q::Shape geometry{2, 2, rows, {q::Format::f32}};
+  DeviceTensor x(device, geometry), dy(device, geometry), y(device, geometry), dx(device, geometry);
+  x.fill({0, -40, -40, 0});
+  dy.fill({1e20f, 0, 0, 1e20f});
+  fixture::Buffer<SoftmaxRecord> tape(device, 2);
+  Softmax forward;
+  forward.logits.input = x.tensor();
+  forward.representation = Representation::logarithm;
+  forward.output = y.output();
+  forward.state = tape.location();
+  run(engine, WarpSoftmax{forward, VX_CFG_NUM_THREADS});
+  float log_peak = -std::log1p(std::exp(-40.));
+  y.expect({log_peak, -40, -40, log_peak}, 0, 2e-6);
+  SoftmaxBackward back{forward.logits, dy.tensor(), dx.output(), {}, forward.state,
+                       Representation::logarithm};
+  float value = 1e20f * std::exp(-40.);
+  run(engine, back);
+  dx.expect({value, -value, -value, value}, 0, 2e-6);
+  back.representation = Representation::probability;
+  back.state = {};
+  run(engine, WarpSoftmaxBackward{back, VX_CFG_NUM_THREADS});
+  dx.expect({value, -value, -value, value}, 0, 2e-6);
 }
 
 } // namespace
@@ -249,6 +284,7 @@ int main() {
   normalization(device, engine, x);
   classification(device, engine, x);
   cooperative(device, engine);
-  REQUIRE(engine.resolved() == 16);
+  distant(device, engine);
+  REQUIRE(engine.resolved() == 18);
   return check::done("RV64 DNN reductions");
 }

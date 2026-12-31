@@ -1,21 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "logits.hpp"
+#include "score_gradient.hpp"
 
 namespace aigpu::dnn {
-
-enum class Representation : uint8_t { probability, logarithm };
-
-inline Status require_representation(Representation kind, const uint8_t (&reserved)[7]) {
-  for (uint8_t byte : reserved) {
-    if (byte) {
-      return Status::invalid_argument;
-    }
-  }
-  return kind == Representation::probability || kind == Representation::logarithm
-      ? Status::ok : Status::unsupported;
-}
 
 /// Masked entries have a defined zero placeholder in either representation.
 /// A log-probability consumer must keep the same mask.
@@ -129,20 +117,6 @@ struct alignas(8) Softmax {
   }
 };
 
-inline Status softmax_derivative(Representation representation, const Distribution& distribution,
-                                 const Score& score, float gradient, double term,
-                                 float& input, float* bias) {
-  double p = distribution.probability(score.value);
-  double derivative = representation == Representation::probability
-                    ? (gradient - term) * p : gradient - term * p;
-  double dz = derivative * score.derivative;
-  Status status = narrow(dz * distribution.state.scale, input);
-  if (status != Status::ok || !bias) {
-    return status;
-  }
-  return narrow(dz, *bias);
-}
-
 /// Reconstruct probabilities from the original logits, avoiding the extra
 /// rounding of a low-precision forward output. The bias derivative is for
 /// an element-wise bias. A column bias uses a reduction of the same terms.
@@ -234,35 +208,6 @@ struct alignas(8) SoftmaxBackward {
   }
 
 private:
-  Status contribution(const ScoreReader& reader, const tensor::Reader& dy,
-                      const Distribution& distribution, const Selection& selected,
-                      double& result) const {
-    size_t row = distribution.state.row;
-    Total sum;
-    for (size_t col = selected.begin(); col < selected.end(); ++col) {
-      if (!selected.includes(col)) {
-        continue;
-      }
-      float grad;
-      Status status = dy.read(row, col, grad);
-      if (status != Status::ok) {
-        return status;
-      }
-      if (representation == Representation::logarithm) {
-        sum.add(grad);
-      } else {
-        Score score;
-        status = reader.read(row, col, distribution.state.scale, score);
-        if (status != Status::ok) {
-          return status;
-        }
-        sum.add(grad * distribution.probability(score.value));
-      }
-    }
-    result = sum.value();
-    return sum.valid() ? Status::ok : Status::overflow;
-  }
-
   Status emit(size_t row, const ScoreReader& reader, const tensor::Reader& dy,
               RowWriter<2>& writer, Metrics& metrics) const {
     Selection selected;
@@ -270,16 +215,22 @@ private:
     if (status != Status::ok) {
       return status;
     }
+    SoftmaxRecord record;
+    status = reader.prepare(row, selected, state, record);
+    if (status != Status::ok) {
+      return status;
+    }
+    ScoreGradient gradient;
+    status = ScoreGradient::accumulate(reader, dy, record, selected, representation,
+                                       !state.absent(), gradient);
+    if (status != Status::ok) {
+      return status;
+    }
+    if (state.absent()) {
+      record.sum = gradient.sum;
+    }
     Distribution distribution;
-    status = reader.distribution(row, selected, state, distribution);
-    if (status != Status::ok) {
-      return status;
-    }
-    double term;
-    status = contribution(reader, dy, distribution, selected, term);
-    if (status != Status::ok) {
-      return status;
-    }
+    distribution.set(record);
     status = writer.start(row);
     if (status != Status::ok) {
       return status;
@@ -287,18 +238,8 @@ private:
     for (size_t col = 0; col < upstream.cols; ++col) {
       float values[2]{};
       if (selected.includes(col)) {
-        float grad;
-        status = dy.read(row, col, grad);
-        if (status != Status::ok) {
-          return status;
-        }
-        Score score;
-        status = reader.read(row, col, distribution.state.scale, score);
-        if (status != Status::ok) {
-          return status;
-        }
-        status = softmax_derivative(representation, distribution, score, grad, term,
-                                    values[0], d_bias.absent() ? nullptr : &values[1]);
+        status = differentiate_score(reader, dy, distribution, gradient.adjoint,
+                                     representation, col, values[0], d_bias.absent() ? nullptr : &values[1]);
         if (status != Status::ok) {
           return status;
         }

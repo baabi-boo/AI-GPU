@@ -128,6 +128,9 @@ public:
     if (status != Status::ok) {
       return status;
     }
+    if (topology_ == Topology::warp) {
+      return tensor::run_host(WarpSoftmaxBackward{operation, lanes_}, workers(), metrics);
+    }
     if (topology_ == Topology::split) {
       return split(steps, {}, metrics);
     }
@@ -162,7 +165,7 @@ private:
     if (plan.topology_ == Topology::automatic) {
       // A warp reduces one row. Spreading a row over several blocks
       // requires additional launches and an intermediate reduction.
-      bool parallel = !backward && demand > 1 && shape.cols >= tensor::chunk_width;
+      bool parallel = !saved && demand > 1 && shape.cols >= tensor::chunk_width;
       plan.topology_ = parallel && limits.lanes > 1 ? Topology::warp : Topology::rows;
       size_t useful = shape.cols / limits.columns_per_piece;
       size_t within_budget = kernels::minimum<size_t>(limits.workspace, PTRDIFF_MAX)
@@ -175,9 +178,6 @@ private:
       }
     } else {
       pieces = kernels::minimum(pieces, kernels::maximum<size_t>(2, demand));
-    }
-    if (plan.topology_ == Topology::warp && backward) {
-      return Status::unsupported;
     }
     if (plan.topology_ == Topology::split) {
       if (saved) {

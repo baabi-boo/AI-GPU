@@ -208,16 +208,35 @@ public:
     if (lane + 1 == tensor::chunk_width || next_ == width_) {
       size_t count = lane + 1;
       tensor::Chunk part{row_, next_ - count, count};
-      for (size_t i = 0; i < Channels; ++i) {
-        if (enabled_[i]) {
-          Status status = writers_[i].store(part, {pending_[i], count}, metrics);
-          if (status != Status::ok) {
-            return status;
-          }
+      return flush(part, metrics);
+    }
+    return Status::ok;
+  }
+
+  /// Assign an independent complete strip between ordered row streams.
+  /// Each caller owns the encoding group and all its padding bits.
+  template <typename Producer>
+  Status emit(tensor::Chunk part, Metrics& metrics, Producer produce) {
+    if (next_ != width_) {
+      return Status::incomplete;
+    }
+    if (part.line >= rows_ || part.start >= width_ || part.start % tensor::chunk_width
+        || part.count != kernels::minimum(width_ - part.start, tensor::chunk_width)) {
+      return Status::invalid_shape;
+    }
+    for (size_t lane = 0; lane < part.count; ++lane) {
+      float values[Channels]{};
+      Status status = produce(part.line, part.start + lane, values);
+      if (status != Status::ok) {
+        return status;
+      }
+      for (size_t channel = 0; channel < Channels; ++channel) {
+        if (enabled_[channel]) {
+          pending_[channel][lane] = values[channel];
         }
       }
     }
-    return Status::ok;
+    return flush(part, metrics);
   }
 
   Status finish() const {
@@ -225,6 +244,18 @@ public:
   }
 
 private:
+  Status flush(tensor::Chunk part, Metrics& metrics) {
+    for (size_t i = 0; i < Channels; ++i) {
+      if (enabled_[i]) {
+        Status status = writers_[i].store(part, {pending_[i], part.count}, metrics);
+        if (status != Status::ok) {
+          return status;
+        }
+      }
+    }
+    return Status::ok;
+  }
+
   tensor::Writer writers_[Channels];
   bool enabled_[Channels]{};
   float pending_[Channels][tensor::chunk_width];

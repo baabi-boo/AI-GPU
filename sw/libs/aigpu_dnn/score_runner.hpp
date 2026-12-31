@@ -61,6 +61,9 @@ public:
     if (!outcome.success()) {
       return outcome;
     }
+    if (plan_.topology() == Topology::warp) {
+      return engine.run(WarpSoftmaxBackward{op, plan_.lanes()}, metrics);
+    }
     if (plan_.topology() == Topology::split) {
       return split(engine, steps, {}, metrics);
     }

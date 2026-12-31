@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "logits.hpp"
+#include "cooperative_gradient.hpp"
 
 #include <vx_intrinsics.h>
 
@@ -40,8 +40,30 @@ inline ExponentialSum exchange(const ExponentialSum& local, uint32_t distance) {
   ExponentialSum remote;
   remote.maximum = exchange(local.maximum, distance);
   remote.mass = exchange(local.mass, distance);
+  remote.tail = exchange(local.tail, distance);
   remote.count = exchange(local.count, distance);
   remote.argmax = exchange(local.argmax, distance);
+  return remote;
+}
+
+inline Total exchange(const Total& local, uint32_t distance) {
+  return {exchange(local.high, distance), exchange(local.low, distance)};
+}
+
+inline NormSums exchange(const NormSums& local, uint32_t distance) {
+  return {exchange(local.weighted, distance), exchange(local.projection, distance)};
+}
+
+inline ScoreGradient exchange(const ScoreGradient& local, uint32_t distance) {
+  ScoreGradient remote;
+  remote.sum = exchange(local.sum, distance);
+  remote.adjoint.rest = exchange(local.adjoint.rest, distance);
+  remote.adjoint.direct = exchange(local.adjoint.direct, distance);
+  remote.adjoint.anchor = exchange(local.adjoint.anchor, distance);
+  uint32_t options = static_cast<uint32_t>(local.kind) | (uint32_t(local.fixed) << 8);
+  options = exchange(options, distance);
+  remote.kind = static_cast<Representation>(options & 255);
+  remote.fixed = (options >> 8) != 0;
   return remote;
 }
 
@@ -56,8 +78,9 @@ Status reduce(uint32_t lane, Status status, Accumulator& value) {
     code = kernels::maximum(code, incoming);
     bool upper = (lane & distance) != 0;
     Accumulator lower = upper ? other : value;
-    Status combined = lower.merge(upper ? value : other);
-    code = kernels::maximum(code, static_cast<uint32_t>(combined));
+    if (!code) {
+      code = static_cast<uint32_t>(lower.merge(upper ? value : other));
+    }
     value = lower;
   }
   return static_cast<Status>(code);

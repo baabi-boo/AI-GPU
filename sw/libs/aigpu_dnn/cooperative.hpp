@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "normalize.hpp"
-#include "softmax.hpp"
+#include "cooperative_gradient.hpp"
 
 namespace aigpu::dnn {
 
@@ -15,6 +14,10 @@ class NormTeam {
 public:
   using Operation = Normalize;
   using Partial = Moments;
+
+  static Tensor target(const Operation& operation) {
+    return operation.output;
+  }
 
   static Status check(const Normalize& operation) {
     if (operation.norm.groups != 1) {
@@ -111,6 +114,10 @@ public:
   using Operation = Softmax;
   using Partial = ExponentialSum;
 
+  static Tensor target(const Operation& operation) {
+    return operation.output;
+  }
+
   static Status check(const Softmax& operation) {
     return operation.check();
   }
@@ -199,6 +206,10 @@ struct alignas(8) Cooperative {
   uint32_t width = 0;
   uint32_t reserved = 0;
 
+  Tensor target() const {
+    return Team::target(operation);
+  }
+
   size_t elements() const {
     return operation.elements();
   }
@@ -224,7 +235,7 @@ struct alignas(8) Cooperative {
       return Status::ok;
     }
     kernels::Interval rows;
-    Status status = kernels::partition(operation.output.rows, workers / width, worker / width, rows);
+    Status status = kernels::partition(target().rows, workers / width, worker / width, rows);
     if (status != Status::ok || rows.begin == rows.end) {
       return status;
     }
@@ -244,12 +255,12 @@ struct alignas(8) Cooperative {
 
   Status accumulate(const Team& team, size_t row, size_t lane, typename Team::Partial& result) const {
     kernels::Interval columns;
-    Status status = kernels::partition(operation.output.cols, width, lane, columns);
+    Status status = kernels::partition(target().cols, width, lane, columns);
     return status == Status::ok ? team.accumulate(row, columns, result) : status;
   }
 
-  Status write(const Team& team, size_t row, size_t lane, Metrics& metrics) const {
-    const auto& output = operation.output;
+  Status write(Team& team, size_t row, size_t lane, Metrics& metrics) const {
+    const auto output = target();
     size_t strips = output.chunks_per_line();
     for (size_t strip = lane; strip < strips; strip += width) {
       tensor::Chunk chunk;
@@ -302,8 +313,15 @@ private:
 
 using WarpNormalize = Cooperative<detail::NormTeam>;
 using WarpSoftmax = Cooperative<detail::SoftmaxTeam>;
+using WarpNormalizeBackward = Cooperative<detail::NormGradientTeam>;
+using WarpSoftmaxBackward = Cooperative<detail::SoftmaxGradientTeam>;
 using WarpNormLaunch = tensor::Launch<WarpNormalize>;
 using WarpSoftmaxLaunch = tensor::Launch<WarpSoftmax>;
+using WarpNormGradient = tensor::Launch<WarpNormalizeBackward>;
+using WarpScoreGradient = tensor::Launch<WarpSoftmaxBackward>;
+
+static_assert(sizeof(WarpScoreGradient) == 472);
+static_assert(sizeof(WarpNormGradient) == sizeof(tensor::Launch<NormalizeBackward>) + 8);
 
 static_assert(sizeof(WarpNormLaunch) == 496 && sizeof(WarpSoftmaxLaunch) == 344);
 

@@ -10,7 +10,7 @@ using namespace aigpu::dnn;
 template <typename Team>
 Status execute(const Cooperative<Team>& operation, uint32_t lane, Metrics& metrics) {
   aigpu::kernels::Interval rows;
-  Status status = aigpu::kernels::partition(operation.operation.output.rows, gridDim.x,
+  Status status = aigpu::kernels::partition(operation.target().rows, gridDim.x,
                                             blockIdx.x, rows);
   if (status != Status::ok || rows.begin == rows.end) {
     return status;
@@ -67,5 +67,13 @@ __kernel void aigpu_warp_norm(const aigpu::dnn::WarpNormLaunch* __UNIFORM__ args
 }
 
 __kernel void aigpu_warp_softmax(const aigpu::dnn::WarpSoftmaxLaunch* __UNIFORM__ args) {
+  invoke_team(*args);
+}
+
+__kernel void aigpu_warp_norm_backward(const aigpu::dnn::WarpNormGradient* __UNIFORM__ args) {
+  invoke_team(*args);
+}
+
+__kernel void aigpu_warp_softmax_backward(const aigpu::dnn::WarpScoreGradient* __UNIFORM__ args) {
   invoke_team(*args);
 }

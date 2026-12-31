@@ -103,6 +103,7 @@ struct Sample {
     numerical(x, dx);
     numerical(bias, db);
     auto derivative = dx.packed().values();
+    auto bias_derivative = db.packed().values();
     records[0].sum.mass = 0;
     REQUIRE(t::run_host(back, 1, metrics) == Status::malformed);
     back.state = {};
@@ -111,10 +112,18 @@ struct Sample {
     for (uint32_t width : {1u, 2u, 4u, 8u, 16u, 32u}) {
       REQUIRE(t::run_host(WarpSoftmax{op, width}, 3 * width, metrics) == Status::ok);
       y.expect(expected, 1e-7, 1e-6);
+      for (bool saved : {false, true}) {
+        back.state = saved ? op.state : Buffer{};
+        REQUIRE(t::run_host(WarpSoftmaxBackward{back, width}, 2 * width, metrics) == Status::ok);
+        REQUIRE(metrics.elements == 2 * m * n);
+        dx.expect(derivative, 1e-6, 2e-6);
+        db.expect(bias_derivative, 3e-6, 2e-6);
+      }
     }
     back.state = op.state;
     records[0].sum.argmax = 1;
     REQUIRE(t::run_host(back, 2, metrics) == Status::malformed);
+    REQUIRE(t::run_host(WarpSoftmaxBackward{back, 4}, 8, metrics) == Status::malformed);
     scale[0] = 3;
     REQUIRE(t::run_host(back, 2, metrics) == Status::wrong_order);
     scale[0] = 0;
@@ -164,6 +173,82 @@ void wide_rows() {
   REQUIRE(op.check() == Status::nonfinite);
 }
 
+void distant_score(Representation representation) {
+  constexpr size_t width = 69;
+  constexpr float incoming = 1e20f;
+  const q::Shape geometry{1, width, rows, {q::Format::f32}};
+  Pitched x(geometry), dy(geometry), y(geometry), dx(geometry), db(geometry);
+  std::vector<SoftmaxRecord> state(1);
+  std::vector<float> biases(width);
+  Softmax op;
+  op.logits.input = x.tensor();
+  op.logits.column_bias = location(biases);
+  op.output = y.output();
+  op.state = location(state);
+  op.representation = representation;
+  SoftmaxBackward gradient{op.logits, dy.tensor(), dx.output(), db.output(), op.state, representation};
+  Metrics metrics;
+  for (size_t pivot : {0u, 34u, 68u}) {
+    size_t rare = (pivot + 37) % width;
+    std::vector<float> values(width, -300);
+    std::vector<float> upstream(width);
+    values[pivot] = 0;
+    values[rare] = -40;
+    upstream[pivot] = incoming;
+    x.fill(values);
+    dy.fill(upstream);
+    const double tail = std::exp(-40.);
+    const double magnitude = incoming * tail / (1 + tail)
+                           / (representation == Representation::probability ? 1 + tail : 1);
+    for (uint32_t lanes : {1u, 2u, 8u, 32u}) {
+      REQUIRE(t::run_host(WarpSoftmax{op, lanes}, lanes, metrics) == Status::ok);
+      if (representation == Representation::logarithm) {
+        NEAR(y.packed().values()[pivot], -std::log1p(tail), 0, 1e-6);
+      }
+      for (bool saved : {false, true}) {
+        gradient.state = saved ? op.state : Buffer{};
+        REQUIRE(t::run_host(gradient, 5, metrics) == Status::ok);
+        auto actual = dx.packed().values();
+        NEAR(actual[pivot], magnitude, 0, 1e-6);
+        NEAR(actual[rare], -magnitude, 0, 1e-6);
+        db.expect(actual);
+        REQUIRE(t::run_host(WarpSoftmaxBackward{gradient, lanes}, lanes * 2, metrics) == Status::ok);
+        for (auto* result : {&dx, &db}) {
+          auto values = result->packed().values();
+          NEAR(values[pivot], magnitude, 0, 1e-6);
+          NEAR(values[rare], -magnitude, 0, 1e-6);
+        }
+      }
+    }
+  }
+}
+
+void tied_logarithms() {
+  const q::Shape dimensions{2, 3, rows, {q::Format::f32}};
+  Pitched x(dimensions), dy(dimensions), dx(dimensions), y(dimensions);
+  x.fill({0, 0, -40, -1.e-18f, 0, -300});
+  dy.fill({1.e20f, 1.e20f, 0, 1.e20f, 1.e20f, 0});
+  std::vector<SoftmaxRecord> records(2);
+  Softmax forward;
+  forward.logits.input = x.tensor();
+  forward.output = y.output();
+  forward.state = location(records);
+  forward.representation = Representation::logarithm;
+  Metrics metrics;
+  REQUIRE(t::run_host(forward, 2, metrics) == Status::ok);
+  SoftmaxBackward back{forward.logits, dy.tensor(), dx.output(), {}, {}, Representation::logarithm};
+  float rare = 1.e20f * std::exp(-40.);
+  float close = -.5 * 1.e20f * std::expm1(-double(1.e-18f));
+  std::vector<float> expected{.5f * rare, .5f * rare, -rare, close, -close, 0};
+  for (bool saved : {false, true}) {
+    back.state = saved ? forward.state : Buffer{};
+    REQUIRE(t::run_host(back, 3, metrics) == Status::ok);
+    dx.expect(expected, 1e-7, 1e-6);
+    REQUIRE(t::run_host(WarpSoftmaxBackward{back, 4}, 4, metrics) == Status::ok);
+    dx.expect(expected, 1e-7, 1e-6);
+  }
+}
+
 void formats_and_tails() {
   for (auto spec : formats) {
     size_t width = 75;
@@ -195,9 +280,11 @@ void formats_and_tails() {
 
 int main() {
   for (auto kind : {Representation::probability, Representation::logarithm}) {
+    distant_score(kind);
     Sample().verify(kind, 0);
     Sample().verify(kind, 5);
   }
+  tied_logarithms();
   wide_rows();
   formats_and_tails();
   return check::done("masked softmax and gradients");

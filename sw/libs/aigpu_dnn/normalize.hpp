@@ -5,6 +5,10 @@
 
 namespace aigpu::dnn {
 
+namespace detail {
+class NormGradientTeam;
+}
+
 struct alignas(8) Normalize {
   Norm norm;
   Tensor output;
@@ -174,6 +178,12 @@ struct NormSums {
     projection.add(derivative * normalized);
   }
 
+  Status merge(const NormSums& other) {
+    weighted.merge(other.weighted);
+    projection.merge(other.projection);
+    return weighted.valid() && projection.valid() ? Status::ok : Status::overflow;
+  }
+
   double reverse(const NormRecord& record, double derivative, double normalized) const {
     double correction = normalized * projection.value();
     if (record.kind == Normalization::layer) {
@@ -247,19 +257,9 @@ struct alignas(8) NormalizeBackward {
       return status;
     }
     Inputs inputs;
-    status = NormReader::open(source.norm, inputs.forward);
+    status = inputs.open(*this);
     if (status != Status::ok) {
       return status;
-    }
-    status = tensor::Reader::open(source.upstream, inputs.gradient);
-    if (status != Status::ok) {
-      return status;
-    }
-    if (!extra.absent()) {
-      status = tensor::Reader::open(extra, inputs.extra);
-      if (status != Status::ok) {
-        return status;
-      }
     }
     RowWriter<4> writer;
     status = writer.open(targets());
@@ -276,6 +276,8 @@ struct alignas(8) NormalizeBackward {
   }
 
 private:
+  friend class detail::NormGradientTeam;
+
   struct Point {
     double derivative = 0;
     double normalized = 0;
@@ -286,6 +288,19 @@ private:
     NormReader forward;
     tensor::Reader gradient;
     tensor::Reader extra;
+
+    Status open(const NormalizeBackward& operation) {
+      Status status = NormReader::open(operation.source.norm, forward);
+      if (status == Status::ok) {
+        status = tensor::Reader::open(operation.source.upstream, gradient);
+      }
+      if (status == Status::ok && !operation.extra.absent()) {
+        status = tensor::Reader::open(operation.extra, extra);
+      }
+      return status;
+    }
+
+    Status open(const NormalizeBackward&&) = delete;
 
     Status read(size_t row, size_t col, const NormRecord& record, Point& point) const {
       float raw;

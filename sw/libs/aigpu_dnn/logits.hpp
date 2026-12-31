@@ -6,10 +6,12 @@
 namespace aigpu::dnn {
 
 /// State of an online log-sum-exp. All terms in mass are expressed
-/// relative to the current maximum. An empty set is the merge identity.
+/// relative to the current maximum. Tail excludes its one unit term
+/// so log1p retains sub-ULP corrections. Empty sets are merge identities.
 struct alignas(8) ExponentialSum {
   double maximum = 0;
   double mass = 0;
+  double tail = 0;
   uint32_t count = 0;
   uint32_t argmax = UINT32_MAX;
 
@@ -22,28 +24,31 @@ struct alignas(8) ExponentialSum {
     }
     if (!count) {
       maximum = value;
-      mass = 1;
+      tail = 0;
       argmax = static_cast<uint32_t>(column);
     } else if (value > maximum) {
-      mass = mass * exp(maximum - value) + 1;
+      tail = mass * exp(maximum - value);
       maximum = value;
       argmax = static_cast<uint32_t>(column);
     } else {
-      mass += exp(value - maximum);
+      tail += exp(value - maximum);
       if (value == maximum && column < argmax) {
         argmax = static_cast<uint32_t>(column);
       }
     }
+    mass = 1 + tail;
     ++count;
     return Status::ok;
   }
 
   Status check() const {
     if (!count) {
-      return maximum == 0 && mass == 0 && argmax == UINT32_MAX ? Status::ok : Status::malformed;
+      return maximum == 0 && mass == 0 && tail == 0 && argmax == UINT32_MAX
+           ? Status::ok : Status::malformed;
     }
     if (argmax == UINT32_MAX || !__builtin_isfinite(maximum) || !__builtin_isfinite(mass)
-        || mass < 1 || mass > static_cast<double>(count)) {
+        || !__builtin_isfinite(tail) || tail < 0 || tail > static_cast<double>(count - 1)
+        || mass != 1 + tail) {
       return Status::malformed;
     }
     return Status::ok;
@@ -62,15 +67,16 @@ struct alignas(8) ExponentialSum {
       return Status::overflow;
     }
     if (other.maximum > maximum) {
-      mass = other.mass + mass * exp(maximum - other.maximum);
+      tail = other.tail + mass * exp(maximum - other.maximum);
       maximum = other.maximum;
       argmax = other.argmax;
     } else {
-      mass += other.mass * exp(other.maximum - maximum);
+      tail += other.mass * exp(other.maximum - maximum);
       if (other.maximum == maximum) {
         argmax = kernels::minimum(argmax, other.argmax);
       }
     }
+    mass = 1 + tail;
     count += other.count;
     return Status::ok;
   }
@@ -189,7 +195,7 @@ struct Distribution {
       log_mass = 0;
       inverse = 0;
     } else {
-      log_mass = log(record.sum.mass);
+      log_mass = log1p(record.sum.tail);
       inverse = 1 / record.sum.mass;
     }
   }
@@ -288,26 +294,37 @@ public:
     return Status::ok;
   }
 
-  Status distribution(size_t row, const Selection& selected, Buffer saved,
-                      Distribution& result) const {
+  /// Resolve the affine scale and optional saved statistics separately
+  /// so a fused gradient scan can compute a missing normalizer itself.
+  Status prepare(size_t row, const Selection& selected, Buffer saved, SoftmaxRecord& result) const {
     double temperature;
     Status status = scale(row, temperature);
     if (status != Status::ok) {
       return status;
     }
-    if (!saved.absent()) {
-      const auto& record = saved.as<const SoftmaxRecord>()[row];
-      status = record.check(row, selected, temperature, spec_->cap);
-      if (status == Status::ok) {
-        result.set(record);
-      }
+    if (saved.absent()) {
+      result = {{}, temperature, static_cast<uint32_t>(row), spec_->cap};
+      return Status::ok;
+    }
+    status = records<SoftmaxRecord>(saved, spec_->input.rows);
+    if (status != Status::ok) {
       return status;
     }
+    const auto& record = saved.as<const SoftmaxRecord>()[row];
+    status = record.check(row, selected, temperature, spec_->cap);
+    if (status == Status::ok) {
+      result = record;
+    }
+    return status;
+  }
+
+  Status distribution(size_t row, const Selection& selected, Buffer saved,
+                      Distribution& result) const {
     SoftmaxRecord record;
-    record.scale = temperature;
-    record.row = static_cast<uint32_t>(row);
-    record.cap = spec_->cap;
-    status = accumulate(row, temperature, selected, record.sum);
+    Status status = prepare(row, selected, saved, record);
+    if (status == Status::ok && saved.absent()) {
+      status = accumulate(row, record.scale, selected, record.sum);
+    }
     if (status == Status::ok) {
       result.set(record);
     }
@@ -320,7 +337,7 @@ private:
   tensor::Reader bias_;
 };
 
-static_assert(sizeof(ExponentialSum) == 24 && sizeof(SoftmaxRecord) == 40);
+static_assert(sizeof(ExponentialSum) == 32 && sizeof(SoftmaxRecord) == 48);
 static_assert(sizeof(Logits) == 208);
 
 } // namespace aigpu::dnn

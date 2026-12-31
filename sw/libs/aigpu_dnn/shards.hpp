@@ -6,11 +6,11 @@
 namespace aigpu::dnn {
 
 /// Each shard carries the exponential total relative to its local maximum.
-/// For differentiation it also carries sum(dY * exp(score - max)), or
-/// sum(dY) for log probabilities. No intermediate probability tensor is needed.
+/// Differentiated shards additionally carry an adjoint relative to
+/// the same distinguished column. Both quantities merge together.
 struct alignas(8) ScoreShard {
   SoftmaxRecord state;
-  Total adjoint;
+  ScoreAdjoint adjoint;
   uint64_t generation = 0;
   uint32_t first = 0;
   uint32_t stop = 0;
@@ -32,59 +32,27 @@ struct alignas(8) ScoreShard {
         return Status::malformed;
       }
     }
-    if (!adjoint.valid() || ((!backward || !state.sum.count) && (adjoint.high || adjoint.low))) {
-      return Status::malformed;
+    Status status = adjoint.check(backward && state.sum.count);
+    if (status != Status::ok) {
+      return status;
     }
     return state.check(row, selected.intersect(first, stop), scale, cap);
   }
 
-  Status include(size_t col, double score, float upstream) {
-    bool weighted = differentiated && kind == Representation::probability;
-    if (weighted && state.sum.count && score > state.sum.maximum) {
-      double change = exp(state.sum.maximum - score);
-      adjoint.high *= change;
-      adjoint.low *= change;
-    }
-    Status status = state.sum.add(col, score);
-    if (status != Status::ok) {
-      return status;
-    }
-    if (differentiated) {
-      adjoint.add(weighted ? upstream * exp(score - state.sum.maximum) : upstream);
-    }
-    return Status::ok;
-  }
-
   Status combine(const ScoreShard& other) {
-    if (!other.state.sum.count) {
-      return Status::ok;
+    if (kind != other.kind || differentiated != other.differentiated) {
+      return Status::wrong_order;
     }
-    if (differentiated) {
-      Total contribution = other.adjoint;
-      if (kind == Representation::probability && state.sum.count) {
-        double delta = state.sum.maximum - other.state.sum.maximum;
-        double scale = exp(-__builtin_fabs(delta));
-        if (delta < 0) {
-          adjoint.high *= scale;
-          adjoint.low *= scale;
-        } else {
-          contribution.high *= scale;
-          contribution.low *= scale;
-        }
-      }
-      adjoint.merge(contribution);
-      if (!adjoint.valid()) {
-        return Status::overflow;
-      }
+    if (!differentiated) {
+      return state.sum.merge(other.state.sum);
     }
-    return state.sum.merge(other.state.sum);
-  }
-
-  double correction() const {
-    if (!differentiated || !state.sum.count) {
-      return 0;
+    ScoreGradient current{state.sum, adjoint, kind};
+    Status status = current.merge({other.state.sum, other.adjoint, other.kind});
+    if (status == Status::ok) {
+      state.sum = current.sum;
+      adjoint = current.adjoint;
     }
-    return kind == Representation::probability ? adjoint.value() / state.sum.mass : adjoint.value();
+    return status;
   }
 };
 
@@ -302,26 +270,14 @@ private:
     if (!problem.backward()) {
       return scores.accumulate(row, record.state.scale, selected, record.state.sum);
     }
-    for (size_t col = selected.begin(); col < selected.end(); ++col) {
-      if (!selected.includes(col)) {
-        continue;
-      }
-      Score score;
-      status = scores.read(row, col, record.state.scale, score);
-      if (status != Status::ok) {
-        return status;
-      }
-      float derivative;
-      status = upstream.read(row, col, derivative);
-      if (status != Status::ok) {
-        return status;
-      }
-      status = record.include(col, score.value, derivative);
-      if (status != Status::ok) {
-        return status;
-      }
+    ScoreGradient gradient;
+    status = ScoreGradient::accumulate(scores, upstream, record.state, selected,
+                                       problem.kind, false, gradient);
+    if (status == Status::ok) {
+      record.state.sum = gradient.sum;
+      record.adjoint = gradient.adjoint;
     }
-    return Status::ok;
+    return status;
   }
 };
 
@@ -460,7 +416,7 @@ struct alignas(8) ApplyScores {
     }
     Selection selected;
     Distribution distribution;
-    double adjoint = 0;
+    ScoreAdjoint adjoint;
     size_t loaded = SIZE_MAX;
     return targets().assign(workers, worker, metrics, [&](size_t row, size_t col, float* values) {
       if (row != loaded) {
@@ -475,30 +431,25 @@ struct alignas(8) ApplyScores {
         values[1] = 0;
         return Status::ok;
       }
+      if (problem.backward()) {
+        return differentiate_score(scores, upstream, distribution, adjoint, problem.kind,
+                                   col, values[0], d_bias.absent() ? nullptr : &values[1]);
+      }
       Score score;
       Status result = scores.read(row, col, distribution.state.scale, score);
       if (result != Status::ok) {
         return result;
       }
-      if (!problem.backward()) {
-        double value = problem.kind == Representation::probability
-                     ? distribution.probability(score.value)
-                     : distribution.log_probability(score.value);
-        return narrow(value, values[0]);
-      }
-      float dy;
-      result = upstream.read(row, col, dy);
-      if (result != Status::ok) {
-        return result;
-      }
-      return softmax_derivative(problem.kind, distribution, score, dy, adjoint,
-                                values[0], d_bias.absent() ? nullptr : &values[1]);
+      double value = problem.kind == Representation::probability
+                   ? distribution.probability(score.value)
+                   : distribution.log_probability(score.value);
+      return narrow(value, values[0]);
     });
   }
 
 private:
   Status load(size_t row, const ScoreReader& reader, Selection& selected,
-              Distribution& distribution, double& adjoint) const {
+              Distribution& distribution, ScoreAdjoint& adjoint) const {
     double scale;
     Status status = reader.scale(row, scale);
     if (status != Status::ok) {
@@ -515,7 +466,7 @@ private:
       return status;
     }
     distribution.set(shard.state);
-    adjoint = shard.correction();
+    adjoint = shard.adjoint;
     return Status::ok;
   }
 };
@@ -524,7 +475,7 @@ using ShardLaunch = tensor::Launch<SplitScores>;
 using MergeLaunch = tensor::Launch<MergeScores>;
 using ApplyLaunch = tensor::Launch<ApplyScores>;
 
-static_assert(sizeof(ScoreShard) == 80 && sizeof(ScoreStorage) == 48);
+static_assert(sizeof(ScoreShard) == 112 && sizeof(ScoreStorage) == 48);
 static_assert(sizeof(ScoreProblem) == 328 && sizeof(ShardLaunch) == 368);
 static_assert(sizeof(MergeLaunch) == 384 && sizeof(ApplyLaunch) == 496);
 

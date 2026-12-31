@@ -520,6 +520,10 @@ to obtain the pre-bias gradient. `NormParameters` requires saved records
 and reduces affine derivatives across samples. `WarpNormalize` targets
 one group per row. It merges partial FP64 moments via warp shuffles
 and distributes complete output chunks among the lanes.
+`WarpNormalizeBackward` uses a saved record for each of those rows.
+It merges the compensated sums of the weighted derivative and its
+projection onto the normalized input. Each lane then writes complete
+strips of every enabled derivative, including residual and gate.
 
 ### Distributions and cross entropy
 
@@ -538,6 +542,26 @@ scores, with optional saved FP64 distribution parameters for softmax.
 Softmax derivatives include all scaling and the soft-cap derivative.
 A requested bias derivative is an elementwise result. Reduce it over
 samples for a column bias. Rounding and selection are held fixed.
+
+For a selected row, let `a` be the first maximum score and let
+`t = sum(exp(score[i] - score[a]), i != a)`. Store this tail separately
+from the full mass `1 + t`. This preserves the log probability
+`-log1p(t)` even when adding the unit term would round the mass to one.
+For probability gradients, shift every incoming derivative by
+`dy[a]` before the weighted reduction. For log probabilities, collect
+the differences `dy[i] - dy[a] * exp(score[i] - score[a])`. For
+nearly equal scores use `expm1` to preserve the difference from one.
+At the maximum, the derivative with respect to the capped score is the
+negative of this sum divided by `1 + t`. This prevents a large upstream
+signal on one or more dominant classes from masking a small residual.
+When large positive and negative upstream terms cancel, their common
+shift can instead erase a small gradient. The kernels also keep a
+compensated sum in the original basis and use the subtraction with
+the smaller combined operand magnitudes for each output.
+
+`SoftmaxRecord` occupies 48 bytes. A partial or merged `ScoreShard`
+occupies 112 bytes. Use the same headers for host and RV64 builds,
+query the current plan sizes and discard saved records across builds.
 
 Use a uint32 label array with a configurable ignore value, or a dense
 nonnegative target matrix. Dense masses must have positive row totals
@@ -558,10 +582,14 @@ produces zero mean and gradient.
 rows, one warp per row or a three-launch reduction across pieces of each
 row. The automatic policy estimates parallelism from the supplied block,
 lane, column and memory limits. It makes no measured speed prediction.
-The warp option is forward-only. Split backward recomputes statistics
-and requires an absent saved state. Split execution rescales the partial
-exponential sums and weighted upstream terms to a common maximum before
-emitting results. Supply a disjoint workspace of at least `plan.bytes()`
+Warp execution supports both directions. For backward with a saved
+record the automatic policy selects independent rows. An explicit
+`Topology::warp` uses the recorded maximum and scale in every lane.
+Without a saved record, warp and split backward accumulate scores and
+derivative terms together in one pass, then emit gradients in a second
+pass. Split backward requires an absent saved state. Each merge adjusts
+the derivative anchor and exponential weights to a common maximum.
+Supply a disjoint workspace of at least `plan.bytes()`
 and a fresh nonzero generation per split call. For other topologies
 supply an absent buffer and generation zero. Worker order affects rounding.
 All three steps must complete successfully. A shard's generation and
@@ -583,8 +611,10 @@ make -j1 -C tests/libs/aigpu_dnn run-simx
 The host suite includes finite differences for normalization, softmax
 and both label forms, packed tails and negative state checks. The RV64
 suite exercises the reduction, classification, normalization and warp
-entries on small fixtures including a split forward and backward. These
-checks cover execution and numerical agreement on their fixtures.
+entries on small fixtures including a split forward and backward.
+For example, a two-class fixture with scores `[0,-40]` and incoming
+derivative `[1e20,0]` checks gradients near `[424.835,-424.835]`.
+These checks cover execution and numerical agreement on their fixtures.
 
 ## Streaming attention
 

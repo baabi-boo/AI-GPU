@@ -104,10 +104,6 @@ struct Batch {
     REQUIRE(states[0].sum.count == 0 && states[1].sum.count > 0);
     auto gradient = backward();
     REQUIRE(plan.run_host(gradient, storage, split ? 11 : 0, metrics) == Status::wrong_order);
-    if (topology == Topology::warp) {
-      REQUIRE(ScorePlan::choose(gradient, limits, plan) == Status::unsupported);
-      return;
-    }
     REQUIRE(ScorePlan::choose(gradient, limits, plan) == Status::ok);
     REQUIRE(plan.run_host(gradient, storage, split ? 12 : 0, metrics) == Status::ok);
     REQUIRE(metrics.elements == 2 * m * n);
@@ -148,9 +144,9 @@ struct Batch {
     std::swap(workspace[1], workspace[0]);
     REQUIRE(t::run_host(merge, 2, metrics) == Status::wrong_order);
     std::swap(workspace[1], workspace[0]);
-    workspace[0].adjoint.low = 1;
+    workspace[0].adjoint.rest.low = 1;
     REQUIRE(t::run_host(merge, 2, metrics) == Status::malformed);
-    workspace[0].adjoint.low = 0;
+    workspace[0].adjoint.rest.low = 0;
     workspace[4].generation += 1;
     REQUIRE(t::run_host(merge, 2, metrics) == Status::wrong_order);
     workspace[4].generation -= 1;
@@ -169,15 +165,133 @@ struct Batch {
   }
 };
 
+void sparse_tail(Representation kind) {
+  constexpr size_t columns = 79;
+  constexpr size_t height = 4;
+  const q::Shape geometry{height, columns, rows, {q::Format::f32}};
+  Pitched x(geometry), dy(geometry), dx(geometry);
+  std::vector<float> raw(height * columns, -350.f);
+  std::vector<float> upstream(raw.size());
+  std::vector<float> expected(raw.size());
+  std::vector<float> log_probability(raw.size(), -350.f);
+  for (size_t row = 0; row < height; ++row) {
+    size_t pivot = row * columns + row * 26;
+    size_t rare = row * columns + ((pivot + 29) % columns);
+    double tail = std::exp(-40.);
+    raw[pivot] = 0;
+    raw[rare] = -40;
+    upstream[pivot] = 1.e20f;
+    log_probability[pivot] = -std::log1p(tail);
+    log_probability[rare] = -40.f;
+    expected[pivot] = upstream[pivot] * tail / (1 + tail)
+                    / (kind == Representation::probability ? 1 + tail : 1);
+    expected[rare] = -expected[pivot];
+  }
+  x.fill(raw);
+  dy.fill(upstream);
+  SoftmaxBackward gradient;
+  gradient.logits.input = x.tensor();
+  gradient.upstream = dy.tensor();
+  gradient.d_input = dx.output();
+  gradient.representation = kind;
+  for (uint32_t parts : {2u, 3u, 8u, 23u, 79u}) {
+    ScoreLimits limits{64, 8, 1u << 18, Topology::split, parts};
+    ScorePlan plan;
+    REQUIRE(ScorePlan::choose(gradient, limits, plan) == Status::ok);
+    REQUIRE(plan.parts() == parts);
+    std::vector<ScoreShard> workspace(plan.bytes() / sizeof(ScoreShard));
+    Metrics metrics;
+    REQUIRE(plan.run_host(gradient, location(workspace), 7, metrics) == Status::ok);
+    dx.expect(expected, 1e-30, 1e-6);
+    for (size_t row = 0; row < height; ++row) {
+      auto& record = workspace[height * parts + row];
+      REQUIRE(record.state.sum.argmax == row * 26);
+      NEAR(record.state.sum.tail, std::exp(-40.), 0, 1e-13);
+    }
+    ApplyScores apply;
+    REQUIRE(plan.bind(gradient, location(workspace), 7, apply) == Status::ok);
+    auto& last = workspace.back();
+    last.adjoint.anchor = NAN;
+    REQUIRE(t::run_host(apply, 3, metrics) == Status::malformed);
+    last.adjoint.anchor = 1.e20f;
+    last.state.sum.tail = 1;
+    REQUIRE(t::run_host(apply, 3, metrics) == Status::malformed);
+    if (kind == Representation::logarithm) {
+      Softmax forward{gradient.logits, dx.output(), {}, kind};
+      REQUIRE(ScorePlan::choose(forward, limits, plan) == Status::ok);
+      REQUIRE(plan.run_host(forward, location(workspace), 8, metrics) == Status::ok);
+      dx.expect(log_probability, 0, 1e-6);
+    }
+  }
+}
+
+void cancelling_adjoint(Representation kind) {
+  const q::Shape geometry{1, 3, rows, {q::Format::f32}};
+  Pitched x(geometry), dy(geometry), dx(geometry), y(geometry);
+  x.fill({0, 0, 0});
+  dy.fill({0x1p100f, -0x1p100f, 3});
+  std::vector<SoftmaxRecord> tape(1);
+  Softmax forward;
+  forward.logits.input = x.tensor();
+  forward.output = y.output();
+  forward.state = location(tape);
+  forward.representation = kind;
+  Metrics metrics;
+  REQUIRE(t::run_host(forward, 1, metrics) == Status::ok);
+  double expected = kind == Representation::probability ? 2. / 3. : 2.;
+  for (auto topology : {Topology::rows, Topology::warp, Topology::split}) {
+    ScoreLimits limits{2, 4, 4096, topology, 3};
+    for (bool saved : {false, true}) {
+      if (saved && topology == Topology::split) {
+        continue;
+      }
+      SoftmaxBackward back{forward.logits, dy.tensor(), dx.output(), {}, {}, kind};
+      if (saved) {
+        back.state = forward.state;
+      }
+      ScorePlan plan;
+      REQUIRE(ScorePlan::choose(back, limits, plan) == Status::ok);
+      std::vector<ScoreShard> workspace(plan.bytes() / sizeof(ScoreShard));
+      REQUIRE(plan.run_host(back, location(workspace), plan.bytes() ? 11 : 0, metrics) == Status::ok);
+      NEAR(dx.packed().values()[2], expected, 0, 1e-6);
+    }
+  }
+}
+
+void precedence() {
+  ScoreGradient first;
+  ScoreGradient later;
+  REQUIRE(first.include(6, 2, 8) == Status::ok);
+  REQUIRE(first.include(8, 1, -2) == Status::ok);
+  REQUIRE(later.include(1, 2, 7) == Status::ok);
+  REQUIRE(first.merge(later) == Status::ok);
+  REQUIRE(first.sum.count == 3 && first.sum.argmax == 1);
+  REQUIRE(first.adjoint.anchor == 7);
+  NEAR(first.adjoint.rest.value(), 1 - 9 * std::exp(-1.), 1e-13, 1e-13);
+  later.kind = Representation::logarithm;
+  REQUIRE(first.merge(later) == Status::wrong_order);
+  later.fixed = true;
+  REQUIRE(later.include(3, 1, 2) == Status::wrong_order);
+  first = later;
+  first.adjoint.anchor = -1;
+  REQUIRE(first.merge(later) == Status::wrong_order);
+  ExponentialSum empty;
+  empty.tail = 1;
+  REQUIRE(empty.check() == Status::malformed);
+}
+
 } // namespace
 
 int main() {
   for (auto kind : {Representation::logarithm, Representation::probability}) {
+    cancelling_adjoint(kind);
+    sparse_tail(kind);
     Batch sample(kind);
     for (auto mode : {Topology::automatic, Topology::rows, Topology::warp, Topology::split}) {
       sample.planned(mode);
     }
     sample.invalid();
   }
+  precedence();
   return check::done("sharded score reduction");
 }

@@ -66,6 +66,16 @@ inline Invocation invocation(const WarpSoftmax& op) {
   return {"aigpu_warp_softmax", tasks, Stage::reduce, true};
 }
 
+inline Invocation invocation(const WarpNormalizeBackward& op) {
+  size_t tasks = op.width == blas::wmma::warp_size ? op.operation.d_input.rows : 0;
+  return {"aigpu_warp_norm_backward", tasks, Stage::reduce, true};
+}
+
+inline Invocation invocation(const WarpSoftmaxBackward& op) {
+  size_t tasks = op.width == blas::wmma::warp_size ? op.operation.d_input.rows : 0;
+  return {"aigpu_warp_softmax_backward", tasks, Stage::reduce, true};
+}
+
 inline Invocation invocation(const SplitScores& op) {
   return {"aigpu_split_scores", op.problem.pieces(), Stage::reduce};
 }

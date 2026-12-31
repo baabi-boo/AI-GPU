@@ -143,12 +143,34 @@ struct Model {
     differentiate(gain, dw.packed().values());
     differentiate(bias, db.packed().values());
     auto original = dx.data;
+    WarpNormalizeBackward team{back, 8};
+    REQUIRE(team.check() == (groups == 1 ? Status::ok : Status::unsupported));
+    if (groups == 1) {
+      auto d_residual = dr.packed().values();
+      auto d_gate = dg.packed().values();
+      auto d_input = dx.packed().values();
+      for (uint32_t lanes : {1u, 2u, 4u, 8u, 16u, 32u}) {
+        team.width = lanes;
+        REQUIRE(t::run_host(team, lanes * 2, metrics) == Status::ok);
+        REQUIRE(metrics.elements == 4 * cells);
+        dx.expect(d_input, 1e-6, 1e-6);
+        dr.expect(d_residual, 1e-6, 1e-6);
+        dg.expect(d_gate, 1e-6, 1e-6);
+        du.expect(sums, 1e-6, 1e-6);
+      }
+      team.operation.source.state = {};
+      REQUIRE(team.check() == Status::unsupported);
+      team.operation = back;
+    }
     back.source.state = {};
     REQUIRE(t::run_host(back, 9, metrics) == Status::ok);
     REQUIRE(dx.data == original);
     back.source.state = location(states);
     states[0].row = 1;
     REQUIRE(t::run_host(back, 9, metrics) == Status::wrong_order);
+    if (groups == 1) {
+      REQUIRE(t::run_host(team, team.width, metrics) == Status::wrong_order);
+    }
     states[0].row = 0;
     states[0].inverse = NAN;
     REQUIRE(t::run_host(back, 1, metrics) == Status::malformed);
