@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Iterator
 
 from ..ir import InvalidIR
+from ..simt.balance import balance
 from .artifact import Module
 from .metrics import Batch
 from .result import Result
@@ -43,6 +44,11 @@ class Profile:
                 "lane_items_min": stage.items // stage.threads,
                 "lane_items_max": stage.thread_work(0),
             })
+            if stage.wmma is not None:
+                records[-1]["static_wmma"] = {
+                    "sites": [site.describe() for site in stats.matrix_sites],
+                    "balance": balance(stage.wmma).describe(),
+                }
         return records
 
     def batches(self) -> Iterator[dict]:

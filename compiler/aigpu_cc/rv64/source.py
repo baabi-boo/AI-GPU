@@ -13,6 +13,7 @@ from .movement import movement
 from .plan import Plan
 from .reductions import reduction
 from .tiled import emit as emit_tile
+from .wmma import emit as emit_matrix
 
 
 MAX_SOURCE = 8 << 20
@@ -41,7 +42,9 @@ def emit_source(plan: Plan) -> bytes:
     unit = bytearray(b'#include "device.hpp"\nusing namespace aigpu;\n')
     for stage in plan.stages:
         kernel = Kernel(plan, stage)
-        if stage.tile is not None:
+        if stage.wmma is not None:
+            emit_matrix(kernel)
+        elif stage.tile is not None:
             emit_tile(kernel)
         else:
             with kernel.entry():

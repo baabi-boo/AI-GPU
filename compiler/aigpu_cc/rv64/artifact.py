@@ -82,6 +82,8 @@ class Module:
         symbols = tuple(s.symbol for s in self.plan.stages)
         image = inspect_image(files["kernel.elf"], self.vxbin, symbols)
         inventories = audit(image, self.vxbin, files["kernel.dump"])
+        for stage, inventory in zip(self.plan.stages, inventories, strict=True):
+            inventory.check_matrix(stage.wmma.instruction if stage.wmma is not None else None)
         object.__setattr__(self, "image", image)
         object.__setattr__(self, "inventories", inventories)
         content = {

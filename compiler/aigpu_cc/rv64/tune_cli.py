@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+from copy import copy
 from pathlib import Path
 
 from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
 from ..ir import InvalidIR
 from ..reference import Limits
+from ..simt import Staging
 from ..tile import Traversal
 from .build import Environment
 from .cache import Cache
@@ -27,16 +29,24 @@ def _traversal(code: str) -> Traversal:
 
 
 def _design(args) -> Design:
-    options = args.make_options(args)
     selections = (
         ("widths", "block"), ("widths", "tile"), ("grids", "max_blocks"),
+        ("widths", "warp_shape"), ("staging_modes", "staging"),
+        ("producer_counts", "warp_shape"), ("producer_counts", "producer_warps"),
         ("ring_sizes", "slots"), ("traversals", "tile_order"),
     )
     for axis, option in selections:
         if getattr(args, axis) is not None and getattr(args, option) is not None:
             raise InvalidIR(f"--{axis.replace('_', '-')} conflicts with --{option.replace('_', '-')}")
+    # Producer admission depends on the block width. Validate the base at
+    # an actual sweep point before checking the full Cartesian product.
+    seed = copy(args)
+    if args.widths is not None:
+        seed.block = args.widths[0]
+    options = args.make_options(seed)
     orders = None if args.traversals is None else tuple(map(_traversal, args.traversals))
-    variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes, orders=orders)
+    variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes,
+                     orders=orders, staging=args.staging_modes, producers=args.producer_counts)
     budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
     accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
     reference = Limits(max_elements=args.reference_elements, max_work=args.reference_work,
@@ -68,6 +78,10 @@ def _axes(parser):
     axes.add_argument("--grids", type=int, nargs="+", action=_Once, help="maximum CTA counts")
     axes.add_argument("--ring-sizes", type=int, nargs="+", action=_Once, help="panel slot counts")
     axes.add_argument("--traversals", nargs="+", action=_Once, help="row, column, snake or grouped/N")
+    axes.add_argument("--staging-modes", nargs="+", action=_Once, choices=[s.value for s in Staging],
+                      help="compare WMMA operand placements")
+    axes.add_argument("--producer-counts", nargs="+", type=int, action=_Once,
+                      help="dedicated copy warps within each fixed WMMA block width")
     axes.add_argument("--compile-count", type=int, default=Budget().compile_count,
                       help="maximum selected native variants, including cache hits")
     axes.add_argument("--repetitions", type=int, default=Budget().repetitions)
@@ -95,7 +109,7 @@ def add_commands(command, source_options, options, build, output):
     ):
         parser = command(name, _run, help_text)
         source_options(parser)
-        parser.set_defaults(shared=True, make_options=options)
+        parser.set_defaults(cooperative_default=True, make_options=options)
         _axes(parser)
         _comparison(parser)
         if name == "prune":

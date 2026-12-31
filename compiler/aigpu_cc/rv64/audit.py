@@ -10,6 +10,7 @@ from io import BytesIO
 import re
 
 from ..ir import InvalidIR
+from ..rv64x import MatrixInstruction
 from .elf import Entry, Image
 
 
@@ -41,6 +42,15 @@ _CATEGORIES = {
 
 
 @dataclass(frozen=True, slots=True)
+class Site:
+    pc: int
+    instruction: MatrixInstruction
+
+    def describe(self) -> dict:
+        return {"pc": self.pc, **self.instruction.describe()}
+
+
+@dataclass(frozen=True, slots=True)
 class Inventory:
     """Static counts in the entry body. Out-of-line calls are counted once at each call site."""
 
@@ -51,13 +61,29 @@ class Inventory:
     back_edges: int
     external_jumps: int
     longest_branch: int
+    matrix_sites: tuple[Site, ...] = ()
 
     @property
     def instructions(self) -> int:
         return sum(number for _, number in self.mix)
 
     def describe(self) -> dict:
-        return {**asdict(self), "mix": dict(self.mix), "instructions": self.instructions}
+        record = {**asdict(self), "mix": dict(self.mix), "instructions": self.instructions}
+        if self.matrix_sites:
+            record["matrix_sites"] = [site.describe() for site in self.matrix_sites]
+        else:
+            del record["matrix_sites"]
+        return record
+
+    def check_matrix(self, required: MatrixInstruction | None):
+        """Match the expected collective to the bytes in this entry, independent of labels."""
+        if required is not None and not self.matrix_sites:
+            raise InvalidIR(f"{self.name}: expected WMMA missing from linked entry")
+        if len(self.matrix_sites) != dict(self.mix).get("wmma", 0):
+            raise InvalidIR(f"{self.name}: inconsistent WMMA site count")
+        for site in self.matrix_sites:
+            if site.instruction != required:
+                raise InvalidIR(f"{self.name} at {site.pc:#x}: unexpected WMMA encoding")
 
 
 def category(word: int) -> str:
@@ -66,6 +92,8 @@ def category(word: int) -> str:
     if opcode in (0x33, 0x3B) and word >> 25 == 1:
         return "division" if word & (1 << 14) else "multiply"
     if opcode == 0x0B:
+        if MatrixInstruction.matches(word):
+            return "wmma"
         name = {2: "split", 3: "join", 4: "barrier", 5: "predicate"}
         return name.get(word >> 12 & 7, "custom0")
     if opcode in (0x2B, 0x5B, 0x7B):
@@ -94,6 +122,7 @@ class _Function:
         self.next = entry.pc
         self.stack = self.calls = self.back = self.external = self.longest = 0
         self.mix = Counter()
+        self.matrix_sites = []
 
     def add(self, image: Image, pc: int, word: int, vxbin: bytes):
         offset = 16 + pc - image.entry_pc
@@ -102,6 +131,8 @@ class _Function:
         self.next += 4
         kind = category(word)
         self.mix[kind] += 1
+        if kind == "wmma":
+            self.matrix_sites.append(Site(pc, MatrixInstruction.decode(word)))
         if kind in ("load", "store", "float_load", "float_store") and (word >> 15 & 31) == 2:
             self.stack += 1
         if kind not in ("direct", "branch"):
@@ -123,7 +154,7 @@ class _Function:
         if self.next != self.entry.pc + self.entry.size:
             raise InvalidIR(f"{self.entry.name}: incomplete disassembly")
         return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
-                         self.calls, self.back, self.external, self.longest)
+                         self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites))
 
 
 def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:

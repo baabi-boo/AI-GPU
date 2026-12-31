@@ -669,3 +669,126 @@ cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_tile_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/compiler/test_tune_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Dense eight-lane WMMA
+
+Select `--wmma` to lower every live TensorIR matrix product to a Vortex
+warp matrix instruction. Other operators keep their scalar kernels.
+The lowering rejects a missing product, FP32 source matrices and
+incompatible block or local memory constraints. It supports row and
+column layouts, transposed operands, batch broadcasting, optional bias
+and the TensorIR epilogue. It targets this RV64 B2 tile configuration.
+
+| Source | Accumulator | M × N × K per warp | Machine word |
+| --- | --- | --- | --- |
+| Signed INT8 | INT32 | 8 × 8 × 32 | `0x0408880b` |
+| Unsigned INT8 | INT32 | 8 × 8 × 32 | `0x0409080b` |
+| FP16 | FP32 | 8 × 8 × 16 | `0x0401000b` |
+| BF16 | FP32 | 8 × 8 × 16 | `0x0401800b` |
+
+[RV64X](../../compiler/aigpu_cc/rv64x/matrix.py) represents the dense
+register form of WMMA. The emitter prepares 24 fixed floating registers
+per lane at the boundary of an inline assembly instruction. The machine
+word selects the input and accumulator formats. Register groups are
+implicit. The compiler uses f10–f17 for A, f24–f31 for B and f0–f7 for
+the accumulator. Logical fragment words have an explicit permutation
+within each group. This arrangement leaves register allocation elsewhere
+and final machine code generation to the configured compiler. Module
+validation checks the assembly dump against the linked bytes and
+requires a compatible matrix instruction in every WMMA entry. Static
+inventory counts are independent of dynamic operation counts.
+
+The [SIMT dialect](../../compiler/aigpu_cc/simt/ir.py) has an initial
+region, a reduction loop with a carried accumulator fragment and a
+masked epilogue. Verification checks fragment formats, definitions and
+uses, panel visibility and retirement, warp predicates and uniform CTA
+barriers. A and B can come directly from global memory or from packed
+slots in local memory. A single aligned 32-bit read needs a contiguous
+and aligned K group. Other layouts gather the individual scalars.
+Ragged tiles zero-fill inactive inputs, execute the full collective
+and mask individual output stores. TensorIR bounds integer reductions.
+The device checks bias overflow before applying ReLU.
+
+Set `--warp-shape WYxWX` for a specific rectangle of consumer warps.
+Each consumer accumulates an 8 × 8 output tile. Use `--producer-warps P`
+to dedicate additional warps to cooperative copies. For example,
+`--warp-shape 1x2 --producer-warps 1` uses 24 threads. An explicit
+`--block` includes both consumers and producers. Without a specified
+rectangle, the search considers the factorizations of the remaining
+consumer count. The per-core limit is eight total warps.
+
+Choose `--staging direct`, `left`, `right`, `both` or `auto`.
+The direct path allocates no local storage. One staged slot serializes
+the copy and compute phases. Two slots prefetch the following operands
+before consuming the current ones and use a uniform publication fence.
+Dedicated producers serve a single operand or share work between both
+panels. The partition search considers disjoint producer teams and a
+single shared team. Without dedicated producers, every warp helps pack
+the panels. The CPU cost model weights transfer groups, local arbitration,
+synchronization and issued microtiles. Use `measure` for actual SimX
+comparisons. The tuning axes `--staging-modes` and `--producer-counts`
+accept multiple choices. Every requested combination must be valid.
+
+Use the projection graph, weight archive and inputs from the preceding
+examples. Run these commands from a directory with no existing outputs.
+
+```sh
+python3 -m aigpu_cc.rv64 wmma decode --format i8 --expand > wmma-machine.json
+python3 -m aigpu_cc.rv64 wmma fragment --role right --format u8 --point 8,3
+python3 -m aigpu_cc.rv64 wmma ir projection.json --weights weights --bind w=proj.weight \
+  --warp-shape 1x2 --producer-warps 1 --staging both --slots 2
+python3 -m aigpu_cc.rv64 wmma balance projection.json --weights weights --bind w=proj.weight \
+  --warp-shape 1x2 --producer-warps 1 --staging both --slots 2 > wmma-balance.json
+python3 -m aigpu_cc.rv64 wmma registers projection.json --weights weights --bind w=proj.weight \
+  --checkpoint example --lane 0
+python3 -m aigpu_cc.rv64 wmma dot projection.json --weights weights --bind w=proj.weight \
+  --checkpoint example --point 2,3 --terms > wmma-dot.json
+python3 -m aigpu_cc.rv64 compile projection.json --weights weights --bind w=proj.weight \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" --wmma \
+  --warp-shape 1x2 --producer-warps 1 --staging both --slots 2 -o wmma-module
+python3 -m aigpu_cc.rv64 inspect wmma-module --format simt-ir
+python3 -m aigpu_cc.rv64 inspect wmma-module --format inventory > wmma-inventory.json
+python3 -m aigpu_cc.rv64 run wmma-module --build "$APP_BUILD" --runtime "$SIM_BUILD" \
+  --checkpoint example -o wmma-run
+python3 -m aigpu_cc.rv64 verify wmma-module --checkpoint example --run wmma-run
+python3 -m aigpu_cc.rv64 profile wmma-module --checkpoint example --run wmma-run > wmma-profile.json
+python3 -m aigpu_cc.rv64 prune projection.json --weights weights --bind w=proj.weight \
+  --wmma --block 24 --producer-counts 0 1 2 --staging-modes left both > wmma-pruning.json
+```
+
+`wmma search` shows every trial and rejection. `wmma window` displays
+the valid output region, input address envelopes and assigned warp
+groups. `wmma item` maps a logical completion item to a physical worker
+and its possible stores. Producers and fully masked consumers have no
+destinations. `wmma route` recovers the packed source locations of a
+specific output. `wmma local` inverts a local byte address into the
+writer and all consuming FPRs. `wmma source` traces a single FPR slot
+back to its global operand. Use `--node` to select a scheduled product.
+
+`wmma requests` and `wmma locality` use the same logical memory model
+as their cooperative scalar counterparts. `wmma balance` computes
+launch-wide arithmetic and traffic counts per CTA warp index without
+materializing a trace. It accounts for masking, padded operations and
+local bank arbitration. The profile retains this static breakdown
+alongside the actual SimX batch counters.
+
+`wmma replay`, `wmma registers` and `wmma dot` explicitly run the
+selected operands and register simulation on the CPU. Register images
+capture each warp's packed A, B, incoming C and outgoing C in physical
+FPR order. The bounded dot diagnostic checks packed word extraction
+against the source tensors and the selected accumulator against the
+replayed register. It reports exact rational dot sums for finite
+operands, magnitudes, lost addends and FP32 rounding error before the
+epilogue. The replay rounds products and sums in ascending K order.
+Native floating reductions can differ. Check the original TensorIR
+graph with suitable explicit tolerances for each workload.
+
+The device suite checks integer results byte for byte and uses
+`rtol=2e-5`, `atol=1e-6` for its floating fixtures. It exercises
+linked machine words, direct, dedicated and mixed schedules, masked
+tails, overflow recovery and a two-candidate measured producer sweep.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$SIM_BUILD"
+```

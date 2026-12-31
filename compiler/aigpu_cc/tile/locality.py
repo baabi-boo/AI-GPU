@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import asdict, dataclass, replace
+from typing import Iterable
 
 from ..ir import InvalidIR
 from ..ir.types import integer
@@ -225,6 +226,19 @@ class Locality:
     def verify(self, program: Program):
         """Check accounting identities even if a bounded trace covers only a subrange."""
         geometry = program.candidate.geometry
+        expected = program.candidate.cost
+        self.verify_counts(
+            global_groups=geometry.global_warp_loads + geometry.global_warp_stores,
+            local_groups=expected.bank_groups * self.total_tiles,
+            local_passes=expected.bank_passes * self.total_tiles,
+            local_worst=expected.worst_conflict,
+            read_bytes=geometry.read_bytes,
+            write_bytes=geometry.written_bytes,
+        )
+
+    def verify_counts(self, *, global_groups: int, local_groups: int, local_passes: int,
+                      local_worst: int, read_bytes: int, write_bytes: int):
+        """Compare uniform per-tile request counts and full-trace active byte totals."""
         if self.cache.final_lines + self.cache.evictions != self.cache.allocations:
             raise InvalidIR("cache occupancy differs from allocation accounting")
         expected_allocations = sum(
@@ -236,17 +250,15 @@ class Locality:
         for group in self.globals:
             if group.hits + group.misses != group.line_requests or group.reused_bytes < 0:
                 raise InvalidIR("inconsistent global memory traffic")
-        total = geometry.global_warp_loads + geometry.global_warp_stores
-        if sum(g.requests for g in self.globals) * self.total_tiles != total * self.count:
+        if sum(g.requests for g in self.globals) * self.total_tiles != global_groups * self.count:
             raise InvalidIR("logical global request count differs from the launch geometry")
         if self.local:
-            expected = program.candidate.cost
-            if (sum(item.requests for item in self.local) != expected.bank_groups * self.count
-                    or sum(item.passes for item in self.local) != expected.bank_passes * self.count
-                    or max(item.worst for item in self.local) != expected.worst_conflict):
+            if (sum(item.requests for item in self.local) * self.total_tiles != local_groups * self.count
+                    or sum(item.passes for item in self.local) * self.total_tiles != local_passes * self.count
+                    or max(item.worst for item in self.local) != local_worst):
                 raise InvalidIR("bank arbitration differs from the predicted traffic")
         if self.complete:
-            if geometry.read_bytes != self.read_bytes or geometry.written_bytes != self.write_bytes:
+            if read_bytes != self.read_bytes or write_bytes != self.write_bytes:
                 raise InvalidIR("global byte totals differ from compilation estimate")
 
     def describe(self) -> dict:
@@ -269,6 +281,23 @@ class Locality:
         }
 
 
+def aggregate(stream: Iterable[Request], model: CacheModel, bases: Addresses,
+              traversal: Traversal, tiles: range, total_tiles: int) -> Locality:
+    """Model a logical request stream without retaining the address history."""
+    cache = _Cache(model)
+    operands = {name: _Global() for name in Operand}
+    banks = {key: _Local() for key in (Direction.FILL, Direction.READ)}
+    for request in stream:
+        if request.local:
+            banks[request.direction].add(request)
+        else:
+            operands[request.operand].add(request, cache)
+    global_summary = tuple(data.snapshot(name) for name, data in operands.items() if data.count)
+    local_summary = tuple(data.snapshot(kind) for kind, data in banks.items() if data.requests)
+    return Locality(model, cache.summary(), bases, traversal, tiles.start, len(tiles),
+                    total_tiles, global_summary, local_summary)
+
+
 def analyze(program: Program, *, bases: Addresses | None = None, scope: Range = Range(),
             model: CacheModel = CacheModel(), local: bool = True) -> Locality:
     """Model a bounded request stream with an initially empty cache."""
@@ -276,20 +305,10 @@ def analyze(program: Program, *, bases: Addresses | None = None, scope: Range = 
         raise InvalidIR("invalid memory analysis arguments")
     if bases is None:
         bases = Addresses.dense(program)
-    cache = _Cache(model)
     tiles = scope.resolve(program, local=local)
-    operands = {name: _Global() for name in Operand}
-    banks = {key: _Local() for key in (Direction.FILL, Direction.READ)}
-    for request in requests(program, bases=bases, scope=scope, local=local):
-        if request.local:
-            banks[request.direction].add(request)
-        else:
-            operands[request.operand].add(request, cache)
-    global_summary = tuple(data.snapshot(name) for name, data in operands.items() if data.count)
-    local_summary = tuple(data.snapshot(kind) for kind, data in banks.items() if data.requests)
     grid = program.candidate.grid
-    report = Locality(model, cache.summary(), bases, grid.traversal, tiles.start, len(tiles),
-                      grid.tiles, global_summary, local_summary)
+    stream = requests(program, bases=bases, scope=scope, local=local)
+    report = aggregate(stream, model, bases, grid.traversal, tiles, grid.tiles)
     report.verify(program)
     return report
 

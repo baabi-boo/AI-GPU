@@ -25,6 +25,7 @@ from .runtime import DeviceError, Session
 from .source import emit_source
 from .tile_cli import add_diagnostics, add_policy, assembly, policy_options
 from .tune_cli import add_commands as add_tuning
+from .wmma_cli import add_diagnostics as add_wmma, assembly as matrix_listing
 
 
 def _summary(module: Module) -> dict:
@@ -40,6 +41,8 @@ def _summary(module: Module) -> dict:
         "mode": plan.options.mode.value,
         "stages": len(plan.stages),
         "cooperative_products": sum(s.tile is not None for s in plan.stages),
+        "wmma_products": sum(s.wmma is not None for s in plan.stages),
+        "wmma_instruction_sites": sum(len(i.matrix_sites) for i in module.inventories),
         "maximum_local_bytes": max(s.local_bytes for s in plan.stages),
         "batches": len(plan.batches),
         "arena_bytes": plan.scheduled.plan.nbytes,
@@ -112,6 +115,8 @@ def _inspect(args):
         _print(module.plan.describe())
     elif args.format == "tile-ir":
         print(assembly(module.plan))
+    elif args.format == "simt-ir":
+        print(matrix_listing(module.plan))
     else:
         _print([entry.describe() for entry in module.inventories])
 
@@ -210,6 +215,8 @@ def parser() -> argparse.ArgumentParser:
     _source(plan)
     tile = command("tiles", None, "inspect cooperative tile programs before native code generation")
     add_diagnostics(tile, _source, _options)
+    matrix = command("wmma", None, "inspect dense Vortex matrix programs and register routing")
+    add_wmma(matrix, _source, _options)
     add_tuning(command, _source, _options, _build, _output)
     emit = command("emit", _emit, "emit a Vortex C++ translation unit")
     _source(emit)
@@ -222,7 +229,8 @@ def parser() -> argparse.ArgumentParser:
     build.add_argument("--require-cached", action="store_true", help="accept only a cached module")
     inspect = command("inspect", _inspect, "validate and display a module")
     _module(inspect)
-    inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory", "tile-ir"),
+    inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
+                                              "tile-ir", "simt-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)

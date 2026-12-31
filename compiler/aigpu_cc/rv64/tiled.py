@@ -51,9 +51,7 @@ def _local(layout: Layout, row: str, column: str) -> str:
     return f"({word} * {width}u + ({group} % {width}u))"
 
 
-def _origins(k: Kernel) -> dict[str, str]:
-    tile = k.stage.tile
-    grid = tile.candidate.grid
+def origins(k: Kernel, grid, height: int, width: int) -> dict[str, str]:
     traversal = grid.traversal
     rows = grid.rows.count
     columns = grid.columns.count
@@ -76,10 +74,10 @@ def _origins(k: Kernel) -> dict[str, str]:
             k.let("tn", f"(tm & 1u) ? {columns - 1}u - digit : digit")
         else:
             k.let("tn", f"number % {columns}u")
-    k.let("origin_m", f"tm * {tile.shape.rows}u")
-    k.let("origin_n", f"tn * {tile.shape.columns}u")
-    batch = coordinates(tile.product.batch, f"tile / {grid.plane}u")
-    return dict(zip(tile.product.batch_axes, batch))
+    k.let("origin_m", f"tm * {height}u")
+    k.let("origin_n", f"tn * {width}u")
+    batch = coordinates(grid.product.batch, f"tile / {grid.plane}u")
+    return dict(zip(grid.product.batch_axes, batch))
 
 
 def _pointer(k: Kernel, placement: Placement, step: str) -> str:
@@ -200,7 +198,7 @@ def _block(k: Kernel):
     tile = k.stage.tile
     shape = tile.shape
     product = tile.product
-    variables = _origins(k)
+    variables = origins(k, tile.candidate.grid, shape.rows, shape.columns)
     pipeline = schedule(tile)
     for r in range(shape.thread_rows):
         k.let(f"row_{r}", _affine(shape.row_index, {"ty": "ty", "ri": f"{r}u"}))

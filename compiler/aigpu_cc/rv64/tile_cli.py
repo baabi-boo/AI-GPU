@@ -12,6 +12,7 @@ from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
 from ..ir import InvalidIR
 from ..ir.codec import encode_json
 from ..reference import evaluate, evaluate_node
+from ..simt import Rectangle, Staging, WarpPolicy
 from ..tile import Order, Policy, Shape, TilePolicy, Traversal
 from ..tile.interpreter import ReplayLimits, replay
 from ..tile.locality import CacheModel, analyze, compare_orders
@@ -24,6 +25,11 @@ from .plan import Plan, Stage, lower
 def add_policy(parser):
     group = parser.add_argument_group("cooperative matrix products")
     group.add_argument("--shared", action="store_true", help="lower live products to cooperative CTA loops")
+    group.add_argument("--wmma", action="store_true", help="use dense eight-lane Vortex WMMA")
+    group.add_argument("--warp-shape", action=_Once, metavar="WYxWX", help="CTA dimensions in WMMA warps")
+    group.add_argument("--producer-warps", type=int, action=_Once, help="additional WMMA local pack warps")
+    group.add_argument("--staging", action=_Once, choices=[s.value for s in Staging],
+                       help="WMMA operands to pack in CTA-local storage")
     group.add_argument("--tile", action=_Once, metavar="WYxWXxRYxRXxK",
                        help="warp rows, warp columns, register rows, register columns, reduction depth")
     group.add_argument("--tile-order", choices=[o.value for o in Order], action=_Once)
@@ -36,6 +42,10 @@ def add_policy(parser):
 
 
 def policy_options(args) -> dict:
+    if args.shared and args.wmma:
+        raise InvalidIR("select either --shared or --wmma")
+    if not args.wmma and any(x is not None for x in (args.warp_shape, args.staging, args.producer_warps)):
+        raise InvalidIR("warp shape, producers and staging require --wmma")
     options = {
         key: getattr(args, key) for key in ("slots", "shared_limit", "min_resident", "shortlist")
         if getattr(args, key) is not None
@@ -48,6 +58,23 @@ def policy_options(args) -> dict:
     if args.layout_policy is not None:
         options["layout"] = Policy(args.layout_policy)
     launch = {}
+    if args.wmma:
+        if args.producer_warps is not None:
+            options["producers"] = args.producer_warps
+        if args.tile is not None or args.shortlist is not None or args.layout_policy is not None:
+            raise InvalidIR("--tile, --shortlist and --layout-policy apply only to --shared")
+        if args.warp_shape is not None:
+            if not re.fullmatch("[0-9]{1,2}x[0-9]{1,2}", args.warp_shape):
+                raise InvalidIR("expected --warp-shape WYxWX")
+            rectangle = Rectangle(*(int(i) for i in args.warp_shape.split("x")))
+            options["rectangle"] = rectangle
+            if args.block is None:
+                launch["block"] = rectangle.threads + 8 * options.get("producers", 0)
+        if args.staging is not None:
+            if args.staging == "direct" and (args.slots is not None or args.shared_limit is not None):
+                raise InvalidIR("direct WMMA does not use --slots or --shared-limit")
+            options["staging"] = args.staging
+        return {**launch, "wmma": WarpPolicy(**options)}
     if args.tile is not None:
         if not re.fullmatch("[0-9]{1,3}(x[0-9]{1,3}){4}", args.tile):
             raise InvalidIR("expected --tile WYxWXxRYxRXxK")
@@ -57,10 +84,10 @@ def policy_options(args) -> dict:
             launch["block"] = shape.threads
         if args.shortlist is not None:
             raise InvalidIR("an explicit --tile disables search, omit --shortlist")
-    if args.shared:
+    if args.shared or getattr(args, "cooperative_default", False):
         launch["tiling"] = TilePolicy(**options)
     elif options:
-        raise InvalidIR("cooperative matrix options require --shared")
+        raise InvalidIR("cooperative matrix options require --shared or --wmma")
     return launch
 
 
