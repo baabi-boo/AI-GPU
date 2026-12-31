@@ -69,7 +69,8 @@ def packed_requests(binding: WordSource, positions: tuple[Position, ...], step: 
         yield Request(tile, warp, step, name, Direction.FETCH, size, addresses)
 
 
-class _Tile:
+class WarpTrace:
+    """Shared local-memory and issue order for explicit and implicit matrix programs."""
     def __init__(self, program: Program, tile: int, bases: Addresses, local: bool):
         self.program = program
         self.tile = tile
@@ -119,11 +120,14 @@ class _Tile:
             elif op.code in (Opcode.GLOBAL, Opcode.LOCAL):
                 yield from self._registers(allocation.operand(op.result.role), step)
 
+    def _task(self, item):
+        return self.program.grid.task(item)
+
     def _stores(self) -> Iterator[Request]:
         grid = self.program.grid
         first = self.tile * grid.block_size
         for warp in range(grid.rectangle.warps):
-            tasks = [grid.task(first + warp * LANES + lane) for lane in range(LANES)]
+            tasks = [self._task(first + warp * LANES + lane) for lane in range(LANES)]
             destinations = [{dest.piece.logical: dest for dest in task.destinations} for task in tasks]
             for word in range(WORDS):
                 stores = tuple(group.get(word) for group in destinations)
@@ -159,7 +163,7 @@ def _bounds(program: Program, bases: Addresses | None, scope: Range, local: bool
 
 def _stream(program: Program, bases: Addresses, tiles: range, local: bool) -> Iterator[Request]:
     for tile in tiles:
-        yield from _Tile(program, tile, bases, local).trace()
+        yield from WarpTrace(program, tile, bases, local).trace()
 
 
 def requests(program: Program, *, bases: Addresses | None = None, scope: Range = Range(),

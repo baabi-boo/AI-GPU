@@ -59,6 +59,13 @@ class Profile:
                     "dynamic_warp_instructions_predicted": stage.mx.grid.issued,
                     "balance": mx_balance(stage.mx).describe(),
                 }
+            if stage.conv is not None:
+                records[-1]["static_convolution"] = {
+                    "dynamic_warp_instructions_predicted": stage.conv.grid.matrix_ops,
+                    "implicit": stage.conv.mapping.describe(),
+                    "estimated_cost": stage.conv.cost.describe(),
+                    "valid_products": stage.conv.problem.valid_products,
+                }
             if stage.sparse is not None:
                 records[-1]["static_sparse"] = {
                     "sites": [site.describe() for site in stats.matrix_sites],

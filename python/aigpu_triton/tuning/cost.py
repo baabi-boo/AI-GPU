@@ -123,6 +123,17 @@ class StageCost:
             synchronize = 8*estimates.barriers*warps
             productive = stage.items-estimates.wasted_workers
             imbalance = _up(compute*estimates.wasted_workers, productive)
+        elif stage.conv:
+            execution = "conv"
+            estimates = stage.conv.cost
+            grid = stage.conv.grid
+            input_bytes = estimates.global_bytes
+            compute = estimates.matrices*32 + _up(2*estimates.packed+estimates.padded_spatial, LANES)
+            memory = 6*_up(estimates.global_reads, LANES)+4*_up(output_bytes, 32)
+            memory += 2*_up(estimates.local_reads+estimates.local_writes, LANES)
+            synchronize = 8*estimates.barriers*warps
+            idle = grid.tiles*grid.rectangle.warps-grid.active_warps
+            imbalance = _up(idle*compute, grid.active_warps)
         elif stage.sparse:
             execution = "sparse"
             estimates = stage.sparse.cost
@@ -168,7 +179,7 @@ class StageCost:
             # One register operation per lane group is a lower bound. Complex
             # math and serial folds carry an explicit instruction multiplier.
             factor = 1
-            if op.kind in ("matmul", "conv2d", "attention"):
+            if op.kind in ("matmul", "conv2d", "conv2d_dx", "conv2d_dw", "attention"):
                 factor = 3
             if op.kind in ("exp", "log", "tanh", "gelu", "softmax", "rms_norm", "layer_norm"):
                 factor = 5
@@ -265,7 +276,8 @@ class Breakdown:
             oracle_work=oracle_work(variant),
             dxa_issues=sum(c.execution == "dxa" for c in costs),
             descriptor_writes=sum(c.dcr_writes for c in costs),
-            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "sparse", "wgmma", "flash") for c in costs),
+            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "sparse", "wgmma", "flash", "conv")
+                              for c in costs),
             longest_rounds=max(c.max_rounds for c in costs),
             input_bytes=sum(c.input_bytes for c in costs),
             output_bytes=sum(c.output_bytes for c in costs),

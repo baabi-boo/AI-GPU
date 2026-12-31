@@ -2446,3 +2446,155 @@ cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_sparse_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_sparse_schedule_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Grouped convolution and its two adjoints
+
+Use `conv2d` for NCHW cross-correlation with OIHW filters. The filter's
+second dimension is the number of input channels per group. Padding is
+ordered top, left, bottom, right. A channel bias has the accumulator
+dtype. With strides larger than one, the output shape alone can describe
+several input shapes. TensorIR makes this distinction explicit.
+
+| Operation | Inputs | Additional argument | Result |
+|---|---|---|---|
+| `conv2d` | X, W, optional bias | Optional activation | Y, FP32 or I32 |
+| `conv2d_dx` | dY, W | `input_shape` | dX, FP32 |
+| `conv2d_dw` | X, dY | `filter_shape` | dW, FP32 |
+
+The gradients apply to the affine output before nonlinear activation.
+`conv.backward` takes that derivative directly and can append a bias
+sum. `conv.training` takes a derivative at the activated output and
+constructs the pullback for identity, ReLU, SiLU or exact-form GELU.
+The ReLU derivative at zero is zero. The GELU and SiLU derivatives are
+compositions of FP32 TensorIR operations and retain their rounding and
+underflow behavior. With `narrow=True` the graph explicitly casts the
+preactivation derivative to the input dtype before forming gradients.
+`conv.transpose` expresses a linear transposed convolution through
+`conv2d_dx`. The output remainder on either axis must be smaller than
+the corresponding stride. Each gradient supports row or column storage
+within its last two axes.
+
+### Implicit contractions
+
+The default RV64 backend assigns each result element to a scalar thread.
+This covers FP32, FP16 and BF16 gradients with an incoming derivative
+in FP32 or the forward operand dtype. `--conv` selects a warp schedule
+for every live forward and adjoint. Both matrix operands must use the
+same FP16 or BF16 format. Signed I8 forward convolution is also supported.
+An ineligible stage rejects the requested policy before compilation.
+
+Write N for the image count, C and F for channels and filters per group,
+H and W for image size, P and Q for output size, and R and S for the
+filter footprint in taps. Each group yields one implicit product of
+shape M by N′ over depth K.
+
+| Direction | M | N′ | K | First panel | Gathered panel |
+|---|---:|---:|---:|---|---|
+| Forward | F | N P Q | C R S | W | X |
+| Input adjoint | C | N H W | F R S | W | dY |
+| Filter adjoint | F | C R S | N P Q | dY | X |
+
+Each warp issues dense Vortex WMMA. Only packed fragments and chosen
+LMEM panels exist at runtime. The virtual operand shapes in the
+listing require no arena allocations. Clipped windows and input-adjoint
+stride holes inject zero bits. A complete aligned first-panel word can
+be fetched as one 32-bit value. Other cases use per-slot gathers.
+`--conv-order spatial` walks adjacent taps or output pixels first.
+`--conv-order outer` makes the channel, filter or batch index fastest.
+This can change both address locality and rounding. `--conv-orders`
+sweeps the two choices during `prune` or `measure`.
+
+All lanes participate in synchronization. The first detected nonfinite
+packed floating operand signals a device fault and contributes a safe
+zero word so the block can finish. This check covers values actually
+loaded by the gather. The I8 path checks accumulator bias overflow
+before activation. TFR replay reconstructs packed registers and
+per-micro-operation carry rounding. `verify-tfr` also replays floating
+point sums and means in scalar RV64 index order, including the bias
+gradient, with 65,536-element working windows. Other ordinary nodes
+use the TensorIR host evaluator. The standard `verify` command retains
+its independent NumPy reduction and may require tolerances.
+
+### Trace and check a training graph
+
+The following commands assume the compiler Python path from above and
+a fresh directory under the application build.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, conv, dumps
+
+b = Builder("spatial")
+x = b.input("image", (1, 4, 4, 5), "fp16")
+w = b.input("filters", (4, 2, 2, 2), "fp16")
+dy = b.input("upstream", (1, 4, 3, 4), "fp16")
+args = dict(groups=2, stride=(2, 1), padding=(1, 1, 2, 0), dilation=(1, 2))
+y = b.op("conv2d", x, w, name="logits", **args)
+dx = b.op("conv2d_dx", dy, w, input_shape=b.type(x).shape, name="dx", **args)
+dw = b.op("conv2d_dw", x, dy, filter_shape=b.type(w).shape, name="dw", **args)
+graph = b.finish(y, dx, dw)
+assert conv.Triplet.find(graph).results == ("logits", "dx", "dw")
+Path("spatial.json").write_bytes(dumps(graph))
+Path("feed").mkdir()
+for value in graph.inputs:
+    data = (np.arange(value.type.numel) % 11 - 5) / 4
+    Path("feed", value.name + ".bin").write_bytes(data.astype("<f2").tobytes())
+PY
+python3 -m aigpu_cc.rv64 conv ir spatial.json --staging both --producer-warps 1
+python3 -m aigpu_cc.rv64 conv edge spatial.json --node logits --point 0,0,0,0 \
+  --k 3 --link dx --link dw
+python3 -m aigpu_cc.rv64 conv duality spatial.json --inputs feed
+python3 -m aigpu_cc.rv64 prune spatial.json --conv --widths 8 16 \
+  --conv-orders spatial outer --staging-modes direct both
+```
+
+`conv edge` joins a real image, weight and output location to the
+physical consumer in each requested stage. This is a geometric join.
+For the stronger check, `conv duality` verifies matching shapes,
+attributes and SSA operands for a forward and two adjoints. It compares
+the three pairings of Y minus bias with dY, X with dX and W with dW to
+an independent exact sum of X × W × dY. The host uses integer multiples
+of 2^-447 to preserve even FP32 subnormal products. It validates each
+group separately against `atol + rtol × sum(abs(X × W × dY))` before
+rounding report numbers. The default accepts zero error. Use explicit
+error budgets for non-dyadic test data or rounded outputs. A passing
+scalar identity alone cannot establish element-wise agreement. Also
+compare full outputs and run independent directional derivatives.
+
+For larger examples, set `--product-limit`, `--element-limit` and
+`--group-limit` for the audit, independently of arena, matrix and CPU
+replay limits. `conv destination` and `conv item` recover output
+ownership. `conv route` follows a bounded K interval. `conv input`
+decodes a specific physical register slot. `conv capture` reconstructs
+registers at one warp issue and `conv simulate` runs a bounded replay.
+`conv requests` and `conv locality` model addresses and memory effects.
+Profile fields with estimated costs are static predictions.
+
+With the RV64 tile-profile runtime from above, build a staged module
+and verify the resulting SimX data.
+
+```sh
+python3 -m aigpu_cc.rv64 compile spatial.json --conv --block 24 --staging both \
+  --slots 2 --producer-warps 1 --timeout 240 --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format conv-ir
+python3 -m aigpu_cc.rv64 run module --inputs feed --timeout 240 \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o run
+python3 -m aigpu_cc.rv64 verify-tfr module --inputs feed --run run
+```
+
+The JIT language supports `tl.conv2d`, `tl.conv2d_dx`, `tl.conv2d_dw`
+and `tl.conv_transpose2d`. Each program sees its own CHW or NCHW image
+block and filter set. The compiler folds program IDs into channel
+groups, keeping explicit batch and program coordinates independent.
+Use `tl.conv_length` and `tl.conv_remainder` for static sizes and
+`gpu.Config(backend="conv", conv_order="outer")` for tuning. The
+following checks include a multi-warp producer pipeline, independent
+SimX readbacks and JIT measurement with cache validation.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_conv_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_conv_schedule_simx.py" --runtime "$SIM_BUILD"
+```

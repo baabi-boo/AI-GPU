@@ -12,6 +12,7 @@ from ..simt.convergence import Bundle, Work
 from ..simt.ir import Block, Opcode, Operation, Program
 from ..simt.packing import Fetch, WordSource
 from ..simt.placement import Allocation
+from . import conv
 from .elementwise import activation
 from .emit import Kernel, constrain
 from .tiled import _index, _local, origins
@@ -24,6 +25,8 @@ def _guard(checks: list[str], value: str) -> str:
 def packed_word(k: Kernel, binding: WordSource, batch: dict[str, str], line: str, group: str,
                 step: str) -> str:
     """Compose one packed K group, with zeros for every inactive scalar."""
+    if k.stage.conv is not None:
+        return conv.packed_word(binding, line, group, step)
     grid = binding.grid
     address = k.values[binding.source]
     access = binding.panel.access
@@ -72,7 +75,7 @@ def _local_pointer(allocation: Allocation, role: Role, step: str) -> str:
 
 
 def _copy_panel(k: Kernel, role: Role, step: str, batch: dict[str, str]):
-    allocation = k.stage.wmma.allocation
+    allocation = k.stage.warp_program.allocation
     operand = allocation.operand(role)
     binding = operand.binding
     layout = operand.placement.layout
@@ -97,7 +100,7 @@ def _copy_panel(k: Kernel, role: Role, step: str, batch: dict[str, str]):
 
 
 def _read_fragment(k: Kernel, op: Operation, batch: dict[str, str], step: str):
-    allocation = k.stage.wmma.allocation
+    allocation = k.stage.warp_program.allocation
     bank = Bank(op.result.role, op.result.id)
     operand = allocation.operand(bank.role)
     binding = operand.binding
@@ -120,7 +123,7 @@ def _read_fragment(k: Kernel, op: Operation, batch: dict[str, str], step: str):
 def _issue_matrix(k: Kernel, op: Operation):
     a, b, c = op.operands
     invocation = Inline(
-        k.stage.wmma.instruction, Bank(Role.A, a), Bank(Role.B, b),
+        k.stage.warp_program.instruction, Bank(Role.A, a), Bank(Role.B, b),
         Bank(Role.C, c), Bank(Role.C, op.result.id),
     )
     for line in invocation.compile():
@@ -130,7 +133,7 @@ def _issue_matrix(k: Kernel, op: Operation):
 def _guard_warps(k: Kernel, bundle: Bundle):
     """No partial-warp predicates or conditional CTA fences."""
     group = bundle.group
-    participants = k.stage.wmma.allocation.workers.participants
+    participants = k.stage.warp_program.allocation.workers.participants
     if group == participants:
         return nullcontext()
     if bundle.work is Work.SYNCHRONIZE:
@@ -165,10 +168,12 @@ def _collective(k: Kernel, block: Block, bundles: tuple[Bundle, ...],
                     k.line(f"acc_{i} = 0.0f;")
             elif bundle.work is Work.SYNCHRONIZE:
                 k.line("__syncthreads();")
+                if k.stage.conv:
+                    k.line('__asm__ volatile("" : "+r"(worker));')
             elif bundle.work is Work.COPY:
                 op, = bundle.operations
                 if op.ahead:
-                    limit = k.stage.wmma.grid.depth.count
+                    limit = k.stage.warp_program.grid.depth.count
                     with k.scope(f"if ({step} + 1u < {limit}u)"):
                         _copy_panel(k, op.panel, f"{step} + 1u", batch)
                 else:
@@ -180,16 +185,17 @@ def _collective(k: Kernel, block: Block, bundles: tuple[Bundle, ...],
 
 
 def _epilogue(k: Kernel, logical: int, values: dict[str, str]):
-    program = k.stage.wmma
+    program = k.stage.warp_program
     block = program.end
-    index = _index(program.product.result, values)
+    index = conv.destination(k, values) if k.stage.conv else _index(program.product.result, values)
     word = f"acc_{logical}"
     acc = word if k.dtype.floating else f"int64_t(int32_t(bits({word})))"
     registers = {block.argument.id: acc}
     for op in block.instructions:
         source = registers[op.operands[0]]
         if op.code is Opcode.BIAS:
-            bias = k.values[2].read(_index(program.product.bias, values))
+            channel = (index[1],) if k.stage.conv else _index(program.product.bias, values)
+            bias = k.values[2].read(channel)
             expression = f"{source} + {bias}"
             if k.dtype.integral:
                 expression = constrain(expression, k.dtype)
@@ -206,7 +212,7 @@ def _epilogue(k: Kernel, logical: int, values: dict[str, str]):
 
 
 def _write(k: Kernel, batch: dict[str, str]):
-    program = k.stage.wmma
+    program = k.stage.warp_program
     fragment = program.end.argument.fragment
     p = program.product
     for logical in range(WORDS):
@@ -225,7 +231,7 @@ def _write(k: Kernel, batch: dict[str, str]):
 def emit(k: Kernel):
     """All lanes execute the matrix instruction even on ragged outer and reduction tiles."""
     stage = k.stage
-    program = stage.wmma
+    program = stage.warp_program
     if type(program) is not Program:
         raise InvalidIR("expected a SIMT matrix program")
     grid = program.grid
@@ -237,17 +243,19 @@ def emit(k: Kernel):
         k.line("auto* arena = reinterpret_cast<uint8_t*>(args->arena);")
         if program.allocation.slots:
             k.line("auto* local = reinterpret_cast<uint32_t*>(__local_mem());")
-        k.line("const uint32_t worker = threadIdx.x;")
+        k.line("uint32_t worker = threadIdx.x;" if stage.conv else "const uint32_t worker = threadIdx.x;")
         k.let("lane", f"worker % {LANES}u")
         k.let("warp", f"worker / {LANES}u")
         k.let("warp_m", f"(warp / {rectangle.columns}u) * 8u")
         k.let("warp_n", f"(warp % {rectangle.columns}u) * 8u")
         k.line(f"Completion done{{{stage.ordinal}u, Fault::none, 0, 0}};")
         with k.scope(f"for (uint32_t tile = blockIdx.x; tile < {grid.tiles}u; tile += {stage.grid}u)"):
-            if k.dtype.integral:
+            if k.dtype.integral or stage.conv:
                 k.let("item", f"tile * {stage.block}u + worker")
             k.line("++done.work;")
             batch = origins(k, grid, rectangle.height, rectangle.width)
+            if stage.conv:
+                conv.accessors(k, batch)
             for i in range(WORDS):
                 k.line(f"float acc_{i};")
             with k.scope(""):

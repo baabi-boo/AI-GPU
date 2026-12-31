@@ -3,8 +3,65 @@
 
 from __future__ import annotations
 
-from ..ir import InvalidIR
+import math
+
+from ..ir import DType, InvalidIR, Node, Tensor
+from ..ir.tensor import storage_dtype
 from .emit import Kernel, axis_coordinates, calculation_type, coordinates, dimensions_product
+
+
+def ordered_fold(node: Node, source: Tensor) -> Tensor:
+    """Run emitted floating sum or mean order in bounded windows.
+
+    A convolution's bias adjoint is a scalar reduction over batch and
+    two non-contiguous spatial axes. NumPy sum may change its reduction
+    tree with the operand strides. Preserve the previous binary32 carry
+    across windows instead, including the device's initial +0.
+    """
+    import numpy as np
+
+    if (type(node) is not Node or node.kind not in ("sum", "mean") or len(node.inputs) != 1
+            or type(source) is not Tensor
+            or not source.type.dtype.floating or node.checked({node.inputs[0]: source.type}) != node):
+        raise InvalidIR("expected a canonical floating sum or mean and its operand")
+    spec = source.type
+    axes = node.options["axes"]
+    free = tuple(i for i in range(spec.rank) if i not in axes)
+    steps = math.prod(spec.shape[i] for i in axes)
+    strides = spec.strides
+
+    def offsets(indices, first, length):
+        flat = np.arange(first, first+length, dtype=np.int64)
+        output = np.zeros(length, dtype=np.int64)
+        for axis in reversed(indices):
+            flat, position = divmod(flat, spec.shape[axis])
+            output += position*strides[axis]
+        return output
+
+    raw = np.frombuffer(source.data, dtype=storage_dtype(spec.dtype))
+    totals = np.zeros(node.type.numel, dtype=np.float32)
+    block = 65536
+    lines = max(1, block//(steps+1))
+    depth = max(1, block//lines-1)
+    with np.errstate(invalid="ignore", over="ignore", under="ignore"):
+        for first in range(0, len(totals), lines):
+            current = totals[first:first+lines]
+            base = offsets(free, first, len(current))
+            carry = np.empty((len(current), min(steps, depth)+1), dtype=np.float32)
+            for j in range(0, steps, depth):
+                size = min(depth, steps-j)
+                indices = base[:, None]+offsets(axes, j, size)
+                values = raw[indices]
+                if spec.dtype is DType.BF16:
+                    values = (values.astype("<u4") << 16).view("<f4")
+                sums = carry[:, :size+1]
+                sums[:, 0] = current
+                sums[:, 1:] = values
+                np.add.accumulate(sums, axis=1, out=sums)
+                current[:] = sums[:, -1]
+        if node.kind == "mean":
+            totals /= np.float32(steps)
+    return Tensor.from_array(totals.reshape(node.type.shape), node.type)
 
 
 def _scan(k: Kernel):

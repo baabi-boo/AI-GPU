@@ -73,7 +73,7 @@ def emit_source(plan: Plan) -> bytes:
             emit_mx(kernel)
         elif stage.wgmma is not None:
             emit_group(kernel)
-        elif stage.wmma is not None:
+        elif stage.warp_program is not None:
             emit_matrix(kernel)
         elif stage.tile is not None:
             emit_tile(kernel)

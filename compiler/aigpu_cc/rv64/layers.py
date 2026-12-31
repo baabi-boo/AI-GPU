@@ -231,6 +231,9 @@ def layer(k: Kernel):
         matmul(k)
     elif k.kind == "conv2d":
         convolution(k)
+    elif k.kind in ("conv2d_dx", "conv2d_dw"):
+        from .conv import gradient
+        gradient(k)
     elif k.kind in ("max_pool2d", "avg_pool2d"):
         pooling(k)
     elif k.kind in ("layer_norm", "rms_norm"):

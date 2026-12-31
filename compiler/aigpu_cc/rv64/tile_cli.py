@@ -9,6 +9,7 @@ import re
 import sys
 
 from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
+from ..conv import Order as ConvOrder, Policy as ConvPolicy
 from ..flash import Policy as FlashPolicy
 from ..ir import InvalidIR
 from ..ir.codec import encode_json
@@ -60,6 +61,9 @@ def add_policy(parser):
     group.add_argument("--fixed-fprs", type=int, action=_Once, help="maximum FPRs bound at WGMMA")
     group.add_argument("--mx", action="store_true", help="use TFR WMMA with two metadata loads per dot_scaled")
     group.add_argument("--sparse", action="store_true", help="schedule two-of-four WMMA for dot_sparse")
+    group.add_argument("--conv", action="store_true", help="schedule WMMA for implicit NCHW convolution")
+    group.add_argument("--conv-order", choices=[s.value for s in ConvOrder], action=_Once,
+                       help="fastest coordinate in the convolution reduction")
     group.add_argument("--warp-shape", action=_Once, metavar="WYxWX", help="CTA dimensions in WMMA warps")
     group.add_argument("--producer-warps", type=int, action=_Once, help="dedicated panel copy warps")
     group.add_argument("--staging", action=_Once, choices=[s.value for s in Staging],
@@ -77,8 +81,12 @@ def add_policy(parser):
 
 
 def policy_options(args) -> dict:
-    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm, args.moe, args.sparse)) > 1:
-        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash, --norm, --moe or --sparse")
+    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm,
+            args.moe, args.sparse, args.conv)) > 1:
+        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash, --norm, "
+                        "--moe, --sparse or --conv")
+    if not args.conv and args.conv_order is not None:
+        raise InvalidIR("convolution order requires --conv")
     expert = {"hidden_tile": args.hidden_tile, "columns": args.expert_columns}
     if args.token_cache is not None:
         expert["cache_tokens"] = args.token_cache == "local"
@@ -92,11 +100,11 @@ def policy_options(args) -> dict:
     attention = {"keys": args.kv_tile, "registers": args.value_registers, "heads": args.query_heads}
     if not args.flash and (args.no_flash_fusion or any(x is not None for x in attention.values())):
         raise InvalidIR("attention options require --flash")
-    uses_warp = args.wmma or args.mx or args.sparse
+    uses_warp = args.wmma or args.mx or args.sparse or args.conv
     if not uses_warp and any(x is not None for x in (args.warp_shape, args.staging)):
-        raise InvalidIR("warp shape and staging require --wmma or --mx or --sparse")
+        raise InvalidIR("warp shape and staging require --wmma or --mx or --sparse or --conv")
     if args.producer_warps is not None and not (uses_warp or args.wgmma or args.flash):
-        raise InvalidIR("producer warps require --wmma, --mx, --wgmma, --sparse or --flash")
+        raise InvalidIR("producer warps require --wmma, --mx, --wgmma, --sparse, --conv or --flash")
     group = {
         "left": args.a_source,
         "right": args.b_layout,
@@ -151,6 +159,8 @@ def policy_options(args) -> dict:
                     and (args.slots is not None or args.shared_limit is not None)):
                 raise InvalidIR("direct WMMA does not use --slots or --shared-limit")
             options["staging"] = args.staging
+        if args.conv:
+            return {**launch, "conv": ConvPolicy(WarpPolicy(**options), args.conv_order or ConvOrder.SPATIAL)}
         backend = "mx" if args.mx else "sparse" if args.sparse else "wmma"
         return {**launch, backend: WarpPolicy(**options)}
     if args.tile is not None:
@@ -165,7 +175,8 @@ def policy_options(args) -> dict:
     if args.shared or getattr(args, "cooperative_default", False):
         launch["tiling"] = TilePolicy(**options)
     elif options:
-        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma, --flash, --sparse or --norm")
+        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma, --flash, "
+                        "--sparse, --norm, --moe or --conv")
     return launch
 
 

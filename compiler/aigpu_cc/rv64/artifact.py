@@ -84,8 +84,13 @@ class Module:
         image = inspect_image(files["kernel.elf"], self.vxbin, symbols)
         inventories = audit(image, self.vxbin, files["kernel.dump"])
         for stage, inventory in zip(self.plan.stages, inventories, strict=True):
-            matrix = stage.wmma or stage.mx or stage.wgmma or stage.sparse
+            matrix = stage.warp_program or stage.mx or stage.wgmma or stage.sparse
             inventory.check_matrix(matrix.instruction if matrix is not None else None)
+            if stage.conv:
+                barriers = 2 if stage.conv.allocation.slots else 0
+                inventory.check_collectives("implicit convolution", 0, barriers)
+                if dict(inventory.mix).get("barrier", 0) != barriers:
+                    raise InvalidIR(f"{stage.symbol}: an implicit convolution fence was duplicated")
             if stage.sparse:
                 inventory.check_collectives("sparse matrix", 0, 2)
                 if dict(inventory.mix).get("barrier", 0) != 2:

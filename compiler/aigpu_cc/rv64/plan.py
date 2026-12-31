@@ -9,6 +9,7 @@ import hashlib
 import math
 import struct
 
+from .. import conv as spatial
 from .. import flash as online
 from .. import moe as experts
 from .. import norm as rows
@@ -70,6 +71,7 @@ class Options:
     norm: rows.Policy | None = None
     moe: experts.Policy | None = None
     sparse: WarpPolicy | None = None
+    conv: spatial.Policy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -120,6 +122,10 @@ class Options:
             if type(self.sparse) is not WarpPolicy:
                 raise InvalidIR("expected a checked sparse warp policy")
             self.sparse.rectangles(self.block)
+        if self.conv is not None:
+            if type(self.conv) is not spatial.Policy:
+                raise InvalidIR("expected an implicit convolution policy")
+            self.conv.warp.rectangles(self.block)
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -135,7 +141,7 @@ class Options:
 
         if type(record) is dict:
             record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None,
-                      "flash": None, "norm": None, "moe": None, "sparse": None, **record}
+                      "flash": None, "norm": None, "moe": None, "sparse": None, "conv": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -158,6 +164,8 @@ class Options:
             data["moe"] = experts.Policy.parse(data["moe"])
         if data["sparse"] is not None:
             data["sparse"] = WarpPolicy.parse(data["sparse"])
+        if data["conv"] is not None:
+            data["conv"] = spatial.Policy.parse(data["conv"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -178,6 +186,8 @@ class Options:
             del record["moe"]
         if self.sparse is None:
             del record["sparse"]
+        if self.conv is None:
+            del record["conv"]
         return record
 
 
@@ -228,6 +238,7 @@ class Stage:
     norm: rows.Program | None = None
     moe: experts.Program | None = None
     sparse: structured.Program | None = None
+    conv: spatial.Program | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -242,7 +253,7 @@ class Stage:
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
         programs = (self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash,
-                    self.norm, self.moe, self.sparse)
+                    self.norm, self.moe, self.sparse, self.conv)
         if sum(p is not None for p in programs) > 1:
             raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
@@ -259,6 +270,14 @@ class Stage:
                     or self.block != grid.block_size or self.items != grid.items
                     or self.local_bytes != self.sparse.storage.local_bytes or self.work != self.sparse.cost.work):
                 raise InvalidIR("sparse matrix program differs from its launch descriptor")
+        elif self.conv is not None:
+            if type(self.conv) is not spatial.Program:
+                raise InvalidIR("expected an implicit convolution program")
+            grid = self.conv.grid
+            if (self.operation != self.conv.problem.operation or self.grid != grid.blocks
+                    or self.block != grid.block_size or self.items != grid.items
+                    or self.local_bytes != self.conv.cost.local_bytes or self.work != self.conv.cost.work):
+                raise InvalidIR("convolution program differs from its launch descriptor")
         elif self.moe is not None or self.operation.kind == "expert_mlp":
             if type(self.moe) is not experts.Program:
                 raise InvalidIR("expected a routed expert program")
@@ -324,6 +343,11 @@ class Stage:
     def threads(self) -> int:
         return self.block * self.grid
 
+    @property
+    def warp_program(self):
+        """Physical dense-WMMA pipeline, including implicit spatial operands."""
+        return self.conv.warp if self.conv else self.wmma
+
     def thread_work(self, thread: int) -> int:
         integer(thread, "logical thread", 0, self.threads - 1)
         return 1 + (self.items - thread - 1) // self.threads
@@ -361,6 +385,8 @@ class Stage:
             record["expert_ir"] = self.moe.describe()
         if self.sparse is not None:
             record["sparse_ir"] = self.sparse.describe()
+        if self.conv is not None:
+            record["conv_ir"] = self.conv.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -388,6 +414,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         norm = None
         moe = None
         sparse = None
+        conv = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
@@ -400,6 +427,12 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
                                       max_blocks=options.max_blocks, max_work=options.max_work-work)
             items, cost = sparse.grid.items, sparse.cost.work
             grid, local = sparse.grid.blocks, sparse.storage.local_bytes
+        elif options.conv is not None and node.kind in ("conv2d", "conv2d_dx", "conv2d_dw"):
+            problem = spatial.Problem(node, args)
+            conv = spatial.lower(problem, options.block, options.conv, max_blocks=options.max_blocks,
+                                 max_work=options.max_work-work)
+            items, cost = conv.grid.items, conv.cost.work
+            grid, local = conv.grid.blocks, conv.cost.local_bytes
         elif node.kind == "expert_mlp":
             problem = experts.Problem(node, args)
             moe = experts.lower(problem, options.block, options.moe or experts.Policy())
@@ -455,7 +488,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse))
+                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -475,6 +508,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("routed expert policy requires a live expert layer or fusible expert chain")
     if options.sparse and not any(stage.sparse for stage in stages):
         raise InvalidIR("sparse WMMA requires a live structured product")
+    if options.conv and not any(stage.conv for stage in stages):
+        raise InvalidIR("implicit convolution requires a live convolution or adjoint")
     return tuple(stages)
 
 
@@ -539,6 +574,8 @@ class Plan:
             backend = "moe" if backend == "scalar" else backend + "+moe"
         if any(stage.sparse for stage in self.stages):
             backend = "sparse" if backend == "scalar" else backend + "+sparse"
+        if self.options.conv:
+            backend = "conv" if backend == "scalar" else backend + "+conv"
         return {
             "target": TARGET,
             "profile": PROFILE,

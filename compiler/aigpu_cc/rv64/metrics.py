@@ -60,6 +60,17 @@ class DeviceFault:
         stage = plan.stages[self.stage - 1]
         if stage.operation.name != self.name:
             raise InvalidIR("device fault names a different stage")
+        if stage.conv is not None:
+            program = stage.conv
+            task = program.task(self.item)
+            if task.grid_thread != self.thread:
+                raise InvalidIR("convolution fault names a different worker")
+            if program.grid.kind.input.floating:
+                if self.code == Fault.NONFINITE_CAST and program.may_read(task):
+                    return task
+            elif self.code == Fault.INTEGER_OVERFLOW and program.problem.bias and task.destinations:
+                return task
+            raise InvalidIR("convolution fault is inconsistent with this worker's assignments")
         if stage.sparse is not None:
             program = stage.sparse
             task = program.grid.task(self.item)
@@ -186,7 +197,8 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
-            if stage.tile or stage.wmma or stage.mx or stage.wgmma or stage.norm or stage.moe or stage.sparse:
+            if (stage.tile or stage.warp_program or stage.mx or stage.wgmma
+                    or stage.norm or stage.moe or stage.sparse):
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:

@@ -64,6 +64,18 @@ def sparse_groups(length: int) -> int:
     return cdiv(positive(length, "sparse length"), 4)
 
 
+def conv_length(pixels, taps, *, stride=1, dilation=1, before=0, after=0):
+    """Output extent of one spatial axis with independent front and back padding."""
+    from aigpu_cc.conv import Axis
+    return Axis(pixels, taps, stride, dilation, before, after).outputs
+
+
+def conv_remainder(pixels, taps, *, stride=1, dilation=1, before=0, after=0):
+    """Remainder needed to restore the original extent with conv_transpose2d."""
+    from aigpu_cc.conv import Axis
+    return Axis(pixels, taps, stride, dilation, before, after).remainder
+
+
 @dataclass(frozen=True, slots=True)
 class Primitive:
     name: str

@@ -146,6 +146,10 @@ def suite(seed=8712):
     offset = value("offset", [0.0, 0.25, -.5, .1])
     op("conv2d", image, filters, offset, groups=2, dilation=(1, 2), stride=(2, 1),
        padding=(1, 1, 2, 0), activation="silu")
+    geometry = dict(groups=2, dilation=(1, 2), stride=(2, 1), padding=(1, 1, 2, 0))
+    grad = fp("dout", (1, 4, 3, 4))
+    op("conv2d_dx", grad, filters, input_shape=b.type(image).shape, layout="column", **geometry)
+    op("conv2d_dw", image, grad, filter_shape=b.type(filters).shape, **geometry)
     op("max_pool2d", image, kernel=(2, 2), stride=(2, 2), padding=(1, 1, 0, 0))
     op("avg_pool2d", image, kernel=(2, 3), padding=(1, 1, 0, 1))
     op("avg_pool2d", image, kernel=(2, 3), padding=(1, 0, 0, 0), include_pad=True)

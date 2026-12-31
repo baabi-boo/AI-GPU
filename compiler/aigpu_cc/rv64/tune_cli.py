@@ -7,6 +7,7 @@ from copy import copy
 from pathlib import Path
 
 from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
+from ..conv import Order as ConvOrder
 from ..ir import InvalidIR
 from ..norm import Cache as RowCache
 from ..reference import Limits
@@ -33,6 +34,7 @@ def _design(args) -> Design:
     selections = (
         ("widths", "block"), ("widths", "tile"), ("grids", "max_blocks"),
         ("widths", "warp_shape"), ("staging_modes", "staging"),
+        ("conv_orders", "conv_order"),
         ("producer_counts", "warp_shape"), ("producer_counts", "producer_warps"),
         ("ring_sizes", "slots"), ("traversals", "tile_order"),
         ("acc_counts", "acc_registers"), ("a_sources", "a_source"),
@@ -61,7 +63,7 @@ def _design(args) -> Design:
                      accumulators=args.acc_counts, a_sources=args.a_sources, b_layouts=args.b_layouts,
                      key_tiles=args.kv_tiles, value_registers=args.value_counts, head_counts=args.head_counts,
                      hidden_tiles=args.hidden_tiles, expert_columns=args.column_counts, cache_tokens=tokens,
-                     row_warps=args.row_teams, caches=args.norm_caches)
+                     row_warps=args.row_teams, caches=args.norm_caches, conv_orders=args.conv_orders)
     budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
     accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
     reference = Limits(max_elements=args.reference_elements, max_work=args.reference_work,
@@ -93,6 +95,8 @@ def _axes(parser):
     axes.add_argument("--grids", type=int, nargs="+", action=_Once, help="maximum CTA counts")
     axes.add_argument("--ring-sizes", type=int, nargs="+", action=_Once, help="panel slot counts")
     axes.add_argument("--traversals", nargs="+", action=_Once, help="row, column, snake or grouped/N")
+    axes.add_argument("--conv-orders", nargs="+", action=_Once, choices=[s.value for s in ConvOrder],
+                      help="implicit convolution inner loop orders")
     axes.add_argument("--staging-modes", nargs="+", action=_Once, choices=[s.value for s in Staging],
                       help="compare WMMA operand placements")
     axes.add_argument("--producer-counts", nargs="+", type=int, action=_Once,

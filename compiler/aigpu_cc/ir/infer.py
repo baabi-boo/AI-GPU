@@ -27,7 +27,7 @@ KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | PACKED | {
     "matmul", "conv2d", "max_pool2d", "avg_pool2d", "layer_norm", "rms_norm",
     "softmax", "log_softmax", "swiglu", "geglu", "attention", "rope",
     "quantize", "dequantize", "requantize", "arange", "fill", "normalize_apply",
-    "expert_mlp", "dot_sparse",
+    "expert_mlp", "dot_sparse", "conv2d_dx", "conv2d_dw",
 }
 
 
@@ -99,6 +99,9 @@ def _infer(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> Tens
         return matmul(inputs, attrs)
     if kind == "conv2d":
         return convolution(inputs, attrs)
+    if kind in ("conv2d_dx", "conv2d_dw"):
+        from ..conv.signature import infer_gradient
+        return infer_gradient(kind, inputs, attrs)
     if kind in ("max_pool2d", "avg_pool2d"):
         return pooling(kind, inputs, attrs)
     if kind in ("layer_norm", "rms_norm"):

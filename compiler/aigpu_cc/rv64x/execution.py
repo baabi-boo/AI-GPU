@@ -5,11 +5,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from struct import Struct
 
 import numpy as np
 
 from ..ir import ArithmeticFault, DType, InvalidIR
 from ..ir.tensor import storage_dtype
+from .dense import dot
 from .fragments import Fragment, RegisterImage, verify_collective
 from .matrix import LANES, WORDS, MatrixInstruction, MatrixType, Role, micro_operations
 
@@ -58,13 +60,7 @@ def clear(kind: MatrixType) -> RegisterImage:
     return RegisterImage(value, bytes(value.spec.nbytes))
 
 
-def execute(instruction: MatrixInstruction, left: RegisterImage, right: RegisterImage,
-            accumulator: RegisterImage) -> RegisterImage:
-    """Interpret lane routing without first unpacking any fragment to a matrix.
-
-    FP32 products and sums here are rounded in reduction-coordinate order.
-    A physical tensor core may round differently within its reduction tree.
-    """
+def _validate(instruction, left, right, accumulator):
     if type(instruction) is not MatrixInstruction:
         raise InvalidIR("expected an RV64X matrix instruction")
     kind = instruction.kind
@@ -72,6 +68,35 @@ def execute(instruction: MatrixInstruction, left: RegisterImage, right: Register
     for role, image in zip(Role, (left, right, accumulator)):
         if type(image) is not RegisterImage or image.fragment != Fragment(kind, role):
             raise InvalidIR(f"unexpected {role.value} register format")
+    return kind
+
+
+_BANK = Struct(f"<{LANES*WORDS}I")
+
+
+def execute_tfr(instruction: MatrixInstruction, left: RegisterImage, right: RegisterImage,
+                accumulator: RegisterImage) -> RegisterImage:
+    """Reduce each pair of lane broadcasts with the TFR carry and rounding rules."""
+    kind = _validate(instruction, left, right, accumulator)
+    a = _BANK.unpack(left.data)
+    b = _BANK.unpack(right.data)
+    c = list(_BANK.unpack(accumulator.data))
+    for route in broadcasts():
+        for lane, index in enumerate(route.c):
+            ai, aj = route.a[2*lane:2*lane+2]
+            bi, bj = route.b[2*lane:2*lane+2]
+            c[index] = dot(kind, (a[ai], a[aj]), (b[bi], b[bj]), c[index]).word
+    return RegisterImage(accumulator.fragment, _BANK.pack(*c))
+
+
+def execute(instruction: MatrixInstruction, left: RegisterImage, right: RegisterImage,
+            accumulator: RegisterImage) -> RegisterImage:
+    """Interpret lane routing without first unpacking any fragment to a matrix.
+
+    FP32 products and sums here are rounded in reduction-coordinate order.
+    A physical tensor core may round differently within its reduction tree.
+    """
+    kind = _validate(instruction, left, right, accumulator)
     a = _decode(left)
     b = _decode(right)
     c = _decode(accumulator).reshape(-1)

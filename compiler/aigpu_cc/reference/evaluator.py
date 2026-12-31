@@ -87,6 +87,9 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
         return n * (2 * depth + (len(inputs) == 3))
     if kind == "conv2d":
         return n * (2 * math.prod(inputs[1].shape[1:]) + (len(inputs) == 3))
+    if kind in ("conv2d_dx", "conv2d_dw"):
+        from ..conv import Problem
+        return Problem(node, inputs).work
     if kind in ("max_pool2d", "avg_pool2d"):
         return n * math.prod(opts["kernel"])
     if kind == "attention":
@@ -127,6 +130,9 @@ def _evaluate(node: Node, args: tuple[Tensor, ...]) -> Tensor:
         return matmul(node, args)
     if kind == "conv2d":
         return convolution(node, args)
+    if kind in ("conv2d_dx", "conv2d_dw"):
+        from ..conv import Problem, gradient
+        return gradient(Problem(node, tuple(arg.type for arg in args)), args)
     if kind in ("max_pool2d", "avg_pool2d"):
         return pooling(node, args)
     if kind in ("layer_norm", "rms_norm"):

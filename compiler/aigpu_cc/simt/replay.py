@@ -148,16 +148,25 @@ class _Local:
             raise InvalidIR("local fragments remain alive at the end of a SIMT block")
 
 
-class _Machine:
-    def __init__(self, program: Program, inputs: Mapping[str, Tensor]):
+class Machine:
+    """Replay one physical program. Specializations may bind implicit matrix operands."""
+
+    _collective = staticmethod(execute)
+
+    def _bind(self, program, inputs):
         if not isinstance(inputs, Mapping) or set(inputs) != set(program.product.operation.inputs):
             raise InvalidIR("expected the matrix operand mapping")
         tensors = tuple(inputs[key] for key in program.product.operation.inputs)
         for tensor, spec in zip(tensors, program.product.inputs):
             if type(tensor) is not Tensor or tensor.type != spec:
                 raise InvalidIR("incorrect matrix replay operand type")
+        return tensors
+
+    def __init__(self, program: Program, inputs: Mapping[str, Tensor]):
+        tensors = self._bind(program, inputs)
         self.program = program
         self.grid = program.grid
+        self.output_type = program.product.operation.type
         self.inputs = tensors
         self.bias = None
         if len(tensors) == 3:
@@ -169,8 +178,11 @@ class _Machine:
         self.snapshot = None
         self.capture = None
 
+    def _read(self, operand, pos, step):
+        return operand.binding.read(self.tile, step, pos)
+
     def _fetch(self, operand: Operand, pos: Position, step: int) -> int:
-        read = operand.binding.read(self.tile, step, pos)
+        read = self._read(operand, pos, step)
         self.stats.packed_words += 1
         self.stats.global_bytes += read.bytes
         self.stats.global_reads += read.requests
@@ -205,7 +217,7 @@ class _Machine:
     def _mma(self, inputs, step: int):
         result = []
         for warp, operands in enumerate(zip(*inputs, strict=True)):
-            value = execute(self.program.instruction, *operands)
+            value = self._collective(self.program.instruction, *operands)
             self.stats.matrix_ops += 1
             if self.capture == (step, warp):
                 self.snapshot = Capture(self.tile, step, warp, *operands, value)
@@ -262,10 +274,16 @@ class _Machine:
             registers[op.result.id] = y
         raise InvalidIR("missing WMMA store")
 
+    def _task(self, item):
+        return self.grid.task(item)
+
+    def _verify_traffic(self):
+        self.stats.verify(self.program)
+
     def _write(self, values, seen):
         threads = self.grid.block_size
         for thread in self.program.allocation.workers.consumers.threads:
-            task = self.grid.task(self.tile * threads + thread)
+            task = self._task(self.tile * threads + thread)
             bank = self.accumulators[task.warp]
             for destination in task.destinations:
                 index = destination.output_byte // 4
@@ -287,7 +305,7 @@ class _Machine:
         return self.snapshot
 
     def replay(self) -> Replay:
-        spec = self.program.product.operation.type
+        spec = self.output_type
         values = np.empty(spec.numel, dtype=storage_dtype(spec.dtype))
         seen = np.zeros(spec.numel, dtype=np.bool_)
         with np.errstate(over="ignore", invalid="ignore", under="ignore"):
@@ -301,7 +319,7 @@ class _Machine:
                     self._write(values, seen)
         if not seen.all():
             raise InvalidIR("matrix replay did not populate every output")
-        self.stats.verify(self.program)
+        self._verify_traffic()
         return Replay(Tensor(spec, values.tobytes()), self.stats)
 
 
@@ -315,7 +333,7 @@ def capture(program: Program, inputs: Mapping[str, Tensor], *, tile: int = 0, st
     integer(step, "step", 0, grid.depth.count - 1)
     integer(warp, "warp", 0, grid.rectangle.warps - 1)
     limits.check(grid.rectangle.warps * (step + 1), 0)
-    return _Machine(program, inputs).registers(tile, step, warp)
+    return Machine(program, inputs).registers(tile, step, warp)
 
 
 def replay(program: Program, inputs: Mapping[str, Tensor], *,
@@ -323,4 +341,4 @@ def replay(program: Program, inputs: Mapping[str, Tensor], *,
     if type(program) is not Program or type(limits) is not ReplayLimits:
         raise InvalidIR("expected a matrix program and replay limits")
     limits.check(program.grid.matrix_ops, program.product.operation.type.numel)
-    return _Machine(program, inputs).replay()
+    return Machine(program, inputs).replay()

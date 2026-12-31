@@ -15,6 +15,7 @@ from . import language
 from .attention import Attention
 from .blocks import Blocks
 from .contracts import LanguageError, Site, flag, integral, positive, require
+from .convolution import Convolution
 from .emitter import Emitter, Value, kind_of, shape_of
 from .index import Index, Indices
 from .memory import Memory
@@ -123,16 +124,18 @@ _STATIC = {
     "cdiv": language.cdiv, "next_power_of_2": language.next_power_of_2,
     "packed_width": language.packed_width, "scale_count": language.scale_count,
     "sparse_width": language.sparse_width, "sparse_groups": language.sparse_groups,
+    "conv_length": language.conv_length, "conv_remainder": language.conv_remainder,
 }
 _MICROSCALE = frozenset({
     "dot_scaled", "block_scale", "block_quantize", "block_dequantize", "block_pack",
     "quantize", "dequantize",
 })
 _ATTENTION = frozenset({"attention", "attention_mask", "alibi", "rope"})
+_CONVOLUTION = frozenset({"conv2d", "conv2d_dx", "conv2d_dw", "conv_transpose2d"})
 INTRINSICS = frozenset({
     *_UNARIES, *_REDUCE, *_BINARY, *_ATOMICS, *_BLOCKS, *_INTRINSIC_METHODS, *_STATIC,
     "program_id", "num_programs", "load", "store", "where", "dot", "dot_sparse", "clamp",
-    "cast", "trans", "permute", "multiply_add", *_MICROSCALE, *_ATTENTION,
+    "cast", "trans", "permute", "multiply_add", *_MICROSCALE, *_ATTENTION, *_CONVOLUTION,
 })
 
 
@@ -144,6 +147,7 @@ class Primitives:
         self.ops = Operators(emit, self.idx)
         self.microscale = Microscale(emit)
         self.attention = Attention(emit, self.idx)
+        self.convolution = Convolution(emit)
         self.blocks = Blocks(emit, self.idx)
         self.builtins = {
             **_BUILTINS, "min": partial(self.ops.binary, "minimum"),
@@ -176,6 +180,8 @@ class Primitives:
             self.functions[name] = getattr(self.microscale, name)
         for name in _ATTENTION:
             self.functions[name] = getattr(self.attention, name)
+        for name in _CONVOLUTION:
+            self.functions[name] = getattr(self.convolution, name)
 
     def resolve(self, site: Site, name: str):
         if name in ("load", "store"):
