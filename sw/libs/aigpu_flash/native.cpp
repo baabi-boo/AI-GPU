@@ -22,6 +22,10 @@
 #include "attention/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_OPTIM
+#include "../aigpu_dnn/optim/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -452,6 +456,55 @@ extern "C" int32_t aigpu_attn_run(void* handle, const aigpu_attn_shape* shape,
       }
       return finish("attention", attn_api::run(current.engine(), current.capacity(), *shape, *arrays));
     });
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_OPTIM
+
+namespace opt_api = aigpu::dnn::optim::native;
+
+extern "C" int32_t aigpu_opt_requirements(const aigpu_opt_shape* shape,
+                                          const aigpu_opt_group* groups, aigpu_opt_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !groups || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected optimizer shape, groups and size destination");
+    }
+    return finish("optimizer shape", opt_api::requirements(*shape, {groups, shape->groups}, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_opt_host(const aigpu_opt_shape* shape, const aigpu_opt_group* groups,
+                                  const aigpu_opt_arrays* arrays, uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !groups || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing optimizer shape, groups or arrays");
+    }
+    return finish("host optimizer", opt_api::host(*shape, {groups, shape->groups}, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_opt_run(void* handle, const aigpu_opt_shape* shape,
+                                 const aigpu_opt_group* groups, const aigpu_opt_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !groups || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing optimizer shape, groups or arrays");
+      }
+      return finish("optimizer", opt_api::run(current.engine(), current.capacity(), *shape,
+                                               {groups, shape->groups}, *arrays));
+    });
+  });
+}
+
+extern "C" int32_t aigpu_opt_advance(const aigpu_opt_scaling* policy, uint32_t skipped,
+                                     aigpu_opt_scale_state* state) {
+  return protect([&]() -> int32_t {
+    if (!policy || !state) {
+      return fail(AIGPU_FLASH_INVALID, "missing loss scale policy or state");
+    }
+    return finish("loss scale", opt_api::advance(*policy, skipped, *state));
   });
 }
 

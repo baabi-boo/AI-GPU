@@ -1590,3 +1590,132 @@ mask tails at byte boundaries. The C17 tests cover all-hidden rows and
 late overflow without output publication. The Python test independently
 computes scores, statistics and finite differences and compares both an
 inference case and a split training case on the requested device.
+
+## Optimizer steps, clipping and loss scaling
+
+The combined library exposes the
+[optimizer C17 API](../../sw/libs/aigpu_dnn/optim/native.h).
+Use `aigpu_opt_requirements` with the shape and group table for the
+state mask and allocation sizes. `aigpu_opt_host` runs on the host.
+`aigpu_opt_run` selects the existing live Vortex session. Both accept
+contiguous FP32 arrays and update parameters and state in place.
+The working copy is private. A failed call publishes no array writes
+and leaves the summary intact. Serialize concurrent access to the
+arrays, group descriptors and session.
+
+```sh
+make -C tests/libs/aigpu_operators optimizer-host native
+cd tests/libs/aigpu_operators
+VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank LD_LIBRARY_PATH=../../../sw/runtime \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_optimizer/test_native.py" \
+  ./libaigpu_flash_native.so ./kernel.vxbin
+```
+
+Run these commands from a configured RV64 build tree with
+`VORTEX_HOME` pointing to the source tree. The combined
+`operators-host` and `python-simx` targets include the optimizer checks.
+
+### Storage and groups
+
+The logical array has `rows * cols` entries. Each group ends at an
+exclusive offset in the flattened array. Offsets strictly increase
+and the last offset equals the element count. A boundary can split
+a row or a quantization block. A group with algorithm `HOLD` preserves
+its parameters and states and excludes its gradient entries from
+the norm. Zero its other fields. Each active group supplies its
+own one-based step counter and learning rate. Update the counters
+only after successful steps with `skipped == 0`.
+
+State arrays have the same shape as parameters. Supply a plane when
+any group requires it, otherwise supply null. An entry used by another
+algorithm retains its old value. Initialize all planes to finite
+values, normally zeros. Keep the squared-gradient and AMSGrad maximum
+entries nonnegative. When changing an algorithm or partition, initialize
+the state in each affected range for the new semantics.
+
+| Algorithm | First plane | Second plane | Third plane |
+| --- | --- | --- | --- |
+| SGD | Momentum when beta1 is positive | | |
+| Adam or AdamW | First moment | Second moment | AMSGrad maximum if selected |
+| Lion | Moving mean | | |
+| AdaGrad | | Accumulated squares | |
+| RMSProp | Momentum when beta1 is positive | Mean square | Centered mean if selected |
+
+The query reports arena bytes for the old and new parameter and state
+planes, four gradient bytes per element, 80 bytes per group and
+`88 * ceil(elements / 256) + 160` bytes of reduction storage. Context,
+loaded image, per-worker dispatch storage and host staging are separate.
+The native step uploads gradients directly to preserve IEEE NaNs and
+infinities for the device's overflow decision.
+
+### Gradient processing
+
+Unscale active gradient entries by the positive loss scale. Detect
+nonfinite inputs and unscaled magnitudes greater than the largest
+finite FP32 value before any clipping. A positive value limit clamps
+each finite entry symmetrically. The first kernel reduces these values
+over fixed tiles of 256 flattened entries. The second combines tiles
+in index order using compensated FP64 totals. The mandatory summary
+returns active, overflow and clamp counts, the first overflowing
+index and the L1, L2 and infinity norms of the finite entries.
+
+For a positive norm limit, apply
+`min(1, limit / (selected_norm + clip_epsilon))`, with factor one
+for a zero denominator. Zero disables the limit. With
+`AIGPU_OPT_ALLOW_SKIP`, any active gradient overflow sets
+`skipped = 1` and `coefficient = 0`. Only the summary is published
+and the update launch is omitted. Without that flag gradient overflow
+is an error. Nonfinite parameters or state, malformed settings and
+overflow in the optimizer calculations remain errors in both modes.
+Nonnegative second moments and AMSGrad maxima are caller preconditions.
+The update kernel rejects a negative value in either live state.
+A skipped step bypasses that kernel, so the sign of a finite state
+entry is unchecked and any such caller error persists until repaired.
+
+Use `aigpu_opt_advance` for optional dynamic loss scaling. Pass the
+skipped flag once per attempt. A skipped step backs off immediately.
+A run of `interval` consecutive good steps grows the scale. Both events
+clear the tracker. The new scale saturates at the configured bounds.
+For model-wide clipping and skip decisions, flatten all relevant
+parameters and gradients into one call.
+
+### Update arithmetic
+
+The update kernel applies norm clipping before maximization or weight
+decay. Maximization negates the gradient. SGD, Adam, RMSProp and AdaGrad
+add coupled weight decay to it. AdamW and Lion instead multiply the old
+parameter by `1 - learning_rate * weight_decay` before subtracting the
+step. The kernel computes direction and state in FP64 and narrows
+results separately to FP32. This can differ slightly from frameworks
+that round each intermediate to FP32.
+
+SGD initializes momentum from the full first gradient and subsequently
+applies dampening. Nesterov requires momentum and zero dampening. Adam
+and AdamW correct both moment estimates. The implementation computes
+`1 - beta**step` by doubling and combining geometric intervals to retain
+precision for beta close to one. AMSGrad tracks the largest uncorrected
+second moment. Lion uses beta1 for the signed proposal and beta2 for
+the stored mean. AdaGrad divides its learning rate by
+`1 + (step - 1) * lr_decay`. Centered RMSProp updates the variance from
+the prior mean and the squared change in gradient, clamping any negative
+incoming variance from rounded state to zero. All adaptive denominators
+add epsilon after taking the square root.
+
+### Direct C++ use
+
+The operations in [`optim/runner.hpp`](../../sw/libs/aigpu_dnn/optim/runner.hpp)
+can be submitted to the typed RV64 engine. Keep the group table,
+gradients and source planes immutable through the scan, reduction
+and update. Use a new nonzero generation when reusing storage.
+A successful reduction produces the skip decision. Submit the update
+only for an accepted step. Direct callers own disjoint source and
+destination planes and must discard private destinations after errors.
+
+The C++ update supports independent source pitches and a common output
+orientation. Set an optional model tensor to emit a second, potentially
+low-precision copy of the updated master weights in the same traversal.
+Encoded gradients retain the codec's normal validation rules. The host
+tests exercise all 17 format and scaling combinations in both orders.
+The C17 tests verify loss-scale transitions and publication on late
+failure. The Python checks compare several successive updates against
+an independent reference including mixed algorithms and skipped steps.
