@@ -2144,3 +2144,86 @@ compiler with another binary reporting the same version and path,
 use `clean-operator-cache` before rebuilding. This target removes
 cached objects for the selected configuration. The operator tests and
 device session do not read the cache at run time.
+
+## Vocabulary projection and cross entropy
+
+[The LM head interface](../../sw/libs/aigpu_dnn/lm/native.h) combines a
+linear vocabulary projection with the sparse-label objective. Starting
+in the configured build root with the combined library prerequisites
+above, run the host checks and the RV64 test separately.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators lm-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_lm/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### Objective
+
+For T tokens, D input features and V classes, supply X[T,D], W[V,D],
+optional b[V] and uint32 labels[T]. X and W may share a source buffer.
+The scores are `scale * X @ W.T + b`. A positive cap C applies
+`C * tanh(score / C)`. Scores and the cross-entropy calculation stay
+in FP64 until output conversion. The optional FP32 logit array reflects
+the capped values. Two additional options return the first winning
+class and the log partition per token. Classification uses the FP64
+scores, so narrowing very close logits can create a new tie. These
+diagnostics include ignored tokens.
+
+Each active row has a unit target at its label, mixed with the uniform
+distribution according to `smoothing`. Apply class weights after this
+mix. The sample weight multiplies the whole objective including
+`z_loss * log_partition^2`. All five sparse CE reductions apply.
+A zero denominator yields zero objective and gradients. The required
+summary contains the global CE evidence and the **sum** of unweighted,
+unsmoothed hard-label negative log probabilities over active tokens.
+For multiple batches, sum their `hard_nll` values, divide by the total
+active count and exponentiate once to compute perplexity. Perplexity
+is undefined for zero active tokens.
+
+### Execution and storage
+
+`aigpu_lm_requirements` reports the chosen class chunk K. Zero requests
+`min(V,256)`. Each token has up to eight independent vocabulary segments,
+allocated in units of whole chunks including the final short chunk.
+Each segment retains a distinguished maximum, the exponential tail
+excluding that maximum and enough weighted target statistics to compute
+the loss. Merging adjacent segments preserves the lowest index on ties.
+A final reduction across tokens computes all denominators.
+
+Request any combination of derivatives with respect to X, W and b.
+Bias gradients require a bias. Supply the loss upstream only for
+derivative calls. It is scalar for reduced losses and length T for
+the row reduction. The reverse schedule recomputes the projection in
+K-class blocks, deriving each score gradient once for both transposes.
+For input gradients a second, centered accumulation uses the fact that
+uncapped derivatives sum to the derivative of the log-partition
+penalty before the per-class cap slopes are applied. This protects
+small residuals when all classes have similar weights.
+
+| Workspace use | Bytes |
+| --- | --- |
+| Segment records | 104 × T × min(8, ceil(V/K)) |
+| Final distributions, row evidence and batch statistics | 136 × T + 96 |
+| Any gradient | 24 × T × K |
+| Input gradient with more than one block | 64 × T × D |
+
+`staging_bytes` includes the 72-byte summary, predictions when selected,
+losses and every other requested output. Only the logit option requests
+an explicit T × V score matrix. Choosing K equal to V for training
+makes the gradient block full width. `device_bytes` adds input bytes to
+workspace and staging, with a separate copy for each source descriptor.
+Counts exclude allocation overhead, session state and launch records.
+
+Use contiguous finite FP32 values for every floating-point array.
+Weights for classes and samples must be nonnegative and the projection
+scale strictly positive. Set omitted pointers to null. All destinations
+must be disjoint from each other and the sources. The C17 calls stage
+results privately and publish only after full validation. Direct C++
+operations require a checked descriptor, immutable sources and ordered
+completion from projection through classification and batch reduction,
+then differentiation and both requested transposes for each block.
+Coordinate checks on the tape diagnose stale block or token order.
+They cannot detect arbitrary mutations of valid input values.

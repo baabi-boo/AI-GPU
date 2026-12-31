@@ -41,6 +41,9 @@
 #ifdef AIGPU_FLASH_ENABLE_QKV
 #include "../aigpu_dnn/qkv/launch.hpp"
 #endif
+#ifdef AIGPU_FLASH_ENABLE_LM
+#include "../aigpu_dnn/lm/launch.hpp"
+#endif
 
 #include <cstdio>
 #include <exception>
@@ -668,6 +671,43 @@ extern "C" int32_t aigpu_qkv_run(void* handle, const aigpu_qkv_shape* shape,
         return fail(AIGPU_FLASH_INVALID, "missing QKV shape or arrays");
       }
       return finish("QKV", qkv_api::run(current.engine(), current.capacity(), *shape, *arrays));
+    });
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_LM
+
+namespace lm_api = aigpu::dnn::lm::native;
+
+extern "C" int32_t aigpu_lm_requirements(const aigpu_lm_shape* shape, aigpu_lm_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected LM head shape and size destination");
+    }
+    return finish("LM head shape", lm_api::requirements(*shape, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_lm_host(const aigpu_lm_shape* shape, const aigpu_lm_arrays* arrays,
+                                 uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing LM head shape or arrays");
+    }
+    return finish("host LM head", lm_api::host(*shape, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_lm_run(void* handle, const aigpu_lm_shape* shape,
+                                const aigpu_lm_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing LM head shape or arrays");
+      }
+      return finish("LM head", lm_api::run(current.engine(), current.capacity(), *shape, *arrays));
     });
   });
 }
