@@ -219,16 +219,36 @@ public:
       return Status::insufficient_storage;
     }
     double x[capacity];
+    double low = 0;
+    double high = 0;
+    bool first = true;
     Total sum;
     for (size_t c = 0; c < corners(); ++c) {
       x[c] = sites_[c] == missing ? 0 : values[tensor.offset(batch, channel, sites_[c])];
-      ffn::multiply(sum, x[c], weights_[c]);
+      if (!__builtin_isfinite(x[c])) {
+        return Status::nonfinite;
+      }
+      if (weights_[c]) {
+        if (first || x[c] < low) {
+          low = x[c];
+        }
+        if (first || x[c] > high) {
+          high = x[c];
+        }
+        first = false;
+        ffn::multiply(sum, x[c], weights_[c]);
+      }
     }
     if (!sum.valid()) {
       return Status::nonfinite;
     }
     Interpolation sample;
-    sample.sample = sum.value();
+    // The multilinear interpolant lies within the convex hull.
+    // Enforce this even when rounded products of the one-dimensional
+    // weights do not sum to exactly one. In particular a constant
+    // image must not acquire a spurious maximum at a later sample.
+    double value = sum.value();
+    sample.sample = value < low ? low : (value > high ? high : value);
     if (slopes) {
       for (size_t d = 0; d < rank_; ++d) {
         sample.slope[d] = derivative(x, d);

@@ -3197,3 +3197,90 @@ The RV64 route exercises shared softmax fields with both caches, a
 sigmoid field without caches and rejection of a malformed mask. These
 are software scalar kernels with a checked Vortex launch path. They
 supply functional evidence only.
+
+## Region alignment and pooling
+
+The [region operator](../../sw/libs/aigpu_dnn/roi/native.h) reduces a
+dense feature map to a fixed one-, two- or three-dimensional grid
+for every box. It accepts finite contiguous FP32 arrays and an optional
+byte mask with one value per region. A disabled box produces zero and
+contributes no gradient. It may contain finite sentinel coordinates.
+A live box starts with an exactly integral batch index followed by
+the lower and upper corners, each in x,y,z order, with the innermost
+axis first. Each upper coordinate must strictly exceed its lower one.
+The shape arrays for input, output, scale and sampling use tensor order
+instead, with the outermost axis first.
+
+Two-dimensional aligned sampling also accepts
+`[batch,cx,cy,width,height,angle]`. Width and height must be positive.
+Scale each center and extent before rotation. Positive angles are
+counterclockwise in an image with increasing y down the page.
+CLOCKWISE reverses that direction. Angles and their derivatives use
+radians unless DEGREES is set. Integer quarter turns in degrees get
+exact cosine and sine, including large equivalent turns. In both box
+formats ALIGNED shifts the scaled origin by minus one half. Without
+that flag, extents below one pixel are clamped to one. Their derivative
+through the width is zero. The coordinate of each aligned sample uses
+the center of its subinterval. A zero sampling count along an axis
+selects the ceiling of extent divided by pooled width on that axis.
+The positive sample limit bounds the product of counts in each bin.
+A box that exceeds it fails before caller outputs are published.
+
+The four spatial extension modes follow the deformable convolution
+convention. CLIP returns zero when any coordinate is outside the closed
+interval from -1 to input length. Within it, CLIP replicates the
+extreme samples. The interpolator uses the right-hand slope at a knot.
+An optional displacement field `[regions,groups,rank,*pooled]` moves
+a bin in units of the box extents before rotation, multiplied by a
+positive offset scale. Its vector components use x,y,z order.
+WEIGHT multiplies a pooled bin by one scalar per group and bin.
+SIGMOID treats that scalar as a logit. Each group covers an equal
+contiguous interval of output channels.
+
+Quantized pooling rounds both scaled endpoints to nearest, with
+halfway cases away from zero. The upper endpoint is included. Both
+rounded coordinates must have magnitude at most UINT32_MAX and the
+integer extent must fit a positive uint32. Each bin begins at a floor
+and ends at a ceiling, then intersects the unpadded image. Empty bins
+give zero. Nonempty bins use the maximum or the mean over just that
+intersection. The two alignment modes instead reduce all interpolation
+samples, including zeros outside the image. Maxima choose the first
+ordinal on ties. Position-sensitive pooling and alignment use a distinct
+input channel for each output bin, grouped by output channel.
+Otherwise all bins of a channel share its input. Input and result can
+use channels first or last.
+
+The transpose assigns one worker per input plane, accumulates through
+all referencing regions and uses two binary64 cells per input pixel
+for a compensated scatter. A maximum retains one sample ordinal per
+output only if the selected derivatives need it. The coefficient
+derivative retains unweighted values. Box gradients merge the local
+coordinate and angular derivatives of each bin and group in fixed
+order, with a zero derivative for the discrete batch index. Adaptive
+sample counts and winner selection are held fixed during the reverse
+pass. Quantized pooling has no box or displacement gradient. TABLE
+stores the interpolation stencils once across grouped channels. It
+uses `1 + 4 * rank` binary64 slots per possible sample in each field
+bin. Omitting TABLE trades that allocation for coordinate recomputation.
+The checked requirements call returns each allocation and the total
+frame size in bytes.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators roi-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_roi/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The C tests cover clipped negative maxima, adaptive limits, mask-free
+box and offset gradients, exact quarter turns and repeated maxima.
+C++ checks exercise bounded sample tables, bin enumeration, winner
+validation and selective passes. A separate Python scalar derivative
+tape checks randomly selected fields and projection layouts. The
+native client covers a rotated, weighted displacement field, a rejected
+batch index, adaptive alignment and a position-sensitive quantized
+maximum on the same resident context. This evidence covers functional
+software execution on the selected simulator.
