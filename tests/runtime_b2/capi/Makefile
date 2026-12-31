@@ -7,7 +7,7 @@ B2 := $(ROOT_DIR)/sw/runtime_b2/capi
 PUBLIC := $(VORTEX_HOME)/sw/runtime_b2/include
 OUT := obj/$(if $(SANITIZE),$(SANITIZE),release)
 LIB := $(B2)/$(OUT)/libaigpu.so
-TESTS := core concurrency graph memory tensor
+TESTS := core concurrency graph memory tensor codec
 PROGRAMS := $(addprefix $(OUT)/test_,$(TESTS))
 CFLAGS += -std=c17 -pthread -Wall -Wextra -Wpedantic -Werror -I$(PUBLIC)
 LDFLAGS += -L$(B2)/$(OUT) -Xlinker -rpath -Xlinker $(B2)/$(OUT) -laigpu -pthread

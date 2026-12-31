@@ -233,6 +233,20 @@ aigpuResult command(aigpuCommand* destination, Function function) noexcept {
   return create<Command>(destination, function);
 }
 
+template <typename T, typename Function>
+aigpuResult snapshot(aigpuHandle* handle, std::size_t* count, Function function) {
+  return invoke([&] {
+    auto& length = output(count);
+    require(static_cast<void*>(count) != static_cast<void*>(handle),
+            Code::invalid_argument, "list handle and count must not alias");
+    Output<T> result(handle);
+    auto records = function();
+    length = records.size();
+    result.commit(std::move(records));
+  });
+}
+
+void append_arguments(std::vector<aigpuArgument>& descriptors, Arguments& arguments);
 std::vector<Use> uses(std::size_t count, const aigpuUse* arguments);
 std::vector<Ticket> tickets(std::size_t count, const aigpuTicket* waits);
 aigpuCompletion completion(Completion value);

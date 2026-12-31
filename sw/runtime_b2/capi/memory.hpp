@@ -27,17 +27,4 @@ template <> inline constexpr auto object_type<ManagedBuffer> = aigpuObjectType(A
 template <> inline constexpr auto object_type<MappedView> = aigpuObjectType(AIGPU_TYPE_HOST_MAPPING);
 template <> inline constexpr auto object_type<Pages> = aigpuObjectType(AIGPU_TYPE_PAGES);
 
-template <typename T, typename Function>
-aigpuResult snapshot(aigpuHandle* handle, std::size_t* count, Function function) {
-  return invoke([&] {
-    auto& length = output(count);
-    require(static_cast<void*>(count) != static_cast<void*>(handle),
-            Code::invalid_argument, "list handle and count must not alias");
-    Output<T> result(handle);
-    auto records = function();
-    length = records.size();
-    result.commit(std::move(records));
-  });
-}
-
 } // namespace aigpu::b2::capi

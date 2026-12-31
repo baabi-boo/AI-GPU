@@ -457,6 +457,11 @@ public:
   using Client = std::function<void(vx_device_h, vx_queue_h, b2::Arguments&)>;
   Command exclusive(std::string label, std::vector<Use> host, Client client) const;
 
+  /// Retain external device operands and include their declared byte counts
+  /// in graph and execution profiles. The client still owns the access ABI.
+  Command exclusive(std::string label, std::vector<Use> host,
+                    std::vector<Binding> device_operands, Client client) const;
+
 private:
   friend struct impl::Access;
   std::shared_ptr<impl::BridgeState> state_;

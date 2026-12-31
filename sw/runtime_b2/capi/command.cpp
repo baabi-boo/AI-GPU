@@ -29,20 +29,21 @@ Callback::~Callback() {
   }
 }
 
+void append_arguments(std::vector<aigpuArgument>& descriptors, Arguments& args) {
+  for (std::size_t i = 0; i < args.count(); ++i) {
+    const Mode access = args.mode(i);
+    descriptors.push_back({access == Mode::write ? nullptr : args.read(i),
+                           access == Mode::read ? nullptr : args.write(i),
+                           args.size(i), static_cast<aigpuAccess>(access)});
+  }
+}
+
 void Callback::run(Arguments& first, Arguments* second) const {
   std::vector<aigpuArgument> descriptors;
   descriptors.reserve(first.count() + (second ? second->count() : 0));
-  auto append = [&](Arguments& args) {
-    for (std::size_t i = 0; i < args.count(); ++i) {
-      const Mode access = args.mode(i);
-      descriptors.push_back({access == Mode::write ? nullptr : args.read(i),
-                             access == Mode::read ? nullptr : args.write(i),
-                             args.size(i), static_cast<aigpuAccess>(access)});
-    }
-  };
-  append(first);
+  append_arguments(descriptors, first);
   if (second) {
-    append(*second);
+    append_arguments(descriptors, *second);
   }
   auto result = function_(data_, descriptors.empty() ? nullptr : descriptors.data(),
                           descriptors.size());

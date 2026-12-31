@@ -647,3 +647,154 @@ int main(void) {
   Plans, trace records, mapping reports, page lists, fault lists and graph
   profiles are independent immutable snapshots. An empty context trace
   returns `AIGPU_BUSY`. A fault drain can succeed with an empty list.
+
+## Native C extension
+
+The [device and DMA](../../sw/runtime_b2/include/aigpu/native.h),
+[kernel](../../sw/runtime_b2/include/aigpu/native_kernel.h) and
+[pool](../../sw/runtime_b2/include/aigpu/native_pool.h) headers provide an
+optional C binding to the Vortex2 adapter. The extended DSO exports both
+the host and native APIs. Link one DSO per process. A token created in
+one library's registry cannot be passed to another. Follow the C++ native
+build prerequisites above, including the device toolchain, generated
+headers, RV64 kernel library and SimX dispatcher.
+
+```sh
+make -j1 -C sw/runtime_b2/capi NATIVE=1
+make -j1 -C tests/runtime_b2/capi_native check-native
+lib="$PWD/sw/runtime_b2/capi/obj/release/native"
+export LD_LIBRARY_PATH="$lib:$PWD/sw/runtime:${LD_LIBRARY_PATH:-}"
+```
+
+For a separate configured RV64 runtime, pass `VORTEX_RT_LIB` and
+`VORTEX_KN_PATH` to the test makefile and use the same runtime library
+directory in the loader path. Include both `sw/runtime_b2/include` and
+`sw/runtime/include` from the source tree. Link with `-laigpu -lvortex`.
+Set `VORTEX_DRIVER=simx` before starting a SimX client. The suite includes
+a process with the driver variable unset to verify explicit selection.
+
+Create a queue and submit operations on native regions for asynchronous
+copies. Keep download objects for readback. Use native event lists to
+order overlapping work on different queues. To compose with the host DAG,
+create a bridge with a stream and a queue, record bridge commands, then
+submit in that stream's context. Host buffer transfers participate in
+the ordinary staging and conflict checks. This also allows a bridge upload
+to depend on a decompression command through its output buffer.
+
+The launch API captures argument bytes, patches address bindings, and
+retains indirect buffer leases. A batch collects up to 32 launches. The
+pipeline owns a scratch layout. Binding it to a pool obtains a lease
+retained by the resulting batch. A pipeline command instead obtains a
+lease on each replay. Query a heap snapshot when inspecting fragmentation
+concurrently with allocations. Scratch offsets are relative to the
+pipeline workspace.
+
+Use a native client for an external library that needs borrowed Vortex2
+handles. Register the optional module and device operands when creating
+the client. An exclusive call drains the queue before returning. Its
+callback can issue work only on the supplied queue. A bridge client
+command can additionally use staged host arguments. Runtime staging
+survives the queue drain. A callback that issues transfers from its own
+temporary storage must finish those transfers before that storage expires.
+Failed commands discard staged host writes. Already executed native
+operations can have irreversible device-side effects.
+
+## Byte-stream decompression
+
+The [C++ decoder](../../sw/runtime_b2/include/aigpu/codec.hpp) and
+[C decoder](../../sw/runtime_b2/include/aigpu/codec.h) expose direct
+record decoding and replayable host commands. Select either software
+decoding or a connected byte-stream port when creating the decoder.
+Port decoding requires the caller's cycle callback and has no automatic
+fallback. Envelopes and checksums run on the host for either backend.
+
+| Format | Contract |
+| --- | --- |
+| LZ4 block | Independent raw block, with terminal literals and final match constraints |
+| Snappy block | Raw block including the length varint, maximum distance 65,536 |
+| DEFLATE | Raw RFC 1951 stored, fixed and dynamic blocks without a dictionary |
+| gzip | One RFC 1952 member, including optional extra fields, name, comment and header CRC |
+| zlib | One DEFLATE stream with a 32 KiB window, no dictionary, verified Adler-32 |
+| Snappy stream | Stream identifiers, padding, skippable extensions, compressed and verbatim chunks with masked CRC32C |
+| LZ4 frame | One independent-block frame with header checksum, optional size, block and content checksums |
+
+Specify the exact expected length, including zero for an empty record
+in a direct decode. Every frame consumes the entire input. The optional
+request CRC-32 covers the whole decoded record. The decoder verifies
+all checksums required by the selected format even without a request CRC.
+Verbatim chunks never require a port transaction. Compressed LZ4 frame
+blocks have no advertised output length, so the host scans token lengths
+without copying payloads before submitting the raw descriptor.
+
+```cpp
+#include <aigpu/codec.hpp>
+
+std::vector<std::uint8_t> unpack() {
+  using namespace aigpu::b2;
+  auto decoder = codec::Decoder::software();
+  const std::uint8_t block[] = {0x40, 'a', 'b', 'c', 'd'};
+  Context context;
+  auto stream = context.stream();
+  auto source = context.allocate(sizeof(block));
+  auto output = context.allocate(4);
+  stream.upload(source, block, sizeof(block));
+  codec::Job job{output, source, {codec::Format::lz4, 0xed82cd11}};
+  stream.submit(decoder.command(job));
+  return stream.download(output).get();
+}
+```
+
+A batch holds up to 512 jobs. Supply nonempty runtime buffer slices.
+Inputs may alias destinations. Every destination must be disjoint from
+the other destinations. Each replay snapshots current input, decodes in
+array order and publishes staged outputs only if all jobs succeed.
+The first failure stops the batch. Byte budgets cover the sum of jobs,
+and the context's own staging limit also applies. Record counts fit
+unsigned 32-bit port fields and host pointer differences. The container
+block limit counts Snappy chunks including padding and stream markers,
+LZ4 data blocks or a single raw stream for DEFLATE and its wrappers.
+
+Statistics count completed decode attempts, including a successful
+record discarded after a later batch failure. Validation failures before
+execution contribute nothing. Input bytes count whole attempted records.
+Output bytes count successful records. Port counters instead track
+accepted stream bytes, including provisional output on a failed parse.
+Counters saturate at the maximum unsigned 64-bit value.
+
+### Connecting a port
+
+One decoder and all its copies serialize raw transactions to the same
+callback. Use a single owner per physical interface. Drive the request
+and source signals, evaluate combinational outputs, capture the sample,
+then advance one rising edge. Each transaction starts with two reset
+cycles. Request fields stay stable through acceptance. Input bytes follow
+and remain valid until accepted. Output and response ready are asserted
+throughout the transaction. The port must drain every promised input byte
+before returning a response, including for malformed data. Output stays
+provisional until response, size and checksum validation succeed.
+
+The per-block cycle limit includes initialization and stalls. A watchdog
+or lost protocol triggers one additional best-effort reset cycle and a
+backend failure. The cycle callback itself must return. Avoid recursive
+calls or waits on the same port from a callback. Closing a context or
+releasing a decoder does not interrupt a blocked callback. C creation
+transfers ownership of callback data only upon success, if a destructor
+was supplied. Final release can occur on a worker thread.
+
+### Decoder checks
+
+Run the software suite with Python 3.10+ and the native liblz4, libsnappy
+and libxxhash libraries available to Python's dynamic loader. The port
+suite additionally uses Verilator with assertions enabled. It connects
+the decoder to the standalone decompression RTL and checks the raw
+and framed corpora, worker commands and the C port, including watchdog
+and protocol error controls. The reserved raw wire codec has no public
+request and stays in the standalone RTL suite. These checks give no SoC
+routing, bandwidth or physical device evidence.
+
+```sh
+make -j1 -C tests/runtime_b2/codec check
+make -j1 -C tests/runtime_b2/codec SANITIZE=address,undefined check
+make -j1 -C tests/runtime_b2/codec SANITIZE=thread check
+make -j1 -C tests/runtime_b2/codec check-port
+```

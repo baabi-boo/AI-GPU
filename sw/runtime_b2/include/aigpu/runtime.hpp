@@ -55,7 +55,7 @@ enum class Code : std::uint32_t {
 /// Returns a stable name for diagnostic and trace records.
 const char* name(Code code) noexcept;
 
-class Error final : public std::runtime_error {
+class Error : public std::runtime_error {
 public:
   Error(Code code, const std::string& description);
   Code code() const noexcept;
@@ -144,7 +144,8 @@ enum class Kind : std::uint8_t {
   native_batch,
   native_barrier,
   native_client,
-  native_pipeline
+  native_pipeline,
+  decompress
 };
 
 const char* name(Kind kind) noexcept;

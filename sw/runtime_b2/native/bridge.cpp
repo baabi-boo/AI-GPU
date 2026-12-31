@@ -139,10 +139,28 @@ Command Bridge::barrier() const {
 }
 
 Command Bridge::exclusive(std::string label, std::vector<Use> host, Client client) const {
+  return exclusive(std::move(label), std::move(host), {}, std::move(client));
+}
+
+Command Bridge::exclusive(std::string label, std::vector<Use> host,
+                          std::vector<Binding> device_operands, Client client) const {
   const auto& bridge = checked(state_);
   require(static_cast<bool>(client), Code::invalid_argument, "empty native bridge client");
-  return native_command(bridge, Kind::native_client, std::move(label), std::move(host), {},
-                        [queue = bridge.queue, client = std::move(client)](Arguments& args) {
+  Resources resources;
+  resources.reserve(device_operands.size());
+  for (const auto& operand : device_operands) {
+    require(Access::state(operand.buffer)->device.get() == &owner(bridge), Code::wrong_context,
+            "native client operand belongs to another device");
+    require(operand.mode == Mode::read || operand.mode == Mode::write || operand.mode == Mode::read_write,
+            Code::invalid_argument, "unknown native client access mode");
+    resources.push_back({operand.buffer.size(), operand.mode, false});
+  }
+  return native_command(bridge, Kind::native_client, std::move(label), std::move(host),
+                        std::move(resources),
+                        [queue = bridge.queue, client = std::move(client),
+                         retained = std::move(device_operands)](Arguments& args) {
+    // Hold the device views through completion of every raw queue operation.
+    (void)retained;
     queue.exclusive([&](vx_device_h device, vx_queue_h handle) {
       client(device, handle, args);
     });

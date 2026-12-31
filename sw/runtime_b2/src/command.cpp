@@ -123,6 +123,8 @@ const char* name(Kind kind) noexcept {
     return "native_client";
   case Kind::native_pipeline:
     return "native_pipeline";
+  case Kind::decompress:
+    return "decompress";
   }
   return "unknown";
 }

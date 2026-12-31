@@ -19,8 +19,11 @@ def expect(actual, wanted, description):
         raise SystemExit(f"{description} mismatch: missing [{missing}], unexpected [{extra}]")
 
 
-def main(public, library, *programs):
-    headers = ["aigpu.h", "aigpu/graph.h", "aigpu/profile.h", "aigpu/memory.h", "aigpu/tensor.h"]
+def main(public, library, *programs, native=False):
+    headers = ["aigpu.h", "aigpu/graph.h", "aigpu/profile.h", "aigpu/memory.h", "aigpu/tensor.h",
+               "aigpu/codec.h"]
+    if native:
+        headers.extend(["aigpu/native.h", "aigpu/native_kernel.h", "aigpu/native_pool.h"])
     names = set()
     pattern = re.compile(r"^(?:aigpuResult|uint32_t|const char\*)\s+(aigpu[A-Z]\w+)\(", re.M)
     for header in headers:
@@ -40,4 +43,7 @@ def main(public, library, *programs):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    if sys.argv[1:2] == ["--native"]:
+        main(*sys.argv[2:], native=True)
+    else:
+        main(*sys.argv[1:])
