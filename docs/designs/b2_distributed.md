@@ -727,6 +727,9 @@ PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
 
 To change active workers or rebalance owner slots during live
 training, see [tensor and optimizer handoff](b2_distributed_elastic.md).
+After a complete worker shutdown, [direct sharded checkpoints](b2_distributed_checkpoint.md)
+can restore the slots in a different process group from one shared
+local directory, with a new rank count or partition.
 
 The [training package](../../sw/ccl/python/aigpu_ccl/training/__init__.py)
 keeps FP32 master weights, moments and accumulation buffers at the
