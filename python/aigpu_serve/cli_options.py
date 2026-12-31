@@ -96,6 +96,9 @@ def add_engine(parser):
     group.add_argument("--adapter-manifest", type=Path, help="local PEFT manifest with public model IDs")
     group.add_argument("--pages", type=int, help="request an exact KV page count")
     group.add_argument("--prefix-pages", type=int, default=0, help="limit retained prefix pages")
+    group.add_argument("--prefix-index", type=Path, help="operator-owned inventory of verified KV archives")
+    group.add_argument("--index-sha256", help="expected prefix index digest")
+    group.add_argument("--prefix-saving", type=int, help="minimum tokens saved over the RAM cache")
     group.add_argument("--kv-guard", type=size, default=0, help="reserve bytes from the KV budget")
     group.add_argument("--max-sequences", type=int, default=scheduler.max_sequences)
     group.add_argument("--max-batch", type=int, default=scheduler.max_batch)
@@ -246,6 +249,14 @@ def parallel_options(args):
 
 
 def deployment(args, target):
+    from .prefill import CatalogSource
+    catalog = None
+    if args.prefix_index is not None:
+        saving = args.prefix_saving if args.prefix_saving is not None else 1
+        catalog = CatalogSource(args.prefix_index, args.index_sha256, saving)
+    else:
+        check(args.index_sha256 is None and args.prefix_saving is None,
+              "--index-sha256 and --prefix-saving require --prefix-index")
     limits = Limits(max_sequences=args.max_sequences, max_batch=args.max_batch, token_budget=args.token_budget,
                     prefill_chunk=args.prefill_chunk, logit_bytes=args.logit_bytes, speculation=args.speculate)
     cache = CacheOptions(args.kv_budget, args.pages, args.prefix_pages, args.kv_guard)
@@ -264,7 +275,7 @@ def deployment(args, target):
     return Deployment(target, name=name, cache=cache, scheduler=limits, dispatch=dispatch,
                       parallel=parallel_options(args),
                       api=ApiLimits(timeout=args.timeout), text=text_options(args), draft=draft, audit=args.audit,
-                      adapter_manifest=args.adapter_manifest)
+                      adapter_manifest=args.adapter_manifest, prefix_catalog=catalog)
 
 
 def evaluation(args):

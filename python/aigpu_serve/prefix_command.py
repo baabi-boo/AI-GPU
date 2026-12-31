@@ -11,7 +11,7 @@ from .deployment import CacheOptions, Deployment
 from .errors import check
 from .evaluation import emit
 from .kv_io import TransferLimits, open_archive
-from .prefill import PrefillOptions, PrefillWorker, Ticket
+from .prefill import CatalogLimits, PrefillOptions, PrefillWorker, PrefixCatalog, Ticket
 from .protocol import ApiLimits
 from .requests import Request
 from .sampling import Sampling
@@ -34,6 +34,17 @@ def add_commands(commands, add, generate):
     inspect.add_argument("archive", type=Path)
     _bounds(inspect, verify=True)
     inspect.set_defaults(run=inspect_archive, needs_model=False)
+
+    index = commands.add_parser("prefix-index", help="verify archives and create or check a prefix catalog",
+                                allow_abbrev=False)
+    index.add_argument("index", type=Path, help="inventory beside its archived prompts")
+    index.add_argument("files", nargs="*", help="simple filenames relative to the inventory directory")
+    index.add_argument("--verify", action="store_true", help="read an existing index and all of its archives")
+    index.add_argument("--index-sha256", help="expected index digest for verification")
+    index.add_argument("--durable", action="store_true", help="sync new inventory and directory")
+    index.add_argument("--total-bytes", type=cli_options.size, default=CatalogLimits().archive_bytes,
+                       help="combined transfer budget for the entire inventory")
+    index.set_defaults(run=index_archives, needs_model=False)
 
     parser = add("prefill", "Save attention state for a prompt prefix", prefill, chat=True)
     cli_options.add_input(parser, messages=True)
@@ -64,12 +75,26 @@ def inspect_archive(args, target):
         emit(reader.verify().as_record())
 
 
+def index_archives(args, target):
+    limits = CatalogLimits(archive_bytes=args.total_bytes)
+    if args.verify:
+        check(not args.files and not args.durable, "verification takes no filenames or publication options")
+        result = PrefixCatalog.open(args.index, limits=limits, expected_digest=args.index_sha256)
+    else:
+        check(args.index_sha256 is None, "--index-sha256 requires --verify")
+        check(args.files, "supply filenames or use --verify")
+        result = PrefixCatalog.build(args.index.parent, args.files, limits=limits)
+        result.write(args.index, durable=args.durable)
+    emit(result.summary())
+
+
 def generation_prefix(args, app):
     """Pin the prefix before opening a model and check it again at admission."""
     if args.prefix_archive is None:
         check(args.prefix_sha256 is None and args.archive_bytes is None,
               "--prefix-sha256 and --archive-bytes require --prefix-archive")
         return None, None
+    check(app.prefix_catalog is None, "choose either --prefix-index or --prefix-archive")
     check(app.parallel is None and app.checkpoint.experts is None,
           "prefix transfer requires a local decoder")
     limits = _limits(args)

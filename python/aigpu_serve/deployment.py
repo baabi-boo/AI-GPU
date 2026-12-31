@@ -21,6 +21,7 @@ from .native_attention import NativeAttention
 from .native_latent import NativeLatentAttention
 from .parallel import ParallelDecoder, ParallelOptions
 from .parameters import SafeWeights, Storage
+from .prefill import CatalogSource
 from .protocol import ApiLimits, Endpoint
 from .scheduler import Limits
 from .tokenizer import ByteTokenizer, FastTokenizer
@@ -267,6 +268,7 @@ class Deployment:
     audit: bool = False
     parallel: ParallelOptions | None = None
     adapter_manifest: Path | None = None
+    prefix_catalog: CatalogSource | None = None
 
     def __post_init__(self):
         for name, required in (("checkpoint", LocalCheckpoint), ("cache", CacheOptions),
@@ -282,6 +284,10 @@ class Deployment:
             object.__setattr__(self, "adapter_manifest", Path(self.adapter_manifest))
             check(self.parallel is None and self.checkpoint.experts is None,
                   "adapter routing requires the local decoder")
+        if self.prefix_catalog is not None:
+            check(isinstance(self.prefix_catalog, CatalogSource), "expected a catalog source")
+            check(self.parallel is None and self.checkpoint.experts is None,
+                  "prefix catalog requires a local decoder")
         if self.draft is not None:
             check(isinstance(self.draft, DraftOptions) and self.scheduler.speculation > 0,
                   "a draft checkpoint requires a positive proposal limit")
@@ -337,6 +343,13 @@ class Deployment:
             if self.adapter_manifest is not None:
                 with LocalModels(self.adapter_manifest, self.name, store.config) as models:
                     details["adapters"] = models.summary()
+            if self.prefix_catalog is not None:
+                catalog = self.prefix_catalog.load()
+                check(catalog.vocab == store.config.vocab, "prefix vocabulary differs", InvalidModel)
+                details["prefix_catalog"] = {
+                    **catalog.summary(), "minimum_saving": self.prefix_catalog.minimum_saving,
+                    "model_identity_checked": False,
+                }
             return details
 
     def _make_decoder(self, source, *, options, attention):
@@ -363,6 +376,14 @@ class Deployment:
     @contextmanager
     def runtime(self, *, transfers=None):
         """Open one engine. Pass TransferLimits to enable local prefix imports."""
+        catalog = None
+        saving = 1
+        if self.prefix_catalog is not None:
+            from .kv_io import TransferLimits
+            if transfers is None:
+                transfers = TransferLimits()
+            catalog = self.prefix_catalog.load(transfers=transfers)
+            saving = self.prefix_catalog.minimum_saving
         if transfers is not None:
             from .kv_io import TransferLimits
             from .prefill import Receiver
@@ -373,7 +394,9 @@ class Deployment:
             model, models = stack.enter_context(self.decoder())
             cap = self.capacity(model.config)
             draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
-            receiver = Receiver(model, limits=transfers) if transfers is not None else None
+            receiver = None
+            if transfers is not None:
+                receiver = Receiver(model, limits=transfers, catalog=catalog, minimum_saving=saving)
             engine = stack.enter_context(model.engine(
                 pages=cap.pages, prefix_pages=self.cache.prefix_pages, limits=self.scheduler,
                 byte_limit=cap.resident_bytes, drafter=draft, audit=self.audit,

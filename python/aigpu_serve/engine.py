@@ -245,9 +245,12 @@ class Engine:
     def _attach_prompt(self, request):
         name = request.name
         namespace = self._namespace(request)
-        if name not in self._prefixes:
+        ticket = self._prefixes.pop(name, None)
+        if ticket is None and self._receiver is not None and self._receiver.catalog is not None:
+            ticket, decision = self._receiver.choose(self.cache, request, namespace)
+            self.metrics.counters["prefix_catalog_" + decision] += 1
+        if ticket is None:
             return self.cache.create(name, request.prompt, namespace=namespace)
-        ticket = self._prefixes.pop(name)
         try:
             received = self._receiver.restore(self.cache, request, namespace, ticket)
         except ServingError:
@@ -395,9 +398,8 @@ class Engine:
             started = self._now()
             forwards = self.metrics.counters["forwards"]
             events = self._expire(started)
-            imports = len(self._prefixes)
             events.extend(self._admit(started))
-            if len(self._prefixes) < imports:
+            if self._receiver is not None:
                 # Reading a snapshot may have consumed this or a sibling's
                 # deadline. Recheck before beginning any model work.
                 events.extend(self._expire(self._now()))

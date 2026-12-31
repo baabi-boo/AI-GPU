@@ -56,11 +56,33 @@ class Ticket:
 class Receiver:
     """Transfer policy bound to a particular decoder instance and service limits."""
 
-    def __init__(self, model, *, limits=TransferLimits()):
+    def __init__(self, model, *, limits=TransferLimits(), catalog=None, minimum_saving=1):
         check(isinstance(limits, TransferLimits), "expected KV transfer limits")
+        self.minimum_saving = integer(minimum_saving, "minimum extra prefix tokens", 1, 1 << 28)
+        if catalog is None:
+            check(self.minimum_saving == 1, "minimum saving requires a prefix catalog")
+        else:
+            from .catalog import PrefixCatalog
+            check(isinstance(catalog, PrefixCatalog), "expected a prefix catalog")
+            check(catalog.transfers == limits, "use matching catalog and receiver transfer limits")
+        self.catalog = catalog
         self.model = model
         self.limits = limits
         self.identity = ModelIdentity.measure(model)
+        if catalog is not None:
+            check(catalog.identity == self.identity.digest and catalog.vocab == model.vocab,
+                  "prefix catalog belongs to another model", InvalidModel)
+
+    def choose(self, cache, request, namespace):
+        """Compare one disk candidate with an in-memory match without changing LRU order."""
+        check(self.catalog is not None, "no configured prefix catalog")
+        ticket = self.catalog.select(namespace, request)
+        if ticket is None:
+            return None, "misses"
+        local = cache.match(request.prompt, namespace)
+        if ticket.tokens - local < self.minimum_saving:
+            return None, "declined"
+        return ticket, "selected"
 
     def validate(self, request, namespace, ticket):
         """Reject impossible handoffs before making a group visible in the engine."""

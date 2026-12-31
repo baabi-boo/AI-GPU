@@ -94,6 +94,9 @@ it again on admission. Ordinary generation does no extra weight scan.
 Only the local decoder supports file handoff. Use the same model,
 attention backend, adapter selection, page size and precision throughout.
 
+For automatic selection, [index saved prefixes](b2_serving_prefill.md#automatic-prefix-selection)
+and pass `--prefix-index FILE` to `plan`, `generate`, `batch` or `serve`.
+
 ## Ranked generation
 
 Use `beam` to [rank possible continuations](b2_serving_beam.md) of a
