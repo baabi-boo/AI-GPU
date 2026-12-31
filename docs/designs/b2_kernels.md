@@ -3942,3 +3942,69 @@ exercise split streaming and verify exact replay with different worker
 counts. The RV64 client checks mixed sharing and eight pullbacks,
 empty and reset records, primed self-reference and rejection of an
 invalid length without publishing outputs.
+
+## Bidirectional contrastive retrieval
+
+The [contrastive objective](../../sw/libs/aigpu_dnn/contrast/native.h)
+compares two contiguous FP32 embedding matrices with a shared feature
+width. Each bank acts as both query and candidate. Omit the ID vectors
+for square diagonal batches. Supply explicit uint32 IDs for rectangular
+batches or multiple positives. Equal ordinary IDs form matches.
+`UINT32_MAX` drops an example and `UINT32_MAX-1` supplies a negative
+candidate that can never match. An unmatched query contributes zero
+loss. Strict mode rejects unmatched ordinary IDs in either direction.
+
+Choose dot product, cosine or negative half squared distance. Cosine
+uses a smooth denominator with epsilon added to the squared norm.
+A nonnegative diagonal metric scales pair components after any
+normalization. A positive learned scale multiplies the similarity,
+then the candidate bias is added and a margin is subtracted from
+positive logits. Each matched query uses either the mean negative
+log probability of its positives or the negative log of their
+combined probability. Label smoothing mixes either loss with the
+mean negative log probability across all active candidates.
+
+Per-direction sums include nonnegative example weights. The default
+divisor is the number of matched queries on that side, including
+zero-weight matches. Sum mode removes the division. A linear
+combination of the two directions gives a scalar objective. Its
+optional pullback accepts a scalar seed. Request either bank's
+embedding, candidate bias and query weight gradients independently,
+along with the scale and metric gradients. Row diagnostics include
+unweighted loss, positive count, best candidate, confidence, positive
+mass and first positive rank. Lower row numbers win ties. Statistics
+require each bank to fit within 2^24 examples for exact FP32 indices.
+
+The implementation scans each row twice to find peaks and accumulate
+shifted probabilities. It retains two partitions per row, including
+the positive-only distribution. Reverse mode replays each pair from
+each endpoint. The endpoint owner combines incoming and outgoing
+derivatives and stores private shared-parameter partials. One fixed
+order reduction then produces gradients for the scale and metric.
+With bank sizes N and M and feature width D, score evaluation costs
+O(NMD) and workspace scales as O((N+M)D). No pair matrix is saved.
+The requirement report distinguishes normalization, partition,
+embedding transpose and shared-parameter space.
+
+The positive-set derivative uses the separately reduced negative
+probability. Uniform-target derivatives use centered exponential
+increments near flat rows. A common feature across a row cancels
+algebraically in the outgoing embedding derivative. For cosine
+normalization the largest coordinate uses an independent sum of
+the remaining squares. All results undergo finite FP32 checks
+before publication.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators contrast-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_contrast/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The host client compares with a dense independent score matrix,
+checks worker invariance and covers optional subsets of the eight
+derivatives. The RV64 client runs rectangular multi-positive cosine
+training, a strict missing-label failure and diagonal distance
+training. The C17 controls also cover tiny differences on large
+common scores, weak negatives and dominant normalized coordinates.
