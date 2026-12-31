@@ -163,6 +163,14 @@ class _Server(ThreadingHTTPServer):
         for conn, call in pending:
             if call is not None:
                 call.close()
+        # Cancelling a waiter unblocks the handler, which can still send
+        # a complete JSON error or the SSE terminator. Do not close the
+        # socket between its headers and body. Force-close only handlers
+        # still stuck in I/O after this bounded cancellation window.
+        with self._condition:
+            self._condition.wait_for(lambda: not self._clients, .5)
+            unfinished = tuple(self._clients)
+        for conn in unfinished:
             with suppress(OSError):
                 conn.shutdown(socket.SHUT_RDWR)
         with self._condition:

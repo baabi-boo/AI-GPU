@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from http.client import HTTPConnection, RemoteDisconnected
+from http.client import HTTPConnection
 import json
 import socket
 import threading
 import unittest
+from unittest.mock import patch
 
 from aigpu_serve import Closed, Conflict, InvalidRequest
-from aigpu_serve.http_server import HttpOptions, LocalServer
+from aigpu_serve.http_server import HttpOptions, LocalServer, _Handler
 from aigpu_serve.protocol import ApiLimits, encode_json
 from service_fixture import Alphabet, body, chat_body, service
 
@@ -255,8 +256,42 @@ class HttpTests(unittest.TestCase):
                 self.assertEqual(len(model.calls), 1)
                 self.assertEqual(srv.snapshot()["http"]["counters"]["interrupted"], 1)
 
+    def test_shutdown_waits_for_final_body(self):
+        model = Alphabet(blocked=True)
+        ready, flush = threading.Event(), threading.Event()
+        write = _Handler._write
+
+        def hold_body(handler, data):
+            ready.set()
+            if not flush.wait(3):
+                raise TimeoutError("test flush barrier expired")
+            write(handler, data)
+
+        with patch.object(_Handler, "_write", hold_body), host(model) as srv:
+            with ThreadPoolExecutor(2) as pool:
+                request = pool.submit(send, srv, "/v1/completions", body())
+                try:
+                    self.assertTrue(model.entered.wait(5))
+                    closing = pool.submit(srv.close, grace=0)
+                    self.assertTrue(ready.wait(3))
+                    # At this point the call is unregistered but the JSON
+                    # error has only emitted its headers. Model another
+                    # request finishing and waking the shutdown waiter.
+                    with srv._server._condition:
+                        srv._server._condition.notify_all()
+                    with self.assertRaises(TimeoutError):
+                        request.result(timeout=.1)
+                finally:
+                    flush.set()
+                    model.release.set()
+                response, payload = request.result(timeout=3)
+                self.assertEqual(response.status, 409)
+                self.assertEqual(json.loads(payload)["error"]["code"], "cancelled")
+                closing.result(timeout=3)
+
     def test_shutdown(self):
-        with service(Alphabet(blocked=True)) as api:
+        model = Alphabet(blocked=True)
+        with service(model) as api:
             srv = LocalServer(api, HttpOptions(port=0))
             self.assertFalse(srv.running)
             srv.start()
@@ -266,18 +301,12 @@ class HttpTests(unittest.TestCase):
                     srv.start()
                 with ThreadPoolExecutor(1) as pool:
                     request = pool.submit(send, srv, "/v1/completions", body())
-                    for _ in range(100):
-                        if srv.snapshot()["dispatch"]["outstanding"]:
-                            break
-                        threading.Event().wait(.01)
+                    self.assertTrue(model.entered.wait(5))
                     self.assertEqual(srv.snapshot()["dispatch"]["outstanding"], 1)
                     srv.close(grace=0)
-                    try:
-                        response, _ = request.result(timeout=2)
-                    except (RemoteDisconnected, ConnectionResetError):
-                        pass
-                    else:
-                        self.assertEqual(response.status, 409)
+                    response, payload = request.result(timeout=2)
+                    self.assertEqual(response.status, 409)
+                    self.assertEqual(json.loads(payload)["error"]["code"], "cancelled")
                     self.assertFalse(srv.snapshot()["http"]["active_connections"])
             finally:
                 srv.close()
