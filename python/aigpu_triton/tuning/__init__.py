@@ -19,6 +19,7 @@ from .portfolio import (
 )
 from .race import CaseStats, Distribution, Round, Standing, Trial, advance, rank, trials
 from .registers import MapEstimate, RegisterEstimate
+from .rows import RowCost, Rows
 from .samples import Case, Corpus
 from .scoreboard import Observation, Scoreboard
 from .select import Rejection, Reservation, Selection, select
@@ -27,7 +28,7 @@ from .study import Image, Study
 from .table import DispatchTable
 
 __all__ = (
-    "Breakpoint", "breakpoints", "MapEstimate", "RegisterEstimate",
+    "Breakpoint", "breakpoints", "MapEstimate", "RegisterEstimate", "RowCost", "Rows",
     "Application", "Drift", "run_application", "verify_application",
     "Campaign", "CampaignPlan", "CampaignResult", "Job", "Quota",
     "Agreement", "Analysis", "Assignment", "Binding", "Choice", "Contrast", "Demand", "DispatchTable",

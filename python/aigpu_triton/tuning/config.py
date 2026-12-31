@@ -9,7 +9,7 @@ import math
 from types import MappingProxyType
 from typing import Mapping
 
-from aigpu_cc import conv, flash, moe, norm, rv64, scalar, simt, tile, wgmma
+from aigpu_cc import conv, flash, fold, moe, norm, rv64, scalar, scan, simt, tile, wgmma
 from aigpu_cc.ir.codec import encode_json
 from aigpu_cc.ir.types import check_name, integer
 from aigpu_cc.rv64.build import sha256
@@ -94,6 +94,14 @@ class Config:
     map_max_ops: int | None = None
     map_max_inputs: int | None = None
     map_peephole: bool | None = None
+    fold_warps: int | None = None
+    fold_chunk: int | None = None
+    fold_wide: bool | None = None
+    fold_min_width: int | None = None
+    fold_local_bytes: int | None = None
+    scan_chunk: int | None = None
+    scan_wide: bool | None = None
+    scan_min_width: int | None = None
 
     def __post_init__(self):
         require(isinstance(self.kwargs, Mapping) and len(self.kwargs) <= 128,
@@ -110,7 +118,7 @@ class Config:
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
         require(self.backend in ("scalar", "map", "shared", "wmma", "mx", "sparse", "wgmma",
-                                 "flash", "norm", "moe", "conv"),
+                                 "flash", "norm", "moe", "conv", "fold", "scan", "rows"),
                 "unknown scheduling backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
@@ -147,7 +155,7 @@ class Config:
         if self.backend not in ("wmma", "mx", "sparse", "wgmma", "flash", "conv"):
             require(self.staging == "auto" and self.producers == 0,
                     "operand staging and producer warps require WMMA")
-        if self.backend in ("scalar", "map"):
+        if self.backend in ("scalar", "map", "fold", "scan", "rows"):
             require(self.num_stages == 1 and self.min_resident == 1,
                     "buffering and occupancy constraints require a matrix backend")
             require(self.traversal == "row" and self.group_rows == 1,
@@ -173,6 +181,34 @@ class Config:
         if self.map_max_ops == 1 and self.map_min_ops is None:
             specified["min_ops"] = 1
         return scalar.Policy(**specified)
+
+    @property
+    def reductions(self):
+        """One CTA row team per reduction, with optional local exchange."""
+        knobs = {
+            "warps": self.fold_warps, "chunk": self.fold_chunk,
+            "wide": self.fold_wide, "min_width": self.fold_min_width,
+            "local_bytes": self.fold_local_bytes,
+        }
+        chosen = {k: v for k, v in knobs.items() if v is not None}
+        if self.backend not in ("fold", "rows"):
+            require(not chosen, "reduction controls require fold or rows")
+            return None
+        result = fold.Policy(**chosen)
+        result.choices(self.block)
+        return result
+
+    @property
+    def scans(self):
+        """One complete warp per prefix row, independent of reduction packet size."""
+        knobs = {
+            "chunk": self.scan_chunk, "wide": self.scan_wide, "min_width": self.scan_min_width,
+        }
+        chosen = {k: v for k, v in knobs.items() if v is not None}
+        if self.backend not in ("scan", "rows"):
+            require(not chosen, "prefix controls require scan or rows")
+            return None
+        return scan.Policy(**chosen)
 
     def _options(self, base: rv64.Options) -> rv64.Options:
         traversal = tile.Traversal(self.traversal, self.group_rows)
@@ -218,7 +254,7 @@ class Config:
                        tiling=shared, wmma=matrix if self.backend == "wmma" else None,
                        mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention,
                        norm=rows, moe=experts, sparse=matrix if self.backend == "sparse" else None,
-                       conv=convolution, maps=self.maps)
+                       conv=convolution, maps=self.maps, fold=self.reductions, scan=self.scans)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")

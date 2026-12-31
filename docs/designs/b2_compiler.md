@@ -3403,3 +3403,8 @@ reverse traversal, per-prefix accuracy checks and streaming windows.
 Use `--scan` or `rv64.Options(scan=scan.Policy())` to select an
 eight-lane prefix network. The Triton-like DSL exposes the same
 operation within each program through `tl.segmented_sum`.
+
+The [ragged row guide](b2_compiler_ragged.md) shows the compressed
+input format, bounded tile partitioning, cooperative kernels and
+measured SimX dispatch. It includes a CLI example for exact integer
+selection from cumulative row weights.
