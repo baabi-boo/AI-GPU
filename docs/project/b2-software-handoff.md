@@ -1,5 +1,9 @@
 # B2 software integration handoff
 
+This page records the work merged in [PR #28](https://github.com/baabi-boo/AI-GPU/pull/28).
+See [subsequent integration](b2-integration.md) for current results and
+the [software guides](b2-software-guides.md) for runnable examples.
+
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured

@@ -9,7 +9,10 @@ remain unassigned until an actual owner is identified.
 
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
-- **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
+- **B2 integration** ([current work and checks](b2-integration.md)).
+  Verify the P04–P06 hosted jobs with a restored compiler cache and
+  complete a clean governance run. Keep tracked packages out of `tools/`.
+  Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.
   Integrate gated recurrent layers with dense attention and decoding.
   Benchmark sparse optimizer recovery after further changes in owner count.
