@@ -67,6 +67,11 @@ A different configuration, invalid path or prior PrivateUse1 rename is
 rejected. Select one to eight ordinals. Each starts with the supplied
 byte limit, defaulting to 1 GiB.
 
+Register before the first backward call in the process, including a
+CPU-only backward. PyTorch 2.9.1 initializes the autograd device queues
+on first use. Adding logical devices afterwards can leave those queues
+unavailable and cause a device index assertion during backward.
+
 ## Allocation, movement and aliasing
 
 Strided, real and integral tensors support basic creation, scalar fill,

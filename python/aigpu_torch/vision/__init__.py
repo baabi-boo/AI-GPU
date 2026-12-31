@@ -4,6 +4,8 @@
 from .codec import PatchCodec, PatchCodes, taper
 from .convolution import Convolution
 from .coordinates import Coordinates, affine_2d, compose, identity
+from .deform import DeformConv, DeformFields
+from .deform_layer import DeformConvNd, DeformPredictor, Prediction
 from .flow import Flow
 from .grid import AffineGrid, GridSample
 from .layer import ConvNd, FrozenConv, fold_batch_norm
@@ -19,7 +21,8 @@ from .window import Window
 
 __all__ = [
     "AffineGrid", "Bands", "ConvNd", "Convolution", "Coordinates", "Extrema", "FeaturePyramid",
-    "Flow", "FrozenConv", "GridSample", "Jitter", "MaxUnpoolNd",
+    "DeformConv", "DeformConvNd", "DeformFields", "DeformPredictor", "Flow", "FrozenConv",
+    "GridSample", "Jitter", "MaxUnpoolNd", "Prediction",
     "PatchCodec", "PatchCodes", "Patches", "PoolNd", "Pooling", "Pyramid", "Resize", "ResizeNd",
     "Scale", "TileCost", "TilePlan", "Tiles", "Unpool", "Warp", "Window", "affine_2d",
     "compose", "fold_batch_norm", "identity", "taper",
