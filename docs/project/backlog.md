@@ -12,8 +12,9 @@ remain unassigned until an actual owner is identified.
 - **B2 integration** ([current work and checks](b2-integration.md)).
   Verify the P04–P06 hosted jobs with a restored compiler cache and
   complete a clean governance run. Keep tracked packages out of `tools/`.
-  Qualify a correction for [duplicate ACKs](../designs/b2_simx_niu.md#single-reply-admission-proposal)
-  and [escape packet corruption](../designs/b2_simx_niu.md#escape-gap-admission-proposal).
+  Qualify corrections for [duplicate ACKs](../designs/b2_simx_niu.md#single-reply-admission-proposal),
+  [escape packet corruption](../designs/b2_simx_niu.md#escape-gap-admission-proposal)
+  and [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard).
   Repeat affected parity and guarded SoC checks before updating RTL evidence.
   Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.

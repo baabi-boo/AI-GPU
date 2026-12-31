@@ -2,8 +2,8 @@
 
 ## Measured scope
 
-The [tracker](../../ci/project/b2_program_tracker.py) at `7915aa691` counted
-415,450 production and 459,448 verification lines against `96424fa`.
+The [tracker](../../ci/project/b2_program_tracker.py) at `e85c6b265` counted
+428,800 production and 466,871 verification lines against `96424fa`.
 The baseline for this integration is the [PR #28 merge](https://github.com/baabi-boo/AI-GPU/commit/1d246c8515b532a24ac6df6e2364f22095eef2ff)
 with 392,043 production and 446,932 verification lines. See the
 [earlier handoff](b2-software-handoff.md) for the individual component
@@ -48,7 +48,11 @@ tests and 69 preparation tests passed afterward. In a separate clean
 checkout with pinned submodules and a locally staged toolchain, P04
 preparation passed and P06 passed relocation but stopped at the
 `yaml-cpp` fetch because the isolated environment lacked Git credentials.
-These checks stopped before native qualification.
+A subsequent local run at `52ed75804` repeated P04 preparation and ran
+the fixed model on RV64 SimX and the processor RTL simulator. Each passed
+all five FP16 and all five BF16 cases. This checkout used the pinned
+Vortex 3.0.2 tools, GCC 12.2 and one build job. These results cover
+the local executor, independently of the hosted P04 workflow.
 
 In an out-of-tree RV64 `aigpu-b2-tile` build with LLVM available, run
 the [profiler](../designs/b2_profiler.md) and [debugger](../designs/b2_debugger.md)
@@ -99,6 +103,15 @@ tests. A run across two, three and then one worker preserved model,
 optimizer and holdout results exactly. It exercised 471 local collective
 calls, 2,511 socket frames and 19 checkpoint frames.
 
+At `e2b164503` the [ownership planner](../designs/b2_distributed_rankplan.md)
+passed 19 tests. A three-to-two-worker run measured charges of 83,348
+and 21,056 against bounds of 95,848 and 21,056. These are accounting
+units and do not predict elapsed time. At `439ec621d` the
+[snapshot reader](../designs/b2_distributed_snapshots.md) passed 64
+checkpoint tests. It read 2,921 bytes of index and stored data for
+8,192 selected bytes from a 98,304-byte logical snapshot. A separate
+full check verified all 24 frames. Both changes passed the 30 restart tests.
+
 ## Adapter selection and attention
 
 - `8fa882923` reads and composes [PEFT factors](../designs/b2_serving_adapters.md).
@@ -143,7 +156,25 @@ calls, 2,511 socket frames and 19 checkpoint frames.
   command tests passed again after rejecting unsupported streaming
   options in JSON Lines input.
 
-## Compiled maps and scans
+## Prompt reuse and checkpoint reads
+
+- `4d2eb0cb8` adds [cache transfers](../designs/b2_serving_kv.md).
+  Both Llama and DeepSeek V2 matched logits after seven positions on
+  the sender and four more on the receiver.
+- At `bf6ddb861`, [separate workers](../designs/b2_serving_prefill.md)
+  shared a seven-token prefix across two requests per model. With RV64
+  SimX attention, one prefill and six decode calls per model reproduced
+  token choices. Maximum absolute log probability error was below 6.18 × 10⁻⁸.
+  `e2d14d199` exposes the handoff on the command line. `2e385fbc4` adds
+  automatic lookup. The example reused six of seven prompt tokens.
+- At `bf03b1446` the [placement planner](../designs/b2_serving_placement.md)
+  matched exhaustive search across 50 budget combinations. Under a
+  one-file limit the example saved 54 of 67 prompt tokens across the
+  profile. The unoptimized selection saved 30.
+- At `a726f3951` the [checkpoint reader](../designs/b2_weight_windows.md)
+  passed 25 SDK tests, including 720 rectangular reads over eight dtypes.
+
+## Compiled maps, scans and reductions
 
 `9ad936ac4` adds [FP32 map compilation](../designs/b2_compiler_maps.md).
 Five linked RV64F runs matched, including one reverse-mode calculation
@@ -152,6 +183,12 @@ with four gradient outputs.
 All 123 Triton frontend tests passed. SimX checked the forward,
 directional and reverse calculations through 56, 67 and 84 stages.
 The comparison covered 192 paired products with zero residual.
+
+`4c6f53f9e` adds [ELF inspection](../designs/b2_compiler_elf.md).
+The checks included 23 ELF tests, 19 compiler core tests and ten RV64
+SimX launches. At `e85c6b265`, four [cooperative reduction](../designs/b2_compiler_fold.md)
+programs produced 69 bit-exact scheduled results. The RV64 runs also
+checked two fault paths, recovery and selection between two schedules.
 
 ## SimX memory and interconnect experiments
 
@@ -177,6 +214,17 @@ RV64 tile build with Verilator available.
   The optional serialized source schedule avoids the first trigger.
   Neither RTL fault has been repaired. Requalify the evidence tied to
   the original RTL hashes before transferring any hardware conclusion.
+- `d14d93c72` adds [router ingress](../designs/b2_simx_router.md). Six
+  RTL tops passed 16,895,627 comparisons. `50a59a00a` covers the full
+  router and link with 12,708,118 further comparisons. These include a
+  third **open RTL fault**. A waiting [multicast](../designs/b2_simx_router.md#multicast-admission-hazard)
+  leaves the router busy at cycle 24 after every credit returns. A
+  one-cycle shift in admission drains by cycle eight. The optional
+  serialized schedule drains by cycle 11. The original RTL is unchanged.
+- At `9f19eda94`, [control and telemetry](../designs/b2_simx_monitor.md)
+  passed 128,573 native checks and 8,206,016 comparisons against seven
+  RTL units. The native checks also passed with address and undefined
+  behavior sanitizers.
 
 ## Remaining checks
 
