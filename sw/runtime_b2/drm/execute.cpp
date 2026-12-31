@@ -250,12 +250,20 @@ private:
 
 } // namespace
 
+namespace impl {
+
+Report execute_locked(const ProgramState& program, Budget budget) {
+  Execution execution(program, budget);
+  return execution.run();
+}
+
+} // namespace impl
+
 Report Program::run(Budget budget) const {
   impl::validate_budget(budget);
   const auto& state = *impl::Access::state(*this);
   impl::Lock lock(state.lease->mutex);
-  Execution execution(state, budget);
-  return execution.run();
+  return impl::execute_locked(state, budget);
 }
 
 } // namespace aigpu::b2::drm

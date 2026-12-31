@@ -44,4 +44,6 @@ private:
   void pack(std::uint32_t index, const Instructions& instructions);
 };
 
+Report execute_locked(const ProgramState& program, Budget budget);
+
 } // namespace aigpu::b2::drm::impl

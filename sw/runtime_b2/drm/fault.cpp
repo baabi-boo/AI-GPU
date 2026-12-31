@@ -11,6 +11,7 @@ void validate_policy(FaultPolicy policy) {
   case FaultPolicy::local:
   case FaultPolicy::prefer_system:
   case FaultPolicy::prefer_local:
+  case FaultPolicy::working_set:
     return;
   default:
     throw Error(Code::invalid_argument, "unknown DRM fault policy");
@@ -44,6 +45,10 @@ int LeaseState::service() {
   if (status) {
     return status;
   }
+  if (policy == FaultPolicy::working_set) {
+    drm_aigpu_service receipt{};
+    return commit_service(*this, pending, true, receipt);
+  }
   bool local = policy == FaultPolicy::local || policy == FaultPolicy::prefer_local;
   status = resolve(pending, local ? DRM_AIGPU_DOMAIN_LOCAL : DRM_AIGPU_DOMAIN_SYSTEM);
   if (status == -EDQUOT && (policy == FaultPolicy::prefer_system || policy == FaultPolicy::prefer_local)) {
@@ -55,11 +60,7 @@ int LeaseState::service() {
   return status;
 }
 
-} // namespace impl
-
-namespace {
-
-void validate_ticket(const impl::LeaseState& state, const drm_aigpu_fault& fault) {
+void validate_ticket(const LeaseState& state, const drm_aigpu_fault& fault) {
   impl::require(fault.context == state.id(), Code::wrong_context, "foreign DRM fault");
   impl::require(fault.ticket != 0, Code::invalid_argument, "missing DRM fault ticket");
   auto current = state.fault();
@@ -70,7 +71,7 @@ void validate_ticket(const impl::LeaseState& state, const drm_aigpu_fault& fault
   }
 }
 
-} // namespace
+} // namespace impl
 
 using impl::Access;
 using impl::Lock;
@@ -98,14 +99,14 @@ void Lease::resolve(const drm_aigpu_fault& fault, Domain where) const {
   auto& state = *Access::state(*this);
   auto domain = impl::resident_domain(where);
   Lock lock(state.mutex);
-  validate_ticket(state, fault);
+  impl::validate_ticket(state, fault);
   impl::check(state.resolve(fault, domain), "resolve DRM fault");
 }
 
 void Lease::cancel(const drm_aigpu_fault& fault) const {
   auto& state = *Access::state(*this);
   Lock lock(state.mutex);
-  validate_ticket(state, fault);
+  impl::validate_ticket(state, fault);
   impl::check(ag_cancel_fault(state.api(), &fault), "cancel DRM fault");
 }
 

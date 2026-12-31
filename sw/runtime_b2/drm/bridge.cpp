@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "program.hpp"
+#include "cache.hpp"
 
 namespace aigpu::b2::drm {
 namespace {
@@ -109,6 +110,55 @@ Command Bridge::execute(Program program, Budget budget) const {
   return ordered(state, "DRM queue program", {}, std::move(external),
                  [program = std::move(program), budget](Arguments&) {
     program.run(budget).check();
+  });
+}
+
+CacheBridge::CacheBridge(Bridge bridge)
+  : bridge_(std::move(bridge)) {
+  Access::state(bridge_);
+}
+
+Command CacheBridge::advise(Region region, Advice advice, std::uint64_t expected) const {
+  const auto& state = checked(bridge_, region);
+  impl::page_extent(region);
+  impl::encode(advice);
+  return ordered(state, "DRM page advice", {}, {},
+                 [cache = impl::CacheAccess::cache(state), region = std::move(region),
+                  advice, expected](Arguments&) {
+    cache.advise(region, advice, expected);
+  });
+}
+
+Command CacheBridge::evict(Region region, std::uint64_t expected) const {
+  const auto& state = checked(bridge_, region);
+  impl::page_extent(region);
+  return ordered(state, "DRM page eviction", {}, {},
+                 [cache = impl::CacheAccess::cache(state), region = std::move(region),
+                  expected](Arguments&) {
+    cache.evict(region, expected);
+  });
+}
+
+Command CacheBridge::trim(Pressure pressure) const {
+  const auto& state = *Access::state(bridge_);
+  impl::encode(pressure, false);
+  return ordered(state, "DRM memory pressure", {}, {},
+                 [cache = impl::CacheAccess::cache(state), pressure](Arguments&) {
+    cache.trim(pressure);
+  });
+}
+
+Command CacheBridge::fill(Region destination, const void* pattern, std::size_t width,
+                          std::uint64_t expected) const {
+  const auto& state = checked(bridge_, destination);
+  const auto bytes = destination.size();
+  impl::validate_pattern(bytes, pattern, width);
+  const auto* first = static_cast<const std::uint8_t*>(pattern);
+  std::vector<std::uint8_t> saved(first, first + width);
+  return ordered(state, "DRM paged fill", {}, {{bytes, Mode::write, false}},
+                 [cache = impl::CacheAccess::cache(state), destination = std::move(destination),
+                  saved = std::move(saved), expected](Arguments&) {
+    cache.fill(destination, saved.data(), saved.size(), expected);
   });
 }
 

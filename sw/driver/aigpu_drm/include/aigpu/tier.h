@@ -2,7 +2,7 @@
 #ifndef AIGPU_TIER_CLIENT_H
 #define AIGPU_TIER_CLIENT_H
 
-#include <aigpu/memory.h>
+#include "memory.h"
 #include <uapi/drm/aigpu_tier.h>
 
 #ifdef __cplusplus

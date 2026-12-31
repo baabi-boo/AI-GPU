@@ -1873,3 +1873,159 @@ postprocessing and readback. The bank model checks functional results.
 make -j1 -C tests/runtime_b2/drm_native check-native \
   VORTEX_RT_LIB="$PWD/sw/runtime" VORTEX_KN_PATH="$PWD/sw/kernel"
 ```
+
+### Managed cache and pressure
+
+[PageCache](../../sw/runtime_b2/include/aigpu/drm_cache.hpp) shares
+its lease's execution lock and fault policy. It uses the driver
+[page tier and working-set service](b2_driver.md). The standard
+`tests/runtime_b2/drm check` target includes the following API. Put
+the runtime include directory first as above. Both the driver queue
+and tier clients include the driver's own memory declarations directly.
+
+`enable` selects `FaultPolicy::working_set` for all handles to the
+lease. Every automatic service attempts to establish *all* missing
+pages of the pending transfer, with a maximum of 32 distinct managed
+pages including those already resident. The driver protects the
+complete operand set from eviction while planning. It commits the
+placement or leaves the miss pending. The original transfer still
+needs to execute and may fail independently.
+
+* An explicit domain requests system or local memory. Omit it to use
+  each page's preferred domain, defaulting to system memory.
+  `fallback` allows an assignment in the other domain.
+* The default forbids eviction. Supply `Reclaim{}` to allow displacement
+  of non-retained pages. Narrow the set by priority ceiling, maximum
+  access stamp and clean-only policy. Saved contents still consume
+  private backing capacity. A ticket can remain unserviceable due to
+  reservation, device or backing limits. Cancel or retry deliberately.
+* `Lease::set_policy` can suspend automatic service without losing those
+  rules. In manual mode, pass `*lease.fault()` for a pending miss to
+  `preview` and then `service`. Both verify the observed fault. A
+  preview neither consumes the ticket nor reserves its proposed pages.
+  A later commit uses the current state.
+* `PageCache::history(cursor)` returns the retained records after that
+  cursor in ascending order. Start at zero. Save the returned cursor
+  for the next query. The 128-entry journal reports skipped records in
+  `lost`. If the sequence reaches UINT64_MAX, further commits set
+  `saturated` and leave the journal intact. Successful service records
+  count assignments, deviations, saved and restored pages and backing
+  bytes. Failed attempts record the negative errno and ticket. Previews
+  and rejected stale tickets create no records. `statistics` counts
+  service attempts only. `info` gives the current driver accounting
+  across all operations.
+
+Use `advise` and `evict` with whole managed pages, allowing a final
+partial page through the end of the allocation. Explicit eviction
+preserves bytes. Discard destroys them. A `Pressure` query with
+`preview` proposes victims in order, subject to the requested domain,
+minimum and limit. `trim` makes a fresh selection and commits it.
+Explicit range operations may commit several driver requests. Check
+the exception's progress when resuming.
+
+`survey` merges an arbitrary list of page ranges by backing object,
+including overlapping virtual aliases. It returns a sorted snapshot
+without keeping allocations or mappings alive. `locate` takes an
+object handle and byte offset. `totals` counts physical capacities in
+whole pages, logical bytes without end padding and encoded bytes by
+actual length. `retained_bytes` counts only resident retained pages.
+`candidates` ranks eligible pages from the snapshot using the same
+priority, stamp, dirty bit, object and offset order as the driver.
+The driver can choose other pages outside this survey. Use `since` on
+a later survey of the same lease to compare the shared page set and
+count additions and removals separately. A changed object version
+affects every observed page of that object. It says nothing about
+which bytes changed.
+
+### Page-bounded transfers and software queue batches
+
+In working-set mode the adapter splits unaligned managed reads and
+writes at the first inline payload boundary. The remaining driver
+chunks stay within one page each. This supports a one-page resident
+quota even for a range starting on the last byte of a page.
+
+Use `PageCache::fill` when the entire destination may exceed the
+resident quota. A one-, two-, four-, eight- or sixteen-byte pattern
+repeats from the first requested byte. The length must be a multiple
+of the width. A page boundary may fall inside a repetition. Independent
+commits preserve its phase. A failed fill reports its confirmed prefix.
+In contrast, `Region::fill` asks the driver to fill the whole range in
+one request. `CacheBridge` records advice, eviction, pressure and paged
+fill commands in the same ordering domain as `Bridge`. It takes a copy
+of the pattern at recording time.
+
+[PageMove](../../sw/runtime_b2/include/aigpu/drm_page_move.hpp)
+constructs a queue plan for mapped operands on one lease. It counts
+distinct managed backing pages per packet even if a page is already
+resident. The page count excludes ordinary system and local
+allocations, and counts shared backing only once. Choose a limit from
+one to 32. Set independent bounds for bytes per packet (up to 262144)
+and total commands (up to 65536). The geometric bounds allow planning
+without live placement. They cannot guarantee service under a given
+set of domain quotas, page advice and pressure rules.
+
+* Linear copies choose the largest admissible prefix of each remaining
+  range, or suffix for overlapping copies toward higher offsets.
+  Aliases compare by backing offsets even at unrelated virtual addresses.
+* Pitched blits require disjoint envelopes. Contiguous rows or planes
+  can share a packet.
+* A `fill64` targets aligned whole words. Each bounded slab receives a
+  fresh signal. Later copies read only initialized words in the slab.
+
+Inspect the plan with `cost` and `packet`. Packet offsets are relative
+to the supplied regions. Encode the entire plan into an existing lane
+if it fits, or use `batches` for a sequence of programs of at most 256
+packets each. Synchronous `run` holds the lease lock across programs.
+The sweep and automatic fault budgets apply independently to each.
+A failed report identifies the completed programs and includes any
+retired prefix in the failed program. Earlier writes remain visible.
+Do not restart an overlapping move from its beginning after partial
+completion. Use a separate source snapshot for recoverable transfers.
+
+`append` records one chained graph node per program. `compile` prepares
+a standalone executable. Keep other writers and synchronous lease
+operations out of the entire graph execution. Graph admission limits
+apply separately from the packet limits.
+
+The following `paged.cpp` copies six pages with only one system page
+and one local page available. Link as for `bridge.cpp` above.
+
+```cpp
+#include <aigpu/drm_page_move.hpp>
+#include <cassert>
+
+int main() {
+  using namespace aigpu::b2::drm;
+  constexpr std::size_t page = DRM_AIGPU_PAGE_BYTES;
+  auto device = MockDevice::create({15, 15, 3, 255, 1ULL << 26, 1ULL << 25}, 4);
+  auto lease = device.open(100).reserve({0, 1, page, page, 1, AG_ANY_SLICE});
+  PageCache cache(lease);
+  cache.enable({{}, Reclaim{}, true});
+  auto src = lease.allocate(6 * page, Domain::managed).map();
+  auto dst = lease.allocate(src.size(), Domain::managed).map();
+  auto before = cache.survey({src, dst});
+  const unsigned char pattern[] = {0x1a, 0x2b};
+  cache.fill(src, pattern, sizeof(pattern));
+  auto move = PageMove::copy(dst, src, {2});
+  assert(move.cost().peak_pages == 2);
+  auto report = move.batches(0, 2).run();
+  report.check();
+  assert(report.complete == 3 && report.retired == 6);
+  auto bytes = dst.read();
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    assert(bytes[i] == pattern[i % sizeof(pattern)]);
+  }
+  auto after = cache.survey({dst, src});
+  assert(after.totals().saved_bytes == 10 * page);
+  assert(after.since(before).moves(Location::absent, Location::saved) == 10);
+  device.audit();
+}
+```
+
+The optional `drm_native check-native` test also runs a graph with
+twelve managed pages and two resident pages. Two software queue
+programs prepare the input. The native route stages 3200 unsigned
+32-bit elements, runs one RV64 affine kernel and returns the output
+to the driver. Explicit eviction and readback check restoration
+against every expected byte. The test uses the same existing SimX
+device for the other native route cases.

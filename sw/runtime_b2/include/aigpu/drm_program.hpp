@@ -74,6 +74,7 @@ public:
 
 private:
   friend class Encoder;
+  friend class PageMove;
   friend struct impl::Access;
   explicit Program(std::shared_ptr<const impl::ProgramState> state);
   std::shared_ptr<const impl::ProgramState> state_;
@@ -104,6 +105,7 @@ public:
   Program finish() const;
 
 private:
+  friend class PageMove;
   impl::Assembly& checked() const;
   std::unique_ptr<impl::Assembly> assembly_;
 };

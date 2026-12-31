@@ -65,7 +65,11 @@ enum class Control : std::uint8_t { drain, reset, resume };
 
 /// Automatic service of demand misses. Prefer policies try the other
 /// domain only if the first domain exceeds its lease quota.
-enum class FaultPolicy : std::uint8_t { manual, system, local, prefer_system, prefer_local };
+/// Working-set service handles a complete transfer with the cached
+/// rules selected through PageCache, initially without eviction.
+enum class FaultPolicy : std::uint8_t {
+  manual, system, local, prefer_system, prefer_local, working_set
+};
 
 /// Includes failed cleanup after unplug or loss of a context. Closing
 /// the underlying file remains the final owner of driver resources.

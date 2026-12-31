@@ -2,6 +2,7 @@
 #include "../drm/fixture.hpp"
 #include "../native/args.hpp"
 #include <aigpu/drm_native.hpp>
+#include "paged.hpp"
 
 using namespace test;
 namespace vx = b2::native;
@@ -195,5 +196,6 @@ int main() {
   shapes(fixture);
   restrictions(fixture);
   dispatch(fixture, module);
-  return pass("native staging + 3 RV64 launches");
+  paged(fixture.context, device, module);
+  return pass("native staging and paged service + 4 RV64 launches");
 }

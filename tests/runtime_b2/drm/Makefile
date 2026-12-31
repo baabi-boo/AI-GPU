@@ -8,7 +8,7 @@ DRIVER := $(ROOT_DIR)/sw/driver/aigpu_drm
 OUT := obj/$(if $(SANITIZE),$(SANITIZE),release)
 LIBS := $(RUNTIME)/drm/$(OUT)/libaigpu_b2_drm.a $(RUNTIME)/$(OUT)/libaigpu_b2.a \
         $(DRIVER)/$(OUT)/libaigpu_drm_mock.a
-CHECKS := $(addprefix $(OUT)/test_,device region program command soak)
+CHECKS := $(addprefix $(OUT)/test_,device region program command soak cache survey page_move cache_graph)
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror \
             -I$(VORTEX_HOME)/sw/runtime_b2/include -I$(VORTEX_HOME)/sw/driver/aigpu_drm/include
 ifneq ($(strip $(SANITIZE)),)

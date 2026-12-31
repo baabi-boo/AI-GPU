@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include <aigpu/drm_program.hpp>
+#include <aigpu/drm_cache.hpp>
 #include "../src/internal.hpp"
 
 #include <cerrno>
@@ -78,6 +78,11 @@ struct LeaseState {
   std::mutex mutex;
   FaultPolicy policy = FaultPolicy::manual;
   Statistics stats;
+  WorkingSet working_set;
+  CacheStatistics service_stats;
+  std::array<ServiceRecord, ServiceHistory::capacity> journal{};
+  std::uint64_t service_sequence = 0;
+  bool journal_saturated = false;
   std::size_t mapping_count = 0;
   std::weak_ptr<const detail::Domain> ordering;
 };
@@ -136,6 +141,12 @@ struct Access {
 std::uint32_t domain_id(Domain domain);
 std::uint32_t resident_domain(Domain domain);
 void validate_policy(FaultPolicy policy);
+void validate_ticket(const LeaseState& state, const drm_aigpu_fault& fault);
+int commit_service(LeaseState& state, const drm_aigpu_fault& fault, bool automatic,
+                   drm_aigpu_service& receipt);
+drm_aigpu_range checked_range(const Region& region, std::uint64_t expected, std::uint32_t access);
+void demand(LeaseState& lease, int status, std::size_t& budget, Progress prefix);
+std::size_t fault_limit(const Region& region);
 std::uint32_t rights(Mode mode);
 void check_whole(const Region& region);
 std::size_t page_extent(const Region& region);

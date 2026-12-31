@@ -12,7 +12,7 @@ LIBS := $(RUNTIME)/drm/$(OUT)/libaigpu_b2_drm_native.a \
         $(RUNTIME)/native/$(OUT)/libaigpu_native.a $(RUNTIME)/$(OUT)/libaigpu_b2.a \
         $(DRIVER)/$(OUT)/libaigpu_drm_mock.a
 SRCS := $(SRC)/test_native.cpp
-HDRS := $(SRC)/../native/args.hpp $(SRC)/../check.hpp $(SRC)/../drm/fixture.hpp \
+HDRS := $(SRC)/paged.hpp $(SRC)/../native/args.hpp $(SRC)/../check.hpp $(SRC)/../drm/fixture.hpp \
         $(wildcard $(VORTEX_HOME)/sw/runtime_b2/include/aigpu/*.hpp) $(LIBS)
 VX_SRCS := $(SRC)/../native/fixture_kernel.cpp
 VX_HDRS := $(SRC)/../native/args.hpp

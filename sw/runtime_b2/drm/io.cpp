@@ -4,8 +4,8 @@
 namespace aigpu::b2::drm {
 namespace impl {
 
-static drm_aigpu_range checked_range(const Region& region, std::uint64_t expected,
-                                     std::uint32_t access) {
+drm_aigpu_range checked_range(const Region& region, std::uint64_t expected,
+                              std::uint32_t access) {
   const auto& object = *Access::object(region);
   auto info = object.info();
   if (expected && expected != info.version) {
@@ -23,7 +23,7 @@ static drm_aigpu_range checked_range(const Region& region, std::uint64_t expecte
   return {0, region.address(), object.lease->memory().revision};
 }
 
-static void demand(LeaseState& lease, int status, std::size_t& budget, Progress prefix) {
+void demand(LeaseState& lease, int status, std::size_t& budget, Progress prefix) {
   if (!budget) {
     throw DriverError(-ELOOP, "retry DRM page fault", prefix);
   }
@@ -36,7 +36,7 @@ static void demand(LeaseState& lease, int status, std::size_t& budget, Progress 
 
 // An unrelated pending miss may need resolving before this extent can
 // fault. Each additional successful service must establish a new page.
-static std::size_t fault_limit(const Region& region) {
+std::size_t fault_limit(const Region& region) {
   constexpr std::size_t page = DRM_AIGPU_PAGE_BYTES;
   return 2 + (region.offset() % page + region.size() - 1) / page;
 }
@@ -49,17 +49,28 @@ static void transfer(const Region& region, const std::uint8_t* source, std::uint
   auto remaining = region.size();
   auto budget = fault_limit(region);
   Progress prefix{0, range.version};
+  bool align = lease.policy == FaultPolicy::working_set
+            && Access::object(region)->domain == Domain::managed;
+  static_assert(!(DRM_AIGPU_PAGE_BYTES % DRM_AIGPU_IO_BYTES));
   while (remaining) {
+    // Subsequent chunks in ag_upload and ag_download use the full
+    // inline payload. Align their start so each packet touches at most
+    // one managed page, even with a one-page resident quota.
+    auto count = remaining;
+    auto delta = static_cast<std::size_t>(range.offset % DRM_AIGPU_IO_BYTES);
+    if (align && delta) {
+      count = std::min(remaining, DRM_AIGPU_IO_BYTES - delta);
+    }
     ag_progress part{};
     int status;
     if (source) {
-      status = ag_upload(lease.api(), lease.id(), range, source + prefix.completed, remaining, &part);
+      status = ag_upload(lease.api(), lease.id(), range, source + prefix.completed, count, &part);
       accumulate(lease.stats.host_written_bytes, part.completed);
     } else {
-      status = ag_download(lease.api(), lease.id(), range, destination + prefix.completed, remaining, &part);
+      status = ag_download(lease.api(), lease.id(), range, destination + prefix.completed, count, &part);
       accumulate(lease.stats.host_read_bytes, part.completed);
     }
-    if (part.completed > remaining || (!status && part.completed != remaining)) {
+    if (part.completed > count || (!status && part.completed != count)) {
       throw DriverError(-EPROTO, "verify DRM transfer progress", prefix);
     }
     if (part.completed) {
