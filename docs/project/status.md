@@ -1,8 +1,11 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `75cf015a8`
-has 246,662 verified production lines and 378,193 separate verification
-lines. The PyTorch device supports host-backed storage, transfers and RNG.
+The [B2 software checkpoint](b2-software-handoff.md) at `0eb687768`
+has 262,360 verified production lines and 385,511 separate verification
+lines. PyTorch autograd comparisons passed for dense, routed and
+attention kernels on the host and RV64 SimX. Three low-rank adapter
+steps matched the CPU reference using host SGD. Separate optimizer
+tests covered native updates and overflow handling.
 Paged and compressed attention and grouped experts ran inside small
 decoders with RV64 SimX. Rank-local collective workers completed 160
 verified simulated launches using host transport. Kernel tuning and

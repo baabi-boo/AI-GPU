@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**246,662** production lines and **378,193** separate verification lines
-at `75cf015a8`. This is **49.33%** of the 500,000-line minimum.
+**262,360** production lines and **385,511** separate verification lines
+at `0eb687768`. This is **52.47%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `75cf015a8` |
+| Sector | Lines at `0eb687768` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 24,900 |
-| Kernels | 31,367 |
-| Driver and runtime | 24,953 |
-| Frameworks and tools | 20,841 |
+| Compiler | 28,781 |
+| Kernels | 35,808 |
+| Driver and runtime | 29,233 |
+| Frameworks and tools | 23,937 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -71,6 +71,16 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `595de4d31` | [PyTorch PrivateUse1 device](../designs/b2_torch.md). 31 build, device, RNG and storage tests plus both examples passed, including eight concurrent threads. | Host, GCC 14 and PyTorch 2.9.1+cpu |
 | `34973956f` | [Resident collective jobs](../designs/b2_runtime.md). 843,287 host checks and 160 verified launches across two- and three-process groups passed. | Host transport, RV64 SimX, ASan with UBSan on host clients and separate host TSan |
 | `75cf015a8` | [Fused derivatives](../designs/b2_kernels.md). 97 operator checks, C17 clients and finite-difference comparisons for six operations and for grouped and tied expert gradients passed. | Host and RV64 SimX |
+| `26d515b2b` | [Weighted objectives](../designs/b2_kernels.md). 3,320 layout and reduction checks passed with C17 controls and finite differences for logits and normalized dense targets. | Host and RV64 SimX |
+| `5a7597c0d` | [PyTorch operators and AMP](../designs/b2_torch.md). 60 tests and three documented examples passed. The suite checks overlap before mutation and compares training steps to CPU references. | Host PrivateUse1, PyTorch 2.9.1+cpu |
+| `877680a44` | [Distributed collectives](../designs/b2_distributed.md). 78,290 C17 checks, 55 exports, 40 Python tests and two optional dtype controls passed. The portable ABI repeated 71,264 checks, 32 exports and 21 Python tests. | Linux host processes |
+| `75c9a0f33` | [Grouped attention training](../designs/b2_kernels.md). 283,266 projection and allocation checks passed. Direct, split and broadcast derivatives passed the C17 and ctypes comparisons. | Host and RV64 SimX |
+| `97897b1a1` | [Autograd bindings](../designs/b2_torch_kernels.md). 25 host tests, an example and two gradient graphs covering projection, normalization, experts and classification passed. | Host and RV64 SimX with staged tensors |
+| `a24f5afc9` | [Attention pullback](../designs/b2_torch_attention.md). 35 host tests, an example and all three outputs and eight derivatives of a masked attention graph passed. | Host and RV64 SimX |
+| `4eb5a970c` | [Microscaling and model rewrites](../designs/b2_compiler.md). 214 compiler, 18 SDK, 12 project and 67 frontend tests passed. All 56 scalar stages agreed exactly, six malformed cases rejected and a subsequent run succeeded. | Host and RV64 SimX |
+| `e42c26f2d` | [Runtime partitions](../designs/b2_runtime.md). 4,096 placement comparisons, bidirectional copies, quarantine and recovery passed. Seven C17 clients covered 198 exports. The native build covered 276 exports with eight clients and 24 kernel launches. | Host logical partitions and RV64 SimX native clients |
+| `c39210e02` | [Module training](../designs/b2_torch_layers.md). 11 module tests and a training example passed, including frozen weights and FP32 adapter export under BF16 autocast. | Host and RV64 SimX kernels, host optimizer |
+| `0eb687768` | [Optimizer plans](../designs/b2_kernels.md). 36,541 checks, C17 controls and mixed-group updates with global clipping, state and overflow handling passed. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -117,6 +127,7 @@ make -j1 -C tests/libs/aigpu_dnn run-simx
 make -j1 -C tests/libs/aigpu_flash flash-host
 make -j1 -C tests/libs/aigpu_flash run-simx
 make -j1 -C tests/runtime_b2/capi check
+make -j1 -C tests/runtime_b2/partition check
 make -j1 -C tests/runtime_b2/capi_native check-native
 make -j1 -C tests/runtime_b2/codec check check-port
 python3 -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
@@ -127,8 +138,11 @@ python3 "$SRC/tests/compiler/test_block_load_simx.py" --runtime "$BUILD"
 python3 -m unittest discover -s "$SRC/tests/python/triton" -p 'test_*.py'
 python3 "$SRC/tests/python/triton/test_jit_simx.py" --runtime "$BUILD"
 python3 "$SRC/tests/python/triton/test_tuning_simx.py" --runtime "$BUILD"
+python3 "$SRC/tests/python/triton/test_microscale_simx.py" --runtime "$BUILD"
+python3 "$SRC/tests/compiler/test_scaled_simx.py" --runtime "$BUILD"
 make -j1 -C tests/ccl check
 make -j1 -C tests/ccl/capi check
+make -j1 -C tests/ccl/distributed check
 make -j1 -C tests/ccl/transport check
 make -j1 -C tests/ccl/device check-host check-native
 export PYTHONPATH="$SRC/sw/ccl/python:$PYTHONPATH"
@@ -160,6 +174,9 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
+  for suite in objectives attention optimizer; do
+    python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
+  done
 )
 ```
 
@@ -286,6 +303,29 @@ measured. For serial host-only storage, transfers, generator state
 and checkpoint validation, follow the separate [PyTorch build and
 test instructions](../designs/b2_torch.md).
 
+### From PyTorch to the B2 training ABI
+
+The [native comparisons](../designs/b2_torch_kernels.md#reproduce)
+staged inputs through host memory. When given the RV64 image, each
+session used SimX with bank memory. The PyTorch plugin used host
+storage on two logical ordinals. The table gives maximum absolute
+differences against independent graphs on PyTorch 2.9.1+cpu.
+
+| Workload | Outputs | Gradients |
+|---|---:|---:|
+| Low-rank projection, normalization, log-softmax and SiLU | 2.99e-8 | 1.50e-8 |
+| Routed classifier, three admitted and three dropped requests | 1.20e-7 | 1.87e-8 |
+| Split attention, entropy and log-partition loss | 1.20e-7 | 1.79e-7 |
+
+Three adapter steps yielded cross-entropy values of `0.69314718`,
+`0.55581397` and `0.44566709` on both paths. The base matrix remained
+zero. The ordinary PyTorch SGD update ran on the host. A separate C17
+optimizer test used RV64 image SHA-256
+`961ce2afbc2b998e9d0a2c338dc0f1df4b6b00c29acae13d1f29e62fe0551c2d`.
+Some concurrent SimX runs printed ten-second command progress warnings.
+They finished within the configured polling limit. These checks
+establish numerical behavior only.
+
 ## DXA copy parity
 
 A delayed input wakes local memory when the port reservation is made.
@@ -348,6 +388,10 @@ KV sizing and input views that could exceed transport limits when
 copied. Recent corrections covered reusable expert state, profile
 timeout propagation, references to temporary plans, unchanged-size
 stride changes and release of training scratch after failed uploads.
+The latest checks caught a missing readback buffer in the host memory
+estimate, overlap during gradient unscaling, adapter export under
+autocast, tiny changes lost to cancellation in classification metrics
+and missing scales on a packed conversion.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -366,7 +410,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, check PyTorch training, gradients and mixed precision against
-independent CPU results. Keep host and native paths identified,
-investigate the remaining Ramulator allocations and repeat the P248
-demo on a suitable build host.
+Next, connect the optimizer ABI to PyTorch training and checkpoint
+restoration, then compare distributed updates and compiled programs.
+Keep host and native paths identified, investigate the remaining
+Ramulator allocations and repeat the P248 demo on a suitable build host.
