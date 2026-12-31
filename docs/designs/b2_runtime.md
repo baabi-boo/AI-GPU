@@ -2340,3 +2340,120 @@ Size queries for encoded data and reclaim candidates accept NULL and
 zero capacity. On a short destination the required count is returned
 without writing a prefix. Save a journal record handle first so both
 size and data refer to the same revision through concurrent pruning.
+
+### Python software board client
+
+The [aigpu_drm package](../../sw/runtime_b2/python/aigpu_drm) uses
+the configured C17 bridge directly through ctypes. It requires Linux
+LP64 and Python 3.10 or newer. Pass the DSO path explicitly to
+`Runtime`. It checks both API versions and resolves typed symbols at
+load. No board exists until `Runtime.mock()` creates an in-process
+PCI model. Identities, fault reports and health data belong to that
+model. The package never opens device nodes. A host stream schedules
+software commands and supplies staging buffers. This client does not
+run RV64 code or establish a physical accelerator timing result.
+
+From the configured build root, with `VORTEX_HOME` pointing at the
+source checkout, build and test the client with the C toolchain.
+
+```sh
+make -j1 -C tests/runtime_b2/drm_api check
+export AIGPU_DRM_LIB="$PWD/sw/runtime_b2/drm_api/obj/release/libaigpu_drm.so"
+export PYTHONPATH="$VORTEX_HOME/sw/runtime_b2/python"
+python3 -B -W error -X faulthandler -m unittest discover \
+  -s "$VORTEX_HOME/tests/runtime_b2/drm_python" -v
+```
+
+The suite compiles size, alignment, field offset and field width
+assertions against the public headers for all 78 ctypes structures.
+It exercises the real model and registry, including concurrent
+close during reads, competing checkpoint writers, reservation loss
+after reset, thermal hysteresis, ECC quarantine and stale recovery.
+
+This example moves data through three resident pages, replays page
+packets through the host graph scheduler and captures a sparse image
+after the graph finishes. The restored view aliases the same bytes
+within a new allocation on an independent lease.
+
+```python
+import os
+from contextlib import ExitStack
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+page = d.PAGE_BYTES
+with ExitStack() as stack:
+    own = stack.enter_context
+    board = own(runtime.mock())
+    file = own(board.open(uid=42))
+    lease = own(file.reserve(d.Quota(local_bytes=0, system_bytes=3 * page)))
+    cache = own(lease.cache())
+    cache.enable(d.WorkingSet(eviction=d.Reclaim()))
+    region = own(lease.allocate(8 * page, d.Domain.MANAGED, mapped=True))
+    cache.fill(region, b"abcd")
+    assert cache.info().saved_bytes == 5 * page
+
+    source = own(region.slice(0, 4 * page))
+    target = own(region.slice(4 * page))
+    cache.fill(source, b"test")
+    move = own(d.Instruction.copy(target, source).plan(d.PacketLimits(pages=2)))
+    batches = own(move.batches(lease.reservation.lanes[0], packets=2))
+    host = own(runtime.host(workers=2))
+    stream = own(host.stream())
+    bridge = own(stream.bridge(lease))
+    program = own(batches.compile(bridge))
+    run = own(program.launch(stream))
+    journal = own(runtime.journal())
+    capture = own(journal.command(bridge, {"storage": region, "tail": target}, expected=0))
+    complete = own(run.completion())
+    ticket = own(stream.submit(capture, after=[complete]))
+    ticket.wait()
+    image = own(journal.read())
+    assert image.read("tail") == b"test" * page
+    wire = image.encode()
+    decoded = own(runtime.image(wire))
+    restored = own(decoded.restore(file, storage=d.Storage.COLD))
+    view = own(restored.at("tail"))
+    assert view.inspect() == image.read("tail")
+    board.audit()
+```
+
+Each handle supports `close()`, a context manager and `retain()`.
+Retaining creates an independent owner. Closing a reference multiple
+times is harmless. An operation takes temporary references to its
+operands through native dispatch. Closing a shared Python object can
+prevent an operation from starting. It cannot revoke work the runtime
+already retained. Keep the host context open during submission.
+`Context.shutdown()` stops admission and drains all streams.
+`Context.close()` releases only that owner. Use a single runtime DSO
+per process, and use one `Runtime` instance for all related objects.
+Handles cannot be pickled or used in a fork child. Start a fresh
+interpreter for each worker and exchange archives as bytes.
+
+Upload inputs must expose a C-contiguous byte or plain numeric
+buffer. Structured, object and pointer formats are rejected.
+The caller must keep that buffer stable while the
+client copies it. Reads return independent bytes. Names reject NULs
+and follow the checkpoint grammar above. Use the enum classes for
+policies, domains and permissions. Integer arguments are checked
+before conversion to the native width. Booleans are accepted only
+for boolean fields. Returned ctypes statistics are detached copies.
+Modifying a field of a statistics record cannot change native state.
+
+`DriverError.status` gives the host result. For a synchronous driver
+exception, `DriverError.progress` also carries the negative errno,
+confirmed byte count and guard. Inspect `Cache.fault()` after a
+stopped transfer. Servicing that ticket does not retry the original
+work. On a partial write, take account of the confirmed prefix and
+new version before proceeding. `Program.run()` and `Batches.run()`
+return reports even for failed dispatches. Call `report.check()`
+and inspect `report.info` or the individual lane and program receipts.
+
+For asynchronous work, `Ticket.query()` returns a status snapshot.
+`Ticket.wait()` raises `ExecutionError` on failure or timeout, with
+the root cause and job ID in `completion`. A timeout leaves the
+underlying job alone. Read a terminal ticket's `message()` for the
+worker diagnostic. Only call `Stream.reset()` after handling the
+failed chain. Graph plans and journal records are snapshots. A
+successful executable update changes the generation seen by new
+launches. Prior runs and forks retain the commands they captured.

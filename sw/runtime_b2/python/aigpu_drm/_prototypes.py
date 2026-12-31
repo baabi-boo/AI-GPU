@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Typed entry points. Do not rely on ctypes' default C int conversions."""
+
+from __future__ import annotations
+
+import ctypes as ct
+
+from . import _abi as a
+from ._abi import Data, Handle, Pointer, Size, U8, U32, U64
+
+ResultHandle = Pointer(Handle)
+Transfer = (Handle, Data, Size, U64)
+Bytes = (Handle, Data, Size, Pointer(Size))
+After = (Handle, Handle, Size, Pointer(Handle), ResultHandle)
+
+
+def _drm():
+    return {
+        "BoardCreate": (Pointer(a.Resources), U32, Pointer(a.Limits), ResultHandle),
+        "BoardOpen": (Handle, U32, U32, ResultHandle),
+        "BoardPublish": (Handle, Pointer(a.Sample)),
+        "BoardUnplug": (Handle,),
+        "BoardAudit": (Handle,),
+        "FileSnapshot": (Handle, Pointer(a.Snapshot)),
+        "FileEvents": (Handle, U64, Pointer(a.Events)),
+        "FileAcknowledge": (Handle, U64),
+        "FileConfigure": (Handle, U64, Size, Pointer(a.SliceSpec), Pointer(U64)),
+        "FileControl": (Handle, U64, U32, U32, Pointer(a.Slice)),
+        "FileHealth": (Handle, Pointer(a.Health)),
+        "FileRecover": (Handle, Pointer(a.Health), Pointer(a.Quarantine), Pointer(U64)),
+        "FileCleanup": (Handle, Pointer(a.Cleanup)),
+        "LeaseCreate": (Handle, Pointer(a.Placement), U32, ResultHandle),
+        "LeaseInfo": (Handle, Pointer(a.Context)),
+        "LeaseMemory": (Handle, Pointer(a.Memory)),
+        "LeaseMappings": (Handle, Pointer(a.Mappings)),
+        "LeaseStatistics": (Handle, Pointer(a.Statistics)),
+        "LeasePolicy": (Handle, Pointer(U32)),
+        "LeaseSetPolicy": (Handle, U32),
+        "LeaseFault": (Handle, Pointer(a.Fault)),
+        "LeaseResolve": (Handle, Pointer(a.Fault), U32),
+        "LeaseCancel": (Handle, Pointer(a.Fault)),
+        "LeaseOwns": (Handle, Handle, Pointer(U32)),
+        "Allocate": (Handle, Size, U32, ResultHandle),
+        "RegionSlice": (Handle, Size, Size, ResultHandle),
+        "RegionInfo": (Handle, Pointer(a.View)),
+        "RegionRelation": (Handle, Handle, Pointer(U32)),
+        "RegionMap": (Handle, U32, Pointer(a.Window), ResultHandle),
+        "RegionProtect": (Handle, U32),
+        "RegionSeal": (Handle,),
+        "RegionRead": Transfer,
+        "RegionInspect": Transfer,
+        "RegionWrite": Transfer,
+        "RegionFill": Transfer,
+        "RegionPrefetch": (Handle, U32),
+        "RegionDiscard": (Handle, U64),
+        "CacheEnable": (Handle, Pointer(a.ServicePolicy)),
+        "CachePolicy": (Handle, Pointer(a.ServicePolicy)),
+        "CacheInfo": (Handle, Pointer(a.Cache)),
+        "CacheStats": (Handle, Pointer(a.CacheStats)),
+        "CacheHistory": (Handle, U64, ResultHandle),
+        "HistoryGet": (Handle, Pointer(a.HistoryInfo)),
+        "HistoryAt": (Handle, Size, Pointer(a.ServiceRecord)),
+        "CacheService": (Handle, Pointer(a.Fault), U32, Pointer(a.Service)),
+        "CacheTrim": (Handle, Pointer(a.Pressure), Pointer(a.Trim)),
+        "CacheAdvise": (Handle, Handle, Pointer(a.Advice), U64),
+        "CacheEvict": (Handle, Handle, U64, Pointer(a.Eviction)),
+        "CacheFill": (Handle, *Transfer),
+        "SurveyCreate": (Handle, Size, Pointer(Handle), ResultHandle),
+        "SurveyTotals": (Handle, Pointer(a.Reclaim), Pointer(a.PageTotals)),
+        "SurveyAt": (Handle, Size, Pointer(a.Page)),
+        "SurveyLocate": (Handle, U64, U64, Pointer(Size)),
+        "SurveyCompare": (Handle, Handle, Pointer(a.PageChanges)),
+        "SurveyCandidates": (Handle, Pointer(a.Reclaim), U32, Pointer(Size), Size, Pointer(Size)),
+        "ProgramCreate": (Handle, Size, Pointer(a.Instruction), ResultHandle),
+        "ProgramCost": (Handle, Pointer(a.Cost)),
+        "ProgramRun": (Handle, Pointer(a.Budget), ResultHandle),
+        "ReportCheck": (Handle,),
+        "ReportGet": (Handle, Pointer(a.ReportInfo)),
+        "ReportLane": (Handle, Size, Pointer(a.Lane)),
+        "MoveCreate": (Pointer(a.Instruction), Pointer(a.PacketLimits), ResultHandle),
+        "MoveGet": (Handle, Pointer(a.MoveCost)),
+        "MovePacket": (Handle, Size, Pointer(a.Packet)),
+        "MoveBatches": (Handle, U32, U32, ResultHandle),
+        "BatchesCost": (Handle, Pointer(a.Cost)),
+        "BatchesSize": (Handle, Pointer(Size)),
+        "BatchesAt": (Handle, Size, ResultHandle),
+        "BatchesRun": (Handle, Pointer(a.Budget), ResultHandle),
+        "BatchCheck": (Handle,),
+        "BatchGet": (Handle, Pointer(a.BatchInfo)),
+        "BatchAt": (Handle, Size, ResultHandle),
+        "BridgeCreate": (Handle, Handle, ResultHandle),
+        "BatchesCompile": (Handle, Handle, Pointer(a.Budget), ResultHandle),
+        "CommandExecute": (Handle, Handle, Pointer(a.Budget), ResultHandle),
+        "CommandUpload": (Handle, Handle, Handle, U64, ResultHandle),
+        "CommandDownload": (Handle, Handle, Handle, U64, ResultHandle),
+        "CommandFill": (Handle, *Transfer, U32, ResultHandle),
+        "CommandPrefetch": (Handle, Handle, U32, ResultHandle),
+        "CommandDiscard": (Handle, Handle, U64, ResultHandle),
+        "CommandAdvise": (Handle, Handle, Pointer(a.Advice), U64, ResultHandle),
+        "CommandEvict": (Handle, Handle, U64, ResultHandle),
+        "CommandTrim": (Handle, Pointer(a.Pressure), ResultHandle),
+        "ImageCreate": (Handle, Size, Pointer(a.Binding), Pointer(a.ImageLimits), ResultHandle),
+        "ImageGet": (Handle, U32, Pointer(a.ImageInfo)),
+        "ImageViewAt": (Handle, Size, Pointer(a.ImageView)),
+        "ImageObjectAt": (Handle, Size, Pointer(a.ImageObject)),
+        "ImagePageAt": (Handle, Size, Size, Pointer(a.ImagePage)),
+        "ImageRead": (Handle, ct.c_char_p, Size, Data, Size),
+        "ImageEncode": Bytes,
+        "ImageDecode": (Data, Size, Pointer(a.ImageLimits), ResultHandle),
+        "DeltaCreate": (Handle, Handle, ResultHandle),
+        "DeltaGet": (Handle, Pointer(a.DeltaInfo)),
+        "DeltaEncode": Bytes,
+        "DeltaDecode": (Data, Size, Pointer(a.ImageLimits), ResultHandle),
+        "DeltaApply": (Handle, Handle, Pointer(a.ImageLimits), ResultHandle),
+        "ImageRestore": (Handle, Handle, Pointer(a.Placement), Pointer(a.RestoreOptions), ResultHandle),
+        "RestoredLease": (Handle, ResultHandle),
+        "RestoredRegion": (Handle, ct.c_char_p, ResultHandle),
+        "JournalCreate": (Pointer(a.Retention), ResultHandle),
+        "JournalAppend": (Handle, Handle, Pointer(U64), Pointer(a.Revision)),
+        "JournalApply": (Handle, Handle, U64, Pointer(a.Revision)),
+        "JournalCompact": (Handle, U64),
+        "JournalRead": (Handle, U64, ResultHandle),
+        "JournalLog": (Handle, ResultHandle),
+        "LogGet": (Handle, Pointer(a.LogInfo)),
+        "LogAt": (Handle, Size, Pointer(a.Revision)),
+        "JournalRecord": (Handle, U64, ResultHandle),
+        "RecordGet": (Handle, Pointer(a.Revision)),
+        "RecordEncode": Bytes,
+        "CommandCapture": (Handle, Handle, Size, Pointer(a.Binding), Pointer(U64), ResultHandle),
+    }
+
+
+def _host():
+    return {
+        "Retain": (Handle,),
+        "Release": (Handle,),
+        "ContextOptionsInit": (Pointer(a.ContextOptions),),
+        "ContextCreateHost": (Pointer(a.ContextOptions), ResultHandle),
+        "ContextId": (Handle, Pointer(U64)),
+        "ContextPoolStats": (Handle, Pointer(a.PoolStats)),
+        "ContextQueueStats": (Handle, Pointer(a.QueueStats)),
+        "ContextTrim": (Handle, Size, Pointer(Size)),
+        "ContextClose": (Handle,),
+        "ContextSynchronize": (Handle, U64, Pointer(a.Completion)),
+        "StreamCreate": (Handle, U32, ResultHandle),
+        "StreamSynchronize": (Handle, U64, Pointer(a.Completion)),
+        "StreamGetInfo": (Handle, Pointer(a.StreamInfo)),
+        "StreamQuery": (Handle, Pointer(a.Completion)),
+        "StreamWait": (Handle, Handle, ResultHandle),
+        "StreamRetire": (Handle, Handle, ResultHandle),
+        "StreamReset": (Handle,),
+        "StreamSubmit": After,
+        "BufferAllocate": (Handle, Size, ResultHandle),
+        "BufferSlice": (Handle, Size, Size, ResultHandle),
+        "BufferGetInfo": (Handle, Pointer(a.BufferInfo)),
+        "BufferContains": (Handle, Handle, Pointer(U32)),
+        "BufferOverlaps": (Handle, Handle, Pointer(U32)),
+        "CommandMarker": (ct.c_char_p, ResultHandle),
+        "CommandUpload": (Handle, Data, Size, ResultHandle),
+        "CommandFill": (Handle, Data, Size, ResultHandle),
+        "CommandCopy": (Handle, Handle, ResultHandle),
+        "CommandLabel": Bytes,
+        "CommandKind": Bytes,
+        "StreamUpload": (Handle, Handle, Data, Size, ResultHandle),
+        "StreamDownload": (Handle, Handle, ResultHandle),
+        "ReadbackTicket": (Handle, ResultHandle),
+        "ReadbackCopy": Bytes,
+        "EventCreate": (ResultHandle,),
+        "EventRecord": (Handle, Handle, Pointer(U64), ResultHandle),
+        "EventSnapshot": (Handle, Pointer(U64), ResultHandle),
+        "EventWait": (Handle, Handle, ResultHandle),
+        "TicketId": (Handle, Pointer(U64)),
+        "TicketQuery": (Handle, Pointer(a.Completion)),
+        "TicketWait": (Handle, U64, Pointer(a.Completion)),
+        "TicketCancel": (Handle, Pointer(U32)),
+        "TicketProfile": (Handle, Pointer(a.Profile)),
+        "TicketMessage": Bytes,
+        "GraphCreate": (ResultHandle,),
+        "GraphSize": (Handle, Pointer(Size)),
+        "GraphGetCommand": (Handle, Handle, ResultHandle),
+        "GraphAdd": After,
+        "GraphConnect": (Handle, Handle, Handle),
+        "GraphDisconnect": (Handle, Handle, Handle),
+        "NodeIndex": (Handle, Pointer(Size)),
+        "GraphInstantiate": (Handle, Pointer(a.GraphOptions), ResultHandle),
+        "GraphExecGeneration": (Handle, Pointer(U64)),
+        "GraphExecFork": (Handle, ResultHandle),
+        "GraphExecUpdate": (Handle, U64, Size, Pointer(a.Patch), Pointer(U64)),
+        "GraphExecPlan": (Handle, ResultHandle),
+        "GraphPlanStats": (Handle, Pointer(a.GraphStats)),
+        "GraphPlanDot": Bytes,
+        "GraphLaunch": After,
+        "GraphRunTicket": (Handle, Handle, ResultHandle),
+        "GraphRunCompletion": (Handle, ResultHandle),
+        "GraphRunGeneration": (Handle, Pointer(U64)),
+        "GraphRunCancel": (Handle, Pointer(Size)),
+    }
+
+
+def bind(library):
+    """Fail at load for missing exports or an incompatible version."""
+    def declare(name, result, arguments=()):
+        target = getattr(library, "aigpu" + name)
+        target.argtypes = arguments
+        target.restype = result
+        return target
+
+    if declare("ApiVersion", U32)() != 1 or declare("DrmApiVersion", U32)() != 1:
+        raise ImportError("incompatible host runtime or software DRM ABI")
+    declare("LastError", ct.c_char_p)
+    declare("DrmLastFailure", Pointer(a.Failure))
+    for name, args in _host().items():
+        declare(name, U32, args)
+    for name, args in _drm().items():
+        declare("Drm" + name, U32, args)
