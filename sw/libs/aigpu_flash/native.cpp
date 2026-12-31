@@ -26,6 +26,10 @@
 #include "../aigpu_dnn/optim/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_DELAYED
+#include "../aigpu_quant/delayed/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -505,6 +509,43 @@ extern "C" int32_t aigpu_opt_advance(const aigpu_opt_scaling* policy, uint32_t s
       return fail(AIGPU_FLASH_INVALID, "missing loss scale policy or state");
     }
     return finish("loss scale", opt_api::advance(*policy, skipped, *state));
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_DELAYED
+
+namespace q_api = aigpu::quant::delayed::native;
+
+extern "C" int32_t aigpu_q_requirements(const aigpu_q_shape* shape, aigpu_q_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected quantization shape and size destination");
+    }
+    return finish("quantization shape", q_api::requirements(*shape, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_q_host(const aigpu_q_shape* shape, const aigpu_q_arrays* arrays,
+                                uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing quantization shape or arrays");
+    }
+    return finish("host quantization", q_api::host(*shape, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_q_run(void* handle, const aigpu_q_shape* shape,
+                               const aigpu_q_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing quantization shape or arrays");
+      }
+      return finish("quantization", q_api::run(current.engine(), current.capacity(), *shape, *arrays));
+    });
   });
 }
 

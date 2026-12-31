@@ -1719,3 +1719,105 @@ tests exercise all 17 format and scaling combinations in both orders.
 The C17 tests verify loss-scale transitions and publication on late
 failure. The Python checks compare several successive updates against
 an independent reference including mixed algorithms and skipped steps.
+
+## Delayed scaling and dual-orientation quantization
+
+Use the C17 interface in [delayed/native.h](../../sw/libs/aigpu_quant/delayed/native.h)
+to encode a nonempty, contiguous FP32 matrix. First call
+`aigpu_q_requirements` to obtain plane sizes in bytes and admissible
+tensor scales. Use `aigpu_q_host` for explicit host execution or
+`aigpu_q_run` for the live Vortex session. Keep all supplied arrays
+disjoint and serialize calls that share history or a session.
+The input, all peer peaks, history and scale must be finite.
+
+Run from a configured RV64 build tree with `VORTEX_HOME` pointing to
+the source tree and the combined operators module selected.
+
+```sh
+make -C tests/libs/aigpu_operators delayed-host native
+cd tests/libs/aigpu_operators
+VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank LD_LIBRARY_PATH=../../../sw/runtime \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_delayed/test_native.py" \
+  ./libaigpu_flash_native.so ./kernel.vxbin
+```
+
+### Committed history
+
+Allocate one state record and a history vector of 1–4096 FP32 entries
+per tensor. Start both at zero for immediate calibration or set a
+positive initial scale. Keep the recipe fixed. Save the complete ring,
+step count and scale when checkpointing. Each successful call computes
+the maximum of the local absolute peak and up to 4096 optional peer
+peaks. The caller supplies any cross-rank observations. The new peak
+replaces the slot at the old step count modulo the history length.
+
+`CURRENT` chooses the scale from this peak before encoding. `FIXED`
+requires a positive supplied scale and zero margin. Both modes require
+interval one. Delayed modes use the current positive scale or calibrate
+from the current observation on a cold start. Every `interval` committed
+calls they choose a new scale from the updated ring.
+
+- `DELAYED_MAX` selects the highest retained observation.
+- `DELAYED_LAST` selects the most recent observation.
+- `DELAYED_RMS` computes the root mean square over filled slots. It
+  accumulates squares in physical ring order with FP64 compensation.
+
+A zero calibration reference preserves a positive scale or starts at
+one within bounds. Otherwise the target reconstruction multiplier is
+`reference * 2^margin / range`, rounded upward to FP32 or an optional
+power of two. Range uses the largest positive code value, multiplied
+by 448 for NVFP4. The permitted interval intersects the caller's
+bounds with limits for finite reconstruction. Signed integers reserve
+room for the extra negative code. In the summary, `used_scale`
+describes the returned bytes. `next_scale` is the committed state
+scale. Storing the latter with an older payload can change its values.
+
+### Layout and conversion
+
+The mandatory row encoding groups along columns. Request
+`AIGPU_Q_COLUMNS` to encode independently along rows from the same
+original values. Each physical line starts on a byte boundary.
+Both optional restored matrices have the original row-major shape.
+
+| Formats | Group width | Scale plane |
+| --- | ---: | --- |
+| E4M3FN, E5M2, FP16, BF16, INT8, INT4 | uniform | absent |
+| MX E4M3FN, E5M2, E3M2, E2M3, FP4 | 32 | E8M0 |
+| NVFP4 | 16 | positive E4M3FN |
+
+MX uses the difference of the base-two exponents of the
+tensor-normalized block peak and the largest positive code. The
+encoder limits the exponent to the representable range with a
+positive effective multiplier and finite reconstructed lanes. NVFP4
+uses the nearest positive E4M3FN factor to the tensor-normalized
+block peak divided by six. All-zero blocks use factor one. The
+effective multiplier is the FP32 product of tensor and block scales.
+
+The encoder divides in FP64 and rounds each payload lane to nearest
+with ties to even. It compares adjacent midpoints against the original
+quotient to correct ties introduced by narrowing to FP32. Each
+orientation reports clipping before rounding, nonzero inputs restored
+as zero, total restored zeros, saturated block scales, local input
+peak and maximum absolute reconstruction error.
+
+### Execution and evidence
+
+The typed operations in [delayed/runner.hpp](../../sw/libs/aigpu_quant/delayed/runner.hpp)
+scan tiles of 256 logical cells, reduce the resulting maxima and
+calibrate, then encode each requested orientation. The C17 launcher
+checks the returned decision against the live ring and validates
+the packed representations and optional reconstructions before
+publishing any outputs. A failed call leaves state and payloads
+unchanged. Direct C++ callers own immutable sources during all stages
+and must discard partial destinations after errors.
+
+`workspace_bytes` counts 24 bytes per scan tile, a 32-byte decision
+and four bytes per ring slot and peer peak. `device_bytes` also counts
+the FP32 input, requested reconstructions and all encoded planes. Host
+staging, loaded image and per-worker dispatch storage are separate.
+
+The host tests probe format midpoints, endpoint clipping, underflow,
+mixed pitches and both orientations. Independent Python checks cover
+all twelve recipes and multistep scale histories. The RV64 subset
+runs delayed E4M3FN with peers, current NVFP4 with both orientations
+and fixed MXFP4 through the shared module.
