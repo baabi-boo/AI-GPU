@@ -19,6 +19,8 @@ PACKED := $(BLAS)/packed
 PACK_TEST := $(TEST_ROOT)/aigpu_packed
 EMBED := $(DNN)/embedding
 EMB_TEST := $(TEST_ROOT)/aigpu_embedding
+QKV := $(DNN)/qkv
+QKV_TEST := $(TEST_ROOT)/aigpu_qkv
 ATTENTION := $(FLASH)/attention
 ATTN_TEST := $(TEST_ROOT)/aigpu_attention
 DELAYED := $(QUANT)/delayed
@@ -34,7 +36,7 @@ VX_SRCS := $(FLASH)/forward_device.cpp $(FLASH)/backward_device.cpp \
            $(DNN)/map_device.cpp $(MOE)/routing_device.cpp $(EXPERTS)/experts_device.cpp \
            $(DNN)/rows_device.cpp $(DNN)/classification_device.cpp $(BLAS)/linear_device.cpp \
            $(OBJECTIVES)/objective_device.cpp $(OPTIM)/optimizer_device.cpp $(DELAYED)/delayed_device.cpp \
-           $(PACKED)/packed_device.cpp $(EMBED)/embedding_device.cpp
+           $(PACKED)/packed_device.cpp $(EMBED)/embedding_device.cpp $(QKV)/qkv_device.cpp
 VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.hpp) \
            $(FLASH)/attention/broadcast.hpp \
            $(wildcard $(MOE)/*.hpp) $(addprefix $(EXPERTS)/,contract.hpp expand.hpp down.hpp \
@@ -44,11 +46,13 @@ VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.h
            $(addprefix $(OPTIM)/,native.h algorithm.hpp contract.hpp precision.hpp scan.hpp update.hpp) \
            $(addprefix $(DELAYED)/,native.h recipe.hpp history.hpp observe.hpp cast.hpp codec.hpp) \
            $(addprefix $(EMBED)/,native.h request.hpp index.hpp table.hpp gather.hpp gradient.hpp) \
-           $(FLASH)/native.h $(PACKED)/reduction.hpp
+           $(addprefix $(QKV)/,native.h geometry.hpp statistics.hpp storage.hpp position.hpp \
+             projection.hpp operations.hpp) \
+           $(FLASH)/native.h $(FLASH)/attention/native.h $(PACKED)/reduction.hpp
 HDRS := $(VX_HDRS) $(TEST_ROOT)/tensor_fixture.hpp $(TEST_ROOT)/check.hpp $(TEST_ROOT)/vx_fixture.hpp \
         $(wildcard $(BLAS)/*.hpp $(EXPERTS)/*.hpp $(OPERATORS)/*.hpp $(MOE)/training/*.hpp) \
         $(wildcard $(OBJECTIVES)/*.hpp $(BLAS)/ports/*.hpp $(ATTENTION)/*.hpp $(OPTIM)/*.hpp) \
-        $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp $(EMBED)/*.hpp)
+        $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp $(EMBED)/*.hpp $(QKV)/*.hpp)
 VX_CFLAGS += -std=c++17 -I$(LIB_ROOT)
 CXXFLAGS += -I$(LIB_ROOT) -I$(TEST_ROOT)
 KERNEL_LIB := vortex2
@@ -57,25 +61,27 @@ include ../../regression/common.mk
 
 NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTION)/launch.cpp \
-               $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp $(EMBED)/launch.cpp
+               $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp $(EMBED)/launch.cpp \
+               $(QKV)/launch.cpp
 NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
                   $(MOE)/training/native.h $(OPERATORS)/native.h $(OBJECTIVES)/native.h \
                   $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h $(PACKED)/native.h \
-                  $(EMBED)/native.h
+                  $(EMBED)/native.h $(QKV)/native.h
 NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE -DAIGPU_FLASH_ENABLE_OPERATORS \
                 -DAIGPU_FLASH_ENABLE_CE -DAIGPU_FLASH_ENABLE_ATTENTION -DAIGPU_FLASH_ENABLE_OPTIM \
-                -DAIGPU_FLASH_ENABLE_DELAYED -DAIGPU_FLASH_ENABLE_PACKED -DAIGPU_FLASH_ENABLE_EMBEDDING
+                -DAIGPU_FLASH_ENABLE_DELAYED -DAIGPU_FLASH_ENABLE_PACKED -DAIGPU_FLASH_ENABLE_EMBEDDING \
+                -DAIGPU_FLASH_ENABLE_QKV
 
 .PHONY: operators-host objectives-host attention-host optimizer-host delayed-host packed-host
-.PHONY: embedding-host native python-simx clean-operators
+.PHONY: embedding-host qkv-host native python-simx clean-operators
 all: $(NATIVE)
 
 # A newly listed translation unit can be older than an existing image.
 # Rebuild both entry tables when configure refreshes the source lists.
 vx_start.o $(NATIVE): Makefile
 
-operators-host: native-c objectives-host attention-host optimizer-host delayed-host packed-host embedding-host
+operators-host: native-c objectives-host attention-host optimizer-host delayed-host packed-host embedding-host qkv-host
 	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./native-c
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(SRC_DIR)/test_native.py ./$(NATIVE)
 
@@ -161,16 +167,33 @@ embedding-host: embedding-c embedding-plan
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./embedding-plan
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(EMB_TEST)/test_native.py ./$(NATIVE)
 
+qkv-c: $(QKV_TEST)/test_native.c $(NATIVE) $(NATIVE_HEADERS)
+	$(CC) -std=c17 -Wall -Wextra -Werror -pedantic -I$(LIB_ROOT) $< ./$(NATIVE) \
+	  -Wl,-rpath-link=$(RT_LIB_DIR) -lm -o $@
+
+qkv-plan: $(QKV_TEST)/test_plan.cpp $(NATIVE_SRCS) $(HDRS) $(NATIVE_HEADERS) \
+          $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
+	$(CXX) $(CXXFLAGS) $< $(COMMON) $(QKV)/launch.cpp $(LDFLAGS) -o $@
+
+qkv-host: qkv-c qkv-plan
+	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./qkv-c
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./qkv-plan
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(QKV_TEST)/test_native.py ./$(NATIVE)
+
 clean-host: clean-operators
 
 clean-operators:
 	rm -f native-c objective-c objective-math attention-c attention-plan optimizer-c optimizer-math \
-	  delayed-c delayed-math packed-c packed-plan embedding-c embedding-plan $(NATIVE)
+	  delayed-c delayed-math packed-c packed-plan embedding-c embedding-plan qkv-c qkv-plan $(NATIVE)
 
 native: $(NATIVE) kernel.vxbin
 
+include $(SRC_DIR)/cache.mk
+
+ifneq ($(OPERATOR_CACHE),1)
 $(NATIVE): $(NATIVE_SRCS) $(NATIVE_HEADERS) $(HDRS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
 	$(CXX) $(CXXFLAGS) $(NATIVE_FLAGS) -shared -Wl,--no-undefined $(NATIVE_SRCS) $(LDFLAGS) -o $@
+endif
 
 python-simx: native runtime-simx
 	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
@@ -187,3 +210,5 @@ python-simx: native runtime-simx
 	  python3 -B $(PACK_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
 	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
 	  python3 -B $(EMB_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
+	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
+	  python3 -B $(QKV_TEST)/test_native.py ./$(NATIVE) kernel.vxbin

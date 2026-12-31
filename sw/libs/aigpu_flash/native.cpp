@@ -38,6 +38,10 @@
 #include "../aigpu_dnn/embedding/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_QKV
+#include "../aigpu_dnn/qkv/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -627,6 +631,43 @@ extern "C" int32_t aigpu_emb_run(void* handle, const aigpu_emb_shape* shape,
         return fail(AIGPU_FLASH_INVALID, "missing embedding shape or arrays");
       }
       return finish("embedding", emb_api::run(current.engine(), current.capacity(), *shape, *arrays));
+    });
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_QKV
+
+namespace qkv_api = aigpu::dnn::qkv::native;
+
+extern "C" int32_t aigpu_qkv_requirements(const aigpu_qkv_shape* shape, aigpu_qkv_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected QKV shape and size destination");
+    }
+    return finish("QKV shape", qkv_api::requirements(*shape, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_qkv_host(const aigpu_qkv_shape* shape, const aigpu_qkv_arrays* arrays,
+                                  uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing QKV shape or arrays");
+    }
+    return finish("host QKV", qkv_api::host(*shape, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_qkv_run(void* handle, const aigpu_qkv_shape* shape,
+                                 const aigpu_qkv_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing QKV shape or arrays");
+      }
+      return finish("QKV", qkv_api::run(current.engine(), current.capacity(), *shape, *arrays));
     });
   });
 }

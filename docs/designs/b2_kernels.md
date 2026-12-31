@@ -2038,3 +2038,109 @@ The typed C++ operations accept pitched inputs and designated output
 formats. Validate a hand-built `Index` with `Cursor::validate` before
 launch. Keep routing buffers and borrowed descriptors live and
 immutable through every dependent operation.
+
+## Packed QKV, normalization and learned rotary tables
+
+The [QKV C17 interface](../../sw/libs/aigpu_dnn/qkv/native.h)
+splits a projected transformer row and computes optional derivatives.
+Use `aigpu_qkv_requirements` to size the arrays. Choose either
+`aigpu_qkv_host` for explicit CPU execution or `aigpu_qkv_run` with
+an open native session. The device path uses the combined operator
+image and four RV64 entry points. All functions are synchronous.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators qkv-host native
+```
+
+### Layout and arithmetic
+
+The activation has shape `[B,T,C]`. Each row holds H query heads of
+width D, K key heads of width D and K value heads of width V.
+All dimensions are positive. H must be divisible by K and
+`C = H*D + K*(D+V)`. The default packed order concatenates Q, K and
+V. The grouped order concatenates K groups, each holding H/K query
+heads followed by a key and a value. The output order is independent.
+Select head-major `[B,H,T,D]` or token-major `[B,T,H,D]` for Q, with
+K heads for keys and values and V channels for values.
+
+Each packed element combines the input, optional scaled residual
+and optional channel bias. Compensated FP64 addition precedes one
+round to FP32. V receives the combined values directly. Q and K
+use independent per-token, per-head statistics. RMS divides by
+`sqrt(mean(x²) + epsilon)`. Layer normalization centers each head
+before RMS. Set epsilon positive for these two modes, zero for the
+linear mode. An optional gain and bias then apply independently to
+Q and K. Each parameter has D features shared across heads, or one
+vector per head when `AIGPU_QKV_PER_HEAD` is set. Unit-offset mode
+adds one to supplied gains. Missing gains always act as one.
+
+The final Q and K operation applies rotary coefficients to a contiguous
+feature interval. The table is `[positions, rotary_features/2, 2]`
+in cosine, sine order. Its first row corresponds to `first_position`.
+Explicit unsigned position IDs can repeat within and across batches.
+The implicit position is `first_position + t`. Interleaved pairs
+rotate adjacent coordinates. Split-half pairs combine corresponding
+coordinates from the two halves of the interval. Coefficients can
+be learned and need not have unit norm. A disabled token ignores its
+position, emits zero outputs and contributes zero to every derivative.
+
+### Derivatives and memory
+
+The reverse operation consumes all three upstream tensors in output
+order. It uses the transpose of each applied rotation. For one
+normalized head with centered activation z, upstream g and width D,
+the input gradient before the residual split is
+
+```text
+inverse * (g - z * dot(z,g) / (dot(z,z) + D*epsilon))
+```
+
+Layer normalization also centers g. The implementation computes
+direct and pivot-relative forms, using the larger-magnitude
+activation coordinate as a pivot. This retains the regularization
+term when g is parallel to z. A separate reduction per packed
+channel sums the same FP64 gradients for the bias. Affine parameters
+sum in token then head order. An optional index groups enabled tokens
+by position and preserves token order within each group. This permits
+one task per rotary coefficient pair without atomics. Unused table
+rows have zero derivative.
+
+Supply contiguous finite FP32 arrays and leave every unused pointer
+null. Position IDs use uint32 and the activation mask uses uint8
+values zero or one. The flattened token count must fit uint32.
+Writable arrays must be disjoint from one another and from every
+input. Forward outputs and requested derivatives publish together
+after validation and successful execution.
+
+| Size field | Contents |
+| --- | --- |
+| `workspace_bytes` | Optional 64-byte normalization and 56-byte pullback records per Q/K head per token, plus the position index for rotary gradients |
+| `staging_bytes` | Contiguous FP32 outputs and requested gradients |
+| `planning_bytes` | Host workspace plus a typed copy of the rotary table |
+| `device_bytes` | Workspace, staging and all input arrays |
+
+These counts exclude container overhead, allocation rounding, native
+session state, the image and per-launch arguments. The C++ operations
+borrow arrays. Build and validate a `PositionIndex` before running
+a direct rotary reduction, and preserve the tape and immutable inputs
+through the dependent launches.
+
+### Incremental operator builds
+
+For iterative work in a configured tree, the combined operator target
+accepts `OPERATOR_CACHE=1`. The normal build remains available. Keep
+the option consistent when repeating builds in one directory.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators OPERATOR_CACHE=1 qkv-host native
+```
+
+Separate translation units keep compiler-produced header dependencies
+and stamps for the compiler command, target, reported version and flags.
+The startup and final link still use the common kernel rules. Changing
+the enabled operator list rebuilds the entry tables. Switching layouts
+rebuilds the startup object and native library. After replacing a
+compiler with another binary reporting the same version and path,
+use `clean-operator-cache` before rebuilding. This target removes
+cached objects for the selected configuration. The operator tests and
+device session do not read the cache at run time.
