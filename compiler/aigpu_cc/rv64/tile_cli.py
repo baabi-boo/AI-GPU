@@ -9,6 +9,7 @@ import re
 import sys
 
 from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
+from ..flash import Policy as FlashPolicy
 from ..ir import InvalidIR
 from ..ir.codec import encode_json
 from ..reference import evaluate, evaluate_node
@@ -28,6 +29,12 @@ def add_policy(parser):
     group.add_argument("--shared", action="store_true", help="lower live products to cooperative CTA loops")
     group.add_argument("--wmma", action="store_true", help="use dense eight-lane Vortex WMMA")
     group.add_argument("--wgmma", action="store_true", help="use Vortex WGMMA and local descriptors")
+    group.add_argument("--flash", action="store_true", help="stream grouped-query attention in LMEM")
+    group.add_argument("--kv-tile", type=int, action=_Once, help="keys per streamed attention panel")
+    group.add_argument("--value-registers", type=int, action=_Once, help="output channels per lane")
+    group.add_argument("--query-heads", type=int, action=_Once, help="parallel query heads per CTA")
+    group.add_argument("--no-flash-fusion", action="store_true",
+                       help="only lower explicit attention operations")
     group.add_argument("--acc-registers", type=int, choices=(8, 16, 32), action=_Once,
                        help="WGMMA accumulator FPRs per lane")
     group.add_argument("--a-source", choices=[s.value for s in Source], action=_Once,
@@ -37,7 +44,7 @@ def add_policy(parser):
     group.add_argument("--fixed-fprs", type=int, action=_Once, help="maximum FPRs bound at WGMMA")
     group.add_argument("--mx", action="store_true", help="use TFR WMMA with two metadata loads per dot_scaled")
     group.add_argument("--warp-shape", action=_Once, metavar="WYxWX", help="CTA dimensions in WMMA warps")
-    group.add_argument("--producer-warps", type=int, action=_Once, help="additional WMMA local pack warps")
+    group.add_argument("--producer-warps", type=int, action=_Once, help="dedicated panel copy warps")
     group.add_argument("--staging", action=_Once, choices=[s.value for s in Staging],
                        help="WMMA operands to pack in CTA-local storage")
     group.add_argument("--tile", action=_Once, metavar="WYxWXxRYxRXxK",
@@ -46,19 +53,22 @@ def add_policy(parser):
     group.add_argument("--group-rows", type=int, action=_Once, help="rows per group for grouped traversal")
     group.add_argument("--layout-policy", choices=[p.value for p in Policy], action=_Once)
     group.add_argument("--slots", type=int, choices=(1, 2, 3, 4), action=_Once,
-                       help="panel ring slots (3 and 4 require WGMMA)")
+                       help="panel ring slots (up to 3 for attention and 4 for WGMMA)")
     group.add_argument("--shared-limit", type=int, action=_Once, help="maximum CTA-local bytes")
     group.add_argument("--min-resident", type=int, action=_Once, help="minimum CTA resource bound per core")
     group.add_argument("--shortlist", type=int, action=_Once, help="maximum layouts to cost in detail")
 
 
 def policy_options(args) -> dict:
-    if sum((args.shared, args.wmma, args.mx, args.wgmma)) > 1:
-        raise InvalidIR("select one of --shared, --wmma, --mx or --wgmma")
+    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash)) > 1:
+        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma or --flash")
+    attention = {"keys": args.kv_tile, "registers": args.value_registers, "heads": args.query_heads}
+    if not args.flash and (args.no_flash_fusion or any(x is not None for x in attention.values())):
+        raise InvalidIR("attention options require --flash")
     if not args.wmma and not args.mx and any(x is not None for x in (args.warp_shape, args.staging)):
         raise InvalidIR("warp shape and staging require --wmma or --mx")
-    if args.producer_warps is not None and not (args.wmma or args.mx or args.wgmma):
-        raise InvalidIR("producer warps require --wmma, --mx or --wgmma")
+    if args.producer_warps is not None and not (args.wmma or args.mx or args.wgmma or args.flash):
+        raise InvalidIR("producer warps require --wmma, --mx, --wgmma or --flash")
     group = {
         "left": args.a_source,
         "right": args.b_layout,
@@ -79,7 +89,7 @@ def policy_options(args) -> dict:
     if args.layout_policy is not None:
         options["layout"] = Policy(args.layout_policy)
     launch = {}
-    if args.wmma or args.mx or args.wgmma:
+    if args.wmma or args.mx or args.wgmma or args.flash:
         if args.producer_warps is not None:
             options["producers"] = args.producer_warps
         if args.tile is not None or args.shortlist is not None or args.layout_policy is not None:
@@ -87,6 +97,8 @@ def policy_options(args) -> dict:
         if args.wgmma:
             options.update({k: v for k, v in group.items() if v is not None})
             return {"wgmma": GroupPolicy(**options)}
+        if args.flash:
+            return {"flash": FlashPolicy(**attention, fusion=not args.no_flash_fusion, **options)}
         if args.warp_shape is not None:
             if not re.fullmatch("[0-9]{1,2}x[0-9]{1,2}", args.warp_shape):
                 raise InvalidIR("expected --warp-shape WYxWX")
@@ -111,7 +123,7 @@ def policy_options(args) -> dict:
     if args.shared or getattr(args, "cooperative_default", False):
         launch["tiling"] = TilePolicy(**options)
     elif options:
-        raise InvalidIR("cooperative matrix options require --shared, --wmma or --mx")
+        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma or --flash")
     return launch
 
 

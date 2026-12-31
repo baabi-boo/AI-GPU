@@ -11,6 +11,7 @@ from aigpu_cc import DType
 from aigpu_cc.ir.infer import FLOAT_UNARY, PREDICATES
 
 from . import language
+from .attention import Attention
 from .blocks import Blocks
 from .contracts import LanguageError, Site, flag, integral, positive, require
 from .emitter import Emitter, Value, kind_of, shape_of
@@ -124,10 +125,11 @@ _STATIC = {
 _MICROSCALE = frozenset({
     "dot_scaled", "block_scale", "block_quantize", "block_dequantize", "block_pack",
 })
+_ATTENTION = frozenset({"attention", "attention_mask", "alibi", "rope"})
 INTRINSICS = frozenset({
     *_UNARIES, *_REDUCE, *_BINARY, *_ATOMICS, *_BLOCKS, *_INTRINSIC_METHODS, *_STATIC,
     "program_id", "num_programs", "load", "store", "where", "dot", "clamp",
-    "cast", "trans", "permute", "multiply_add", *_MICROSCALE,
+    "cast", "trans", "permute", "multiply_add", *_MICROSCALE, *_ATTENTION,
 })
 
 
@@ -138,6 +140,7 @@ class Primitives:
         self.memory = Memory(emit, self.idx)
         self.ops = Operators(emit, self.idx)
         self.microscale = Microscale(emit)
+        self.attention = Attention(emit, self.idx)
         self.blocks = Blocks(emit, self.idx)
         self.builtins = {
             **_BUILTINS, "min": partial(self.ops.binary, "minimum"),
@@ -167,6 +170,8 @@ class Primitives:
             self.functions[name] = getattr(self.blocks, name)
         for name in _MICROSCALE:
             self.functions[name] = getattr(self.microscale, name)
+        for name in _ATTENTION:
+            self.functions[name] = getattr(self.attention, name)
 
     def resolve(self, site: Site, name: str):
         if name in ("load", "store"):

@@ -47,6 +47,9 @@ class Image:
         groups = sum(dict(item.mix).get("wgmma", 0) for item in module.inventories)
         if groups:
             sites["wgmma"] = groups
+        shuffles = sum(len(item.butterfly_sites) for item in module.inventories)
+        if shuffles:
+            sites["butterfly"] = shuffles
         loads = sum(len(item.scale_sites) for item in module.inventories)
         if loads:
             sites["scale_load"] = loads

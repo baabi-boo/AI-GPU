@@ -128,6 +128,8 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
                 raise InvalidIR(f"{stage.symbol}: unknown device fault {number}") from exc
             if code == Fault.INVALID_PACKING and stage.operation.kind not in ("block_dequantize", "dot_scaled"):
                 raise InvalidIR(f"{stage.symbol}: unexpected packed operand fault")
+            if stage.flash is not None:
+                raise InvalidIR(f"{stage.symbol}: online attention cannot report a scalar conversion fault")
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)

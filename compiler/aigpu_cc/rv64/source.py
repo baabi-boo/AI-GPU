@@ -9,6 +9,7 @@ from ..ir.shape import MOVEMENT, REDUCTIONS
 from .dxa_emit import PREAMBLE as DXA_PREAMBLE, emit as emit_dxa
 from .elementwise import elementwise, generator, quantized
 from .emit import Kernel
+from .flash import emit as emit_attention
 from .layers import layer
 from .lowp import packed
 from .movement import movement
@@ -56,6 +57,8 @@ def emit_source(plan: Plan) -> bytes:
         kernel = Kernel(plan, stage)
         if stage.dxa is not None:
             emit_dxa(kernel)
+        elif stage.flash is not None:
+            emit_attention(kernel)
         elif stage.mx is not None:
             emit_mx(kernel)
         elif stage.wgmma is not None:

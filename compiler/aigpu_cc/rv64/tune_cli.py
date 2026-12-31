@@ -36,6 +36,7 @@ def _design(args) -> Design:
         ("ring_sizes", "slots"), ("traversals", "tile_order"),
         ("acc_counts", "acc_registers"), ("a_sources", "a_source"),
         ("b_layouts", "b_layout"),
+        ("kv_tiles", "kv_tile"), ("value_counts", "value_registers"), ("head_counts", "query_heads"),
     )
     for axis, option in selections:
         if getattr(args, axis) is not None and getattr(args, option) is not None:
@@ -45,11 +46,14 @@ def _design(args) -> Design:
     seed = copy(args)
     if args.widths is not None:
         seed.block = args.widths[0]
+    if args.producer_counts is not None:
+        seed.producer_warps = args.producer_counts[0]
     options = args.make_options(seed)
     orders = None if args.traversals is None else tuple(map(_traversal, args.traversals))
     variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes,
                      orders=orders, staging=args.staging_modes, producers=args.producer_counts,
-                     accumulators=args.acc_counts, a_sources=args.a_sources, b_layouts=args.b_layouts)
+                     accumulators=args.acc_counts, a_sources=args.a_sources, b_layouts=args.b_layouts,
+                     key_tiles=args.kv_tiles, value_registers=args.value_counts, head_counts=args.head_counts)
     budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
     accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
     reference = Limits(max_elements=args.reference_elements, max_work=args.reference_work,
@@ -91,6 +95,9 @@ def _axes(parser):
                       help="WGMMA A sources")
     axes.add_argument("--b-layouts", nargs="+", action=_Once, choices=("block", "linear"),
                       help="WGMMA B descriptor layouts")
+    axes.add_argument("--kv-tiles", nargs="+", type=int, action=_Once, help="attention panel sizes")
+    axes.add_argument("--value-counts", nargs="+", type=int, action=_Once, help="value registers per lane")
+    axes.add_argument("--head-counts", nargs="+", type=int, action=_Once, help="query heads per CTA")
     axes.add_argument("--compile-count", type=int, default=Budget().compile_count,
                       help="maximum selected native variants, including cache hits")
     axes.add_argument("--repetitions", type=int, default=Budget().repetitions)

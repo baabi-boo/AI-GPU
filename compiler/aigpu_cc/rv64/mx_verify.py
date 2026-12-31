@@ -8,6 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
+from .. import flash
 from ..ir import Graph, InvalidIR, Tensor
 from ..ir.types import integer
 from ..mx import Receipt, replay
@@ -56,6 +57,22 @@ class MatrixReplay:
 
 
 @dataclass(frozen=True, slots=True)
+class AttentionReplay:
+    stage: int
+    name: str
+    result_sha256: str
+    receipt: flash.Receipt
+    observation: flash.Observation | None
+
+    def describe(self):
+        return {
+            "stage": self.stage, "node": self.name, "replay_sha256": self.result_sha256,
+            "receipt": self.receipt.describe(),
+            "observation": self.observation.describe() if self.observation else None,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduleReplay:
     """A bounded execution of a scheduled graph or its requested input slice."""
 
@@ -63,6 +80,7 @@ class ScheduleReplay:
     matrices: tuple[MatrixReplay, ...]
     ordinary_nodes: int
     plan_sha256: str
+    attention: tuple[AttentionReplay, ...] = ()
 
     @property
     def issued(self):
@@ -82,8 +100,11 @@ class ScheduleReplay:
 
     def describe(self):
         dense = sum(item.stored for item in self.matrices if item.group)
+        label = "scheduled-tfr-replay" if dense else "scheduled-mx-tfr-replay"
+        if self.attention:
+            label = "scheduled-attention-tfr-replay" if self.matrices else "scheduled-attention-replay"
         return {
-            "reference": "scheduled-tfr-replay" if dense else "scheduled-mx-tfr-replay",
+            "reference": label,
             "plan_sha256": self.plan_sha256,
             "other_operators": "cpu-tensor-ir",
             "ordinary_nodes": self.ordinary_nodes,
@@ -91,30 +112,67 @@ class ScheduleReplay:
             "mx_elements": self.stored-dense,
             **({"wgmma_elements": dense} if dense else {}),
             "stages": [item.describe() for item in self.matrices],
+            **({"attention": [item.describe() for item in self.attention]} if self.attention else {}),
             "output_sha256": {name: value.digest() for name, value in self.outputs.items()},
         }
 
 
-def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits):
+def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits,
+           online_limits: flash.ReplayLimits | None):
     if type(limits) is not Limits or type(replay_limits) is not ReplayLimits:
         raise InvalidIR("expected CPU and TFR replay limits")
-    limits.check(graph)
+    attention = {}
+    if online_limits is None:
+        limits.check(graph)
+    else:
+        if type(online_limits) is not flash.ReplayLimits:
+            raise InvalidIR("expected attention replay limits")
+        attention = {s.operation.name: s for s in plan.stages
+                     if s.flash is not None and s.operation.name in graph.values}
+        # Online stages do not materialize the score matrix. Bound their
+        # padded arithmetic and result buffers separately. Other stages,
+        # including TFR products, retain ordinary TensorIR admission.
+        work = elements = ordinary = 0
+        for name in graph.outputs:
+            if graph.types[name].numel > limits.max_elements:
+                raise InvalidIR(f"{name}: output exceeds the per-value reference limit")
+        for node in graph.nodes:
+            types = tuple(graph.types[s] for s in node.inputs)
+            if node.name in attention:
+                if any(spec.numel > limits.max_elements for spec in (*types, node.type)):
+                    raise InvalidIR(f"{node.name}: tensor exceeds the per-value reference limit")
+                work += attention[node.name].work
+                elements += node.type.numel
+            else:
+                ordinary += limits.check_node(node, types)
+                if ordinary > limits.max_work:
+                    raise InvalidIR(f"{node.name}: exceeds reference work limit")
+        online_limits.check(work, elements)
     stages = {s.operation.name: s for s in plan.stages
               if (s.mx or s.wgmma) and s.operation.name in graph.values}
     instructions = sum(stage.mx.grid.issued if stage.mx else stage.wgmma.grid.issues
                        for stage in stages.values())
     outputs = sum(stage.operation.type.numel for stage in stages.values())
     replay_limits.check(instructions, outputs)
-    return stages
+    return {**stages, **attention}
 
 
 def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
-             limits: Limits, replay_limits: ReplayLimits):
-    stages = _admit(plan, graph, limits, replay_limits)
+             limits: Limits, replay_limits: ReplayLimits, *,
+             online_limits: flash.ReplayLimits | None = None,
+             watch: tuple[str, flash.Watch] | None = None):
+    stages = _admit(plan, graph, limits, replay_limits, online_limits)
+    if watch is not None:
+        if (type(watch) is not tuple or len(watch) != 2 or type(watch[0]) is not str
+                or type(watch[1]) is not flash.Watch or watch[0] not in stages
+                or stages[watch[0]].flash is None):
+            raise InvalidIR("attention watch must name a scheduled attention stage")
+        watch[1].check(stages[watch[0]].flash)
     values = graph.bindings(inputs)
     keep = set(graph.outputs)
     remaining = {key: len(consumers) for key, consumers in graph.uses.items()}
     matrices = []
+    attention = []
     ordinary = 0
     for node in graph.nodes:
         stage = stages.get(node.name)
@@ -123,13 +181,18 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
                 raise InvalidIR(f"{node.name}: missing MX schedule for scaled dot")
             if node.kind == "matmul" and plan.options.wgmma:
                 raise InvalidIR(f"{node.name}: missing WGMMA schedule for dense product")
+            if online_limits and node.kind == "attention":
+                raise InvalidIR(f"{node.name}: missing online attention schedule")
             result = evaluate_node(node, tuple(values[name] for name in node.inputs), limits=limits)
             ordinary += 1
         else:
             if stage.operation != node:
                 raise InvalidIR(f"{node.name}: inconsistent scheduled TFR operation")
             operands = {name: values[name] for name in node.inputs}
-            if stage.mx is not None:
+            if stage.flash is not None:
+                capture = watch[1] if watch and watch[0] == node.name else None
+                evaluation = flash.replay(stage.flash, operands, limits=online_limits, watch=capture)
+            elif stage.mx is not None:
                 evaluation = replay(stage.mx, operands, limits=replay_limits)
                 encoding = stage.mx.instruction.format.value
                 traffic = evaluation.receipt
@@ -139,9 +202,14 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
                 traffic = evaluation.traffic
             del operands
             result = evaluation.output
-            matrices.append(MatrixReplay(
-                stage.ordinal, node.name, node.inputs, encoding, result.digest(), traffic,
-            ))
+            if stage.flash is not None:
+                attention.append(AttentionReplay(
+                    stage.ordinal, node.name, result.digest(), evaluation.receipt, evaluation.observation,
+                ))
+            else:
+                matrices.append(MatrixReplay(
+                    stage.ordinal, node.name, node.inputs, encoding, result.digest(), traffic,
+                ))
             del evaluation
         values[node.name] = result
         for key in node.inputs:
@@ -149,7 +217,7 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
             if key not in keep and not remaining[key]:
                 del values[key]
     table = MappingProxyType({name: values[name] for name in graph.outputs})
-    return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest())
+    return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest(), tuple(attention))
 
 
 def _check(plan: Plan):
@@ -215,8 +283,15 @@ def compare_tfr(plan: Plan, reference: ScheduleReplay, outputs: Mapping[str, Ten
                 tolerance: Tolerance = Tolerance()) -> tuple[Comparison, ...]:
     """Compare every scheduled output to the bounded replay, byte-exact by default."""
     _check_tfr(plan)
+    if type(reference) is ScheduleReplay and reference.attention:
+        raise InvalidIR("use compare_flash for a replay including online attention")
+    return _compare_schedule(plan, reference, outputs, tolerance)
+
+
+def _compare_schedule(plan: Plan, reference: ScheduleReplay, outputs: Mapping[str, Tensor],
+                      tolerance: Tolerance):
     if type(reference) is not ScheduleReplay:
-        raise InvalidIR("expected a complete TFR schedule replay")
+        raise InvalidIR("expected a complete schedule replay")
     if reference.plan_sha256 != plan.digest():
         raise InvalidIR("TFR replay belongs to a different RV64 plan")
     stages = [stage for stage in plan.stages if stage.mx or stage.wgmma]

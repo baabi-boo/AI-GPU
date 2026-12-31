@@ -19,6 +19,9 @@ from .artifact import Module, compile_native
 from .build import Environment
 from .cache import Cache, CacheMiss
 from .compare import Mismatch, Tolerance
+from .flash_cli import add_diagnostics as add_flash, add_limits as add_flash_limits
+from .flash_cli import assembly as flash_listing, limits as flash_limits
+from .flash_verify import verify_flash_run
 from .mx_cli import add_diagnostics as add_mx, add_limits as mx_limits, assembly as mx_listing
 from .mx_verify import verify_mx_run, verify_tfr_run
 from .plan import MAX_ARENA, PROFILE, TARGET, Mode, Options, lower
@@ -46,6 +49,8 @@ def _summary(module: Module) -> dict:
         "mode": plan.options.mode.value,
         "stages": len(plan.stages),
         "cooperative_products": sum(s.tile is not None for s in plan.stages),
+        "online_attention": sum(s.flash is not None for s in plan.stages),
+        "butterfly_instruction_sites": sum(len(i.butterfly_sites) for i in module.inventories),
         "wmma_products": sum(s.wmma is not None for s in plan.stages),
         "wgmma_products": sum(s.wgmma is not None for s in plan.stages),
         "mx_products": sum(s.mx is not None for s in plan.stages),
@@ -132,6 +137,8 @@ def _inspect(args):
         print(mx_listing(module.plan))
     elif args.format == "wgmma-ir":
         print(group_listing(module.plan))
+    elif args.format == "flash-ir":
+        print(flash_listing(module.plan))
     else:
         _print([entry.describe() for entry in module.inventories])
 
@@ -167,7 +174,7 @@ def _replay(args):
         _print(profile.trace() if args.trace else profile.describe())
         return
     limits = Limits(max_elements=args.max_elements, max_work=args.max_work,
-                    max_attention_scores=args.max_attention_scores)
+                    max_attention_scores=getattr(args, "max_attention_scores", Limits().max_attention_scores))
     if args.command == "verify-mx":
         replay_limits = ReplayLimits(args.matrix_limit, args.output_limit)
         verified = verify_mx_run(module, inputs, args.run, expected_sha256=args.run_sha256,
@@ -175,6 +182,13 @@ def _replay(args):
         _print(verified.describe())
         return
     tolerance = Tolerance(rtol=args.rtol, atol=args.atol, equal_nan=args.equal_nan)
+    if args.command == "verify-flash":
+        matrices = ReplayLimits(args.matrix_limit, args.output_limit)
+        verified = verify_flash_run(module, inputs, args.run, expected_sha256=args.run_sha256,
+                                    limits=limits, online_limits=flash_limits(args),
+                                    matrix_limits=matrices, tolerance=tolerance)
+        _print(verified.describe())
+        return
     if args.command == "verify-tfr":
         replay_limits = ReplayLimits(args.matrix_limit, args.output_limit)
         verified = verify_tfr_run(module, inputs, args.run, expected_sha256=args.run_sha256,
@@ -248,6 +262,8 @@ def parser() -> argparse.ArgumentParser:
     add_mx(scaled, _source, _options)
     group = command("wgmma", None, "inspect descriptor-driven WGMMA products")
     add_group(group, _source, _options)
+    online = command("flash", None, "inspect grouped-query online attention")
+    add_flash(online, _source, _options)
     add_tuning(command, _source, _options, _build, _output)
     emit = command("emit", _emit, "emit a Vortex C++ translation unit")
     _source(emit)
@@ -261,7 +277,7 @@ def parser() -> argparse.ArgumentParser:
     inspect = command("inspect", _inspect, "validate and display a module")
     _module(inspect)
     inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
-                                              "tile-ir", "simt-ir", "mx-ir", "wgmma-ir"),
+                                              "tile-ir", "simt-ir", "mx-ir", "wgmma-ir", "flash-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)
@@ -273,6 +289,7 @@ def parser() -> argparse.ArgumentParser:
         ("verify", "check protocol records and compare with independent CPU evaluation"),
         ("verify-mx", "check a run and compare exact outputs with a scheduled TFR replay"),
         ("verify-tfr", "compare a run with replayed dense WGMMA and scaled MX stages"),
+        ("verify-flash", "compare a run with online attention and TFR projection replay"),
         ("export", "verify and export checked output tensors to safetensors"),
         ("profile", "correlate submission events with counters and static inventory"),
     ):
@@ -284,7 +301,7 @@ def parser() -> argparse.ArgumentParser:
         if name == "profile":
             replay.add_argument("--trace", action="store_true", help="Chrome trace on the host clock")
             continue
-        if name in ("verify-mx", "verify-tfr"):
+        if name in ("verify-mx", "verify-tfr", "verify-flash"):
             mx_limits(replay)
         if name != "verify-mx":
             replay.add_argument("--rtol", type=float, default=0)
@@ -292,7 +309,10 @@ def parser() -> argparse.ArgumentParser:
             replay.add_argument("--equal-nan", action="store_true")
         replay.add_argument("--max-elements", type=int, default=Limits().max_elements)
         replay.add_argument("--max-work", type=int, default=Limits().max_work)
-        replay.add_argument("--max-attention-scores", type=int, default=Limits().max_attention_scores)
+        if name == "verify-flash":
+            add_flash_limits(replay)
+        else:
+            replay.add_argument("--max-attention-scores", type=int, default=Limits().max_attention_scores)
         if name == "export":
             _output(replay)
             replay.add_argument("--shard-bytes", type=int, default=2 << 30)

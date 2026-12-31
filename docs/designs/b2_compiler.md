@@ -1780,3 +1780,157 @@ python3 "$SRC/tests/compiler/test_mx_oracle.py"
 python3 "$SRC/tests/compiler/test_wgmma_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_wgmma_schedule_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Online grouped-query attention
+
+Use `--flash` to assign a score row to each eight-lane reader warp.
+This opt-in schedule requires a live attention stage. It accepts FP16,
+BF16 and FP32 operands in row or column layout, query widths up to 256
+and arbitrary positive value widths within the compiler's work and
+arena limits. A CTA visits heads belonging to one KV group. The key
+panel and a strip of values occupy a swizzled LMEM ring with one to
+three slots. Dedicated producers are optional. A wide value result
+needs several channel passes, each with its own score reductions.
+Every key is visited, including those outside the structural window.
+Masking changes its weight, without skipping the key or value loads.
+
+The CPU planner checks the number of writer and reader warps, panel
+padding, scratch, residency, barriers, active row passes and padded
+work. One slot requires separate publish and retire barriers. With
+more slots the CTA prefills part of the ring and publishes subsequent
+copies at retirement. The last partial query block and partial head
+group still run all CTA barriers. There is no materialized score matrix
+in this native operation. A caller-supplied dense mask may itself have
+the size of a score matrix.
+
+### Try the schedule
+
+In a new directory, with the same `PYTHONPATH` as above, create
+a grouped-query graph with an explicit predicate and a suffix-aligned
+causal window. Search, assembly and CPU replay do not require a device.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor
+from aigpu_cc.ir import dumps
+
+rng = np.random.default_rng(818)
+b = Builder("context")
+q = b.input("q", (1, 4, 3, 9))
+k = b.input("k", (1, 2, 6, 9))
+v = b.input("v", (1, 2, 6, 10))
+m = b.input("mask", (3, 6), "bool")
+out = b.op("attention", q, k, v, m, name="out", causal=True)
+graph = b.finish(out)
+Path("context.json").write_bytes(dumps(graph))
+Path("feeds").mkdir()
+for arg in graph.inputs:
+    data = rng.standard_normal(arg.type.shape)
+    t = Tensor.from_array(data > 0 if arg.name == "mask" else data, arg.type)
+    Path("feeds", arg.name+".bin").write_bytes(t.data)
+PY
+python3 -m aigpu_cc.rv64 flash search context.json --limit 2
+python3 -m aigpu_cc.rv64 flash ir context.json --block 24 --kv-tile 2 \
+  --query-heads 2 --value-registers 1 --producer-warps 1 --slots 3
+python3 -m aigpu_cc.rv64 flash watch context.json --inputs feeds \
+  --point 0,2,1,7 --first 3 --count 3
+python3 -m aigpu_cc.rv64 flash sensitivity context.json --inputs feeds \
+  --point 0,2,1,7 --top 2
+python3 -m aigpu_cc.rv64 flash replay context.json --inputs feeds --rtol 1e-5 --atol 5e-7
+```
+
+TensorIR uses `[batch, heads, tokens, width]`. Query heads must be a
+multiple of KV heads. Key and value lengths agree. A boolean mask
+keeps true elements, and an FP32 mask adds a score bias. Both broadcast
+to `[batch, query_heads, queries, keys]`. Window distances are relative
+to `query + keys - queries`. The explicit attention operation gives an
+empty row zero mass and, for finite values, a zero output by default.
+Use `empty="nan"` to propagate an undefined softmax. Positive infinity
+and NaN scores poison a row unless excluded by a predicate or window.
+A nonfinite value can poison a channel even at a masked key through the
+multiplication by zero.
+
+The fusion pass recognizes private FP32 chains of a matrix product
+using a transposed key, optional positive scalar multiplication,
+optional additive bias or `where` with negative infinity, a final-axis
+softmax and a value product. It inserts singleton batch axes as needed
+for rank-two or rank-three matrices and restores the result shape.
+Returned or shared intermediates, incompatible broadcast dimensions,
+and changes to precision or nonlinear epilogues block fusion. Ordinary
+softmax produces NaNs on all-negative-infinity rows, so the pass sets
+`empty="nan"`. It also recognizes KV heads repeated in contiguous
+groups and removes constant boolean masks proven equivalent to a
+structural window. Window matching checks coverage and cardinality,
+under a shared bound of 4,194,304 mask entries. Use `flash fuse` to
+inspect matches, rejections and compaction, or `--no-flash-fusion`
+to request only explicitly authored attention stages.
+
+### Trace a result
+
+`flash item` decodes one logical thread's destinations. `window`
+reports per-reader clipping and ring epochs for a tile. `events`
+expands a bounded range of copy, consume and barrier commands.
+`route --point B,H,Q,V --key K` resolves the physical output owner,
+each feature of the selected score and the value copied to scratch.
+Use `local --ordinal T --step S --byte N` for the inverse writer map.
+`requests` streams logical warp traffic in JSON lines, and `locality`
+runs the compiler's cache and scratch bank models. `balance` reports
+unused query rows, value lanes, producer work and repeated scores.
+These are static diagnostics. Measured ranking uses device execution.
+
+A lane accumulates every eighth feature in FP32. Three XOR shuffles
+reduce the dot in order 4, 2, 1. Ascending key visits update a running
+maximum, mass and value numerator. The rescale, exponential and
+unnormalized sums use binary64 so a finite mean can survive large
+intermediate sums. The normalized result passes through FP32 before
+storage. `watch` traces one output channel, including individual
+butterfly levels, peak changes and online weights. `sensitivity`
+compares one row to binary64 dot products with a compensated sum. It
+reports softmax total variation, a bound derived from the spread of
+the score errors, per-key contributions, and online and output rounding.
+It requires finite values and finite active reductions. This model
+does not bound the error of a device math library.
+
+### Run and verify
+
+Using the graph and input streams above, a configured RV64 application
+tree and a built tile runtime, run the native backend on SimX.
+
+```sh
+python3 -m aigpu_cc.rv64 compile context.json --flash --block 24 --kv-tile 2 \
+  --query-heads 2 --value-registers 1 --producer-warps 1 --slots 3 \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format flash-ir
+python3 -m aigpu_cc.rv64 run module --inputs feeds --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" -o run
+python3 -m aigpu_cc.rv64 verify-flash module --inputs feeds --run run
+python3 -m aigpu_cc.rv64 verify module --inputs feeds --run run --rtol 1e-5 --atol 5e-7
+```
+
+`verify-flash` replays the physical schedule, including any MX and
+WGMMA producers selected through the Python API. `verify` compares
+against the original TensorIR before fusion. The different reduction
+order, exponential evaluation and rounding can change outputs.
+Both checks default to exact comparison. Choose application-specific
+tolerances explicitly and enable `--equal-nan` when testing intentional
+undefined rows. `flash simulate` is the corresponding offline graph
+replay. The replay limits separately bound padded attention work,
+attention output elements, ordinary operations and TFR instructions.
+
+The RV64 planner accepts `--kv-tiles`, `--value-counts`, `--head-counts`,
+`--ring-sizes` and `--producer-counts` in the tuning commands. The JIT
+frontend provides `tl.attention`, `tl.attention_mask`, `tl.rope` and
+`tl.alibi`. Its rank-two to rank-four QKV blocks permit head-major or
+token-major layout. Each program has its own batch domain. The JIT
+tuner accepts `backend="flash"` with `kv_tile`, `value_registers`,
+`query_heads`, `num_stages`, `producers` and `attention_fusion`.
+Run the opt-in checks for three floating formats, dynamic visibility,
+projection and score fusion, mixed WGMMA replay and measured choices.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_flash_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_flash_schedule_simx.py" --runtime "$SIM_BUILD"
+```

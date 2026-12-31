@@ -9,7 +9,7 @@ import math
 from types import MappingProxyType
 from typing import Mapping
 
-from aigpu_cc import rv64, simt, tile, wgmma
+from aigpu_cc import flash, rv64, simt, tile, wgmma
 from aigpu_cc.ir.codec import encode_json
 from aigpu_cc.ir.types import check_name, integer
 from aigpu_cc.rv64.build import sha256
@@ -73,6 +73,10 @@ class Config:
     a_source: str | None = None
     b_layout: str | None = None
     fixed_fprs: int | None = None
+    kv_tile: int | None = None
+    query_heads: int | None = None
+    value_registers: int | None = None
+    attention_fusion: bool | None = None
 
     def __post_init__(self):
         require(isinstance(self.kwargs, Mapping) and len(self.kwargs) <= 128,
@@ -81,13 +85,14 @@ class Config:
         object.__setattr__(self, "kwargs", MappingProxyType(frozen))
         integer(self.num_warps, "warps per CTA", 1, WARPS)
         integer(self.max_blocks, "grid limit", 1, MAX_GRID)
-        integer(self.num_stages, "buffer slots", 1, 4 if self.backend == "wgmma" else 2)
+        slot_limit = 4 if self.backend == "wgmma" else 3 if self.backend == "flash" else 2
+        integer(self.num_stages, "buffer slots", 1, slot_limit)
         integer(self.min_resident, "resident CTAs", 1, WARPS)
         integer(self.producers, "producer warps", 0, self.num_warps - 1)
         integer(self.group_rows, "row grouping", 1, 256)
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
-        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma"), "unknown matrix backend")
+        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma", "flash"), "unknown matrix backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
             require(self.layout == "auto", "bank layout applies only to shared tiling")
@@ -98,7 +103,12 @@ class Config:
             require(self.staging == "auto", "use a_source and b_layout for WGMMA")
             for value in self.a_source, self.b_layout:
                 require(value is None or type(value) is str, "expected a WGMMA layout string")
-        if self.backend not in ("wmma", "mx", "wgmma"):
+        if self.backend == "flash":
+            require(self.staging == "auto", "online attention stages both K and V")
+        else:
+            controls = self.kv_tile, self.query_heads, self.value_registers, self.attention_fusion
+            require(all(v is None for v in controls), "attention controls require the flash backend")
+        if self.backend not in ("wmma", "mx", "wgmma", "flash"):
             require(self.staging == "auto" and self.producers == 0,
                     "operand staging and producer warps require WMMA")
         if self.backend == "scalar":
@@ -114,7 +124,7 @@ class Config:
 
     def _options(self, base: rv64.Options) -> rv64.Options:
         traversal = tile.Traversal(self.traversal, self.group_rows)
-        shared = matrix = group = None
+        shared = matrix = group = attention = None
         if self.backend == "shared":
             shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
                                      min_resident=self.min_resident)
@@ -128,10 +138,17 @@ class Config:
                 min_resident=self.min_resident,
                 max_fixed_fprs=32 if self.fixed_fprs is None else self.fixed_fprs,
             )
+        elif self.backend == "flash":
+            attention = flash.Policy(
+                keys=self.kv_tile, heads=self.query_heads, registers=self.value_registers,
+                traversal=traversal, slots=self.num_stages, producers=self.producers,
+                min_resident=self.min_resident,
+                fusion=True if self.attention_fusion is None else self.attention_fusion,
+            )
         schedules = base.schedules if self.schedule == "auto" else (self.schedule,)
         return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
                        tiling=shared, wmma=matrix if self.backend == "wmma" else None,
-                       mx=matrix if self.backend == "mx" else None, wgmma=group)
+                       mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")

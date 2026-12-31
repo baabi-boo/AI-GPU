@@ -94,7 +94,7 @@ def attention(node: Node, args: tuple[Tensor, ...]) -> Tensor:
                 else:
                     scores += mask[b, h]
             scores = np.where(active, scores, -np.inf)
-            weights = softmax(scores, -1, allow_empty=True)
+            weights = softmax(scores, -1, allow_empty=opts.get("empty", "zero") == "zero")
             output[b, h] = weights @ values[b, kv_head]
     return Tensor.from_array(output, node.type)
 

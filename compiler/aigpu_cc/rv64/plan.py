@@ -9,6 +9,7 @@ import hashlib
 import math
 import struct
 
+from .. import flash as online
 from ..ir import Graph, InvalidIR, Node, TensorType, fingerprint
 from ..ir.codec import encode_json
 from ..ir.types import integer
@@ -62,6 +63,7 @@ class Options:
     wmma: WarpPolicy | None = None
     mx: WarpPolicy | None = None
     wgmma: GroupPolicy | None = None
+    flash: online.Policy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -98,6 +100,10 @@ class Options:
             if self.tiling is not None or self.wmma is not None:
                 raise InvalidIR("WGMMA cannot share dense products with another backend")
             self.wgmma.consumers(self.block)
+        if self.flash is not None:
+            if type(self.flash) is not online.Policy:
+                raise InvalidIR("expected a checked online attention policy")
+            self.flash.consumers(self.block)
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -112,7 +118,7 @@ class Options:
             return data
 
         if type(record) is dict:
-            record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None, **record}
+            record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None, "flash": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -127,6 +133,8 @@ class Options:
             data["mx"] = WarpPolicy.parse(data["mx"])
         if data["wgmma"] is not None:
             data["wgmma"] = GroupPolicy.parse(data["wgmma"])
+        if data["flash"] is not None:
+            data["flash"] = online.Policy.parse(data["flash"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -139,6 +147,8 @@ class Options:
             del record["mx"]
         if self.wgmma is None:
             del record["wgmma"]
+        if self.flash is None:
+            del record["flash"]
         return record
 
 
@@ -185,6 +195,7 @@ class Stage:
     dxa: Issue | None = None
     mx: ScaledProgram | None = None
     wgmma: GroupProgram | None = None
+    flash: online.Program | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -198,7 +209,7 @@ class Stage:
         integer(self.work, "kernel element work", 1, MAX_WORK)
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
-        programs = self.dxa, self.tile, self.wmma, self.mx, self.wgmma
+        programs = self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash
         if sum(p is not None for p in programs) > 1:
             raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
@@ -207,6 +218,14 @@ class Stage:
             if (self.items != self.block * self.dxa.programs or self.grid > self.dxa.programs
                     or self.local_bytes != self.dxa.local_bytes or self.work != self.dxa.estimated_work):
                 raise InvalidIR("DXA load differs from its launch descriptor")
+        elif self.flash is not None:
+            if type(self.flash) is not online.Program:
+                raise InvalidIR("expected a single online attention program")
+            grid = self.flash.grid
+            if (self.operation != self.flash.problem.operation or self.grid != grid.blocks
+                    or self.block != grid.block_size or self.items != grid.items
+                    or self.local_bytes != self.flash.storage.local_bytes or self.work != self.flash.cost.work):
+                raise InvalidIR("online attention program differs from its launch descriptor")
         elif self.mx is not None or self.wgmma is not None:
             if self.mx is not None:
                 matrix, expected, name = self.mx, ScaledProgram, "MX"
@@ -277,6 +296,8 @@ class Stage:
             record["mx_ir"] = self.mx.describe()
         if self.wgmma is not None:
             record["wgmma_ir"] = self.wgmma.describe()
+        if self.flash is not None:
+            record["flash_ir"] = self.flash.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -300,12 +321,19 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         tile = None
         wmma = None
         wgmma = None
+        flash = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
         if dxa is not None:
             items, cost = options.block * dxa.programs, dxa.estimated_work
             grid, local = min(options.max_blocks, dxa.programs), dxa.local_bytes
+        elif options.flash is not None and node.kind == "attention":
+            problem = online.Problem(node, args)
+            flash = online.lower(problem, options.block, options.flash, max_blocks=options.max_blocks,
+                                 max_work=options.max_work - work)
+            items, cost = flash.grid.items, flash.cost.work
+            grid, local = flash.grid.blocks, flash.storage.local_bytes
         elif options.mx is not None and node.kind == "dot_scaled":
             product = ScaledProduct(node, args)
             mx = lower_mx(product, options.block, options.mx, max_blocks=options.max_blocks,
@@ -340,7 +368,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx, wgmma))
+                            cursor, local, tile, wmma, dxa, mx, wgmma, flash))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -352,6 +380,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("WGMMA requires a live matrix product")
     if options.mx and not any(stage.mx for stage in stages):
         raise InvalidIR("MX WMMA requires a live scaled product")
+    if options.flash and not any(stage.flash for stage in stages):
+        raise InvalidIR("online attention requires a live attention operation or fusible score chain")
     return tuple(stages)
 
 
@@ -408,6 +438,8 @@ class Plan:
             backend = "wgmma"
         if self.options.mx:
             backend = "mx" if backend == "scalar" else backend + "+mx"
+        if self.options.flash:
+            backend = "flash" if backend == "scalar" else backend + "+flash"
         return {
             "target": TARGET,
             "profile": PROFILE,
@@ -434,5 +466,7 @@ def lower(source: Graph, options: Options = Options()) -> Plan:
     if type(source) is not Graph or type(options) is not Options:
         raise InvalidIR("lower expects a checked TensorIR graph and RV64 options")
     optimized = optimize(source, options.optimization)
+    if options.flash and options.flash.fusion:
+        optimized = online.optimize(optimized)
     scheduled = schedule(optimized.graph, options.storage, strategies=options.schedules)
     return Plan(source, options, optimized, scheduled, _launches(scheduled, options))

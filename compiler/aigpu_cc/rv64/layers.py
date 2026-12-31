@@ -208,8 +208,9 @@ def attention(k: Kernel):
         _score(k, kv_index)
         k.line("peak = greater(peak, score);")
     # A fully masked row contributes zero weight to every key. No 0/0.
-    with k.scope("if (peak == -INFINITY)"):
-        k.line("peak = 0.0f;")
+    if k.opts.get("empty", "zero") == "zero":
+        with k.scope("if (peak == -INFINITY)"):
+            k.line("peak = 0.0f;")
     k.line("float denominator = 0.0f;")
     with k.loop("key", columns):
         _score(k, kv_index)

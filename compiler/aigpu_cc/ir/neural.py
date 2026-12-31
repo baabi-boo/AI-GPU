@@ -88,6 +88,11 @@ def attention(inputs: tuple[TensorType, ...], attrs: AttrReader) -> TensorType:
         raise InvalidIR("causal attention needs at least as many keys as queries")
     attrs.int("window_left", -1, MAX_DIM, default=-1)
     attrs.int("window_right", -1, MAX_DIM, default=-1)
+    # The explicit attention operator defines a zero result for an empty
+    # row. A fused ordinary softmax must preserve its undefined (NaN)
+    # row instead. Keep the default absent in older normalized graphs.
+    if "empty" in attrs.pending:
+        attrs.option("empty", ("zero", "nan"))
     return TensorType((batch, heads, tokens, v.shape[3]), q.dtype)
 
 

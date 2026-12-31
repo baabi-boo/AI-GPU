@@ -87,6 +87,8 @@ class Module:
             matrix = stage.wmma or stage.mx or stage.wgmma
             inventory.check_matrix(matrix.instruction if matrix is not None else None)
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
+            if stage.flash is not None:
+                inventory.check_attention()
         object.__setattr__(self, "image", image)
         object.__setattr__(self, "inventories", inventories)
         content = {

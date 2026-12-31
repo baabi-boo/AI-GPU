@@ -27,6 +27,10 @@ class Operand(str, Enum):
     VALIDATE_B = "validate_b"
     BIAS = "bias"
     RESULT = "result"
+    QUERY = "query"
+    KEY = "key"
+    VALUE = "value"
+    MASK = "mask"
 
 
 class Direction(str, Enum):

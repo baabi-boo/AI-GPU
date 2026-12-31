@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterator
 
+from ..flash import balance as flash_balance
 from ..ir import InvalidIR
 from ..mx import balance as mx_balance
 from ..simt.balance import balance
@@ -64,6 +65,12 @@ class Profile:
                     "dynamic_warp_instructions_predicted": stage.wgmma.grid.issues,
                     "balance": group_balance(stage.wgmma).describe(),
                     "descriptor_reads": stage.wgmma.cost.refills.describe(),
+                }
+            if stage.flash is not None:
+                records[-1]["static_attention"] = {
+                    "butterfly_sites": [{"pc": pc, "word": word} for pc, word in stats.butterfly_sites],
+                    "predicted_warp_shuffles": stage.flash.cost.shuffles,
+                    "balance": flash_balance(stage.flash).describe(),
                 }
             if stage.dxa is not None:
                 records[-1]["static_dxa"] = [

@@ -51,7 +51,7 @@ def _local(layout: Layout, row: str, column: str) -> str:
     return f"({word} * {width}u + ({group} % {width}u))"
 
 
-def origins(k: Kernel, grid, height: int, width: int) -> dict[str, str]:
+def tile_origins(k: Kernel, grid, height: int, width: int):
     traversal = grid.traversal
     rows = grid.rows.count
     columns = grid.columns.count
@@ -76,6 +76,10 @@ def origins(k: Kernel, grid, height: int, width: int) -> dict[str, str]:
             k.let("tn", f"number % {columns}u")
     k.let("origin_m", f"tm * {height}u")
     k.let("origin_n", f"tn * {width}u")
+
+
+def origins(k: Kernel, grid, height: int, width: int) -> dict[str, str]:
+    tile_origins(k, grid, height, width)
     batch = coordinates(grid.product.batch, f"tile / {grid.plane}u")
     return dict(zip(grid.product.batch_axes, batch))
 

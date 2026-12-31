@@ -67,6 +67,7 @@ class Inventory:
     matrix_sites: tuple[Site, ...] = ()
     dxa_sites: tuple[tuple[int, int], ...] = ()
     scale_sites: tuple[Site, ...] = ()
+    butterfly_sites: tuple[tuple[int, int], ...] = ()
 
     @property
     def instructions(self) -> int:
@@ -80,11 +81,24 @@ class Inventory:
             del record["matrix_sites"]
         if not self.dxa_sites:
             del record["dxa_sites"]
+        if not self.butterfly_sites:
+            del record["butterfly_sites"]
         if self.scale_sites:
             record["scale_sites"] = [site.describe() for site in self.scale_sites]
         else:
             del record["scale_sites"]
         return record
+
+    def check_attention(self):
+        """One reduction needs three exchanges for a complete eight-lane warp."""
+        if len(self.butterfly_sites) < 3:
+            raise InvalidIR(f"{self.name}: missing online attention shuffle reduction")
+        mix = dict(self.mix)
+        if mix.get("butterfly", 0) != len(self.butterfly_sites) or mix.get("barrier", 0) < 2:
+            raise InvalidIR(f"{self.name}: inconsistent online attention collectives")
+        for pc, word in self.butterfly_sites:
+            if category(word) != "butterfly":
+                raise InvalidIR(f"{self.name} at {pc:#x}: unexpected shuffle encoding")
 
     def check_dxa(self, rank: int | None):
         if rank is not None and not self.dxa_sites:
@@ -123,6 +137,8 @@ def category(word: int) -> str:
     if opcode in (0x33, 0x3B) and word >> 25 == 1:
         return "division" if word & (1 << 14) else "multiply"
     if opcode == 0x0B:
+        if word >> 25 == 1 and (word >> 12 & 7) == 6:
+            return "butterfly"
         if word >> 25 == 3 and (word >> 12 & 7) == 0:
             return "dxa"
         if MatrixInstruction.matches(word):
@@ -162,6 +178,7 @@ class _Function:
         self.matrix_sites = []
         self.dxa_sites = []
         self.scale_sites = []
+        self.butterfly_sites = []
 
     def add(self, image: Image, pc: int, word: int, vxbin: bytes):
         offset = 16 + pc - image.entry_pc
@@ -179,6 +196,8 @@ class _Function:
             self.scale_sites.append(Site(pc, Load.decode(word)))
         if kind == "dxa":
             self.dxa_sites.append((pc, word))
+        if kind == "butterfly":
+            self.butterfly_sites.append((pc, word))
         if kind in ("load", "store", "float_load", "float_store") and (word >> 15 & 31) == 2:
             self.stack += 1
         if kind not in ("direct", "branch"):
@@ -201,7 +220,7 @@ class _Function:
             raise InvalidIR(f"{self.entry.name}: incomplete disassembly")
         return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
                          self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites),
-                         tuple(self.dxa_sites), tuple(self.scale_sites))
+                         tuple(self.dxa_sites), tuple(self.scale_sites), tuple(self.butterfly_sites))
 
 
 def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:

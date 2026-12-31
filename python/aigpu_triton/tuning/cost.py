@@ -84,6 +84,18 @@ class StageCost:
             memory = terms["global"] + terms["local"] + terms["setup"]
             synchronize = terms["control"]
             imbalance = terms["wave_overhead"]
+        elif stage.flash:
+            execution = "flash"
+            attention = stage.flash
+            estimates = attention.cost
+            input_bytes = estimates.traffic.reads
+            compute = _up(2*estimates.dot_macs+3*estimates.streamed_values, LANES)
+            compute += 16*attention.grid.dot_count+2*estimates.shuffles
+            memory = 6*_up(input_bytes, 32)+4*_up(output_bytes, 32)
+            memory += 2*_up(estimates.traffic.local_bytes, 4*LANES)
+            synchronize = 8*estimates.fences*warps
+            slots = attention.grid.tiles*attention.grid.shape.consumers
+            imbalance = _up(compute*(slots-attention.grid.active_rows), attention.grid.active_rows)
         elif stage.mx:
             execution = "mx"
             estimates = stage.mx.cost
@@ -215,7 +227,7 @@ class Breakdown:
             oracle_work=oracle_work(variant),
             dxa_issues=sum(c.execution == "dxa" for c in costs),
             descriptor_writes=sum(c.dcr_writes for c in costs),
-            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "wgmma") for c in costs),
+            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "wgmma", "flash") for c in costs),
             longest_rounds=max(c.max_rounds for c in costs),
             input_bytes=sum(c.input_bytes for c in costs),
             output_bytes=sum(c.output_bytes for c in costs),
