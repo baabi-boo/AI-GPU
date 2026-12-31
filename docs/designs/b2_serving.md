@@ -104,3 +104,118 @@ non-contiguous physical pages, differential masks, mixed head widths and
 empty rows. Other checks exercise 600 randomized ownership operations,
 prefix reuse across namespaces, failure rollback, stale views, overflow,
 checkpoint restore and frequency transforms against complex arithmetic.
+
+## Continuous batching and decoding
+
+`Engine` runs a single scheduler owner, a private KV arena and a causal
+`Predictor`. Call `submit` between iterations for continuous service.
+`step` returns a tuple of events. A prompt chunk with no sampled output
+can yield an empty tuple even when work remains. `stream` drains the
+queue. `generate` requires an idle engine and assembles results in caller
+order. Cancellation and close return terminal events that the caller
+should forward to the same collector as regular results.
+
+The model supplies `vocab`, `geometry`, `context` and `forward(batch)`.
+The model must be deterministic in evaluation mode, respect causal
+prefixes, and keep all per-sequence KV state in the transaction. Packed
+`batch.token_ids` and `batch.positions` include prefill and decode work,
+including draft tokens. For each layer, call `batch.kv.write_batch` in the
+same order and read only through materialized views. Project only
+`batch.select(hidden)` into a floating-point array with shape
+`(batch.rows, vocab)`. There may be zero prediction rows during prefill.
+A model must return without committing or rolling back the transaction.
+
+The following small host predictor exercises packing and streaming. Its
+deterministic successor rule is an interface example, not a trained model.
+
+```python
+import numpy as np
+from aigpu_serve import Engine, Filters, Geometry, Limits, Request, Sampling
+
+class Successor:
+    context = 24
+    vocab = 8
+    geometry = Geometry(1, 1, 1, 1, page_size=2)
+
+    def forward(self, batch):
+        x = batch.token_ids[:, None, None].astype(np.float32)
+        batch.kv.write_batch(0, x, x)
+        ids = (batch.token_ids[batch.logit_ids] + 1) % self.vocab
+        return np.eye(self.vocab, dtype=np.float32)[ids]
+
+options = Sampling(max_tokens=6, filters=Filters(temperature=0), eos=(7,))
+limits = Limits(token_budget=4, prefill_chunk=2, speculation=2)
+with Engine(Successor(), pages=16, prefix_pages=4, limits=limits) as engine:
+    first, second = engine.generate([
+        Request("one", (0, 1, 2), options),
+        Request("two", (0, 1, 4), options),
+    ])
+    assert first.require_success().tokens == (3, 4, 5, 6)
+    assert second.require_success().tokens == (5, 6)
+    engine.audit()
+```
+
+### Admission, limits and failure handling
+
+A request reserves private page capacity for the prompt and up to
+`max_tokens - 1` further input positions. The last selected token never
+needs another model call. Reuse cannot lead to overcommit. An older
+large request can block smaller ones after a bounded number of bypasses.
+Active jobs age on every missed round. Decode priority and request
+priority provide a bounded initial preference. Each selected job gets a
+token before any job gets a larger chunk. The row budget includes possible
+bonus logits and uses eight bytes per score. Temporary arrays, model
+workspace, sampling state, checkpoint pages and stored request objects
+use additional host memory. The engine separately caps queued and active
+prompt tokens.
+
+The engine restores sampler and KV ownership after a failed forward or
+logit transformation. It retries smaller groups for input-dependent
+numerical, validation and resource errors, so an invalid row need not
+fail its neighbors. A backend exception terminates the affected batch.
+The model must support rollback and repeated evaluation with the same
+committed prefixes. Deadlines are checked at scheduler boundaries. They
+cannot interrupt a synchronous forward. The application owns any model
+resource lifetime outside the engine.
+
+### Probability and streaming contract
+
+Each sequence owns its PCG64 stream. Per-token bias precedes repetition
+penalty over prompt and generation history. Presence and frequency
+penalties apply to generated tokens. Allowed IDs, forbidden suffixes,
+no-repeat n-grams, minimum length and an optional finite token graph
+constrain the remaining distribution. An empty intersection is an error.
+Positive-temperature sampling applies top-k, relative and absolute
+probability cutoffs, top-p, then typical mass. Ties favor lower token IDs.
+Temperature zero selects the mode and reports scores under the untempered
+constrained distribution. Caller-supplied seeds are reproducible within
+the tested host environment.
+
+Token stop sequences are matched only after `min_tokens`. A streaming
+event withholds undecided suffixes until they are known to be printable
+or form a stop. Stop matches and EOS count as generated tokens, and do
+not appear in the published choices. A length finish flushes undecided
+suffixes. `Collector` checks event order and published token counts.
+`snapshot(trace=True)` returns counters, latency histogram upper bounds
+and a bounded scheduling history without prompts, tokens or request IDs.
+Time to first token measures selection, which may precede publication.
+
+### Speculation
+
+`Limits.speculation` defaults to zero. A positive maximum enables
+prompt lookup or a supplied draft provider such as `ModelDraft`.
+The target scores the last uncached token and every draft token in one
+pass. A sampled draft token is accepted with probability
+`min(1, target_probability / draft_probability)`. On rejection the
+replacement is sampled from the normalized positive part of target minus
+draft probabilities. Deterministic proposals use point masses. Greedy
+verification compares the target mode. A fully accepted sequence receives
+a bonus prediction unless it has terminated. Rejected KV slots are
+truncated before the next round. The draft provider must report the
+actual distribution used for each proposal. External draft model
+inference is the caller's responsibility.
+
+Tests cover 40-request interleaving against independent serial runs,
+rejection with rollback, bounded queue bypass, timeout and cancellation,
+ordered streaming, analytic reconstruction of the target distribution and
+3,500 randomized rejection samples. These are host reference tests.
