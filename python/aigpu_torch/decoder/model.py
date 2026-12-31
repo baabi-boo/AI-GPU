@@ -13,6 +13,7 @@ from aigpu_serve.inventory import Inventory
 from aigpu_serve.parameters import ArrayWeights, SafeWeights, Storage
 
 from ..embedding import Embedding
+from ..feedforward import Partition as FeedForwardPartition
 from ..kernels import CrossEntropy, ResourceError
 from ..kernels.execution import check, dims, integer, scalar, select
 from ..lm import Evaluation, Head, Objective, Partition, score
@@ -43,10 +44,17 @@ class Options:
     z_loss: float = 0.
     balance: float = 0.
     router_z: float = 0.
+    fused_mlp: bool = False
+    recompute_mlp: bool = False
+    mlp_partition: FeedForwardPartition | None = None
 
     def __post_init__(self):
-        for name in ("grouped", "train_rotary", "checkpoint_layers"):
+        for name in ("grouped", "train_rotary", "checkpoint_layers", "fused_mlp", "recompute_mlp"):
             boolean(getattr(self, name), name)
+        check(self.mlp_partition is None or isinstance(self.mlp_partition, FeedForwardPartition),
+              "invalid feed-forward partition")
+        check(self.fused_mlp or (self.mlp_partition is None and not self.recompute_mlp),
+              "feed-forward tiling and recompute require fused_mlp")
         select(self.visibility, ("auto", "dense", "blocks"), "visibility representation")
         for name in ("parameter_bytes", "score_bytes", "visibility_bytes"):
             integer(getattr(self, name), name, 1, (1 << 63) - 1)
@@ -139,6 +147,8 @@ class Decoder(Bound, nn.Module):
                                               trainable=options.train_rotary, **factory)
         self.layers = nn.ModuleList(
             Layer(session, config, index, self.rotary.rotation, grouped=options.grouped,
+                  fused_mlp=options.fused_mlp, recompute_mlp=options.recompute_mlp,
+                  mlp_partition=options.mlp_partition,
                   partitions=options.attention_splits, **factory)
             for index in range(config.layers))
         self.norm = Normalization(session, config.hidden, rms=True, epsilon=config.epsilon, **factory)

@@ -10,6 +10,7 @@ from torch import nn
 
 from aigpu_serve.moe.shape import Network
 
+from ..feedforward import fused_gated
 from ..kernels.attention import Attention
 from ..kernels.execution import check, dims, integer
 from ..kernels.experts import Dispatch
@@ -64,10 +65,11 @@ class RouterReport:
 class RoutedFeedForward(Bound, nn.Module):
     """Grouped sparse experts and an optional dense shared expert branch."""
 
-    def __init__(self, session, config, index, **options):
+    def __init__(self, session, config, index, *, fusion=None, **options):
         super().__init__()
         self._bind(session)
         self.index = index
+        self.fusion = fusion
         network = Network.for_model(config, index)
         self.routed = Mixture(session, network.inputs, network.intermediate, network.gate,
                               bias=network.biases, activation=network.activation, **options)
@@ -91,7 +93,10 @@ class RoutedFeedForward(Bound, nn.Module):
             result = self.routed(input, enabled=enabled, logits=logits)
             routing = None
         if self.shared is not None:
-            shared = self.shared(input)
+            if self.fusion is None:
+                shared = self.shared(input)
+            else:
+                shared = fused_gated(self.shared, input, enabled=enabled, **self.fusion)
             if self.shared_gate is not None:
                 shared = shared * self.shared_gate(input).sigmoid()
             result = result + shared
@@ -179,7 +184,8 @@ class LatentAttention(Bound, nn.Module):
 class Layer(Bound, nn.Module):
     """One decoder layer. The same document mask applies to attention and routing."""
 
-    def __init__(self, session, config, index, rotation, *, grouped=False, partitions=0, **options):
+    def __init__(self, session, config, index, rotation, *, grouped=False, partitions=0,
+                 fused_mlp=False, recompute_mlp=False, mlp_partition=None, **options):
         super().__init__()
         self._bind(session)
         self.index = integer(index, "decoder layer", 0, config.layers - 1)
@@ -195,8 +201,9 @@ class Layer(Bound, nn.Module):
         else:
             self.self_attn = LatentAttention(session, config, index, rotation,
                                              partitions=partitions, **options)
+        self.fusion = dict(checkpoint=recompute_mlp, partition=mlp_partition) if fused_mlp else None
         if config.uses_experts(index):
-            self.mlp = RoutedFeedForward(session, config, index, **options)
+            self.mlp = RoutedFeedForward(session, config, index, fusion=self.fusion, **options)
         else:
             self.mlp = GatedMLP(session, config.hidden, config.intermediate,
                                 activation=_activation(config), bias=config.mlp_bias, **options)
@@ -208,6 +215,10 @@ class Layer(Bound, nn.Module):
             attended = self.self_attn(normalized, batch, residual=input)
         else:
             attended = self.self_attn(normalized, batch, residual=input, scale=self.scale)
+        if self.fusion is not None and isinstance(self.mlp, GatedMLP):
+            output = fused_gated(self.mlp, attended, norm=self.post_attention_layernorm,
+                                 residual=attended, enabled=batch.enabled, **self.fusion)
+            return output, None
         normalized = self.post_attention_layernorm(attended)
         if isinstance(self.mlp, RoutedFeedForward):
             branch, decisions = self.mlp(normalized, batch.enabled, report=report)
