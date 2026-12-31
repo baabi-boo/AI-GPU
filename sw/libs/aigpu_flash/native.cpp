@@ -191,10 +191,11 @@ int32_t invoke(const char* name, Target target, void* handle, void* request,
     }
     switch (target) {
     case Target::host:
-      return finish(name, operation(request, nullptr, 0));
+      return finish(name, operation(request, nullptr, 0, nullptr));
     case Target::device:
       return with_session(handle, [&](Session& current) {
-        return finish(name, operation(request, &current.engine(), current.capacity()));
+        return finish(name, operation(request, &current.engine(), current.capacity(),
+                                      &current.resources()));
       });
     }
     return fail(AIGPU_FLASH_INVALID, "invalid operator backend");

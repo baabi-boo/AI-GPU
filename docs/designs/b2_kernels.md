@@ -2471,3 +2471,153 @@ translation unit. The [call adapter](../../sw/libs/aigpu_flash/calls/adapter.hpp
 forwards a typed request synchronously through the shared diagnostic
 boundary and live device lock. Host calls do not acquire a Vortex2
 device. The adapter keeps no request pointer after return.
+
+## Frozen grouped weights and mixed projections
+
+The [C17 weight API](../../sw/libs/aigpu_blas/weights/native.h) packs a
+row-major FP32 linear weight [N,K], imports an explicitly supported
+GPTQ layout, describes and validates the resulting image, or unpacks
+it into logical [N,K] order. Host and native projections consume
+opaque tokens for immutable copies of this image. They visit codes in
+place and require no dense N by K workspace. Only the input, bias,
+gate and residual are differentiable.
+
+Run the following from a configured build.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators weights-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_weights/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### Portable image format
+
+All multibyte fields use little-endian byte order. The image has no
+external alignment requirement. The [layout](../../sw/libs/aigpu_blas/weights/layout.hpp)
+uses a fixed 64-byte header and the exact length returned by
+`aigpu_weight_requirements`. Integers are unsigned. FP32 fields use
+IEEE binary32 bits.
+
+| Byte offset | Type | Meaning |
+| --- | --- | --- |
+| 0 | 8 bytes | ASCII AIGPUW01 |
+| 8 | u32 | header size, 64 |
+| 12 | u32 | rows N |
+| 16 | u32 | columns K |
+| 20 | u32 | group width W in [1,K] |
+| 24 | u32 | code width b in bits |
+| 28 | u32 | 0 signed, 1 affine, 2 NF4, 3 E2M1 |
+| 32 | u32 | exact override capacity E in [0,min(32,W)] |
+| 36 | u32 | 0 or 1 for an explicit permutation |
+| 40 | u64 | total image bytes |
+| 48 | u64 | fixed record stride in bytes |
+| 56 | u64 | reserved zero |
+
+When ORDER is set, two arrays of K u32 indices immediately follow
+the header. The first maps packed column to logical input column.
+The second is its inverse. Without ORDER the permutation is identity
+and both arrays are absent. With G = ceil(K / W), records begin at
+offset 64 + 8K for ORDER or 64 otherwise. The record index for output
+row n and packed group g is n × G + g.
+
+Each record starts with a positive finite FP32 scale and a u32 zero
+point. The next ceil(W × b / 8) bytes hold low bits first, with code j
+starting at bit j × b relative to record byte 8. The record reserves
+this entire region even for a short final group. Set unused bits and
+any bytes up to the next four-byte boundary to zero. At that boundary
+place E entries of u32 local column followed by an exact FP32 value.
+Use strictly increasing in-range columns, then pairs of UINT32_MAX
+and positive zero for unused slots. An overridden column's packed code
+must equal the zero point. The record ends immediately after these
+entries. The parser rejects malformed permutations, padding, overrides
+and reconstructed nonfinite values before unpack or load.
+
+Signed and affine encodings accept two through eight bits and decode
+as scale times (code minus zero). Signed weights use offset binary
+with zero at 2^(b-1). Affine zero may be any b-bit integer. NF4 and
+E2M1 both use four bits. NF4 indexes the ordered FP32 table in
+[unit](../../sw/libs/aigpu_blas/weights/layout.hpp) with zero at 7.
+E2M1 uses sign magnitude with positive magnitudes 0, 0.5, 1, 1.5, 2,
+3, 4, 6 and a zero point field of 0. Multiply the decoded floating
+unit by the record scale in FP32. An exact override replaces this
+product.
+
+### Calibration and GPTQ
+
+For each record the [packer](../../sw/libs/aigpu_blas/weights/pack.cpp)
+retains the E largest values of weight squared times importance,
+breaking ties by smaller local column. In a short group retain at
+most its actual population. Optional nonnegative importance values
+are indexed by logical input column. The remaining extrema include
+zero. Signed scaling fits the unequal positive and negative ranges.
+Affine uses the span divided by the maximum code, with a rounded
+zero point. Floating formats use the maximum magnitude divided by
+the largest unit. Scales have a floor of the smallest positive FP32.
+All-zero ranges use unit scale. Rounding selects the nearest code with
+ties to even. At FP32 overflow move codes inward to a finite product.
+
+Use zero or one trial with minimum zero for full range. Otherwise set
+2 through 128 trials and a fractional minimum strictly between zero and
+one. The grid visits uniform fractions of the range in descending
+order. Keep a smaller range only for strictly lower weighted squared
+error. Statistics report errors against final FP32 reconstruction,
+reconstructed zero count, exact override count and clipped group count.
+
+The [GPTQ importer](../../sw/libs/aigpu_blas/weights/gptq.cpp) accepts
+unsigned 32-bit bit patterns from affine 2, 3, 4 or 8-bit weights with
+no overrides. Pack the K axis low bits first for each output row,
+producing qweight [ceil(K × b / 32),N]. Pack N for each group's
+zero points into qzeros [G,ceil(N × b / 32)]. Fields may cross a
+word boundary. High padding bits must be zero. Supply finite positive
+FP32 scales [G,N]. ADD_ONE represents legacy stored zero minus one
+and rejects a result beyond the b-bit range. With ORDER, group_index
+assigns each logical column to a group, filling exactly W slots in
+every full group and the true remainder in the last. Import groups
+columns stably. Without ORDER supply no indices. This API expects
+plain packed tensors with these shapes and counts. External kernel
+swizzles, alternate padding and model file parsing are outside it.
+
+### Lifetime, accounting and gradients
+
+Host loads retain process-local bytes and serialize host projections,
+loads and releases. A native load uploads once through the live
+Vortex2 session. The session lock serializes native launches, releases
+and close. Close clears retained resources before destroying engine
+and device handles. A released token cannot be reused. A host token
+does not authorize a native projection or vice versa. Releasing one
+of two copies of an image does not affect the other. Keep inputs and
+descriptors stable until the synchronous call returns. The original
+image can be discarded immediately after a successful load.
+
+Cache queries report live images and payload bytes. Successful calls
+and avoided bytes are cumulative through releases and saturate at
+UINT64_MAX. Avoided bytes count one complete image per successful
+reuse after its first projection. Treat this as a copy volume
+estimate. Other operators see the session's
+available payload budget reduced by retained images. Runtime memory
+allocation remains authoritative for device overheads.
+
+For X [T,K], output Y [T,N] is activation(alpha × X Wᵀ + bias) times
+an optional raw gate, plus beta times an optional residual. Both
+optional matrices are [T,N] and bias is [N]. Use nonzero alpha and
+set nonzero beta exactly with a residual. The declared weight shape
+must match the token. Optional and gradient bits select operand slots.
+Disabled rows produce zero and receive zero gradients. Sources must be
+finite even when masked. Provide an upstream [T,N] exactly with
+derivatives. All destinations commit together after validation.
+
+Round X and reconstructed W independently to FP32, FP16, BF16 or
+TF32 with finite saturation. PRECAST stores rounded non-FP32 X in
+packed order in T × K doubles. Use one partition for a direct dot or
+P in [2,G] for group-aligned pieces storing high and correction terms
+in 2 × T × N × P doubles. The forward pass uses compensated FP64
+sums and the feed-forward activation formulas. X and bias derivatives
+retain T × N pre-activation adjoints in FP64. The X transpose uses the
+inverse permutation to gather a single packed column at a time.
+Derivatives are with respect to the rounded arithmetic operands.
+`aigpu_weight_plan` separately reports resident bytes, temporary
+storage, staged FP32 outputs and per-call device payload. The scalar
+RV64 implementation establishes numeric and API behavior without a
+tensor-instruction performance claim.

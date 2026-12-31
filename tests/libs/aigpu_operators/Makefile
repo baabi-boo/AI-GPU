@@ -23,12 +23,15 @@ QKV := $(DNN)/qkv
 QKV_TEST := $(TEST_ROOT)/aigpu_qkv
 LM := $(DNN)/lm
 LM_TEST := $(TEST_ROOT)/aigpu_lm
+WEIGHTS := $(BLAS)/weights
+WEIGHT_IMAGE := $(addprefix $(WEIGHTS)/,image.cpp pack.cpp gptq.cpp)
 BATCH := $(DNN)/batch
 DNN_MODULES := causal
 DNN_BATCH := ffn ssm $(DNN_MODULES)
 BATCH_LIBS := $(addprefix $(DNN)/,$(DNN_BATCH))
-BATCH_HOST := $(addsuffix -host,$(DNN_BATCH))
-BATCH_C := $(addsuffix -c,$(DNN_BATCH))
+BATCH_TESTS := $(DNN_BATCH) weights
+BATCH_HOST := $(addsuffix -host,$(BATCH_TESTS))
+BATCH_C := $(addsuffix -c,$(BATCH_TESTS))
 BATCH_PLANS := $(addsuffix -plan,$(DNN_BATCH))
 ATTENTION := $(FLASH)/attention
 ATTN_TEST := $(TEST_ROOT)/aigpu_attention
@@ -46,7 +49,7 @@ VX_SRCS := $(FLASH)/forward_device.cpp $(FLASH)/backward_device.cpp \
            $(DNN)/rows_device.cpp $(DNN)/classification_device.cpp $(BLAS)/linear_device.cpp \
            $(OBJECTIVES)/objective_device.cpp $(OPTIM)/optimizer_device.cpp $(DELAYED)/delayed_device.cpp \
            $(PACKED)/packed_device.cpp $(EMBED)/embedding_device.cpp $(QKV)/qkv_device.cpp \
-           $(LM)/lm_device.cpp $(foreach op,$(DNN_BATCH),$(DNN)/$(op)/$(op)_device.cpp)
+           $(LM)/lm_device.cpp $(WEIGHTS)/weights_device.cpp $(foreach op,$(DNN_BATCH),$(DNN)/$(op)/$(op)_device.cpp)
 VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.hpp) \
            $(FLASH)/attention/broadcast.hpp \
            $(wildcard $(MOE)/*.hpp) $(addprefix $(EXPERTS)/,contract.hpp expand.hpp down.hpp \
@@ -60,6 +63,7 @@ VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.h
              projection.hpp operations.hpp) \
            $(addprefix $(LM)/,native.h shape.hpp distribution.hpp derivative.hpp layout.hpp \
              storage.hpp forward.hpp backward.hpp) $(OBJECTIVES)/native.h \
+           $(addprefix $(WEIGHTS)/,native.h layout.hpp reader.hpp model.hpp product.hpp projection.hpp) \
            $(BATCH)/layout.hpp $(BATCH)/frame.hpp $(BATCH)/contract.hpp \
            $(foreach dir,$(BATCH_LIBS),$(filter-out $(dir)/runner.hpp $(dir)/launch.hpp,$(wildcard $(dir)/*.hpp))) \
            $(addsuffix /native.h,$(BATCH_LIBS)) \
@@ -69,7 +73,7 @@ HDRS := $(VX_HDRS) $(TEST_ROOT)/tensor_fixture.hpp $(TEST_ROOT)/check.hpp $(TEST
         $(wildcard $(OBJECTIVES)/*.hpp $(BLAS)/ports/*.hpp $(ATTENTION)/*.hpp $(OPTIM)/*.hpp) \
         $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp $(EMBED)/*.hpp $(QKV)/*.hpp $(LM)/*.hpp) \
         $(wildcard $(BATCH)/*.hpp) $(foreach dir,$(BATCH_LIBS),$(wildcard $(dir)/*.hpp)) \
-        $(FLASH)/calls/adapter.hpp
+        $(wildcard $(WEIGHTS)/*.hpp) $(FLASH)/calls/adapter.hpp
 VX_CFLAGS += -std=c++17 -I$(LIB_ROOT)
 CXXFLAGS += -I$(LIB_ROOT) -I$(TEST_ROOT)
 KERNEL_LIB := vortex2
@@ -80,11 +84,12 @@ NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTION)/launch.cpp \
                $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp $(EMBED)/launch.cpp \
                $(QKV)/launch.cpp $(LM)/launch.cpp $(addsuffix /launch.cpp,$(BATCH_LIBS)) \
+               $(WEIGHT_IMAGE) $(addprefix $(WEIGHTS)/,cache.cpp launch.cpp exports.cpp) \
                $(foreach op,$(DNN_MODULES),$(DNN)/$(op)/exports.cpp)
 NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
                   $(MOE)/training/native.h $(OPERATORS)/native.h $(OBJECTIVES)/native.h \
                   $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h $(PACKED)/native.h \
-                  $(EMBED)/native.h $(QKV)/native.h $(LM)/native.h $(addsuffix /native.h,$(BATCH_LIBS))
+                  $(WEIGHTS)/native.h $(EMBED)/native.h $(QKV)/native.h $(LM)/native.h $(addsuffix /native.h,$(BATCH_LIBS))
 NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE -DAIGPU_FLASH_ENABLE_OPERATORS \
                 -DAIGPU_FLASH_ENABLE_CE -DAIGPU_FLASH_ENABLE_ATTENTION -DAIGPU_FLASH_ENABLE_OPTIM \
@@ -217,6 +222,10 @@ $(BATCH_C): %-c: $(TEST_ROOT)/aigpu_%/test_native.c $(NATIVE) $(NATIVE_HEADERS)
 	$(CC) -std=c17 -Wall -Wextra -Werror -pedantic -I$(LIB_ROOT) $< ./$(NATIVE) \
 	  -Wl,-rpath-link=$(RT_LIB_DIR) -lm -o $@
 
+weights-plan: $(TEST_ROOT)/aigpu_weights/test_plan.cpp $(WEIGHT_IMAGE) $(COMMON) $(WEIGHTS)/launch.cpp \
+              $(HDRS) $(NATIVE_HEADERS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
+	$(CXX) $(CXXFLAGS) $< $(WEIGHT_IMAGE) $(COMMON) $(WEIGHTS)/launch.cpp $(LDFLAGS) -o $@
+
 $(BATCH_PLANS): %-plan: $(TEST_ROOT)/aigpu_%/test_plan.cpp $(COMMON) $(DNN)/%/launch.cpp \
                        $(HDRS) $(NATIVE_HEADERS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
 	$(CXX) $(CXXFLAGS) $< $(COMMON) $(DNN)/$*/launch.cpp $(LDFLAGS) -o $@
@@ -231,7 +240,7 @@ clean-host: clean-operators
 clean-operators:
 	rm -f native-c objective-c objective-math attention-c attention-plan optimizer-c optimizer-math \
 	  delayed-c delayed-math packed-c packed-plan embedding-c embedding-plan qkv-c qkv-plan lm-c lm-plan \
-	  $(BATCH_C) $(BATCH_PLANS) $(NATIVE)
+	  $(BATCH_C) $(BATCH_PLANS) weights-plan $(NATIVE)
 
 native: $(NATIVE) kernel.vxbin
 
@@ -261,7 +270,7 @@ python-simx: native runtime-simx
 	  python3 -B $(QKV_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
 	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
 	  python3 -B $(LM_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
-	@set -e; for op in $(DNN_BATCH); do \
+	@set -e; for op in $(BATCH_TESTS); do \
 	  LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
 	    python3 -B $(TEST_ROOT)/aigpu_$$op/test_native.py ./$(NATIVE) kernel.vxbin; \
 	done

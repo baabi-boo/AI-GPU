@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../../aigpu_blas/engine.hpp"
+#include "../resources.hpp"
 
 namespace aigpu::flash::native::calls {
 
@@ -14,7 +15,7 @@ namespace detail {
 /// invokes it synchronously, inside the common exception handler and,
 /// for native launches, while holding the session gate.
 enum class Target : uint8_t { host, device };
-using Operation = Outcome (*)(void*, Engine*, uint64_t);
+using Operation = Outcome (*)(void*, Engine*, uint64_t, Resources*);
 
 int32_t invoke(const char* name, Target target, void* handle, void* request,
                Operation operation) noexcept;
@@ -22,12 +23,22 @@ int32_t invoke(const char* name, Target target, void* handle, void* request,
 template <typename Action>
 int32_t submit(const char* name, Target target, void* handle, bool valid, Action action) noexcept {
   return invoke(name, target, handle, valid ? &action : nullptr,
-                [](void* request, Engine* engine, uint64_t bytes) {
+                [](void* request, Engine* engine, uint64_t bytes, Resources*) {
     return (*static_cast<Action*>(request))(engine, bytes);
   });
 }
 
 } // namespace detail
+
+/// Borrow the session's extension registry only within this synchronous
+/// action. Native eviction and session teardown use the same gate.
+template <typename Action>
+int32_t resident(const char* name, void* handle, bool valid, Action action) noexcept {
+  return detail::invoke(name, detail::Target::device, handle, valid ? &action : nullptr,
+                        [](void* request, Engine* engine, uint64_t bytes, Resources* resources) {
+    return (*static_cast<Action*>(request))(*engine, bytes, *resources);
+  });
+}
 
 template <typename Config, typename Sizes>
 int32_t requirements(const char* name, const Config* shape, Sizes* sizes,

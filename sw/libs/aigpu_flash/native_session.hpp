@@ -2,6 +2,7 @@
 #pragma once
 
 #include "native_plan.hpp"
+#include "resources.hpp"
 
 namespace aigpu::flash::native {
 
@@ -47,6 +48,7 @@ public:
   }
 
   Outcome close() {
+    resources_.clear();
     engine_ = Engine{};
     vx_result_t first = VX_SUCCESS;
     auto release = [&](vx_result_t result) {
@@ -72,13 +74,18 @@ public:
     return engine_;
   }
 
+  Resources& resources() {
+    return resources_;
+  }
+
   uint64_t capacity() const {
-    return capacity_;
+    return resources_.available(capacity_);
   }
 
 private:
   blas::wmma::Context context_;
   Engine engine_;
+  Resources resources_;
   uint64_t capacity_ = 0;
 
   static Outcome runtime(vx_result_t code, Stage stage) {
