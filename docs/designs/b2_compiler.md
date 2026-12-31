@@ -3386,3 +3386,12 @@ single-file module export, Vortex loader recovery, linked control
 flow and physical register estimates. It also shows how to select
 a graph variant under resource limits and compare qualified kernels
 on a measured SimX workload.
+
+## Cooperative reductions
+
+The [row reduction guide](b2_compiler_fold.md) covers butterfly and
+CTA reductions, stable top-k, winner addresses, mixed-precision
+calibration and exact rational references. Use `--fold` to opt into
+the cooperative schedule. The Python entry point is
+`rv64.Options(fold=fold.Policy())`. The original sequential path
+remains available for order-sensitive comparisons.

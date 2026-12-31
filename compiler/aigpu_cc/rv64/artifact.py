@@ -102,6 +102,13 @@ class Module:
                 stage.maps.verify(self.vxbin[offset:offset+entry.size], pc=entry.pc)
             if stage.flash is not None:
                 inventory.check_attention()
+            if stage.fold is not None:
+                shuffles = stage.fold.butterfly_sites
+                barriers = stage.fold.fence_sites
+                inventory.check_collectives("cooperative reduction", shuffles, barriers)
+                if (len(inventory.butterfly_sites) != shuffles
+                        or dict(inventory.mix).get("barrier", 0) != barriers):
+                    raise InvalidIR(f"{stage.symbol}: a reduction collective was duplicated")
             if stage.moe is not None:
                 inventory.check_collectives("routed expert", 0, stage.moe.barriers)
                 if dict(inventory.mix).get("barrier", 0) != stage.moe.barriers:

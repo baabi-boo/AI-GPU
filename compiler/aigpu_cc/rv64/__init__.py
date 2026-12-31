@@ -7,7 +7,8 @@ from .cache import Cache, CacheMiss, Compilation, Family
 from .compare import Comparison, Mismatch, Tolerance, compare_graph, compare_tensor
 from .flash_verify import VerifiedFlash, compare_flash, flash_operands, replay_flash, verify_flash_run
 from .flash_verify import VerifiedSchedule, replay_scheduled, verify_scheduled_run
-from .mx_verify import ExpertReplay, MapReplay, NormalizationReplay
+from .fold_assess import FoldAssessment, RowCheck, assess_folds
+from .mx_verify import ExpertReplay, FoldReplay, MapReplay, NormalizationReplay
 from .moe_select import ExpertPolicy, ExpertSelection, select_experts, verify_experts
 from .metrics import Fault, Metrics, Progress
 from .mx_verify import MatrixReplay, ScheduleReplay, VerifiedMX, compare_mx, mx_operands, replay_mx, verify_mx_run
@@ -24,7 +25,7 @@ from .sparse_select import SparseExample, SparsePolicy, SparseSelection, assess_
 
 __all__ = (
     "Cache", "CacheMiss", "Compilation", "Comparison", "DeviceError", "Environment", "Family",
-    "Fault", "InvocationError", "Metrics",
+    "Fault", "FoldAssessment", "FoldReplay", "InvocationError", "Metrics", "RowCheck", "assess_folds",
     "Mismatch", "Mode", "Module", "Options", "Plan", "Profile", "Progress", "Result", "Session",
     "Stage", "Tolerance", "Verified", "compare_graph", "compare_tensor", "compile_native",
     "emit_source", "lower", "read_run", "verify_run",

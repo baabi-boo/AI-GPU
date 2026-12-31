@@ -12,6 +12,7 @@ import struct
 from .. import scalar as pointwise
 from .. import conv as spatial
 from .. import flash as online
+from .. import fold as folds
 from .. import moe as experts
 from .. import norm as rows
 from .. import sparse as structured
@@ -74,6 +75,7 @@ class Options:
     sparse: WarpPolicy | None = None
     conv: spatial.Policy | None = None
     maps: pointwise.Policy | None = None
+    fold: folds.Policy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -130,6 +132,10 @@ class Options:
             self.conv.warp.rectangles(self.block)
         if self.maps is not None and type(self.maps) is not pointwise.Policy:
             raise InvalidIR("expected a checked scalar map policy")
+        if self.fold is not None:
+            if type(self.fold) is not folds.Policy:
+                raise InvalidIR("expected a cooperative reduction policy")
+            self.fold.choices(self.block)
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -146,7 +152,7 @@ class Options:
         if type(record) is dict:
             record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None,
                       "flash": None, "norm": None, "moe": None, "sparse": None, "conv": None,
-                      "maps": None, **record}
+                      "maps": None, "fold": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -173,6 +179,8 @@ class Options:
             data["conv"] = spatial.Policy.parse(data["conv"])
         if data["maps"] is not None:
             data["maps"] = pointwise.Policy.parse(data["maps"])
+        if data["fold"] is not None:
+            data["fold"] = folds.Policy.parse(data["fold"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -197,6 +205,8 @@ class Options:
             del record["conv"]
         if self.maps is None:
             del record["maps"]
+        if self.fold is None:
+            del record["fold"]
         return record
 
 
@@ -249,6 +259,7 @@ class Stage:
     sparse: structured.Program | None = None
     conv: spatial.Program | None = None
     maps: pointwise.Program | None = None
+    fold: folds.Program | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -263,7 +274,7 @@ class Stage:
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
         programs = (self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash,
-                    self.norm, self.moe, self.sparse, self.conv, self.maps)
+                    self.norm, self.moe, self.sparse, self.conv, self.maps, self.fold)
         if sum(p is not None for p in programs) > 1:
             raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
@@ -279,6 +290,14 @@ class Stage:
                     or self.items != self.maps.items or self.grid > (self.items+self.block-1)//self.block
                     or self.local_bytes != self.maps.local_bytes or self.work != self.maps.work):
                 raise InvalidIR("scalar register program differs from its launch descriptor")
+        elif self.fold is not None:
+            if type(self.fold) is not folds.Program:
+                raise InvalidIR("expected a cooperative reduction program")
+            grid = self.fold.grid
+            if (self.operation != grid.problem.operation or self.grid != grid.blocks
+                    or self.block != grid.block_size or self.items != grid.items
+                    or self.local_bytes != self.fold.exchange.local_bytes or self.work != self.fold.cost.work):
+                raise InvalidIR("cooperative reduction differs from its launch descriptor")
         elif self.sparse is not None or self.operation.kind == "dot_sparse":
             if type(self.sparse) is not structured.Program:
                 raise InvalidIR("expected a sparse matrix program")
@@ -406,6 +425,8 @@ class Stage:
             record["conv_ir"] = self.conv.describe()
         if self.maps is not None:
             record["map_ir"] = self.maps.describe()
+        if self.fold is not None:
+            record["fold_ir"] = self.fold.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -435,6 +456,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         sparse = None
         conv = None
         maps = None
+        fold = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
@@ -446,6 +468,12 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
             items, cost = maps.items, maps.work
             local = maps.local_bytes
             grid = min(options.max_blocks, (items + options.block - 1) // options.block)
+        elif options.fold is not None and node.kind in folds.SUPPORTED and options.fold.applies(node, args[0]):
+            problem = folds.Problem(node, args[0])
+            fold = folds.Program(problem, options.block, options.fold, max_blocks=options.max_blocks,
+                                 max_work=options.max_work-work)
+            items, cost = fold.grid.items, fold.cost.work
+            grid, local = fold.grid.blocks, fold.exchange.local_bytes
         elif node.kind == "dot_sparse":
             problem = structured.Problem(node, args)
             sparse = structured.lower(problem, options.block, options.sparse or WarpPolicy(),
@@ -513,7 +541,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv, maps))
+                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv, maps, fold))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -537,6 +565,10 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("implicit convolution requires a live convolution or adjoint")
     if options.maps and not any(stage.maps for stage in stages):
         raise InvalidIR("scalar map policy requires a live map or fusible FP32 region")
+    if options.fold and not any(stage.fold for stage in stages):
+        raise InvalidIR("cooperative reduction requires a live eligible reduction")
+    if options.fold and options.fold.wide and not any(stage.fold and stage.fold.wide for stage in stages):
+        raise InvalidIR("FP64 fold precision requires an eligible floating sum, mean or variance")
     return tuple(stages)
 
 
@@ -605,6 +637,8 @@ class Plan:
             backend = "conv" if backend == "scalar" else backend + "+conv"
         if any(stage.maps for stage in self.stages):
             backend = "map" if backend == "scalar" else backend + "+map"
+        if any(stage.fold for stage in self.stages):
+            backend = "fold" if backend == "scalar" else backend + "+fold"
         return {
             "target": TARGET,
             "profile": PROFILE,

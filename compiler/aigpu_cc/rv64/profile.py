@@ -52,6 +52,13 @@ class Profile:
                     "sites": [site.describe() for site in stats.matrix_sites],
                     "balance": balance(stage.wmma).describe(),
                 }
+            if stage.fold is not None:
+                records[-1]["static_fold"] = {
+                    "grid": stage.fold.grid.describe(),
+                    "precision": stage.fold.precision,
+                    "estimate": stage.fold.cost.describe(),
+                    "butterfly_sites": [{"pc": pc, "word": word} for pc, word in stats.butterfly_sites],
+                }
             if stage.maps is not None:
                 offset = 16 + entry.pc - self.module.image.entry_pc
                 sites = stage.maps.verify(self.module.vxbin[offset:offset+entry.size], pc=entry.pc)
