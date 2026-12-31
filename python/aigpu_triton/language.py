@@ -40,6 +40,19 @@ def next_power_of_2(value: int) -> int:
     return positive(1 << (value - 1).bit_length(), "rounded power of two")
 
 
+def packed_width(length: int, format: str) -> int:
+    """Count packed bytes along K, including a final partial byte."""
+    from .microscale import precision
+    bits = precision(format).bits
+    return (positive(length, "logical length") * bits + 7) // 8
+
+
+def scale_count(length: int, format: str) -> int:
+    """Count scale bytes per line of packed data."""
+    from .microscale import precision
+    return cdiv(positive(length, "logical length"), precision(format).group)
+
+
 @dataclass(frozen=True, slots=True)
 class Primitive:
     name: str

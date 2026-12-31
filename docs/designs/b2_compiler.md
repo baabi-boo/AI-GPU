@@ -1225,3 +1225,238 @@ deployment images, corrupted evidence and fresh readbacks.
 cd "$APP_BUILD"
 python3 "$SRC/tests/python/triton/test_tuning_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Packed FP4, FP6 and FP8 programs
+
+`aigpu_cc.lowp` implements finite microscaling in TensorIR. This path
+supports CPU reference execution and scalar RV64IMAFD instructions on
+SimX. It handles partial groups and can mix precisions within one
+product. The scalar lowering issues no TCU operations. These tests
+make no throughput, RTL or silicon claims. Recompile older native
+artifacts to pick up the extended fault protocol.
+
+| Format | Element | Positive range up to | Scale | Elements per scale |
+|---|---|---:|---|---:|
+| `mxfp4` | E2M1 | 6 | E8M0 | 32 |
+| `nvfp4` | E2M1 | 6 | E4M3 | 16 |
+| `mxfp6_e2m3` | E2M3 | 7.5 | E8M0 | 32 |
+| `mxfp6_e3m2` | E3M2 | 28 | E8M0 | 32 |
+| `mxfp8` | E4M3 | 448 | E8M0 | 32 |
+| `mxbf8` | E5M2 | 57,344 | E8M0 | 32 |
+
+E8M0 byte `s` means two to the power `s - 127` for codes 0 through
+254. The `nvfp4` representation uses local nonnegative E4M3 factors
+and a unit global multiplier. Divide by an application-specific
+global factor explicitly before packing if needed. A factor of zero
+can encode only signed zeros. A chosen scale covers the largest
+absolute element with the smallest positive code available, clipping
+at the scale limits and using a neutral multiplier for zero blocks.
+Quantization rounds to nearest even in scaled value space with
+finite saturation. Reserved nonfinite data, illegal scales, decoded
+values beyond FP32 and nonzero high padding bits fail explicitly.
+
+For a matrix of shape `(M,K)` packed on axis 1, values have type
+`u8[M,ceil(K*bits/8)]`, and scales have type
+`u8[M,ceil(K/group)]`. Values keep logical axis order. Scale axes
+are the unpacked axes in their original order followed by group.
+Consecutive elements occupy low bits first. Four FP6 elements span
+three bytes. Last-byte padding is zero. `Blocks.locate` returns the
+physical byte and bit offsets of one element, its continuation byte
+when needed and its scale offset, including column storage.
+
+The operations `block_scale` and `block_quantize` take a floating
+source and the latter also takes an explicit U8 scale plane.
+`block_dequantize` takes both U8 planes and a logical length.
+`dot_scaled` takes left values, left scales, right values and right
+scales. Each operand packs its logical reduction dimension. Leading
+batch axes broadcast. Both `transpose_a` and `transpose_b` refer to
+the unpacked operand. The scalar implementation multiplies in FP32
+and adds in ascending K with separate rounding. A nonfinite sum
+aborts execution. The [JIT fixture](../../tests/python/triton/test_microscale.py)
+uses `tl.block_pack`, `tl.packed_width`, `tl.scale_count` and
+`tl.dot_scaled` with a prepacked projection and FP32 residual.
+
+### Calibrate and deploy
+
+Run this example in a **new empty directory** with the same configured
+`APP_BUILD`, `SIM_BUILD`, toolchain path and `PYTHONPATH` as the RV64
+examples. The original graph accepts all three inputs. A deployed
+program replaces `w` with a checked pair of U8 arguments and packs
+`x` on each invocation. The bias and SiLU remain explicit FP32
+operations. CPU assessment measures conversion drift. RV64 verification
+compares the device run to the transformed CPU graph.
+
+```sh
+python3 - <<'PY'
+import json
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor, dumps
+from aigpu_cc.frontend import write_checkpoint
+
+rng = np.random.default_rng(47)
+def tensor(shape):
+    return Tensor.from_array(rng.normal(size=shape), dtype="fp32")
+x = tensor((3, 35))
+w = tensor((5, 35))
+bias = tensor((5,))
+b = Builder("projection")
+b.input("x", x.type)
+b.input("w", w.type)
+b.input("bias", bias.type)
+out = b.op("matmul", "x", "w", "bias", name="out", transpose_b=True, activation="silu")
+Path("graph.json").write_bytes(dumps(b.finish(out)))
+write_checkpoint("weights", {"model.weight": w})
+write_checkpoint("ordinary", {"x": x, "bias": bias})
+write_checkpoint("baseline", {"x": x, "bias": bias, "w": w})
+Path("pack.json").write_text(json.dumps([
+    {"name": "model.weight", "format": "mxfp4", "search": {"radius": 2}}
+]))
+Path("recipe.json").write_text(json.dumps({
+    "rules": [{"node": "out", "lhs": "mxfp8", "rhs": "mxfp4"}],
+    "weights": {"w": "model.weight"}
+}))
+PY
+python3 -m aigpu_cc.lowp plan weights pack.json
+python3 -m aigpu_cc.lowp convert weights pack.json -o packed
+python3 -m aigpu_cc.lowp verify packed --source weights
+python3 -m aigpu_cc.lowp rewrite graph.json recipe.json --packed packed -o deployed
+python3 -m aigpu_cc.lowp verify-rewrite deployed --packed packed
+python3 -m aigpu_cc.lowp assess deployed --packed packed --inputs baseline --min-cosine 0.9
+python3 -m aigpu_cc.lowp inputs deployed --packed packed --inputs ordinary -o invocation
+python3 -m aigpu_cc.rv64 compile deployed/graph.json --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" -o module --timeout 240
+python3 -m aigpu_cc.rv64 run module --build "$APP_BUILD" --runtime "$SIM_BUILD" \
+  --checkpoint invocation -o result --timeout 240 --build-timeout 180
+python3 -m aigpu_cc.rv64 verify module --checkpoint invocation --run result --rtol 2e-5 --atol 1e-6
+```
+
+`plan` inspects safetensors headers before reading values. `convert`
+reserves a new output and streams group-preserving slabs through
+immutable file extents and sharded safetensors. The first axis can
+be split only when it is distinct from the packed axis. In particular
+packing axis zero requires a chunk large enough for that tensor.
+Each request specifies a key, format, optional axis, optional source
+digest and optional scale search. Radius zero uses covering scales.
+A positive radius considers nearby ordinal codes, compares MSE,
+mean absolute error or maximum absolute error, and keeps the first
+minimum in order of increasing distance from the covering scale.
+`calibration.calibrate` also accepts a nonnegative vector of channel
+importance values. These are multiplicative weights, with mean
+objectives divided by the number of elements.
+
+`inspect` checks catalog and header structure. `verify` checks
+stored payloads, including bit validity. Supply `--source` to repeat
+the conversion and compare all bytes. `sample packed model.weight 1 3`
+reports physical offsets and the decoded value after validating the
+tensor. `quality packed model.weight --source weights` reports
+frequency distributions and numerical distortion. `unpack packed
+-o decoded` reconstructs an FP32 checkpoint.
+
+`rewrite` accepts only named live floating products. A source input
+mapped to a checkpoint must be used exclusively by selected packed
+operands with matching shape, type and axis. It cannot remain a
+floating graph output. `options.embed` places these byte planes
+in the graph as constants. Unbound values use dynamic scales unless
+they are already graph constants, which are packed once with
+`options.search`. Shared operands of the same format and axis reuse
+their pair. Reopening a deployment repeats the conversion from the
+original graph and verifies the rewritten graph and manifest byte
+for byte. The `--sha256` argument pins the primary manifest and
+`--catalog-sha256` pins any accompanying packed store.
+
+### Select precision using measured error
+
+`balance` measures reconstruction error independently for each
+tensor and format in the requested search. It uses an exact discrete
+frontier over those measured binary64 losses and payload sizes.
+A positive integer weight rescales each tensor's objective. Mean
+metrics contribute the weighted sum over all elements, and
+`max_abs` contributes a weighted maximum over all tensors. The
+capacity counts value and scale bytes, excluding file headers.
+The chosen requests pin source digests. Use `--convert` to
+recompute the winner and require the measured catalog digest
+during publication. Limits on transitions and retained states
+reject an excessive search.
+
+For application-level quality, supply a representative suite of
+held-out baseline inputs. This example reuses the small invocation
+for a reproducible smoke test. Only `out` is treated as logits.
+The optional checkpoint under `--labels` stores one I32 tensor named
+`labels` with the class axis removed. The default ignored ID is
+`-100`. For another batch repeat the input and label flags with a
+different case name.
+
+```sh
+python3 - <<'PY'
+import json
+from pathlib import Path
+from aigpu_cc import Tensor
+from aigpu_cc.frontend import write_checkpoint
+
+write_checkpoint("labels", {"labels": Tensor.from_array([1, 3, -100], dtype="i32")})
+Path("gates.json").write_text(json.dumps({
+    "numeric": {"min_cosine": 0.9},
+    "classification": {"output": "out", "top_k": 2, "max_mean_kl": 0.5}
+}))
+Path("sweep.json").write_text(json.dumps([
+    {"name": "model.weight", "formats": ["mxfp4", "mxfp6_e3m2", "mxfp8"]}
+]))
+recipe = json.loads(Path("recipe.json").read_text())
+recipe["rules"][0]["rhs"] = "mxfp8"
+Path("high.json").write_text(json.dumps(recipe))
+Path("high-pack.json").write_text(json.dumps([
+    {"name": "model.weight", "format": "mxfp8"}
+]))
+PY
+python3 -m aigpu_cc.lowp balance weights sweep.json --capacity 160 --radius 2 -o selected.json
+python3 -m aigpu_cc.lowp convert weights high-pack.json -o higher
+python3 -m aigpu_cc.lowp rewrite graph.json high.json --packed higher -o high
+python3 -m aigpu_cc.lowp qualify deployed --packed packed --gates gates.json \
+  --batch example=baseline --labels example=labels -o evidence.json
+python3 -m aigpu_cc.lowp qualify deployed --packed packed --gates gates.json \
+  --batch example=baseline --labels example=labels --check evidence.json
+python3 -m aigpu_cc.lowp compare --variant small=deployed --weights small=packed \
+  --variant larger=high --weights larger=higher --batch example=baseline \
+  --labels example=labels --gates gates.json --criterion error -o chosen.json
+```
+
+Every gate applies per batch. Nonfinite results and changes to
+nonfloating outputs fail unconditionally. Numeric thresholds can
+bound maximum absolute error, relative L2 error and minimum cosine.
+Optional `taps` include the selected products after their epilogues.
+For changed outputs with zero baseline norm the relative error is
+undefined and fails an enabled relative gate. Undefined cosine for
+a changed zero-norm output also fails an enabled cosine gate.
+
+Classification compares final-axis logits with ties favoring smaller
+class IDs. It measures top-one agreement, top-K overlap, retention
+of the baseline top choice, mean KL divergence from baseline to
+converted probabilities in nats and worst total variation. Labeled
+cases also report accuracy drop and cross-entropy increase. An
+entirely ignored batch is invalid. Use `--check` to compare a new
+evaluation with saved evidence, optionally pinned by
+`--evidence-sha256`.
+
+`compare` admits all variants against a shared work bound and pins
+input and label digests after the first trial. It requires identical
+source graphs and, when enabled, identical intermediate taps.
+Capacity here counts all distinct packed operand pairs including
+dynamic operands. The frontier trades this byte count against pooled
+output RMSE. Use `--criterion size` for the smallest accepted option
+or `--criterion error` for the smallest measured RMSE within capacity.
+A failed quality gate or absence of any acceptable variant returns
+status 3. Validation and I/O errors return status 1.
+
+### Device checks
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_scaled_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_microscale_simx.py" --runtime "$SIM_BUILD"
+```
+
+The scalar suite compares packed bytes, scales, dequantization and
+mixed products bitwise, exercises six malformed invocations, and
+checks successful reuse after failure. The JIT suite covers an FP6
+pack and unpack and a three-program MXFP8 by MXFP4 projection.

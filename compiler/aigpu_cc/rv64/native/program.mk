@@ -18,6 +18,7 @@ SRCS := $(NATIVE_DIR)/runner.cpp
 HDRS := $(NATIVE_DIR)/abi.hpp $(NATIVE_DIR)/dxa.hpp
 VX_SRCS := device.cpp
 VX_HDRS := $(NATIVE_DIR)/abi.hpp $(NATIVE_DIR)/device.hpp $(NATIVE_DIR)/numeric.hpp
+VX_HDRS += $(NATIVE_DIR)/lowp.hpp
 VX_CFLAGS := -I$(NATIVE_DIR)
 include $(ROOT_DIR)/tests/regression/common.mk
 

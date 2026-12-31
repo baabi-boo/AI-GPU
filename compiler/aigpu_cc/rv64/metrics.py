@@ -32,6 +32,7 @@ class Fault(IntEnum):
     INVALID_SCALE = 4
     NONFINITE_CAST = 5
     UNORDERED = 6
+    INVALID_PACKING = 7
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +114,8 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
                 code = Fault(number)
             except ValueError as exc:
                 raise InvalidIR(f"{stage.symbol}: unknown device fault {number}") from exc
+            if code == Fault.INVALID_PACKING and stage.operation.kind not in ("block_dequantize", "dot_scaled"):
+                raise InvalidIR(f"{stage.symbol}: unexpected packed operand fault")
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)

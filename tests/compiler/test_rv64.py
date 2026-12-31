@@ -128,6 +128,11 @@ def suite(seed=8712):
     op("dequantize", quantized, scale, zero)
     op("requantize", i, multiplier=3, shift=1, zero_point=4)
     op("requantize", i, multiplier=5, shift=2, rounding="floor", dtype="u8")
+    factors = op("block_scale", x, format="mxfp4")
+    packed = op("block_quantize", x, factors, format="mxfp4")
+    op("block_dequantize", packed, factors, format="mxfp4", length=5)
+    op("dot_scaled", packed, factors, packed, factors, lhs_format="mxfp4", rhs_format="mxfp4",
+       length=5, transpose_b=True)
     a = value("a", rng.integers(-8, 8, size=(2, 3, 5)), "i8", True)
     w = value("w", rng.integers(-8, 8, size=(1, 4, 5)), "i8")
     bias = value("bias", [1, -2, 3, 4], "i32")

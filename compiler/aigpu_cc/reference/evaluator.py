@@ -10,7 +10,7 @@ from typing import Callable, Mapping
 import numpy as np
 
 from ..ir import ArithmeticFault, Graph, InvalidIR, Node, Tensor, TensorType, infer
-from ..ir.infer import ELEMENTWISE
+from ..ir.infer import ELEMENTWISE, PACKED
 from ..ir.neural import matrix_dimensions
 from ..ir.shape import MOVEMENT, REDUCTIONS
 from ..ir.types import integer
@@ -60,6 +60,14 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
     kind = node.kind
     opts = node.options
     n = node.type.numel
+    if kind == "dot_scaled":
+        return n * (6 * opts["length"] + 1)
+    if kind == "block_scale":
+        return inputs[0].numel + n * 8
+    if kind == "block_quantize":
+        return inputs[0].numel * 10
+    if kind == "block_dequantize":
+        return n * 3
     if kind == "matmul":
         _, _, depth, _ = matrix_dimensions(*inputs[:2], opts["transpose_a"], opts["transpose_b"])
         return n * (2 * depth + (len(inputs) == 3))
@@ -89,6 +97,16 @@ def _evaluate(node: Node, args: tuple[Tensor, ...]) -> Tensor:
         return movement(node, args)
     if kind in REDUCTIONS:
         return reduction(node, args)
+    if kind in PACKED:
+        from .. import lowp
+        if kind == "dot_scaled":
+            products = node.type.numel * node.options["length"]
+            return lowp.dot_scaled(*args, max_products=products, **node.options)
+        if kind == "block_scale":
+            return lowp.block_scale(*args, **node.options)
+        if kind == "block_quantize":
+            return lowp.block_quantize(*args, **node.options)
+        return lowp.block_dequantize(*args, **node.options)
     if kind in ("quantize", "dequantize", "requantize"):
         return quantized(node, args)
     if kind == "matmul":

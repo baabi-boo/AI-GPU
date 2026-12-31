@@ -22,7 +22,8 @@ ELEMENTWISE = (
     FLOAT_UNARY | NUMERIC_UNARY | PREDICATES | COMPARISONS | LOGICAL | BINARY
     | {"logical_not", "where", "cast"}
 )
-KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | {
+PACKED = frozenset({"dot_scaled", "block_scale", "block_quantize", "block_dequantize"})
+KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | PACKED | {
     "matmul", "conv2d", "max_pool2d", "avg_pool2d", "layer_norm", "rms_norm",
     "softmax", "log_softmax", "swiglu", "geglu", "attention", "rope",
     "quantize", "dequantize", "requantize", "arange", "fill",
@@ -90,6 +91,9 @@ def _infer(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> Tens
         return movement(kind, inputs, attrs)
     if kind in REDUCTIONS:
         return reduction(kind, inputs, attrs)
+    if kind in PACKED:
+        from .microscale import infer_packed
+        return infer_packed(kind, inputs, attrs)
     if kind == "matmul":
         return matmul(inputs, attrs)
     if kind == "conv2d":

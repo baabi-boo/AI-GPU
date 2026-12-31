@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 from ..ir import InvalidIR
-from ..ir.infer import ELEMENTWISE
+from ..ir.infer import ELEMENTWISE, PACKED
 from ..ir.shape import MOVEMENT, REDUCTIONS
 from .dxa_emit import PREAMBLE as DXA_PREAMBLE, emit as emit_dxa
 from .elementwise import elementwise, generator, quantized
 from .emit import Kernel
 from .layers import layer
+from .lowp import packed
 from .movement import movement
 from .plan import Plan
 from .reductions import reduction
@@ -28,6 +29,8 @@ def _body(kernel: Kernel):
         movement(kernel)
     elif kind in REDUCTIONS:
         reduction(kernel)
+    elif kind in PACKED:
+        packed(kernel)
     elif kind in ("requantize", "quantize", "dequantize"):
         quantized(kernel)
     elif kind in ("fill", "arange"):
@@ -41,6 +44,8 @@ def emit_source(plan: Plan) -> bytes:
     if type(plan) is not Plan:
         raise InvalidIR("expected an RV64 plan")
     unit = bytearray(b'#include "device.hpp"\nusing namespace aigpu;\n')
+    if any(stage.operation.kind in PACKED for stage in plan.stages):
+        unit += b'#include "lowp.hpp"\n'
     if any(stage.dxa is not None for stage in plan.stages):
         unit += DXA_PREAMBLE
     for stage in plan.stages:

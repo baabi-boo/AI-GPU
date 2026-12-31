@@ -16,6 +16,7 @@ from .contracts import LanguageError, Site, flag, integral, positive, require
 from .emitter import Emitter, Value, kind_of, shape_of
 from .index import Index, Indices
 from .memory import Memory
+from .microscale import Microscale
 from .ops import Operators
 from .pointer import BlockPointer, Pointer
 
@@ -118,11 +119,15 @@ _INTRINSIC_METHODS = frozenset({
 _STATIC = {
     "static_assert": static_assert, "static_range": static_range, "range": static_range,
     "cdiv": language.cdiv, "next_power_of_2": language.next_power_of_2,
+    "packed_width": language.packed_width, "scale_count": language.scale_count,
 }
+_MICROSCALE = frozenset({
+    "dot_scaled", "block_scale", "block_quantize", "block_dequantize", "block_pack",
+})
 INTRINSICS = frozenset({
     *_UNARIES, *_REDUCE, *_BINARY, *_ATOMICS, *_BLOCKS, *_INTRINSIC_METHODS, *_STATIC,
     "program_id", "num_programs", "load", "store", "where", "dot", "clamp",
-    "cast", "trans", "permute", "multiply_add",
+    "cast", "trans", "permute", "multiply_add", *_MICROSCALE,
 })
 
 
@@ -132,6 +137,7 @@ class Primitives:
         self.idx = Indices(emit.budget)
         self.memory = Memory(emit, self.idx)
         self.ops = Operators(emit, self.idx)
+        self.microscale = Microscale(emit)
         self.blocks = Blocks(emit, self.idx)
         self.builtins = {
             **_BUILTINS, "min": partial(self.ops.binary, "minimum"),
@@ -159,6 +165,8 @@ class Primitives:
             self.functions[name] = getattr(self, name)
         for name in _BLOCKS:
             self.functions[name] = getattr(self.blocks, name)
+        for name in _MICROSCALE:
+            self.functions[name] = getattr(self.microscale, name)
 
     def resolve(self, site: Site, name: str):
         if name in ("load", "store"):

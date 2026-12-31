@@ -17,6 +17,7 @@ enum class Fault : uint32_t {
   invalid_scale = 4,
   nonfinite_cast = 5,
   unordered = 6,
+  invalid_packing = 7,
 };
 
 // The ordinal is one-based. An untouched zeroed completion cannot be valid.

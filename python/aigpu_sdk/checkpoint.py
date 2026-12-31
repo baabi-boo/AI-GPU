@@ -17,11 +17,12 @@ from pathlib import Path
 import struct
 import tempfile
 
+from .extent import FileTensor
 from .safetensors_io import DTYPE_SIZES, TensorData
 from .weights import CheckpointError, WeightLimits, WeightStore, open_weights
 
 
-Source = WeightStore | Mapping[str, TensorData]
+Source = WeightStore | Mapping[str, TensorData | FileTensor]
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,8 +90,8 @@ def _describe(source: Source, name: str, original: str) -> ExportTensor:
         value = source.info(original)
     else:
         value = source[original]
-        if not isinstance(value, TensorData):
-            raise CheckpointError(f"expected TensorData for {original!r}")
+        if not isinstance(value, (TensorData, FileTensor)):
+            raise CheckpointError(f"expected TensorData or FileTensor for {original!r}")
     return ExportTensor(name, original, value.dtype, value.shape)
 
 
@@ -101,7 +102,7 @@ def plan_shards(source: Source, *, max_shard_bytes: int = 2 << 30,
     if type(max_shard_bytes) is not int or max_shard_bytes < 1:
         raise CheckpointError("max_shard_bytes must be a positive integer")
     if not isinstance(source, (Mapping, WeightStore)):
-        raise TypeError("source must be a WeightStore or mapping of TensorData")
+        raise TypeError("source must be a WeightStore or mapping of tensor payloads")
     if isinstance(source, WeightStore) and source.closed:
         raise CheckpointError("cannot export a closed checkpoint")
     if names is not None and not isinstance(names, Mapping):
@@ -168,8 +169,12 @@ def _chunks(source: Source, tensor: ExportTensor, size: int) -> Iterator[bytes]:
         yield from source.chunks(tensor.source, chunk_bytes=size)
         return
     value = source[tensor.source]
-    if not isinstance(value, TensorData) or value.dtype != tensor.dtype or value.shape != tensor.shape:
+    if (not isinstance(value, (TensorData, FileTensor))
+            or value.dtype != tensor.dtype or value.shape != tensor.shape):
         raise CheckpointError(f"source changed after planning {tensor.name!r}")
+    if isinstance(value, FileTensor):
+        yield from value.chunks(size)
+        return
     with memoryview(value.data) as view:
         for start in range(0, view.nbytes, size):
             yield bytes(view[start:start + size])
