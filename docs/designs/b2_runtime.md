@@ -1669,3 +1669,207 @@ before admission. Release both tickets after use. A successful
 `aigpuFabricQuarantine` returns an incident handle. Read its ID with
 `aigpuIncidentGetInfo` and use that ID with the originating fabric for
 recovery. Releasing the incident handle never changes placement.
+
+## Driver contexts and queues
+
+The optional C++17 adapter in
+[drm.hpp](../../sw/runtime_b2/include/aigpu/drm.hpp) connects the
+[driver harness](b2_driver.md) to the runtime. It runs the driver's
+software queues explicitly. The adapter opens no physical device.
+The optional native staging path below uses an existing Vortex2
+device and explicit host transfers. No kernel module or accelerator
+hardware is required for the host path.
+
+Run the following commands from a configured Linux build directory.
+The driver requires Linux UAPI headers including `drm/drm.h`.
+The runtime include directory belongs first so that
+`<aigpu/memory.h>` selects the runtime C API. The driver queue header
+includes its own memory declarations relative to that header.
+
+```sh
+make -j1 -C tests/runtime_b2/drm check
+make -j1 -C tests/runtime_b2/drm check SANITIZE=address,undefined
+make -j1 -C tests/runtime_b2/drm check SANITIZE=thread
+```
+
+The following `bridge.cpp` copies 24 bytes through two synthetic memory
+domains. Two queue lanes synchronize through a third mapping. The
+final download publishes to a host pool allocation through a graph.
+
+```cpp
+#include <aigpu/drm_program.hpp>
+#include <aigpu/graph.hpp>
+#include <cassert>
+
+int main() {
+  namespace b2 = aigpu::b2;
+  using namespace b2::drm;
+  drm_aigpu_resources resources{15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  auto device = MockDevice::create(resources, 4);
+  auto file = device.open(100);
+  auto lease = file.reserve({0, 3, 8192, 8192, 2, AG_ANY_SLICE}, FaultPolicy::system);
+  auto source = lease.allocate(24, Domain::managed).map();
+  auto dest = lease.allocate(24, Domain::local).map();
+  auto flag = lease.allocate(8, Domain::system).map();
+
+  Encoder encoder(lease);
+  encoder.fill64(0, source, 0x1234);
+  encoder.signal(0, flag, 11);
+  encoder.wait(1, flag, 11);
+  encoder.copy(1, dest, source);
+  b2::Context context;
+  auto stream = context.stream();
+  auto host = context.allocate(dest.size());
+  Bridge bridge(stream, lease);
+  b2::Graph graph;
+  auto compute = graph.add(bridge.execute(encoder.finish()));
+  graph.add(bridge.download(host, dest), {compute});
+  auto result = graph.instantiate().launch(stream);
+  if (!result.wait().ok()) {
+    return 1;
+  }
+  auto bytes = stream.download(host).get();
+  assert(bytes[0] == 0x34 && bytes[1] == 0x12 && bytes[16] == 0x34);
+  device.audit();
+}
+```
+
+Set `SRC` to the source root. Link the adapters before their dependencies.
+
+```sh
+c++ -std=c++17 -I"$SRC/sw/runtime_b2/include" -I"$SRC/sw/driver/aigpu_drm/include" \
+  bridge.cpp sw/runtime_b2/drm/obj/release/libaigpu_b2_drm.a \
+  sw/runtime_b2/obj/release/libaigpu_b2.a \
+  sw/driver/aigpu_drm/obj/release/libaigpu_drm_mock.a -pthread -o bridge
+./bridge
+```
+
+### Ownership, recovery and accounting
+
+`MockDevice::create` constructs a synthetic PCI image.
+`MockDevice::probe` accepts an existing image. Each file retains its
+device. For an existing C transport, `File::connect` retains the
+caller's lifetime token until the last dependent object is gone. The
+token must keep both the callback and opaque state valid. Use a
+trusted, nonthrowing, thread-safe endpoint that follows the driver
+UAPI. Leave exclusive control of the file's contexts with the adapter.
+Do not call back into the owning lease from a request handler.
+
+Files expose snapshots, event reading and acknowledgment, administrative
+layout changes, drain, reset and resume. When sensor limits are
+configured on the model, publish samples on the mock device. Read
+health and recover quarantined resources through an administrator
+file. `Monitor` copies share a journal position and aggregate
+measurements. A poll integrates up to the supplied budget. An average
+requires at least one covered interval and a representable result.
+A poll failure may leave an integrated prefix observable in the next
+snapshot.
+
+A `Lease` retains one context with a reservation for physical lanes and
+memory quotas. Regions retain their objects, mappings and lease.
+Commands and programs hold the regions they reference. Last release
+attempts unmapping, object deletion and context release in lifetime
+order. Failures after unplug or reset are recorded in
+`File::cleanup()` without throwing from destructors. Cleanup counters
+include failed attempts. Closing the file is the final release path.
+New work after loss requires a fresh lease.
+
+### Transfers and faults
+
+An allocation rounds up to whole 4096-byte pages. The public range
+omits padding. A whole allocation can have several mappings. Sv48
+permits read or read/write access. The allocation remains a management
+handle through any mapping. Data transfers and queue commands honor
+mapping rights. New mappings, sealing, residency and discard act on
+the underlying object. Sealing requires all writable mappings to be
+gone or downgraded. It permanently removes write access. Mapping gap
+guards influence placement only. `overlaps` and `contains` compare
+object-relative byte ranges even across aliases.
+
+For managed allocations use `pages`, `prefetch` and `discard` on whole
+pages or a page-aligned suffix through the logical end. Discard
+releases contents. A later commit supplies zeros. With manual fault
+service, examine `Lease::fault`, resolve the returned ticket to system
+or local memory or cancel it, then retry the relevant work. Tickets
+are local to the issuing context. Automatic policies service misses
+on the same lease during host transfers and queue programs.
+`prefer_local` and `prefer_system` try the other domain on a reservation
+quota error. Aggregate device exhaustion is terminal. Prefetch always
+uses its explicit domain.
+
+Synchronous driver failures carry a negative errno in `DriverError`
+and a runtime status in `Error::code`. Driver operations with multiple
+requests can commit a prefix. Check `progress().completed` for bytes
+completed and `progress().guard` for the last transfer version. This
+guard is the VM revision for mapped transfers and the data version
+for direct transfers. Optional expected versions on region operations
+always name the underlying data. A failed host download never returns
+a partial vector. Direct writes can be visible before an error. Host
+traffic counters track successful upload and download chunks. Fill,
+residency changes and queue traffic have separate driver accounting.
+
+### Recording and dispatch
+
+[Encoder](../../sw/runtime_b2/include/aigpu/drm_program.hpp) uses
+physical lane numbers. Record up to 256 wire commands per reserved
+lane. `finish` creates an independent program snapshot. Contiguous
+copy splits at the wire count limit and copies backwards for an
+overlapping higher destination in the same object. Pitched blits
+require nonintersecting envelopes and can collapse contiguous rows
+and planes. `fill64` writes a little-endian word and doubles the
+initialized prefix by copying within the destination. This needs a
+word-aligned address. Signals and waits use exactly one aligned word.
+A caller orders conflicting accesses across lanes with explicit
+signals and waits. Reinitialize flags as needed before another run.
+
+`expect` guards an object version before dispatch. Each run checks all
+guards, stages private rings against the current VM revision, publishes
+all lanes and steps them synchronously under the lease lock. Each
+sweep allows up to 64 attempts. The budget caps sweeps and automatic
+fault resolutions independently. The cookie is copied onto the wire
+for diagnostics. `Report` includes the aggregate and per-lane prefix
+and, where available, the next unretired command. Its `check()` throws
+on failure. An unsatisfied wait with no issuer able to make progress
+returns `-EINPROGRESS`, a manual miss `-EAGAIN` and a spent budget
+`-ETIMEDOUT`. Rings are torn down on every exit. A failed run may have
+retired commands and left a pending fault on the lease. A new run
+starts at the beginning. Costs count one read per wait. Reports
+include additional attempts.
+
+### Runtime graph and native staging
+
+`Bridge` emits host commands in an exclusive ordering domain shared by
+all bridges for one lease. Bind a lease to one host context at a time.
+That association lasts while the domain has live owners including
+recorded commands. Queue program profiles use the precomputed byte
+cost. Direct synchronous lease calls take the same execution mutex
+but still require caller ordering with pending work. An asynchronous
+download stages ordinary host output and publishes it only on success.
+A failed driver write can retain its committed prefix. The scheduler
+maps a thrown timeout to `callback_failed` to distinguish an executed
+failure from an outstanding wait.
+
+[NativeRoute](../../sw/runtime_b2/include/aigpu/drm_native.hpp)
+connects an existing driver bridge and native bridge in one host
+context. Supply an active host pool buffer and a slot count. The plan
+copies packed driver bytes to or from a native rectangle, preserving
+native padding. It uses whole planes when possible, then rows, then
+row fragments. Each piece has a source download and destination
+upload. Edges serialize each endpoint and protect scratch slot reuse.
+The final upload is the completion node. Use `append` to extend a graph
+or `compile` for a standalone transfer. The graph must fit 4096 nodes
+and its launch must fit the scheduler admission limits. Keep external
+writers out of the operands and staging area. A failure can leave
+earlier pieces committed. This is explicit host staging without DMA
+sharing, a new dispatcher context or a host fallback for native work.
+
+To exercise the optional native route, point the test at matching
+prebuilt RV64 `aigpu-b2-tile` libraries. It uses a single SimX device
+and the affine kernel from the native tests. The graph covers software
+queue preparation, staged transfers, RV64 computation, software queue
+postprocessing and readback. The bank model checks functional results.
+
+```sh
+make -j1 -C tests/runtime_b2/drm_native check-native \
+  VORTEX_RT_LIB="$PWD/sw/runtime" VORTEX_KN_PATH="$PWD/sw/kernel"
+```

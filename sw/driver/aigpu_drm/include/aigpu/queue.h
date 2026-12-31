@@ -2,7 +2,7 @@
 #ifndef AIGPU_DRM_QUEUE_CLIENT_H
 #define AIGPU_DRM_QUEUE_CLIENT_H
 
-#include <aigpu/memory.h>
+#include "memory.h"
 #include <aigpu/packet.h>
 
 #ifdef __cplusplus
