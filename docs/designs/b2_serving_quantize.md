@@ -88,11 +88,102 @@ With separate input vectors, mass reflects normalization per vector.
 These metrics describe weights. Compare decoded outputs separately
 on representative prompts before using a new checkpoint.
 
+## Convert a dense checkpoint
+
+Use a supported local model directory with `config.json` and a single
+or sharded safetensors checkpoint. The source must be dense. Here is
+a reproducible example with a small random model. Run it in a configured
+build directory, with `SRC` set to the repository root.
+
+```sh
+root=$(mktemp -d)
+export MODEL="$root/dense" OUTPUT="$root/packed"
+PYTHONPATH="$SRC/tests/python/aigpu_serve:$PYTHONPATH" python3 -B - <<'PY'
+import os
+from pathlib import Path
+from model_fixture import base, export
+
+config = base(hidden_size=16, num_attention_heads=2, vocab_size=32,
+              intermediate_size=24)
+export(Path(os.environ["MODEL"]), config, max_shard_bytes=4096)
+PY
+python3 -B - <<'PY'
+import os
+from aigpu_serve import Decoder, Storage
+from aigpu_serve.quantize import Conversion, Recipe, convert, preview
+
+source, target = os.environ["MODEL"], os.environ["OUTPUT"]
+recipe = Recipe(format="awq_gemm", group_size=8)
+settings = dict(options=Conversion(max_shard_bytes=2048, max_rms=.05),
+                storage=Storage(chunk_bytes=768))
+layout = preview(source, recipe, **settings)
+print(layout.source_bytes, layout.output_bytes, len(layout.selected))
+result = convert(source, target, recipe, **settings)
+print(len(result.weights.shards), result.verify())
+with Decoder.open(target) as decoder:
+    print(decoder.logits((1, 3, 4)).shape)
+PY
+```
+
+The example packs 14 projections. Inspect `layout.describe()` for
+each selection, retained projection and reason. The default skips
+incompatible shapes, the output head and projections with no byte
+saving. `only` selects an exact set of eligible weight names and
+requires each to be convertible. `exclude` omits named weights.
+`include_head=True` includes an untied output projection. Explicitly
+listing an untied head in `only` also selects it. `allow_growth=True`
+permits a packed projection at or above its original byte size.
+
+For activation-weighted fitting, pass `energy` to `convert` as a
+mapping from selected logical weight names to input energy vectors.
+When reordering is enabled, every selected projection requires one.
+The result reports error statistics, tile count and a digest of the
+decoded FP32 rows per packed projection. `max_rms` and `max_error`
+bound per-projection RMS and maximum absolute error, respectively.
+An exceeded limit rejects the conversion.
+
+### Resource limits
+
+The plan accounts for tensor payloads. Its scratch and output estimate
+is twice the output payload plus additional space needed for headers,
+the model configuration and an optional shard index. Budget for
+filesystem overhead separately. No tensor is split across shards.
+Set `max_shard_bytes` to fit the largest physical tensor. Storage
+limits apply to both the source and converted checkpoint.
+
+`Storage.chunk_bytes` bounds a decoded source tile, each raw copy
+chunk and each verification read. A split projection must fit a
+whole block of output rows as described above. The converter disables
+the retained weight cache. The fitter uses additional temporary arrays
+for a tile and a group, including FP64 search values. Other costs
+include calibration vectors, headers and the plan. The two payloads
+are disk files. Neither needs to fit in memory.
+
+### Verification and publication
+
+Use a trusted private destination parent, with no concurrent writers
+to either location. The output directory must be new. The converter
+fills a temporary file with packed word columns and copies retained
+tensors in their original dtype. It verifies retained byte digests
+during sharding. It then checks the staged tensor receipts, reopens
+the result through the serving reader and compares every recovered
+packed row with the fit. A final configuration check precedes the
+directory rename. A failed check leaves the target unpublished.
+`result.verify()` repeats verification after publication.
+
+The output contains the model configuration, tensor files and any
+required shard index. It preserves common safetensors metadata.
+Supply the original tokenizer separately for text input. Tokenizer
+assets, custom code, extra index fields and per-shard metadata are
+outside this conversion.
+
 ## Check the fitter
 
 ```sh
 python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
   -p test_quantize.py
+python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
+  -p test_conversion.py
 ```
 
 The tests compare FP16 candidate losses to a scalar enumeration, check

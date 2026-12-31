@@ -330,6 +330,21 @@ class SafeWeights(ParameterSource):
     def packed_names(self):
         return tuple(self._packed)
 
+    @property
+    def encoded_names(self):
+        """Physical keys including dense aliases and optional rotary tables."""
+        self._ensure()
+        return self._store.keys()
+
+    def encoded_info(self, name):
+        self._ensure()
+        return self._store.info(name)
+
+    def encoded_chunks(self, name):
+        """Copy the original representation without a floating-point round trip."""
+        self._ensure()
+        yield from self._store.chunks(name, chunk_bytes=self.storage.chunk_bytes)
+
     def _columns(self, name, start, stop):
         window = start, stop
         info = self._store.matrix_region(name, columns=window)
