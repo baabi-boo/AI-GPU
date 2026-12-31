@@ -10,9 +10,10 @@ remain unassigned until an actual owner is identified.
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
-  Connect paged RV64 attention to the decoder and test streaming with
-  concurrent requests and cancellation. Investigate indirect Ramulator
-  allocations and repeat the P248 public demo on a suitable build host.
+  Compare tensor, expert and pipeline parallel decoding using the B2
+  collective library against the single decoder. Investigate indirect
+  Ramulator allocations and repeat the P248 public demo on a suitable
+  build host.
 
 - **ADR-006 Pre-Silicon Tracks A–F (`complete`):** All six pre-silicon tapeout-readiness
   tracks (`TRACK-A` through `TRACK-F`, Waves 8–12: `fe022e6`..`6d18295`) are closed with

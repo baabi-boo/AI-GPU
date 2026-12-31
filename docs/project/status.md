@@ -1,9 +1,10 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `151809614`
-has 204,581 verified production lines and 362,690 separate verification
-lines. Nine host decoder comparisons, the native C interface on RV64
-SimX and standalone decompression RTL checks passed. The RV32 DXA
+The [B2 software checkpoint](b2-software-handoff.md) at `f829b1bf1`
+has 224,205 verified production lines and 369,807 separate verification
+lines. Native paged and compressed attention ran inside the host
+decoder using RV64 SimX. Local HTTP streaming, host collective
+interfaces and standalone decompression RTL checks passed. The RV32 DXA
 parity and performance checks passed after the simulator shutdown fix.
 Indirect allocations remain with default Ramulator. The P248 public
 demo exceeded its translation time limit on this host. Wave and phase

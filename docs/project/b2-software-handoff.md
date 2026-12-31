@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**204,581** production lines and **362,690** separate verification lines
-at `151809614`. This is **40.92%** of the 500,000-line minimum.
+**224,205** production lines and **369,807** separate verification lines
+at `f829b1bf1`. This is **44.84%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `151809614` |
+| Sector | Lines at `f829b1bf1` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 13,048 |
-| Kernels | 17,746 |
-| Driver and runtime | 15,975 |
-| Frameworks and tools | 13,211 |
+| Compiler | 16,908 |
+| Kernels | 24,407 |
+| Driver and runtime | 21,343 |
+| Frameworks and tools | 16,946 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -49,6 +49,17 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `20dcf4f85` | [Tiled attention](../designs/b2_kernels.md). 103,872 host checks and 315 device checks passed. | Host with UBSan and 12 RV64 forward and backward entries |
 | `305d8ac0e` | [Local model loading](../designs/b2_serving.md). 73 tests and nine Transformers comparisons passed. | Host CPU |
 | `151809614` | [Native runtime C interface and decompression](../designs/b2_runtime.md). Checked 168 host-only and 246 extended exports, 24 kernel launches including seven batches and 11,425,719 standalone DE cycles. | Host, RV64 SimX and Verilated `VX_de_top` |
+| `0acc0767e` | [Paged attention](../designs/b2_kernels.md). 1,695,429 host checks, C17 bindings, 311 RV64 checks and a ctypes exercise passed. | Host with UBSan and RV64 SimX |
+| `50adfe9bb` | [Native paged decoder](../designs/b2_serving.md#rv64-attention-inside-the-decoder). 24 calls across three small local decoders passed. | Host decoder with RV64 SimX attention |
+| `b82d77b88` | [Worker and tokenization](../designs/b2_serving_text.md). 101 default tests and six optional Tokenizers checks passed. | Host |
+| `52e3e8e48` | [WMMA lowering](../designs/b2_compiler.md). 162 compiler, 15 checkpoint and 12 SDK checks passed. Two device schedules passed including overflow recovery. | Host and RV64 SimX |
+| `ff76dfb1a` | [Collective plans and graph operations](../designs/b2_runtime.md). Six suites passed 1,292,744 checks. | Host logical ranks |
+| `7aa70e415` | [Completion API](../designs/b2_http.md). Four unconstrained text completions, guided chat and ten concurrent async streams passed with the OpenAI 2.9.0 client. | Local loopback |
+| `f48aaba3b` | [Listener shutdown](../designs/b2_http.md). Reproduced body truncation and retested with 100 blocked model requests and 30 forced partial responses. | Host |
+| `1340c6b1e` | [Latent attention](../designs/b2_kernels.md). Forward, gradient, layout and folding suites passed 21,390 host checks. C17, 665 RV64 checks and ctypes passed. | Host with UBSan and RV64 SimX |
+| `7874aa834` | [C and NumPy collectives](../designs/b2_runtime.md). Verified 32 exports, 71,264 C checks, 21 Python tests and two optional dtype tests. | Host logical ranks |
+| `efd94412a` | [Compressed KV](../designs/b2_latent.md). Four additional CPU reference comparisons and 20 native attention calls passed. | Host decoder with RV64 SimX attention |
+| `f829b1bf1` | [Local decoder commands](../designs/b2_serving_cli.md). 165 serving tests passed, including a subprocess HTTP request and shutdown. Compressed native generation matched all five host token IDs and accepted two draft tokens. | Host and RV64 SimX attention |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -100,6 +111,21 @@ make -j1 -C tests/runtime_b2/codec check check-port
 python3 -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
 python3 "$SRC/tests/compiler/test_tile_simx.py" --runtime "$BUILD"
 python3 "$SRC/tests/compiler/test_tune_simx.py" --runtime "$BUILD"
+python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$BUILD"
+make -j1 -C tests/ccl check
+make -j1 -C tests/ccl/capi check
+make -j1 -C tests/libs/aigpu_paged paged-host all native
+make -j1 -C tests/libs/aigpu_latent latent-host all native
+export VORTEX_DRIVER=simx LD_LIBRARY_PATH="$BUILD/sw/runtime" VORTEX_CP_POLL_TIMEOUT_S=60
+for target in paged latent; do
+  dir="$BUILD/tests/libs/aigpu_$target"
+  (cd "$dir" && "./${target}_device")
+  python3 "$SRC/tests/libs/aigpu_$target/test_native.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
+done
+dir="$BUILD/tests/libs/aigpu_paged"
+python3 "$SRC/tests/python/aigpu_serve/native_simx.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
+dir="$BUILD/tests/libs/aigpu_latent"
+python3 "$SRC/tests/python/aigpu_serve/latent_simx.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
 ```
 
 The integration run built the two applications with `all` and launched
@@ -147,6 +173,43 @@ short successful output resets the port. The Verilated leaf test uses
 assertions and checks consumption and output counts independently of
 the software path. It does not test a board, a host PCIe interface or
 the full memory system.
+
+### Decoder and compiler comparisons
+
+The direct WMMA schedule matched four of seven outputs bit for bit,
+with maximum absolute error `1.49e-7`. The dedicated producer schedule
+matched five of seven exactly with maximum absolute error `5.96e-8`.
+The two schedules returned 112 and 416 receipts respectively. A mixed
+projection matched exactly. Recovery after overflow and the native tuner
+also ran on the RV64 tile profile.
+
+For the native decoder runs, the shared simulator included the posted
+write fix. The paged device image SHA-256 was
+`83c42e2e98f95d96e1f6b34b9a8f9cc8e33559f35625ae3c20911fce57f49d25`.
+The latent image was
+`920061a3a495b3186c9bc2e58008cea0525e890f08348f8612ff391a1194b52f`.
+These tests used the default DRAM backend. Some long commands emitted
+progress advisories before returning successfully.
+
+| Decoder | Cache format | Native calls | Largest absolute logit difference vs host |
+|---|---|---:|---:|
+| Llama | FP32 | 16 | 0 |
+| Qwen2 with a sliding window | INT8 | 4 | 0 |
+| DeepSeek V3 | expanded BF16 | 4 | 1.20e-7 |
+| DeepSeek V2 | compressed FP32 | 16 | 2.39e-7 |
+| DeepSeek V3 with a sliding window | compressed BF16 | 4 | 1.20e-7 |
+
+Differences are rounded up. At six positions the two compressed
+fixtures used 432 and 240 KV bytes respectively, compared with 1,296
+and 648 expanded bytes. The low-rank widths differ. The CPU-only
+compressed comparison with four locally initialized Transformers
+checkpoints had maximum absolute error below `9e-8`. A separate
+command-line run used a two-layer DeepSeek V2 fixture, a compressed
+target and an expanded host draft with proposal width two. After a
+fix to isolate simulator progress messages, the five output IDs were
+`8,8,8,8,0` in both modes and the JSON records parsed intact. Device work
+covers attention. The remaining decoder and service execute on the host.
+These fixtures establish no throughput or full-model accuracy claim.
 
 ## DXA copy parity
 
@@ -199,7 +262,12 @@ failed-event launch ordering, bounded BF16 conversion, inactive lane
 writes, corrupt gzip inputs and overlapping allocation histories.
 Further checks corrected cancellation in weighted cross-entropy,
 batch memory limits, mutable draft state, a sanitizer link flag and
-decompression abort handling. This internal review does not supply
+decompression abort handling. The native decoder checks also covered
+exclusive session ownership and geometry validation. Subsequent reviews
+found partial UTF-8 stream handling, missing early HTTP metrics, a
+shutdown race and a public gradient traversal that needed to validate
+its index. CLI checks reject incompatible options. Each correction has
+a directed regression. This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
 The [P248 public build](dxa-cold-pair-replay.md) passed the cold build,
@@ -217,7 +285,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, connect the decoder to paged RV64 attention, exercise streaming
-requests under cancellation and resource pressure, and investigate the
-remaining Ramulator allocations. Keep host operations identified in
-mixed execution and repeat the P248 demo on a suitable build host.
+Next, compare parallel decoder execution using the B2 collective library
+against serial execution. Keep host operations identified in mixed
+execution, investigate the remaining Ramulator allocations and repeat
+the P248 demo on a suitable build host.
