@@ -3117,3 +3117,83 @@ The query gives partial storage, total workspace including those
 partials, staging and total device bytes separately. On the shared
 RV64 session the most general training path uses seven ordered
 kernel launches. The tests check functionality under simulation.
+
+## Grouped deformable convolution
+
+The [C interface](../../sw/libs/aigpu_dnn/deform/native.h) accepts a
+one-, two- or three-dimensional spatial window and a learned displacement
+for every output site, kernel tap and offset group. The image and result
+can use channels first or last. The filter is always
+`[output, input / groups, taps]` in row-major order. At zero displacement
+and unit modulation, the operator and its input, weight and bias
+derivatives agree with the forward cross-correlation in the convolution
+interface. There is no transposed mode.
+
+Offset groups and convolution groups partition the input channels
+independently. For example, with six input channels, two convolution
+groups and three offset groups, channels two and three use the same
+offsets and different filter rows. Let `F` be one for shared fields
+and the batch count otherwise, `H` the number of offset groups, `K`
+the product of kernel extents, `D` the rank and `R` the output shape.
+The offset layout is `[F,H,K,D,*R]` and the optional modulation layout
+is `[F,H,K,*R]`. A conventional 2D offset tensor with adjacent vertical
+and horizontal components in its channel dimension can be viewed as
+this layout without moving elements. A one-byte mask `[batch,*R]` can
+suppress outputs and all associated gradient contributions, including
+the contribution to a broadcast bias.
+
+Per axis the sampling point is the integer center
+`output * stride + tap * dilation - before` plus
+`offset_scale * offset`. The interpolation kernel keeps signed fractional
+parts separate from integer centers, even for offsets too small to move
+the rounded center in binary64. Reflection and circular extension reduce
+large shifts before converting to integer addresses. Zero padding
+interpolates against zeros outside the domain. Edge padding repeats
+endpoints. Reflection excludes the endpoints on the returning branch.
+The displacement derivative at a lattice point uses its right-hand
+slope in this extended image, including at the first and last pixels.
+
+RAW uses the modulation directly, defaulting to one. SIGMOID multiplies
+by a logistic gate and retains its small complement for differentiation.
+SOFTMAX normalizes over taps within each offset group at each output
+site. The reverse projection forms a compensated difference of weighted
+sums to preserve the gradient of a dominant tap. The offset and modulation
+adjoints reduce over the actual offset-group channel interval and all
+batches sharing the field. A single task per input plane accumulates
+scattered image gradients in deterministic order with a separate
+correction per pixel. A task per filter or bias element reduces all of
+its uses, without atomics.
+
+The requirements call reports the unpadded output dimensions, active
+operand lengths, exact workspace and staging byte counts and the
+combined resident frame size. INDEX uses four binary64 cells per offset
+element for the two endpoint addresses and their weights. LOWER uses
+one binary64 value per `[batch,input,tap,*R]` sample, then overwrites
+it with the filter-transpose result after the last sample reader.
+Omitting either option recomputes its values in each consumer. Softmax
+reserves two binary64 values per row, plus one per logit when requesting
+its derivative. The image derivative uses two binary64 values per input
+element. These are separate scratch regions. Caller outputs are
+published only when the entire requested job succeeds.
+
+With a configured tile build, kernel library and runtime available,
+run the host checks and the opt-in native client from the build root.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators deform-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_deform/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The C17 client covers signed tiny offsets, one-sided knots, sigmoid and
+softmax tails and a failing gradient after a finite result. The C++
+checks exercise the interpolation buffers, pass dependencies, overflow
+and workspace accounting. Python enumerates an independent set of
+weighted edges for the output and all five derivatives, checks direct
+and cached variants and compares zero offsets with ordinary convolution.
+The RV64 route exercises shared softmax fields with both caches, a
+sigmoid field without caches and rejection of a malformed mask. These
+are software scalar kernels with a checked Vortex launch path. They
+supply functional evidence only.
