@@ -3,6 +3,7 @@
 #include <aigpu/memory.h>
 #include <aigpu/vfio.h>
 #include <aigpu/queue.h>
+#include <aigpu/health.h>
 
 #include <cassert>
 #include <cstddef>
@@ -55,7 +56,14 @@ static_assert(layout<drm_aigpu_doorbell, DRM_IOCTL_AIGPU_DOORBELL, 14>());
 static_assert(layout<drm_aigpu_inspect, DRM_IOCTL_AIGPU_INSPECT, 15>());
 static_assert(layout<drm_aigpu_step, DRM_IOCTL_AIGPU_STEP, 16>());
 
+static_assert(layout<drm_aigpu_health, DRM_IOCTL_AIGPU_HEALTH, 17>());
+static_assert(layout<drm_aigpu_health_log, DRM_IOCTL_AIGPU_HEALTH_LOG, 18>());
+static_assert(layout<drm_aigpu_recover, DRM_IOCTL_AIGPU_RECOVER, 19>());
+
 int main() {
+  drm_aigpu_limits sensors{};
+  sensors.sensors = DRM_AIGPU_SENSOR_FAN;
+  assert(!ag_validate_limits(&sensors));
   drm_aigpu_resources limits{3, 5, 7, 9, 12288, 4096};
   ag_pci_image image{};
   assert(!ag_mock_image(&limits, &image));

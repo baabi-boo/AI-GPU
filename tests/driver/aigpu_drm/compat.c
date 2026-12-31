@@ -30,3 +30,11 @@ _Static_assert(DRM_IOCTL_AIGPU_SUBMIT == 0xc450644dU, "submission ABI");
 _Static_assert(DRM_IOCTL_AIGPU_DOORBELL == 0xc030644eU, "doorbell ABI");
 _Static_assert(DRM_IOCTL_AIGPU_INSPECT == 0xc078644fU, "inspector ABI");
 _Static_assert(DRM_IOCTL_AIGPU_STEP == 0xc0706450U, "scheduler ABI");
+
+#include <uapi/drm/aigpu_health.h>
+_Static_assert(sizeof(struct drm_aigpu_limits) == 32, "limits ABI");
+_Static_assert(sizeof(struct drm_aigpu_sample) == 80, "sample ABI");
+_Static_assert(sizeof(struct drm_aigpu_observation) == 160, "observation ABI");
+_Static_assert(DRM_IOCTL_AIGPU_HEALTH == 0xc1386451U, "health ABI");
+_Static_assert(DRM_IOCTL_AIGPU_HEALTH_LOG == 0xc0c86452U, "health history ABI");
+_Static_assert(DRM_IOCTL_AIGPU_RECOVER == 0xc0406453U, "recovery ABI");

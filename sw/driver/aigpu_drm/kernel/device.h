@@ -18,6 +18,7 @@ struct ag_irq {
 struct ag_kernel {
   struct drm_device drm;
   struct ag_device core;
+  void __iomem *control;
   struct mutex lock;
   wait_queue_head_t events;
   struct ag_irq interrupts[AG_MAX_VECTORS];
@@ -32,5 +33,9 @@ extern const struct drm_driver ag_driver;
 int ag_setup_interrupts(struct pci_dev *pci, struct ag_kernel *kernel,
                         const struct ag_pci_inventory *inventory);
 int ag_register_attributes(struct pci_dev *pci);
+int ag_kernel_detect_health(struct ag_kernel *kernel);
+void ag_kernel_sample(struct ag_kernel *kernel);
+int ag_register_ras(struct pci_dev *pci);
+int ag_register_hwmon(struct pci_dev *pci);
 
 #endif

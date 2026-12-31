@@ -15,6 +15,7 @@
 #endif
 
 #include <aigpu/pci.h>
+#include "../health/state.h"
 
 #define AG_MAX_U64 (~(__u64)0)
 #define AG_MAX_FILES 1024U
@@ -66,6 +67,7 @@ struct ag_file {
 /* The enclosing adapter serializes all entry points, including removal. */
 struct ag_device {
   struct ag_pci_inventory inventory;
+  struct ag_health_state health;
   __u64 capabilities;
   __u64 revision;
   __u64 next_context;

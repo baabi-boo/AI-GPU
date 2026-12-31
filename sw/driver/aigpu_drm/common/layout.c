@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "internal.h"
+#include "../health/internal.h"
 
 void ag_default_layout(struct ag_device *device) {
   struct ag_slice *slice = &device->slices[0];
@@ -46,11 +46,17 @@ static int ag_validate_layout(const struct ag_device *device, const struct drm_a
   if (layout->reserved || layout->count > DRM_AIGPU_MAX_SLICES) {
     return -EINVAL;
   }
+  if (!layout->count && ag_restricted(device, &remaining)) {
+    return -EIO;
+  }
   for (i = 0; i < layout->count; ++i) {
     int rc;
 
     if (layout->slices[i].reserved) {
       return -EINVAL;
+    }
+    if (ag_restricted(device, &layout->slices[i].resources)) {
+      return -EIO;
     }
     rc = ag_charge_units(&layout->slices[i].resources, &remaining, per_channel);
     if (rc) {
@@ -140,6 +146,9 @@ static int ag_control_slice(struct ag_device *device, __u32 index, __u32 operati
     }
     if (slice->contexts) {
       return -EBUSY;
+    }
+    if (ag_restricted(device, &slice->spec.resources)) {
+      return -EIO;
     }
     slice->state = DRM_AIGPU_SLICE_ACTIVE;
     event = DRM_AIGPU_EVENT_RESUMED;

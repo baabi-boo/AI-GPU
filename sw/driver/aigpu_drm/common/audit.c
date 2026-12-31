@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
 #include "../memory/memory.h"
+#include "../health/internal.h"
 
 /* Independently reconstruct all charges from live file contexts. The
  * caller takes the same lock used for ioctl dispatch and removal. */
@@ -85,6 +86,9 @@ int ag_check(const struct ag_device *device) {
         || (device->removed && slice->state != DRM_AIGPU_SLICE_FAULTED)) {
       return -EUCLEAN;
     }
+  }
+  if (ag_health_verify(device)) {
+    return -EUCLEAN;
   }
   return ag_memory_verify(device);
 }

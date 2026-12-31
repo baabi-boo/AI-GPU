@@ -23,6 +23,9 @@ union ag_request {
   struct drm_aigpu_doorbell doorbell;
   struct drm_aigpu_inspect inspect;
   struct drm_aigpu_step step;
+  struct drm_aigpu_health health;
+  struct drm_aigpu_health_log health_log;
+  struct drm_aigpu_recover recover;
 };
 
 int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload, size_t bytes) {

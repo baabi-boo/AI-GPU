@@ -5,7 +5,8 @@
 #include <linux/module.h>
 #include <linux/unaligned.h>
 
-static int ag_read_endpoint(struct pci_dev *pci, struct ag_pci_inventory *inventory) {
+static int ag_read_endpoint(struct pci_dev *pci, struct ag_pci_inventory *inventory,
+                            void __iomem **control) {
   struct ag_pci_image image = {0};
   void __iomem *bar;
   u32 offset;
@@ -39,12 +40,14 @@ static int ag_read_endpoint(struct pci_dev *pci, struct ag_pci_inventory *invent
   for (offset = 0; offset < AG_IDENTITY_BYTES; offset += 4) {
     put_unaligned_le32(ioread32(bar + offset), image.identity + offset);
   }
+  *control = bar;
   return ag_pci_decode(&image, inventory);
 }
 
 static int ag_pci_probe(struct pci_dev *pci, const struct pci_device_id *id) {
   struct ag_pci_inventory inventory;
   struct ag_kernel *kernel;
+  void __iomem *control;
   int rc;
 
   /* An assigned, qualified device ID carrying this contract is required.
@@ -57,7 +60,7 @@ static int ag_pci_probe(struct pci_dev *pci, const struct pci_device_id *id) {
   if (rc) {
     return rc;
   }
-  rc = ag_read_endpoint(pci, &inventory);
+  rc = ag_read_endpoint(pci, &inventory, &control);
   if (rc) {
     return rc;
   }
@@ -65,6 +68,7 @@ static int ag_pci_probe(struct pci_dev *pci, const struct pci_device_id *id) {
   if (IS_ERR(kernel)) {
     return PTR_ERR(kernel);
   }
+  kernel->control = control;
   mutex_init(&kernel->lock);
   init_waitqueue_head(&kernel->events);
   pci_set_drvdata(pci, kernel);
@@ -76,6 +80,16 @@ static int ag_pci_probe(struct pci_dev *pci, const struct pci_device_id *id) {
   rc = ag_register_attributes(pci);
   if (rc) {
     return rc;
+  }
+  if (kernel->core.capabilities & DRM_AIGPU_CAP_HEALTH) {
+    rc = ag_register_ras(pci);
+    if (rc) {
+      return rc;
+    }
+    rc = ag_register_hwmon(pci);
+    if (rc) {
+      return rc;
+    }
   }
   return drm_dev_register(&kernel->drm, 0);
 }

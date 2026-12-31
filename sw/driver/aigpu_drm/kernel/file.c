@@ -148,6 +148,18 @@ static int ag_step_ioctl(struct drm_device *drm, void *payload, struct drm_file 
   return ag_run(drm, client, DRM_IOCTL_AIGPU_STEP, payload);
 }
 
+static int ag_health_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_HEALTH, payload);
+}
+
+static int ag_health_log_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_HEALTH_LOG, payload);
+}
+
+static int ag_recover_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_RECOVER, payload);
+}
+
 static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_QUERY, ag_info_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_LAYOUT, ag_layout_ioctl, DRM_RENDER_ALLOW),
@@ -166,6 +178,9 @@ static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_DOORBELL, ag_doorbell_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_INSPECT, ag_inspect_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_STEP, ag_step_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_HEALTH, ag_health_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_HEALTH_LOG, ag_health_log_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_RECOVER, ag_recover_ioctl, DRM_RENDER_ALLOW),
 };
 
 static __poll_t ag_poll(struct file *filp, struct poll_table_struct *table) {

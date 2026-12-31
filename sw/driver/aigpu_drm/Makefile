@@ -9,16 +9,21 @@ COMMON := common/pci.c common/device.c common/events.c common/layout.c common/co
 COMMON += memory/object.c memory/table.c memory/bind.c memory/translate.c memory/transfer.c memory/audit.c
 COMMON += memory/residency.c memory/fault.c
 COMMON += queue/control.c queue/submit.c queue/dispatch.c queue/audit.c queue/packet.c
+COMMON += health/sensor.c health/capture.c health/update.c health/control.c health/audit.c
 MOCK := mock/device.c mock/image.c mock/ioctl.c mock/vfio.c mock/storage.c mock/executor.c
+MOCK += mock/health.c
 CONTROL := userspace/vfio.c userspace/snapshot.c userspace/placement.c userspace/event.c
 CONTROL += userspace/object.c userspace/vm.c userspace/transfer.c userspace/residency.c
 CONTROL += userspace/queue.c userspace/batch.c userspace/blit.c
+CONTROL += userspace/health.c userspace/monitor.c
 OBJECTS := $(addprefix $(OUT)/,$(COMMON:.c=.o) $(MOCK:.c=.o) $(CONTROL:.c=.o))
 KOUT := $(CURDIR)/obj/kernel
 KFILES := Kbuild $(COMMON) common/internal.h kernel/module.c kernel/file.c kernel/interrupt.c \
           kernel/sysfs.c kernel/device.h include/uapi/drm/aigpu_drm.h include/aigpu/pci.h
 KFILES += kernel/gem.c memory/memory.h include/uapi/drm/aigpu_memory.h
 KFILES += queue/internal.h include/aigpu/packet.h include/uapi/drm/aigpu_queue.h
+KFILES += health/internal.h health/state.h include/aigpu/sensor.h include/uapi/drm/aigpu_health.h
+KFILES += kernel/sensor.c kernel/ras.c kernel/hwmon.c
 CFLAGS += -std=c17 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wpedantic -fPIC -pthread
 CFLAGS += -I$(SRC)/include
 ifneq ($(strip $(SANITIZE)),)

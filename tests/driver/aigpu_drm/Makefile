@@ -6,7 +6,7 @@ SRC := $(VORTEX_HOME)/tests/driver/aigpu_drm
 DRIVER := $(ROOT_DIR)/sw/driver/aigpu_drm
 OUT := obj/$(if $(SANITIZE),$(SANITIZE),release)
 LIB := $(DRIVER)/$(OUT)/libaigpu_drm_mock.a
-TESTS := $(addprefix $(OUT)/test_,pci control events concurrent objects vm transfer managed packets queues dispatch executor abi)
+TESTS := $(addprefix $(OUT)/test_,pci control events concurrent objects vm transfer managed packets queues dispatch executor sensor health recovery monitor abi)
 FLAGS := -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wpedantic -pthread
 FLAGS += -I$(VORTEX_HOME)/sw/driver/aigpu_drm/include
 ifneq ($(strip $(SANITIZE)),)

@@ -11,6 +11,9 @@ static irqreturn_t ag_threaded_interrupt(int irq, void *data) {
 
   mutex_lock(&kernel->lock);
   rc = ag_interrupt(&kernel->core, handler->vector);
+  if (!rc && (kernel->core.capabilities & DRM_AIGPU_CAP_HEALTH)) {
+    ag_kernel_sample(kernel);
+  }
   mutex_unlock(&kernel->lock);
   if (!rc) {
     wake_up_all(&kernel->events);
@@ -42,6 +45,10 @@ int ag_setup_interrupts(struct pci_dev *pci, struct ag_kernel *kernel,
                  | DRM_AIGPU_CAP_SOFTWARE_QUEUES;
   }
   rc = ag_start(&kernel->core, inventory, capabilities, count);
+  if (rc) {
+    return rc;
+  }
+  rc = ag_kernel_detect_health(kernel);
   if (rc) {
     return rc;
   }

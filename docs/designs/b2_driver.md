@@ -2,8 +2,8 @@
 
 The experimental driver in [sw/driver/aigpu_drm](../../sw/driver/aigpu_drm)
 shares its PCI decoder, context and slice accounting, event journal,
-memory management, software queues and ioctl handlers between a Linux DRM module and an in-process
-mock endpoint. The adapter serializes state changes with one device
+memory management, software queues, sensor processing and ioctl handlers
+between a Linux DRM module and an in-process mock endpoint. The adapter serializes state changes with one device
 mutex. Tests inject a synthetic PCI function and invoke the same C
 handlers used by the module.
 
@@ -187,8 +187,8 @@ back even when the caller's byte buffer is unaligned.
   contexts remain usable. Closing the last one stops the slice.
   RESET marks it faulted and transitions its contexts to lost.
   These reservations remain charged until destroyed or closed.
-  RESUME requires an empty stopped or faulted slice. Only an
-  administrator can mutate state.
+  RESUME requires an empty stopped or faulted slice and rejects
+  quarantined units. Only an administrator can mutate state.
 - `CONTEXT` creates a file-owned reservation or gets or destroys
   it by handle. The queue mask must be a nonempty subset of the
   slice. Each memory reservation is page aligned and at least one
@@ -641,6 +641,221 @@ int main(void) {
   assert(result[0] == 123 && result[7] == 0);
   assert(!ag_release(&api, job.context));
   assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+}
+```
+
+## Optional RAS and environmental telemetry
+
+[Health UAPI](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_health.h)
+extends the same device, context and event state. Check
+`DRM_AIGPU_CAP_HEALTH` before using it. HEALTH, HEALTH_LOG and RECOVER
+require an administrator. These commands take 312, 200 and 64 bytes
+respectively. A device without a source rejects them with
+`-EOPNOTSUPP` for an administrator.
+
+### Capture and units
+
+The proposed register block in
+[sensor.h](../../sw/driver/aigpu_drm/include/aigpu/sensor.h) starts at
+BAR0 byte offset 0x100. It is separate from the 64-byte identity.
+The table uses dword indices relative to that offset. The producer
+publishes little-endian words, with the low word of a pair first.
+
+| Dword | Contents |
+| --- | --- |
+| 0–1 | Magic 0x31484741 and version 1 |
+| 2–3 | Sensor and feature bitmaps |
+| 4–6 | Signed warm and critical temperatures and positive hysteresis delta in m°C |
+| 7–8 | Power threshold and positive hysteresis delta in µW |
+| 9–13 | Reserved zero |
+| 14–15 | Publication stamp and unused word |
+| 16–19 | Source sequence and measurement time in ns, both 64-bit |
+| 20 | Valid measurement bitmap |
+| 21–24 | Signed die 0, die 1, HBM 0 and HBM 1 temperatures in m°C |
+| 25–28 | Board power in µW, fan RPM, core mV and core kHz |
+| 29–33 | ECC kind, unit type, physical unit index, count and syndrome |
+| 34–35 | 64-bit diagnostic row identifier |
+
+The descriptor is static. Missing magic disables the extension.
+Invalid fields with matching magic fail setup. Bit positions zero
+through seven correspond to the eight measurements in table order.
+Bit zero in the independent features word advertises ECC. At least
+one sensor or ECC must be present. Thresholds are zero for an absent
+class. Warm starts at 10,000 m°C or higher. Critical must exceed
+warm and be at most 150,000 m°C. Thermal hysteresis cannot exceed
+warm or the difference between critical and warm. A power threshold
+ranges from 1 to 2,000,000,000 µW and its hysteresis cannot exceed
+the threshold.
+
+An unset valid bit requires a zero field. A set bit must refer to
+an advertised sensor. Temperatures range from −40,000 to 150,000
+m°C. Power, fan speed, voltage and clock range from zero to
+2,000,000,000 µW, 200,000 RPM, 5,000 mV and 10,000,000 kHz respectively.
+These bounds check the encoding. They give no calibration or accuracy
+guarantee. An ECC report contains one positive delta for a corrected,
+uncorrectable, scrubbed or poisoned record. The unit names one
+available cluster, cache bank or memory channel by its physical bit
+index. Row identifiers are opaque to the host. An absent ECC record
+has six zero fields including the row.
+
+The producer sets the stamp odd before changing a frame and publishes
+a new nonzero even stamp after completing all fields. The reader
+assumes stamp values cannot wrap during one capture. It accepts one
+frame only between matching nonzero even stamp reads. A zero opening
+stamp returns `-ENODATA`. A busy writer or changed stamp returns
+`-EAGAIN` with no retry loop. Source sequence starts at one.
+Each new report requires a strictly later sequence and timestamp.
+First timestamp zero is legal. Repeated reads of the current
+identical frame are harmless while the source is healthy.
+
+The Linux path attempts a capture before installing interrupt
+handlers, then on each successful threaded interrupt for this device.
+It performs no periodic polling. The synthetic VFIO snapshot retains
+its original identity-only contract. Tests can install a descriptor
+once with `ag_mock_health_enable` while no files are open and drive
+the optional source separately in either of two ways.
+
+- `ag_mock_health_publish` validates a normalized input before
+  changing state. Malformed test input leaves the device unchanged.
+- `ag_mock_health_capture` reads the proposed frame via a caller's
+  dword callback, outside the device lock. Serialize calls from a
+  single producer. A malformed published frame is a source failure.
+  A busy writer preserves the last reading. The absence of a frame
+  before the first reading is expected. After the first reading,
+  a zero opening stamp is a source failure.
+
+### Journal, quarantine and recovery
+
+HEALTH returns static limits, the latest accepted observation,
+current quarantine, generation, active layout revision and lifetime
+counters. Before the first sample the last ticket is zero, with an
+initial source status of `-ENODATA`. Generation starts at one. It
+advances on each accepted report, source failure and recovery.
+Counters for ECC deltas and source errors saturate at the maximum
+unsigned 64-bit value. A generation at that limit prevents further
+acceptance and recovery.
+
+HEALTH_LOG reads one immutable observation after a cursor. Start at
+zero. The latest 32 observations remain available by ticket, separate
+from each file's event journal. A caught-up reader gets `-EAGAIN`.
+A future cursor gets `-EINVAL`. Check `skipped` for overwritten
+observations and `gap` for missing source sequences just before that
+observation. Cumulative source loss equals the last accepted source
+sequence minus its ticket. Observations record the layout and mask of
+all affected slices at capture time. Later layout changes, errors or
+acknowledgements leave these historical fields intact.
+
+The shared software handler applies these policies under the device
+lock.
+
+- Each thermometer has independent warm and critical alarms. Alarm
+  state rises at or above the threshold and clears at or below
+  threshold minus hysteresis. A missing input holds the previous
+  alarm state. Power uses the same rule with a warning only.
+- A critical temperature, missing source sequences or a source failure
+  each latch a separate device-wide reason. Uncorrectable and poison
+  records latch only their reported physical units. Every intersecting
+  slice faults and its contexts become lost. Resources remain charged
+  until release, as on reset. A replacement layout cannot include a
+  quarantined unit. This includes restoration of the public slice.
+  Spare units can support an unaffected layout after context release.
+- Newly faulted slices post QUARANTINE to authorized viewers and
+  affected owners also receive LOST records. HEALTH events report
+  initial data, alarm transitions, ECC records, gaps, the first
+  source failure per latch and a return to valid readings. HEALTH
+  and RECOVERY events reach administrator files. Their `value`
+  carries the generation. Sample the journal separately for steady
+  readings.
+- RECOVER acknowledges a nonempty subset of active latches. Supply
+  both current layout revision and generation, or get `-ESTALE`.
+  There must be a current valid source, no gap on the latest report,
+  no matching latest uncorrectable or poison record, and no context
+  on any slice covered by the acknowledgement. Clearing a global
+  latch also requires valid readings from all advertised thermometers
+  with all warm alarms clear. A successful acknowledgement increments
+  the recovery count. Explicitly RESUME each empty faulted slice
+  after all applicable reasons have cleared.
+
+This handler consumes source reports and implements software admission
+and containment. The implementation performs no physical ECC repair,
+sensor calibration, fan control, clock change or electrical protection.
+An acknowledgement represents an external operator judgement.
+
+### Linux readers and userspace monitoring
+
+The Linux module exposes the read-only PCI group `aigpu_ras` with
+mode 0400 and a CAP_SYS_ADMIN check. It includes source status,
+generation, samples, missing sequences, read errors, timestamp,
+ECC totals, quarantine masks, recoveries and core clock. ECC totals
+return `-ENODATA` when unsupported or before a sample. With reachable
+Linux hwmon support, supported temperature, voltage, fan and power
+channels receive read-only 0444 attributes. Temperatures expose max
+and critical levels with absolute clear temperatures and alarms.
+Power exposes max and its alarm. Measurements are cached. Input and
+alarm reads report source errors or `-ENODATA` for missing readings.
+Check the source timestamp independently for freshness. Kernel
+coverage is the offline module build only.
+
+[health.h](../../sw/driver/aigpu_drm/include/aigpu/health.h) supplies a
+bounded userspace monitor. Initialize it with one device's descriptor.
+`ag_monitor_pull` processes at most 32 records per call and reports
+the completed prefix even on a subsequent error. An application can
+instead submit each successful HEALTH_LOG reply to `ag_monitor_accept`.
+A rejected record leaves the monitor unchanged.
+
+The summary records minima, maxima and counts per input from valid
+samples only. ECC totals cover the records consumed. Covered intervals
+require consecutive, gap-free reports with both bounding readings
+valid on that sensor. A nonzero maximum interval rejects longer
+spans from integration. Alarm durations use the earlier state.
+Power integration estimates energy by the trapezoidal rule and
+preserves the fractional µJ numerator over 2,000,000,000. Overflow
+saturates energy and makes `ag_monitor_average_power` return
+`-EOVERFLOW`. Otherwise that function returns the covered mean in
+whole µW rounded down, or `-ENODATA` without a covered interval.
+
+This standalone host client supplies two measurements 100 ms apart
+and verifies the resulting mean power and energy estimate.
+
+```c
+#include <aigpu/health.h>
+#include <assert.h>
+
+int main(void) {
+  struct drm_aigpu_resources caps = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct drm_aigpu_limits limits = {
+    .sensors = DRM_AIGPU_SENSOR_POWER,
+    .power_limit_uw = 300000000,
+    .power_hysteresis_uw = 5000000,
+  };
+  struct drm_aigpu_sample frame = {
+    .sequence = 1, .valid = DRM_AIGPU_SENSOR_POWER, .power_uw = 200000000,
+  };
+  struct ag_pci_image image;
+  struct ag_mock_device *device;
+  struct ag_mock_file *admin;
+  struct ag_endpoint api;
+  struct drm_aigpu_health health;
+  struct ag_monitor monitor;
+  __u32 completed, average;
+
+  assert(!ag_mock_image(&caps, &image));
+  assert(!ag_mock_probe(&image, 4, &device));
+  assert(!ag_mock_health_enable(device, &limits));
+  assert(!ag_mock_open(device, 0, 1, &admin));
+  assert(!ag_mock_endpoint(admin, &api));
+  assert(!ag_mock_health_publish(device, &frame));
+  ++frame.sequence;
+  frame.timestamp_ns = 100000000;
+  frame.power_uw = 250000000;
+  assert(!ag_mock_health_publish(device, &frame));
+  assert(!ag_health_read(&api, &health));
+  assert(!ag_monitor_start(&monitor, &health.limits, 100000000));
+  assert(!ag_monitor_pull(&monitor, &api, 8, &completed));
+  assert(completed == 2 && monitor.summary.energy_uj == 22500000);
+  assert(!ag_monitor_average_power(&monitor, &average) && average == 225000000);
+  assert(!ag_mock_close(admin));
   assert(!ag_mock_destroy(device));
 }
 ```
