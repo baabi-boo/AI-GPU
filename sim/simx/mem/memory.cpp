@@ -126,31 +126,29 @@ public:
 				pre_send_hook_(mem_req);
 			}
 
-			// enqueue the request to the memory system
-			auto req_args = new DramCallbackArgs{this, mem_req, i, rsp_data};
-			uint64_t bank_addr = ((mem_req.addr >> lg2_block_size) / num_banks) << lg2_block_size;
-			dram_sim_.send_request(
-				i,
-				bank_addr,
-				mem_req.is_write(),
-				[](void* arg)->bool {
-					auto rsp_args = reinterpret_cast<const DramCallbackArgs*>(arg);
-					if (rsp_args->request.is_write()) {
-						delete rsp_args;
-						return true;
-					} else {
-								MemRsp mem_rsp{rsp_args->request.tag, rsp_args->request.hart_id, rsp_args->request.uuid};
-						mem_rsp.data = rsp_args->rsp_data;
-						if (rsp_args->memsim->mem_xbar_->RspIn.at(rsp_args->bank_id).try_send(mem_rsp, RSP_BOUNDARY_DELAY)) {
-							DT(3, rsp_args->memsim->simobject_->name() << " mem-rsp" << rsp_args->bank_id << ": " << mem_rsp);
-							delete rsp_args;
-							return true;
-						}
-					}
-					return false; // stall
-				},
-				req_args
-			);
+      uint64_t bank_addr = ((mem_req.addr >> lg2_block_size) / num_banks) << lg2_block_size;
+      if (mem_req.is_write()) {
+        // Posted writes have already updated RAM. DRAM still models
+        // queue occupancy and service, but no response is consumed.
+        dram_sim_.send_request(i, bank_addr, true, nullptr, nullptr);
+      } else {
+        auto req_args = new DramCallbackArgs{this, mem_req, i, rsp_data};
+        dram_sim_.send_request(
+          i, bank_addr, false,
+          [](void* arg)->bool {
+            auto rsp_args = static_cast<const DramCallbackArgs*>(arg);
+            MemRsp mem_rsp{rsp_args->request.tag, rsp_args->request.hart_id, rsp_args->request.uuid};
+            mem_rsp.data = rsp_args->rsp_data;
+            if (!rsp_args->memsim->mem_xbar_->RspIn.at(rsp_args->bank_id).try_send(mem_rsp, RSP_BOUNDARY_DELAY)) {
+              return false;
+            }
+            DT(3, rsp_args->memsim->simobject_->name() << " mem-rsp" << rsp_args->bank_id << ": " << mem_rsp);
+            delete rsp_args;
+            return true;
+          },
+          req_args
+        );
+      }
 
 			DT(3, simobject_->name() << " mem-req" << i << ": " << mem_req);
 			mem_xbar_->ReqOut.at(i).pop();
