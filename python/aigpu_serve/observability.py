@@ -120,6 +120,9 @@ def prometheus(snapshot, model):
     for key in ("page_pool", "prefix"):
         w.group(snapshot["cache"].get(key, {}), "cache_" + key + "_")
     w.group(snapshot["speculation"], "speculation_")
+    if "guides" in snapshot:
+        w.group(snapshot["guides"], "guide_")
+        w.group(snapshot["guides"]["counters"], "guide_", counter=True)
     if "adapters" in snapshot:
         data = snapshot["adapters"]
         w.field("adapter_requests", data["requests"])

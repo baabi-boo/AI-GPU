@@ -87,14 +87,75 @@ the request. It never switches to unrestricted generation. Compiling
 a guide is host work. Draft and target samplers own separate reversible
 state and share read-only transition maps.
 
+## Guided regular expressions
+
+Use `--guided-regex` with a prompt or messages on the
+[command line](b2_serving_cli.md). For example, ask a local checkpoint
+to return a code followed by two to four digits.
+
+```sh
+python3 -m aigpu_serve generate "$MODEL" --prompt 'Return a status code.' \
+  --guided-regex '(OK|ERR)-[0-9]{2,4}' --temperature 0 --max-tokens 8
+```
+
+Pass `guided_regex` in a text or chat request for the same behavior
+over [HTTP](b2_http.md) or in a JSONL batch. A JSON string needs an
+extra backslash before escapes such as `\\d`. The expression covers
+the generated continuation in full. The prompt is outside the match
+even when echoed. An empty pattern forces immediate EOS.
+
+```json
+{"model":"local","prompt":"ID","guided_regex":"[A-Z]{2}-\\d{3}","max_tokens":6}
+```
+
+The Python equivalent is `compile_guide(pattern(source), vocabulary, options)`
+with `pattern` imported from `aigpu_serve.guided`.
+
+| Construct | Meaning |
+|---|---|
+| `(ab)`, `(?:ab)`, `ab\|c` | Grouping and alternation without captures |
+| `^`, `$` | Optional outer anchors, with full matching in either case |
+| `.` | One Unicode scalar except newline |
+| `[a-c0-9]`, `[^x]` | Inclusive ranges, unions and complements |
+| `\d`, `\w`, `\s` | ASCII decimal, letters/digits/underscore and whitespace |
+| `\D`, `\W`, `\S` | Complements of the ASCII shorthand classes |
+| `?`, `*`, `+`, `{m}`, `{m,n}`, `{m,}` | Repetition bounds |
+| `\xHH`, `\uHHHH`, `\UHHHHHHHH` | Hexadecimal scalar codes |
+| `\t`, `\n`, `\r`, `\a`, `\v`, `\f` | Control characters |
+
+Escape literal punctuation with a backslash. Inside classes `\b`
+denotes backspace. The parser rejects word boundaries, backreferences,
+lookaround, flags, unsupported escapes and lazy or possessive modifiers.
+Each pattern is limited to 8,192 UTF-8 bytes and 32 nested groups,
+with separate limits on the compiled representation. Use a single
+guidance method per request and omit decoded stop strings. When an
+allow list is present, include at least one EOS ID.
+
+### Sharing graphs
+
+Each endpoint has one `GuideCache` for its tokenizer. A single writer
+builds missing graphs. Readers can continue to use cached entries during
+compilation. The default limits are 64 entries and 262,144 items in
+total. Items count source characters, hard-constraint IDs, graph nodes,
+transitions and minimum-length table entries. Large graphs that fit the
+compiler limits but exceed the retention limit serve only the current
+call. Setting `entries=0` disables graph retention. Live jobs may outlast
+eviction. Calling `clear()` also drops the vocabulary index.
+
+`/stats` and `/metrics` report aggregate cache hits, misses, evictions,
+failure counts, vocabulary size in bytes and compilation work without
+exposing pattern text. A bad expression returns HTTP 400. Expansion
+beyond the compile budget returns HTTP 429.
+
 ## Tests
 
 ```sh
 python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p test_guided.py
+python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p test_pattern.py
 python3 -B -W error "$SRC/tests/python/aigpu_serve/tokenizer_reference.py" -v
 ```
 
-The optional second command uses `tokenizers` with DecodeStream support
+The optional last command uses `tokenizers` with DecodeStream support
 and trains a small BPE vocabulary locally. The host tests compare against
 independent byte-string enumeration, Python regular expressions, Unicode
 boundaries, sampler rollback and speculative verification.

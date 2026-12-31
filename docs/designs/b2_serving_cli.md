@@ -129,6 +129,10 @@ record excluding its line ending.
 
 ## Native attention and serving
 
+For a constrained continuation use the
+[guided regex option](b2_serving_guided.md#guided-regular-expressions)
+in text or chat generation.
+
 The optional [adapter manifest](b2_serving_manifest.md) applies to
 `plan`, `generate`, `batch` and `serve`. Use `--variant` in `generate`
 or the request's `model` field in the batch and HTTP interfaces.

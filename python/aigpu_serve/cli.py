@@ -132,7 +132,7 @@ def _raw_generate(args, app):
     _raw(args)
     check(args.name is None and args.batch_delay is None and args.max_requests is None,
           "raw generation bypasses --name, --max-requests and --batch-delay")
-    check(not args.guided_choice and not args.stop,
+    check(not args.guided_choice and args.guided_regex is None and not args.stop,
           "text options require --prompt or --messages")
     with app.runtime() as (engine, models):
         eos = tuple(dict.fromkeys((*engine.model.config.eos, *(args.stop_ids or ()))))
@@ -174,7 +174,7 @@ def _raw_generate(args, app):
 def _generation_request(args, name):
     body = {key: getattr(args, key) for key in
             ("stream", "temperature", "min_tokens", "max_tokens", "top_p", "top_k", "min_p", "seed",
-             "repetition_penalty", "no_repeat_ngram_size", "stop", "guided_choice")}
+             "repetition_penalty", "no_repeat_ngram_size", "stop", "guided_choice", "guided_regex")}
     body["model"] = name
     if args.stop_ids:
         body["stop_token_ids"] = list(args.stop_ids)

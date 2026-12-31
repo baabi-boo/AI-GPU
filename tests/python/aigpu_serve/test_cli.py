@@ -90,6 +90,19 @@ class CliTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.invoke("plan", "--byte-offset", 3, *flags, code=2)
 
+    def test_constrained_pattern_generation(self):
+        args = ["--prompt", "test", "--byte-offset", 3, "--max-tokens", 9, "--temperature", 0,
+                "--guided-regex", r"(Tag|ID):\d{2,5}"]
+        normal, = self.invoke("generate", *args)
+        expected = normal["choices"][0]["text"]
+        self.assertRegex(expected, r"^(Tag|ID):\d{2,5}$")
+        draft, = self.invoke("generate", *args, "--speculate", 3, "--draft", self.target)
+        self.assertEqual(draft["choices"][0]["text"], expected)
+        self.assertEqual(draft["usage"], normal["usage"])
+        self.assertEqual(draft["usage"]["completion_tokens"], min(9, len(expected) + 1))
+        self.invoke("generate", *args, "--guided-choice", "ID:22", code=2)
+        self.invoke("generate", "--ids", "1,4", "--guided-regex", "", code=2)
+
     def test_raw_generate(self):
         options = ["--ids", "1,5,8", "--max-tokens", 10, "--logprobs", 2, "--audit"]
         raw, = self.invoke("generate", *options)

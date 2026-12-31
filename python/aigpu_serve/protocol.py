@@ -15,6 +15,7 @@ from .decoding import TokenGraph
 from .distribution import Filters
 from .errors import (InvalidModel, InvalidRequest, NotFound, ResourceLimit,
                      boolean, check, identifier, integer, number, tokens)
+from .guided import GuideCache
 from .requests import Request
 from .sampling import Sampling
 from .stream_text import stop_strings
@@ -158,7 +159,7 @@ _STANDARD = {"model", "temperature", "top_p", "seed", "n", "max_tokens", "logit_
              "stream", "stream_options", "presence_penalty", "frequency_penalty", "stop",
              "user", "logprobs"}
 _EXTENSION = {"top_k", "min_p", "min_tokens", "repetition_penalty", "no_repeat_ngram_size",
-              "stop_token_ids", "allowed_token_ids", "guided_choice", "priority", "timeout"}
+              "stop_token_ids", "allowed_token_ids", "guided_choice", "guided_regex", "priority", "timeout"}
 _CHAT = _STANDARD | _EXTENSION | {"messages", "max_completion_tokens", "top_logprobs", "response_format"}
 _TEXT = _STANDARD | _EXTENSION | {"prompt", "echo"}
 
@@ -167,7 +168,7 @@ class Endpoint:
     """Construct job groups for a base decoder and its installed adapter aliases."""
 
     def __init__(self, name, codec, context, *, chat=None, bos=False, limits=ApiLimits(),
-                 namespace="default", created=None, models=None):
+                 namespace="default", created=None, models=None, guides=None):
         check(isinstance(codec, Tokenizer), "expected a tokenizer")
         check(isinstance(limits, ApiLimits), "invalid API limits")
         check(chat is None or isinstance(chat, ChatTemplate) and chat.tokenizer is codec,
@@ -176,6 +177,9 @@ class Endpoint:
         check(models is None or isinstance(models, LocalModels) and models.base == self.name,
               "adapter catalog base mismatch", InvalidModel)
         self.models = models
+        check(guides is None or isinstance(guides, GuideCache) and guides.codec is codec,
+              "guide cache and endpoint must share a tokenizer", InvalidModel)
+        self.guides = GuideCache(codec) if guides is None else guides
         self.namespace = identifier(namespace, "cache namespace")
         self.context = integer(context, "model context", 1, 1 << 24)
         self.codec = codec
@@ -266,6 +270,10 @@ class Endpoint:
         )
 
     def _grammar(self, raw, sampling, stops):
+        if "guided_regex" in raw:
+            check("guided_choice" not in raw, "choose just one output constraint")
+            check(not stops, "guided_regex cannot be combined with stop strings")
+            return self.guides.regex(raw["guided_regex"], sampling)
         if "guided_choice" not in raw:
             return None
         values = raw["guided_choice"]

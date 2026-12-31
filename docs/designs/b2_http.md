@@ -92,7 +92,7 @@ namespace. Use distinct services for isolated caches.
 
 Local extensions include `top_k`, `min_p`, `min_tokens`,
 `repetition_penalty`, `no_repeat_ngram_size`, `allowed_token_ids`,
-`stop_token_ids`, `guided_choice`, `priority` and `timeout` in seconds.
+`stop_token_ids`, `guided_choice`, `guided_regex`, `priority` and `timeout` in seconds.
 A finite list of guided strings compiles to a token automaton. Each
 string must round-trip and fit the generation limit. The automaton
 permits EOS only after a complete alternative. This mode requires an
@@ -100,6 +100,10 @@ EOS token and rejects competing stop strings, allow lists and repeated
 ngram bans. Prompt filters suppress undefined output rows and
 nonterminal control IDs. String stops operate on decoded text.
 `min_tokens` applies to token-level stops.
+
+For a regular language use [guided regular expressions](b2_serving_guided.md#guided-regular-expressions)
+with a byte-level tokenizer. Token transitions reserve space to complete
+the match even when a character spans multiple tokens.
 
 ## Responses and cancellation
 

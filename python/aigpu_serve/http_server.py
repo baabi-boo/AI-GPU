@@ -105,6 +105,7 @@ class _Server(ThreadingHTTPServer):
     def snapshot(self):
         result = self.service.dispatcher.snapshot()
         result["http"] = self.stats.snapshot()
+        result["guides"] = self.service.endpoint.guides.snapshot()
         return result
 
     def handle_error(self, request, client_address):
