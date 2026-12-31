@@ -732,6 +732,8 @@ can restore the slots in a different process group from one shared
 local directory, with a new rank count or partition.
 The [next-item ranker](b2_distributed_ranker.md) combines owner-side
 training, held-out evaluation and online queries across such a restart.
+Use [rankbench](b2_distributed_rankbench.md) to launch local workers,
+compare checkpoint and prediction bits and measure socket traffic.
 
 The [training package](../../sw/ccl/python/aigpu_ccl/training/__init__.py)
 keeps FP32 master weights, moments and accumulation buffers at the
