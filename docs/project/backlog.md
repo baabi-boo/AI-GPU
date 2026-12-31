@@ -9,6 +9,20 @@ remain unassigned until an actual owner is identified.
 
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
+- **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
+  Check mixed-precision normalization metadata on later PyTorch versions.
+  Integrate gated recurrent layers with dense attention and decoding.
+  Benchmark sparse optimizer recovery after further changes in owner count.
+  Check that waveform and precomputed inputs produce the same encoder updates.
+  Combine adapter routing with incremental attention. Check that a
+  request switching adapters cannot reuse another adapter's cache.
+  Measure beam search accuracy on held-out speech and evaluate retrieval
+  rankings after sharded training with changes in process count.
+  Compare compiled vision models against the individual native operators.
+  Measure host and native work separately.
+  Investigate indirect Ramulator allocations and repeat the P248
+  public demo on a suitable build host.
+
 - **ADR-006 Pre-Silicon Tracks A–F (`complete`):** All six pre-silicon tapeout-readiness
   tracks (`TRACK-A` through `TRACK-F`, Waves 8–12: `fe022e6`..`6d18295`) are closed with
   SHA-256-verified `source_present` / `simulated` / `rtl_verified` evidence in

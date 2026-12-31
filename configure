@@ -45,87 +45,96 @@ detect_osversion() {
     echo "$osversion"
 }
 
-# Function to recursively copy files, skipping the current directory
+# A cold build tree needs hundreds of small Makefiles. Copy them in one
+# process so setup cost does not grow by three subprocesses per file.
 copy_files() {
-    local source_dir="$1"
-    local target_dir="$2"
-    #echo "source_dir=$source_dir, target_dir=$target_dir"
+    python3 -I -B -S - "$SOURCE_DIR" "$CURRENT_DIR" "$CONFIG_STAMP" \
+        "$XLEN" "$TOOLDIR" "$OSVERSION" "$PREFIX" "$TOOLCHAIN_REV" "$VORTEX_VERSION" \
+        "$GEM5_REV" "$PROFILE" "$FIRESIM_REV" "${SUBDIRS[@]}" <<'PY'
+import fnmatch
+import os
+from pathlib import Path
+import shutil
+import sys
 
-    local same_dir=0
-    if [ "$(realpath "$source_dir")" == "$(realpath "$target_dir")" ]; then
-        same_dir=1
-    fi
+source, build, stamp = map(Path, sys.argv[1:4])
+xlen, tools, os_version, prefix, toolchain, version, gem5, profile, firesim = sys.argv[4:13]
+patterns = sys.argv[13:]
+substitutions = (
+    ("VORTEX_HOME", source), ("XLEN", xlen), ("TOOLDIR", tools), ("OSVERSION", os_version),
+    ("INSTALLDIR", prefix), ("BUILDDIR", build), ("TOOLCHAIN_REV", toolchain),
+    ("VORTEX_VERSION", version), ("GEM5_REV", gem5), ("PROFILE", profile), ("FIRESIM_REV", firesim),
+)
+source = source.resolve()
+physical_build = build.resolve()
+in_place = source == physical_build
+configured = stamp.stat().st_mtime_ns
+mask = os.umask(0)
+os.umask(mask)
 
-    # Function to copy and update file
-    copy_and_update() {
-        local src_pattern="$1"
-        local dest_dir="$2"
-        for file in $src_pattern; do
-            #echo "*** $file > $dest_dir"
-            if [ -f "$file" ]; then
-                if [[ "$file" == *.in ]]; then
-                    filename=$(basename -- "$file")
-                    filename_no_ext="${filename%.in}"
-                    dest_file="$dest_dir/$filename_no_ext"
-                    # skip if dest is up-to-date w.r.t. source and config.mk
-                    if [ -f "$dest_file" ] && [ "$dest_file" -nt "$file" ] && [ "$dest_file" -nt "$CONFIG_STAMP" ]; then
-                        continue
-                    fi
-                    mkdir -p "$dest_dir"
-                    sed "s|@VORTEX_HOME@|$SOURCE_DIR|g; s|@XLEN@|$XLEN|g; s|@TOOLDIR@|$TOOLDIR|g; s|@OSVERSION@|$OSVERSION|g; s|@INSTALLDIR@|$PREFIX|g; s|@BUILDDIR@|$CURRENT_DIR|g; s|@TOOLCHAIN_REV@|$TOOLCHAIN_REV|g; s|@VORTEX_VERSION@|$VORTEX_VERSION|g; s|@GEM5_REV@|$GEM5_REV|g; s|@PROFILE@|$PROFILE|g; s|@FIRESIM_REV@|$FIRESIM_REV|g" "$file" > "$dest_file"
-                    # apply permissions to bash scripts
-                    read -r firstline < "$dest_file"
-                    if [[ "$firstline" =~ ^#!.*bash ]]; then
-                        chmod +x "$dest_file"
-                    fi
-                else
-                    if [ $same_dir -eq 0 ]; then
-                        filename=$(basename -- "$file")
-                        dest_file="$dest_dir/$filename"
-                        if [ -f "$dest_file" ] && [ ! "$file" -nt "$dest_file" ]; then
-                            continue
-                        fi
-                        mkdir -p "$dest_dir"
-                        cp -p "$file" "$dest_dir"
-                    fi
-                fi
-            fi
-        done
-    }
 
-    for pattern in "${SUBDIRS[@]}"; do
-        local full_copy=0
-        if [[ "$pattern" == !* ]]; then
-            full_copy=1
-            pattern=${pattern:1}
-        fi
-        local source_pattern="$source_dir/$pattern"
-        if [[ "$pattern" == "." ]]; then
-            source_pattern=$source_dir
-        fi
-        find "$source_dir" -type d -path "$source_pattern" 2>/dev/null | while read dir; do
-            # Compute the relative path of the directory
-            local rel_path="${dir#$source_dir}"
-            rel_path="${rel_path#/}" # Remove leading slash, if present
-            local full_target_dir="$target_dir/$rel_path"
+def stage(directory, names, full):
+    output = build / directory.relative_to(source)
+    visible = sorted(name for name in names if not name.startswith("."))
+    if not full:
+        visible = [name for name in visible if name == "Makefile" or name.endswith(".mk")] + [
+            name for name in visible if name.endswith(".in")
+        ]
+    # A prior in-tree configure may have created newer outputs for a
+    # different profile. Only the template belongs in the input set.
+    generated = {name[:-3] for name in visible if name.endswith(".in") and (directory / name).is_file()}
+    for name in visible:
+        original = directory / name
+        if not original.is_file():
+            continue
+        template = name.endswith(".in")
+        if not template and (in_place or name in generated):
+            continue
+        target = output / (name[:-3] if template else name)
+        if target.is_file():
+            current = target.stat().st_mtime_ns
+            modified = original.stat().st_mtime_ns
+            fresh = current > max(modified, configured) if template else current >= modified
+            if fresh:
+                continue
+        output.mkdir(parents=True, exist_ok=True)
+        if template:
+            data = original.read_bytes()
+            for token, value in substitutions:
+                data = data.replace(("@" + token + "@").encode(), os.fsencode(value))
+            target.write_bytes(data)
+            first = data.partition(b"\n")[0].lstrip()
+            if first.startswith(b"#!") and b"bash" in first:
+                target.chmod(target.stat().st_mode | (0o111 & ~mask))
+        else:
+            shutil.copy2(original, target)
 
-            # A partially-copied directory gets its build description and
-            # nothing else: the Makefile, every fragment it includes (*.mk --
-            # common.mk, catalog.mk, build.mk, extensions.mk, platforms.mk),
-            # and every template to instantiate. Sources stay in the source
-            # tree and are reached from there. Copying only SOME fragments is
-            # the footgun: an include that resolves in the source tree and
-            # fails in the build tree is invisible until someone runs the
-            # target from build/.
-            if [ $full_copy -eq 1 ]; then
-                copy_and_update "$dir/*" "$full_target_dir"
-            else
-                copy_and_update "$dir/Makefile" "$full_target_dir"
-                copy_and_update "$dir/*.mk" "$full_target_dir"
-                copy_and_update "$dir/*.in" "$full_target_dir"
-            fi
-        done
-    done
+
+def fail(error):
+    raise error
+
+
+roots = sorted(source.iterdir())
+for pattern in patterns:
+    full = pattern.startswith("!")
+    pattern = pattern[1:] if full else pattern
+    if pattern == ".":
+        stage(source, [path.name for path in roots], full)
+        continue
+    for root in roots:
+        if not fnmatch.fnmatchcase(root.name, pattern) or root.is_symlink() or not root.is_dir():
+            continue
+        if not in_place and root == physical_build:
+            continue
+        if not pattern.endswith("*"):
+            stage(root, os.listdir(root), full)
+            continue
+        for current, children, names in os.walk(root, onerror=fail):
+            here = Path(current)
+            if not in_place and here == physical_build.parent and physical_build.name in children:
+                children.remove(physical_build.name)
+            stage(here, names, full)
+PY
 }
 
 ###############################################################################
@@ -229,7 +238,7 @@ if [ ! -f "$CONFIG_STAMP" ] || [ "$(cat "$CONFIG_STAMP" 2>/dev/null)" != "$CONFI
     echo "$CONFIG_SIG" > "$CONFIG_STAMP"
 fi
 
-copy_files "$SOURCE_DIR" "$CURRENT_DIR"
+copy_files || exit $?
 
 # The YAML test cases are a subdirectory under ci/, which copy_files' file-level
 # ci/ copy doesn't recurse into (the harness .py files ride along with it).

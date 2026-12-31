@@ -23,6 +23,85 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 > **Strict Evidence Honesty (ADR-002 / ADR-006 / ADR-007):**
 > Every completed artifact below is strictly bounded to pre-silicon evidence levels (`source_present`, `simulated`, `rtl_verified`, and `open_source_synth_pnr_gds`). **`foundry_signoff: false`**, **`fpga_measured: false`**, **`silicon_measured: false`**, **`P01-A03`** (vendor XRT `hw_emu`) remains **`blocked`**, and **`P07`–`P11`** remain **`not_started`** and unwaived. Frozen P05 [`python/vortex_ai/`](python/vortex_ai) and [`docs/assets/img/vortex_framework_stack.svg`](docs/assets/img/vortex_framework_stack.svg) remain byte-identical and untouched.
 
+### Software integration checkpoint
+
+The [software handoff](docs/project/b2-software-handoff.md) records
+**392,043 verified production lines** and 446,932 separate verification
+lines at `9f4623037` against the ADR-007 base. Try the
+[PyTorch device](docs/designs/b2_torch.md),
+[compiled training and exported models](docs/designs/b2_torch_compile.md),
+[native autograd bindings](docs/designs/b2_torch_kernels.md),
+[trainable transformer layers](docs/designs/b2_torch_layers.md),
+[mixed-precision optimizer](docs/designs/b2_torch_optimizer.md),
+[delayed scaling](docs/designs/b2_torch_precision.md),
+[packed matrix training](docs/designs/b2_torch_packed.md),
+[low-bit calibration and GPTQ](docs/designs/b2_torch_weights.md),
+[sparse embedding training](docs/designs/b2_torch_embedding.md),
+[packed-document attention](docs/designs/b2_torch_qkv.md),
+[chunked vocabulary loss](docs/designs/b2_torch_lm.md),
+[training from local model weights](docs/designs/b2_torch_decoder.md),
+[fused feed-forward blocks](docs/designs/b2_torch_feedforward.md),
+[streaming state-space layers](docs/designs/b2_torch_sequence.md),
+[gated delta mixers](docs/designs/b2_torch_delta.md),
+[tiled and transposed PyTorch convolution](docs/designs/b2_torch_vision.md),
+[weighted patches and adaptive pooling](docs/designs/b2_torch_patches.md),
+[image pyramids and resampling](docs/designs/b2_torch_resize.md),
+[affine grids and trainable warps](docs/designs/b2_torch_grid.md),
+[standard PyTorch layers on B2](docs/designs/b2_torch_dispatch.md),
+[spatial normalization](docs/designs/b2_torch_channel.md),
+[adapting a local model](docs/designs/b2_torch_models.md),
+[deformable filters](docs/designs/b2_torch_deform.md),
+[region alignment and multiscale pooling](docs/designs/b2_torch_roi.md),
+[compiled image training](docs/designs/b2_torch_fx_vision.md),
+[functional normalization and running state](docs/designs/b2_torch_fx_norm.md),
+[encoder-decoder attention](docs/designs/b2_torch_cross.md),
+[packed and streaming recurrent layers](docs/designs/b2_torch_recurrent.md),
+[CTC training](docs/designs/b2_torch_ctc.md),
+[transcript search and timing](docs/designs/b2_torch_search.md),
+[fused transducer training](docs/designs/b2_torch_transducer.md),
+[streaming Fourier analysis](docs/designs/b2_torch_spectral.md),
+[trainable acoustic features](docs/designs/b2_torch_features.md),
+[sample-rate conversion](docs/designs/b2_torch_resample.md),
+[acoustic encoders and speech objectives](docs/designs/b2_torch_recognizer.md),
+[streaming energy normalization](docs/designs/b2_torch_pcen.md),
+[transducer beam search](docs/designs/b2_torch_transducer_search.md),
+[differentiable time alignment](docs/designs/b2_torch_alignment.md),
+[contrastive training](docs/designs/b2_torch_contrast.md),
+[triplet mining](docs/designs/b2_torch_triplet.md),
+[distributed ranking evaluation](docs/designs/b2_distributed.md#distributed-ranking-evaluation),
+[incremental grouped-query attention](docs/designs/b2_compiler.md#incremental-grouped-query-attention),
+[multi-adapter inference](docs/designs/b2_compiler.md#route-live-batches-across-adapter-slots),
+[sparse optimizer recovery](docs/designs/b2_distributed.md#sparse-training-on-table-owners),
+[distributed retrieval](docs/designs/b2_distributed.md#exhaustive-distributed-retrieval),
+[resumable compiled optimization](docs/designs/b2_compiler.md#execute-a-resumable-optimizer-step),
+[distributed checkpoint recovery](docs/designs/b2_distributed.md#recovery-across-changes-in-rank-count),
+[automatic differentiation](docs/designs/b2_compiler.md#differentiate-and-compile-a-training-graph),
+[compiled convolution and gradients](docs/designs/b2_compiler.md#grouped-convolution-and-its-two-adjoints),
+[sparse matrix compilation](docs/designs/b2_compiler.md#structured-sparse-matrix-instructions),
+[routed expert compilation](docs/designs/b2_compiler.md#routed-expert-layers),
+[PyTorch distributed training](docs/designs/b2_torch_distributed.md),
+[distributed collectives](docs/designs/b2_distributed.md),
+[local decoder commands](docs/designs/b2_serving_cli.md),
+[paged decoder](docs/designs/b2_serving.md),
+[packed gated experts](docs/designs/b2_serving_experts.md),
+[compressed DeepSeek attention](docs/designs/b2_latent.md),
+[model parallelism with B2 collectives](docs/designs/b2_parallel.md),
+[local completion API](docs/designs/b2_http.md),
+[tensor compiler and Triton-style kernels](docs/designs/b2_compiler.md),
+[quantization and grouped matrix kernels](docs/designs/b2_kernels.md),
+[embedding tables and bags](docs/designs/b2_kernels.md#embeddings-and-variable-length-bags),
+[host and native runtime](docs/designs/b2_runtime.md),
+[typed memory and queue transfers](docs/designs/b2_runtime.md#numpy-views-on-software-board-storage),
+[file-backed tensor histories](docs/designs/b2_runtime.md#file-backed-tensor-histories-on-linux),
+[sparse checkpoints and migration](docs/designs/b2_runtime.md#sparse-checkpoints-and-migration),
+[C17](docs/designs/b2_runtime.md#c17-software-drm-client) and
+[Python software-device clients](docs/designs/b2_runtime.md#python-software-board-client),
+[Linux driver and PCI mock](docs/designs/b2_driver.md),
+[SimX profiler](docs/designs/b2_profiler.md) or
+[trace debugger](docs/designs/b2_debugger.md).
+These opt-in components leave Wave 16 in progress. The P246 table
+below retains its original release counts.
+
 ### Run an experimental signed INT8 matrix
 
 [Configure an RV64 tile and run the 7 × 19 × 5 example](docs/project/dxa-cold-pair-replay.md).

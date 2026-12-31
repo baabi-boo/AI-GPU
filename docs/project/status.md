@@ -1,5 +1,84 @@
 # Current project status
 
+The [B2 software checkpoint](b2-software-handoff.md) at `9f4623037`
+has 392,043 verified production lines and 446,932 separate verification
+lines. PyTorch autograd comparisons passed for dense, routed and
+attention kernels on the host and RV64 SimX. Three low-rank adapter
+steps matched the CPU reference using host SGD. Separate optimizer
+tests covered native updates and overflow handling. Three FP8
+projection updates with scaled gradients matched a PyTorch reference
+on the host and RV64 SimX. The Linux driver compiled offline against
+Debian 6.12 headers. Control operations, virtual address translation
+and managed page handling ran on a mock PCI endpoint. Two local
+PyTorch processes reproduced five full-batch momentum updates with
+host communication. Native MX and dense WGMMA programs passed on
+the RV64 tile simulator. So did sparse vocabulary updates, all eight
+QKV derivatives and a chunked language-model loss. The 684-test
+PyTorch host run covered document isolation, replicated attention
+heads, decoder training, fused feed-forward layers, static graph
+compilation, calibrated low-bit projections, gated recurrent mixers
+and spatial training. Follow-up tests cover nearest-neighbor index
+rounding and early memory rejection. A standard PyTorch model used
+eight native calls including four pullbacks. A local Transformers
+ResNet ran through standard ATen calls and through adapted layers
+using the host library. Separate RV64 tests cover a small classifier,
+deformable convolution and rotated region pooling. Cached compiler
+replay on SimX matched the first run for a classifier and causal
+attention, including their backward graphs.
+Two compiled residual training steps with batch statistics and
+post-training inference passed on RV64 SimX. The compiler can also
+differentiate TensorIR graphs directly. All six classifier outputs
+matched bitwise, including five generated gradients. A fused
+cross-attention comparison checked all sixteen native derivatives.
+Further kernel checks cover bidirectional recurrent networks and
+connectionist temporal classification. Strided NumPy transfers and
+file-backed checkpoint history ran on the software board.
+Three local processes saved a sharded checkpoint that two processes
+restored with new tensor axes. Compiled AdamW and Adafactor runs
+matched their reference updates across 1,038 RV64 simulator stages.
+Native comparisons now include CTC prefix search, forced alignment,
+joint transducer gradients and short-time Fourier transforms.
+A recurrent acoustic encoder, projection and CTC objective completed
+three forward and three backward calls on each backend. The loss
+and all seven derivatives agreed with PyTorch within 4.77e-7.
+The compiler routed four clients through two batches, then replayed
+each client result with its assigned adapter. A separate host test
+restarted sparse optimizer state on two processes after saving with
+three. These are local software measurements.
+Streaming attention now supports cache eviction and beam forks with
+explicit host transfers. The compiler reproduced all four dependent
+turns in each of two RV64 SimX configurations. Other simulator checks
+compared contrastive training, triplet selection and differentiable
+alignment with reference results. Transducer beam search ran on the
+host. The latest host runs passed 803 PyTorch tests, 758 compiler,
+SDK and frontend tests, 326 runtime and distributed tests and 223 B2
+project tests.
+The earlier strict governance run at `9d6cf546b` recorded six failures
+and 57 errors. The [handoff](b2-software-handoff.md#review-and-open-work)
+lists focused reruns. Full qualification remains open.
+The RV64 tests include an update to a tiny decoder and separate
+selective scan, grouped convolution and gated delta comparisons.
+The mock driver now exercises queue dispatch, thermal and ECC reporting,
+slice quarantine, guarded recovery and compressed page eviction.
+The runtime can use those
+queues with host staging, page-limited graph execution and sparse
+checkpoint migration. Six launches exercised the updated bridge on
+RV64 SimX. The compiler ran routed expert layers with a compacted
+constant bank and direct and staged structured sparse kernels.
+Implicit matrix schedules also ran grouped convolution and both
+adjoints on SimX. C17 and Python clients exercised the software
+device and managed checkpoint path.
+The optional mock evidence provider uses
+temporary software keys only.
+Paged and compressed attention and grouped experts ran inside small
+decoders with RV64 SimX. Rank-local collective workers completed 160
+verified simulated launches using host transport. Kernel tuning and
+replay, HTTP streams and standalone decompression RTL checks passed. The RV32 DXA
+parity and performance checks passed after the simulator shutdown fix.
+Indirect allocations remain with default Ramulator. The P248 public
+demo exceeded its translation time limit on this host. Wave and phase
+gates are unchanged.
+
 **ADR-007 (`aigpu-b2` Commercial Pre-Silicon Program, Waves 13–32) merged to `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7) (`456d6d4`):**
 `W13` and `W14` remain **complete**. `W15` is **complete in pre-silicon scope** at [`ce1cf80`](https://github.com/baabi-boo/AI-GPU/commit/ce1cf80364fee7dd68791e830054ed94967c81d9): 8,102 checks across 11 simulator targets with zero assertion failures, 7 clean lint targets, 10 bounded proof targets with 70 covers, 8 leaf synthesis checks, and 4 independent reviews. That verified baseline is **`72,931 / 500,000`** production lines (`14.59%`) and **`27,920`** separate verification lines. See the [Wave 15 evidence](evidence/b2-wave-15/summary.json) and the [wave ledger](b2_program_ledger.json).
 

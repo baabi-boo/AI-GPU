@@ -22,6 +22,8 @@ DTYPE_SIZES: dict[str, int] = {
     "BF16": 2,
     "I8": 1,
     "U8": 1,
+    "I32": 4,
+    "BOOL": 1,
     "F8_E4M3": 1,
 }
 SUPPORTED_DTYPES: frozenset[str] = frozenset(DTYPE_SIZES)
@@ -195,6 +197,41 @@ def unpack_u8(data: bytes | bytearray | memoryview) -> tuple[int, ...]:
         view.release()
 
 
+def pack_i32(values: Sequence[int]) -> bytes:
+    """Encode exact signed accumulators or gather indices."""
+    items = list(values)
+    for item in items:
+        if type(item) is not int:
+            raise TypeError("I32 elements must be exact int")
+        if not -(1 << 31) <= item < 1 << 31:
+            raise ValueError(f"I32 value {item} outside signed 32-bit range")
+    return struct.pack(f"<{len(items)}i", *items)
+
+
+def unpack_i32(data: bytes | bytearray | memoryview) -> tuple[int, ...]:
+    """Decode a little-endian signed 32-bit array."""
+    with memoryview(data) as view:
+        if view.nbytes % 4:
+            raise SafetensorsError("I32 payload length must be a multiple of 4")
+        return struct.unpack(f"<{view.nbytes // 4}i", view)
+
+
+def pack_bool(values: Sequence[bool]) -> bytes:
+    """Encode one canonical byte per boolean mask element."""
+    items = list(values)
+    if any(type(value) is not bool for value in items):
+        raise TypeError("BOOL elements must be exact bool")
+    return bytes(items)
+
+
+def unpack_bool(data: bytes | bytearray | memoryview) -> tuple[bool, ...]:
+    """Reject noncanonical mask storage rather than coercing nonzero bytes."""
+    raw = bytes(data)
+    if raw.translate(None, b"\x00\x01"):
+        raise SafetensorsError("invalid BOOL payload")
+    return tuple(map(bool, raw))
+
+
 def _f32_to_f8_e4m3(value: float) -> int:
     val = float(value)
     if math.isnan(val):
@@ -258,6 +295,10 @@ def encode_tensor_bytes(dtype: str, values: Sequence[float | int]) -> bytes:
         return pack_i8(values)  # type: ignore[arg-type]
     if dtype == "U8":
         return pack_u8(values)  # type: ignore[arg-type]
+    if dtype == "I32":
+        return pack_i32(values)  # type: ignore[arg-type]
+    if dtype == "BOOL":
+        return pack_bool(values)  # type: ignore[arg-type]
     if dtype == "F8_E4M3":
         return pack_f8_e4m3(values)
     raise SafetensorsError(f"unsupported safetensors dtype: {dtype!r}")
@@ -275,6 +316,10 @@ def decode_tensor_floats(dtype: str, data: bytes | bytearray | memoryview) -> tu
         return tuple(float(v) for v in unpack_i8(data))
     if dtype == "U8":
         return tuple(float(v) for v in unpack_u8(data))
+    if dtype == "I32":
+        return tuple(float(v) for v in unpack_i32(data))
+    if dtype == "BOOL":
+        return tuple(float(v) for v in unpack_bool(data))
     if dtype == "F8_E4M3":
         return unpack_f8_e4m3(data)
     raise SafetensorsError(f"unsupported safetensors dtype: {dtype!r}")
@@ -836,17 +881,21 @@ __all__ = (
     "make_deterministic_micro_llama_safetensors",
     "open_safetensors",
     "pack_bf16",
+    "pack_bool",
     "pack_f16",
     "pack_f32",
     "pack_f8_e4m3",
     "pack_i8",
+    "pack_i32",
     "pack_u8",
     "serialize_safetensors",
     "unpack_bf16",
+    "unpack_bool",
     "unpack_f16",
     "unpack_f32",
     "unpack_f8_e4m3",
     "unpack_i8",
+    "unpack_i32",
     "unpack_u8",
     "write_safetensors",
 )

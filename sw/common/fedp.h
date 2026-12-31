@@ -560,9 +560,10 @@ private:
 
     int diff = max_E - min_E;
 
-    // Align smaller term
+    // An inactive product can have the larger encoded exponent. Its
+    // magnitude is zero, so skip alignment even when diff is negative.
     int64_t aligned = 0;
-    if (diff >= 32) {
+    if (min_P == 0 || diff >= 32) {
       aligned = 0;
     } else if (diff == 0) {
       aligned = min_P;

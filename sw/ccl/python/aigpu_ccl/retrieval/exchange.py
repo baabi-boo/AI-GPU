@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Ragged query distribution, bounded candidate replies and transparent traffic accounting."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import struct
+
+import numpy as np
+
+from .._util import integer
+from ..embedding.inputs import numeric
+from ..request import Request
+from .request import Blocked
+
+
+_RECORD = struct.Struct("<QQ")
+PAIR = np.dtype([("row", "<i8"), ("score", "<f8")])
+
+
+@dataclass(frozen=True, slots=True)
+class Work:
+    """Logical work on one rank. Transport bytes count self traffic as well."""
+
+    local_queries: int
+    total_queries: int
+    exclusions: int
+    rows: int
+    width: int
+    blocks: int
+    candidates_sent: int
+    candidates_received: int
+    arrays: int
+
+    @property
+    def products(self):
+        """Worst-case coordinate products in a complete dot-product scan before exclusions."""
+        return self.total_queries * self.rows * self.width
+
+    @property
+    def query_bytes(self):
+        """Total query coordinates and exclusions available after the two gathers."""
+        return self.total_queries * self.width * 4 + 8 * self.exclusions
+
+    @property
+    def reply_bytes(self):
+        return PAIR.itemsize * self.candidates_sent
+
+
+def _gather(tx, lengths, source):
+    total = sum(lengths)
+    shape = (total, source.shape[1])
+    if not total:
+        return np.empty(shape, dtype=source.dtype)
+    request = Request("all_gather", source.dtype, shape, lengths=lengths)
+    result = tx.execute(request, source)
+    if result.dtype != source.dtype or result.shape != shape:
+        raise ValueError("invalid gathered query packet")
+    return result
+
+
+def _active(index, rank):
+    first, end = index.table.interval(rank)
+    padding = index.padding
+    return end - first - int(padding is not None and first <= padding < end)
+
+
+@dataclass(frozen=True, slots=True)
+class Exchange:
+    """Agreement for one query gather and an owner-to-source candidate shuffle."""
+
+    counts: tuple[int, ...]
+    blocked: tuple[int, ...]
+    caps: tuple[int, ...]
+    rank: int
+
+    @property
+    def local(self):
+        return self.counts[self.rank]
+
+    @property
+    def first(self):
+        return sum(self.counts[:self.rank])
+
+    @property
+    def total(self):
+        return sum(self.counts)
+
+    @property
+    def cap(self):
+        return self.caps[self.rank]
+
+    @property
+    def received(self):
+        return self.local * sum(self.caps)
+
+    @property
+    def sent(self):
+        return self.total * self.cap
+
+    @classmethod
+    def negotiate(cls, index, tx, batch, limits):
+        packet = _RECORD.pack(batch.size, len(batch.pairs))
+        records = tx._gather("query_counts", packet)
+        if any(len(record) != _RECORD.size for record in records):
+            raise ValueError("invalid retrieval count record")
+        values = [_RECORD.unpack(part) for part in records]
+        counts = tuple(count for count, _ in values)
+        excluded = tuple(length for _, length in values)
+        if counts[tx.rank] != batch.size or excluded[tx.rank] != len(batch.pairs):
+            raise ValueError("local retrieval counts differ from agreement")
+        integer(sum(counts), "total queries", limits.queries)
+        integer(sum(excluded), "total exclusions", limits.exclusions)
+        caps = tuple(min(index.k, _active(index, rank)) for rank in range(tx.size))
+        return cls(counts, excluded, caps, tx.rank)
+
+    def work(self, index):
+        first, end = index.table.interval(self.rank)
+        rows = end - first
+        width = index.table.width
+        tile = min(rows, index.block_rows) if self.total and self.cap else 0
+        blocks = (rows + tile - 1) // tile if tile else 0
+        # Gathered + local queries, filters and boundaries, decoded
+        # tile, optional norms, owner heaps, packed replies, source
+        # heap scratch, and independent public results.
+        arrays = (4 * width * (self.total + self.local)
+                  + 64 * (sum(self.blocked) + self.total + 1)
+                  + tile * (16 * width + 16)
+                  + 48 * (self.received + self.sent + self.local * index.k)
+                  + 128 * (self.sent + (index.k if self.local else 0)))
+        return Work(self.local, self.total, sum(self.blocked), rows, width, blocks,
+                    self.sent, self.received, arrays)
+
+    def gather(self, index, tx, batch):
+        queries = _gather(tx, self.counts, batch.queries)
+        numeric(queries, (self.total, index.table.width), "gathered queries")
+        pairs = _gather(tx, self.blocked, batch.pairs.view(np.int8))
+        blocked = Blocked.receive(index, self.counts, self.blocked, pairs)
+        return queries, blocked
+
+    def replies(self, tx, packed):
+        if packed.shape != (self.total, self.cap) or packed.dtype != PAIR:
+            raise ValueError("invalid owner candidate packet")
+        if not self.total or not sum(self.caps):
+            return np.empty(0, dtype=PAIR)
+        lengths = tuple(tuple(size * count for count in self.counts) for size in self.caps)
+        request = Request("all_to_all", np.int8, (0, PAIR.itemsize), lengths=lengths)
+        result = tx.execute(request, packed.reshape(self.sent, 1).view(np.int8))
+        if result.shape != (self.received, PAIR.itemsize) or result.dtype != np.int8:
+            raise ValueError("invalid received candidate packet")
+        return result.view(PAIR).reshape(-1)
