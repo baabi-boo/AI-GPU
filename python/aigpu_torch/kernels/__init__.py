@@ -10,10 +10,14 @@ from .session import Budget, Call, Footprint, KernelError, ResourceError, Sessio
 from .operators import Activation, Operator, linear, normalize, pointwise, softmax
 from .objectives import Classification, CrossEntropy, LossSummary, cross_entropy
 from .experts import Dispatch, ExpertMLP, Gate, Routed, experts
+from .attention_layout import BlockMask, Rotation, ScorePlane, Sequence
+from .attention import Attention, AttentionResult, attention
 
 __all__ = [
-    "Activation", "Budget", "Call", "Classification", "CrossEntropy", "Dispatch",
+    "Activation", "Attention", "AttentionResult", "BlockMask", "Budget", "Call",
+    "Classification", "CrossEntropy", "Dispatch",
     "ExpertMLP", "Footprint", "Gate", "KernelError", "LossSummary", "Operator",
-    "ResourceError", "Routed", "Session", "cross_entropy", "experts", "linear",
+    "ResourceError", "Rotation", "Routed", "ScorePlane", "Sequence", "Session",
+    "attention", "cross_entropy", "experts", "linear",
     "normalize", "pointwise", "softmax",
 ]
