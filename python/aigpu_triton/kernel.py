@@ -16,6 +16,7 @@ from aigpu_cc.ir.types import integer
 
 from .contracts import Budget, Grid, LanguageError, Limits, Usage, require
 from .frontend import Frontend, Lowered
+from .linker import read_kernel
 from .signature import Kind, Signature, bind
 from .source import Source
 
@@ -45,7 +46,7 @@ class Compilation:
         require(type(self.source) is Source and type(self.signature) is Signature
                 and type(self.grid) is Grid and type(self.lowered) is Lowered,
                 "invalid specialization")
-        require(self.graph.name == self.source.name, "graph and source names differ")
+        require(not self.source.helper and self.graph.name == self.source.name, "graph and source names differ")
         params = tuple(arg.parameter for arg in self.signature.arguments)
         require(params == self.source.parameters, "specialization parameters differ from the source")
         for arg in self.graph.inputs:
@@ -75,6 +76,11 @@ class Compilation:
         return self.lowered.effects
 
     @property
+    def calls(self):
+        """Inline-call accounting, absent for a standalone definition."""
+        return self.lowered.calls
+
+    @property
     def transfers(self):
         """Commands encodable as DXA descriptors, in source memory effect order."""
         return tuple(effect.transfer for effect in self.effects if effect.transfer is not None)
@@ -89,9 +95,10 @@ class Compilation:
 
     @property
     def payload_bytes(self) -> int:
-        """Constant and transfer-coordinate bytes retained in a specialization."""
+        """Constants, transfer coordinates and serialized device call metadata."""
         constants = sum(c.type.nbytes for c in self.graph.constants)
-        return constants + sum(len(transfer.origins) for transfer in self.transfers)
+        trace = 0 if self.calls is None else len(encode_json(self.calls.describe()))
+        return constants + trace + sum(len(transfer.origins) for transfer in self.transfers)
 
     def key(self) -> str:
         return _key(self.source, self.grid, self.signature)
@@ -105,6 +112,8 @@ class Compilation:
             usage=self.usage.describe(), payload_bytes=self.payload_bytes,
             effects=[effect.describe() for effect in self.effects],
         )
+        if self.calls is not None:
+            details["inlining"] = self.calls.describe()
         return details
 
     def text(self) -> str:
@@ -245,6 +254,7 @@ class Launcher:
 
 
 def _kernel(source: Source, limits: Limits, entries: int, payload_bytes: int) -> Kernel:
+    require(not source.helper, "inline definitions cannot be launched")
     require(all(p.name != "launch" for p in source.parameters),
             "'launch' is reserved for the selected execution backend")
     return Kernel(source, limits, Specializations(entries, payload_bytes))
@@ -260,7 +270,8 @@ def jit(function=None, *, limits: Limits = Limits(), entries: int = 16, payload_
 
 def from_source(code: str, *, filename: str = "<aigpu-jit>", first_line: int = 1,
                 aliases: tuple[str, ...] = ("tl",), limits: Limits = Limits(),
-                entries: int = 16, payload_bytes: int = 64 << 20) -> Kernel:
-    """Create a kernel from one definition, with no code execution during parsing."""
-    source = Source.read(code, filename=filename, first_line=first_line, aliases=aliases, limits=limits)
+                entries: int = 16, payload_bytes: int = 64 << 20, helpers=None) -> Kernel:
+    """Read a kernel and optional preceding inline definitions, without executing the code."""
+    source = read_kernel(code, filename=filename, first_line=first_line, aliases=aliases,
+                         limits=limits, helpers=helpers)
     return _kernel(source, limits, entries, payload_bytes)

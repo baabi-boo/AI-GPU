@@ -34,13 +34,17 @@ class Site:
 
 
 class Diagnostic(LanguageError):
-    def __init__(self, site: Site, message: str, stack: tuple[tuple[str, int], ...] = ()):
+    def __init__(self, site: Site, message: str, stack: tuple[tuple[str, int], ...] = (),
+                 calls: tuple[tuple[str, Site], ...] = ()):
         self.site = site
         self.issue = message
         self.stack = stack
+        self.calls = calls
         suffix = ""
         if stack:
             suffix = "\n    in " + ", ".join(f"{name}={value}" for name, value in stack)
+        for name, call in reversed(calls):
+            suffix += f"\n    called {name} at {call.filename}:{call.line}:{call.column}"
         super().__init__(site.format(message) + suffix)
 
 
@@ -145,12 +149,17 @@ class Limits:
     loop_iterations: int = 4096
     expressions: int = 131072
     definitions: int = 8192
+    inline_depth: int = 12
+    inline_calls: int = 4096
+    inline_values: int = 65536
 
     def __post_init__(self):
         for field in fields(self):
             positive(getattr(self, field.name), field.name)
         if self.syntax_depth > 128:
             raise LanguageError("the kernel syntax depth cannot exceed 128")
+        if self.inline_depth > 32:
+            raise LanguageError("the inline function depth cannot exceed 32")
 
 
 @dataclass(frozen=True, slots=True)

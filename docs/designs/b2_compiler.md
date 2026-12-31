@@ -798,7 +798,10 @@ python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$SIM_BUILD"
 The [Python frontend](../../python/aigpu_triton/kernel.py) specializes
 a restricted set of Triton-style block operations to checked TensorIR.
 Use it from a Python file with NumPy and the source paths shown above.
-Interactive shells can use `gpu.from_source` with a single definition.
+Interactive shells can use `gpu.from_source` with a single kernel and
+optional [device helpers](b2_compiler_inline.md). The linked frontend
+supports custom merge operators, segmented prefix networks, call-site
+inspection, register pressure tuning and recurrence derivatives.
 Neither path executes the kernel body as Python. A callable grid, if
 provided, is ordinary host Python and receives a read-only mapping of
 the compile-time parameters.
@@ -853,7 +856,8 @@ specializations. Changing just a runtime value preserves the key.
 `Tensor` values or contiguous NumPy arrays. It returns a graph, input and
 output maps, checked memory effects, transfer descriptors and resource
 usage. Each kernel's thread-safe LRU limits both the entry count and
-retained constant and coordinate bytes. It never retains user buffers.
+retained constant, coordinate and serialized call-trace bytes. It
+never retains user buffers.
 The native module cache is a separate, optional private directory.
 Pin the expected module digest when reusing a cached executable.
 

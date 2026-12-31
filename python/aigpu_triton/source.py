@@ -81,6 +81,34 @@ def _parameters(function: ast.FunctionDef, aliases: tuple[str, ...]) -> tuple[Pa
     return tuple(result)
 
 
+def _decorators(source, function):
+    """Extract the only helper annotation that changes device behavior."""
+    if not source.helper:
+        for item in function.decorator_list:
+            entry = item.func if isinstance(item, ast.Call) else item
+            name = entry.id if isinstance(entry, ast.Name) else getattr(entry, "attr", None)
+            if name not in ("jit", "autotune"):
+                raise Diagnostic(source.site(item), "only kernel decorators may precede a definition")
+        return "all"
+    require(len(function.decorator_list) == 1, "device helpers need a single @inline decorator")
+    item, = function.decorator_list
+    entry = item.func if isinstance(item, ast.Call) else item
+    name = entry.id if isinstance(entry, ast.Name) else getattr(entry, "attr", None)
+    if name != "inline":
+        raise Diagnostic(source.site(item), "expected @inline for a device helper")
+    if not isinstance(item, ast.Call):
+        return "all"
+    if item.args or len(item.keywords) > 1:
+        raise Diagnostic(source.site(item), "inline accepts only an effects declaration")
+    if not item.keywords:
+        return "all"
+    key, = item.keywords
+    if (key.arg != "effects" or not isinstance(key.value, ast.Constant)
+            or key.value.value not in ("all", "read", "pure")):
+        raise Diagnostic(source.site(item), "inline effects must be 'pure', 'read' or 'all'")
+    return key.value.value
+
+
 @dataclass(frozen=True, slots=True)
 class Source:
     code: str
@@ -90,6 +118,9 @@ class Source:
     name: str
     parameters: tuple[Parameter, ...]
     digest: str
+    helper: bool = False
+    effects: str = "all"
+    links: tuple[tuple[str, Source], ...] = field(default=(), repr=False, compare=False)
     _lines: tuple[str, ...] = field(init=False, repr=False)
 
     def __post_init__(self):
@@ -104,7 +135,7 @@ class Source:
         column = len(text.encode("utf-8")[:offset].decode("utf-8", errors="replace")) + 1
         return Site(self.filename, self.first_line + row - 1, column, text)
 
-    def parse(self, limits: Limits) -> ast.FunctionDef:
+    def _syntax(self, limits: Limits) -> tuple[ast.FunctionDef, str, int]:
         require(type(limits) is Limits, "expected specialization limits")
         if len(self.code.encode("utf-8")) > limits.source_bytes:
             raise ResourceError(f"source exceeds {limits.source_bytes} bytes")
@@ -119,11 +150,7 @@ class Source:
         require(len(module.body) == 1 and isinstance(module.body[0], ast.FunctionDef),
                 "expected the source of one synchronous Python function")
         function = module.body[0]
-        for item in function.decorator_list:
-            entry = item.func if isinstance(item, ast.Call) else item
-            name = entry.id if isinstance(entry, ast.Name) else getattr(entry, "attr", None)
-            if name not in ("jit", "autotune"):
-                raise Diagnostic(self.site(item), "only kernel decorators may precede a definition")
+        effects = _decorators(self, function)
         function.decorator_list = []
         require(not getattr(function, "type_params", ()), "generic function parameters are unsupported")
         require(function.returns is None or (
@@ -152,11 +179,15 @@ class Source:
                 except InvalidIR as exc:
                     raise Diagnostic(self.site(node), str(exc)) from exc
             stack.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
-        return function
+        return function, effects, count
+
+    def parse(self, limits: Limits) -> ast.FunctionDef:
+        return self._syntax(limits)[0]
 
     @classmethod
     def read(cls, code: str, *, filename: str = "<aigpu-jit>", first_line: int = 1,
-             aliases: tuple[str, ...] = ("tl",), limits: Limits = Limits()) -> Source:
+             aliases: tuple[str, ...] = ("tl",), limits: Limits = Limits(),
+             helper: bool = False) -> Source:
         require(type(code) is str and bool(code.strip()), "expected nonempty Python source")
         require(type(limits) is Limits, "expected specialization limits")
         require(type(filename) is str and len(filename) <= 4096
@@ -167,36 +198,45 @@ class Source:
                 "language aliases must be Python identifiers")
         if len(code) > limits.source_bytes:
             raise ResourceError("kernel source exceeds byte limit")
-        partial = cls(dedent(code), filename, first_line, aliases, "", (), "")
-        function = partial.parse(limits)
+        require(type(helper) is bool, "invalid device source role")
+        partial = cls(dedent(code), filename, first_line, aliases, "", (), "", helper)
+        function, effects, _ = partial._syntax(limits)
         try:
             name = check_name(function.name, "kernel name")
             params = _parameters(function, aliases)
         except InvalidIR as exc:
             raise Diagnostic(partial.site(function), str(exc)) from exc
         record = {"ast": ast.dump(function, annotate_fields=True), "aliases": aliases}
+        if helper:
+            require(name not in aliases and name not in _BUILTINS, "reserved device function name")
+            record["inline"] = effects
         digest = hashlib.sha256(encode_json(record)).hexdigest()
-        return cls(partial.code, filename, first_line, aliases, name, params, digest)
+        return cls(partial.code, filename, first_line, aliases, name, params, digest, helper, effects)
 
     @classmethod
-    def capture(cls, function: FunctionType, limits: Limits) -> Source:
+    def capture(cls, function: FunctionType, limits: Limits, *, helper=False) -> Source:
+        from .linker import Inline, connect
+
         require(type(function) is FunctionType, "jit expects a Python function")
         try:
             lines, line = inspect.getsourcelines(function)
             filename = inspect.getsourcefile(function) or "<aigpu-jit>"
         except (TypeError, OSError) as exc:
             raise LanguageError("kernel source unavailable, use from_source() for interactive code") from exc
-        aliases = {key for key, value in function.__globals__.items()
-                   if value is language and key.isidentifier()}
+        # A closure binding shadows a global even when the local object
+        # is neither a language namespace nor a device helper.
+        visible = {key: value for key, value in function.__globals__.items()
+                   if type(key) is str and key.isidentifier() and (value is language or type(value) is Inline)}
         if function.__closure__:
             for key, cell in zip(function.__code__.co_freevars, function.__closure__, strict=True):
                 try:
                     value = cell.cell_contents
                 except ValueError:
+                    visible.pop(key, None)
                     continue
-                if value is language:
-                    aliases.add(key)
+                visible[key] = value
+        aliases = tuple(sorted(key for key, value in visible.items() if value is language))
         source = cls.read("".join(lines), filename=filename, first_line=line,
-                          aliases=tuple(sorted(aliases)), limits=limits)
+                          aliases=aliases, limits=limits, helper=helper)
         require(source.name == function.__name__, "captured definition and Python function disagree")
-        return source
+        return connect(source, visible, limits)

@@ -20,6 +20,7 @@ from ..archive import Archive
 from ..contracts import require
 from ..kernel import Compilation
 from .design import Design
+from .registers import MapEstimate
 
 
 def _up(numerator, denominator):
@@ -65,7 +66,15 @@ class StageCost:
         writes = 0
         input_bytes = sum(plan.graph.types[k].nbytes for k in op.inputs)
         output_bytes = op.type.nbytes
-        if stage.wmma:
+        if stage.maps:
+            execution = "map"
+            estimates = MapEstimate.inspect(plan, stage)
+            input_bytes = estimates.global_bytes-output_bytes
+            compute = estimates.compute
+            memory = estimates.memory
+            synchronize = 0
+            imbalance = estimates.tail
+        elif stage.wmma:
             execution = "wmma"
             matrix = stage.wmma.selection.best
             geometry = matrix.geometry
