@@ -3,6 +3,10 @@
 
 #include <aigpu/ccl.h>
 #include <aigpu/ccl/tensor.hpp>
+#ifdef AIGPU_CCL_DISTRIBUTED
+#include <aigpu/ccl_transport.h>
+#include <aigpu/ccl/process.hpp>
+#endif
 #include "../src/common.hpp"
 
 #include <cstring>
@@ -69,7 +73,15 @@ struct Cursor final {
 };
 
 using Local = std::shared_ptr<Cursor>;
+#ifdef AIGPU_CCL_DISTRIBUTED
+using World = std::shared_ptr<const std::vector<transport::Communicator>>;
+using Directory = std::shared_ptr<const transport::Metadata>;
+using Workers = std::shared_ptr<transport::Job>;
+using Object = std::variant<Topology, TensorPlan, Local, World, Directory, Workers,
+                            transport::Communicator, transport::Program>;
+#else
 using Object = std::variant<Topology, TensorPlan, Local>;
+#endif
 struct HandleError {
   const char* message;
 };

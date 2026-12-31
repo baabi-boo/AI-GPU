@@ -59,8 +59,15 @@ private:
     return position->second;
   }
 
+#ifdef AIGPU_CCL_DISTRIBUTED
+  // Portable and Linux-extension libraries may coexist in one host
+  // application. A plan cannot cross between independent registries.
+  static constexpr std::uint64_t limit = UINT64_C(0xcf00000000000000);
+  std::uint64_t next_ = UINT64_C(0xce00000000000001);
+#else
   static constexpr std::uint64_t limit = UINT64_C(0xcd00000000000000);
   std::uint64_t next_ = UINT64_C(0xcc00000000000001);
+#endif
   std::mutex mutex_;
   std::unordered_map<aigpuCclHandle, Entry> entries_;
 };

@@ -259,14 +259,19 @@ class Owned:
 
     @classmethod
     def _create(cls, api, factory, *args):
-        obj = object.__new__(cls)
-        obj._lock = threading.Lock()
-        obj._api = api
-        obj._handle = api.query(Handle, factory, *args).value
+        return cls._adopt(api, api.query(Handle, factory, *args).value)
+
+    @classmethod
+    def _adopt(cls, api, handle):
+        """Consume one owning reference, including on wrapper creation failure."""
         try:
-            obj._finalizer = weakref.finalize(obj, api.Release, obj._handle)
+            obj = object.__new__(cls)
+            obj._lock = threading.Lock()
+            obj._api = api
+            obj._handle = handle
+            obj._finalizer = weakref.finalize(obj, api.Release, handle)
         except BaseException:
-            api.Release(obj._handle)
+            api.Release(handle)
             raise
         return obj
 

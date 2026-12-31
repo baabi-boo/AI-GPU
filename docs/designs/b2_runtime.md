@@ -1153,6 +1153,10 @@ return traffic statistics count the native host collectives only.
 
 ### Local process transport and communicators
 
+For C17 and Python bindings, process meshes, variable-size tensor
+redistribution, expert routing and vocabulary projections, see
+[Local distributed collectives](b2_distributed.md).
+
 The optional C++17 transport runs one rank per worker on Linux. It uses
 private connected Unix-domain streams with bounded waits and no network
 listener. All participating ranks must be trusted. The frame checksums
