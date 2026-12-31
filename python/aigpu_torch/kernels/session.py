@@ -151,6 +151,8 @@ class _Context:
         self.limits = limits
         self.native = None
         self._protocols = {}
+        self._extensions = {}
+        self.resident_bytes = 0
         if module is None:
             self.lib = _bind(library)
         else:
@@ -180,9 +182,35 @@ class _Context:
             self._protocols[key] = _Protocol(self, name, shape, sizes, packets)
         return self._protocols[key]
 
+    def extension(self, kind):
+        if kind not in self._extensions:
+            self._extensions[kind] = kind(self)
+        return self._extensions[kind]
+
+    def admit(self, footprint):
+        footprint.admit(self.limits)
+        if not self.resident_bytes:
+            return
+        native = self.native is not None
+        needed = self.resident_bytes + (footprint.device if native else footprint.staging)
+        limit = self.limits.device_bytes if native else self.limits.staging_bytes
+        if needed > limit:
+            raise ResourceError(f"call with resident images needs {needed} bytes, limit {limit}")
+
     def close(self):
-        if self.native is not None:
-            self.native.close()
+        errors = []
+        try:
+            while self._extensions:
+                _, extension = self._extensions.popitem()
+                try:
+                    extension.close()
+                except Exception as exc:
+                    errors.append(exc)
+        finally:
+            if self.native is not None:
+                self.native.close()
+        if errors:
+            raise ExceptionGroup("failed to close kernel resources", errors)
 
 
 class Session:
@@ -269,7 +297,7 @@ class Session:
 
     def _call(self, job, inputs, derivatives, estimate):
         plan = job.prepare(self._ctx, derivatives)
-        plan.footprint.admit(self._budget)
+        self._ctx.admit(plan.footprint)
         if estimate:
             return plan.footprint
         begin = time.monotonic_ns()
@@ -285,12 +313,19 @@ class Session:
             self._history.append(item)
 
     def _submit(self, job, inputs, derivatives=(), *, estimate=False):
+        return self._dispatch(self._call, job, inputs, derivatives, estimate)
+
+    def _control(self, operation, *args):
+        """Run an owner-thread control action on the same queue as a kernel."""
+        return self._dispatch(lambda: operation(self._ctx, *args))
+
+    def _dispatch(self, operation, *args):
         self._check_process()
         # Keep the admission queue bounded. Never release caller-owned
         # tensors on an interruption while the native call can see them.
         with self._lock:
             self._check_live()
-            future = self._worker.submit(self._call, job, inputs, derivatives, estimate)
+            future = self._worker.submit(operation, *args)
             try:
                 return future.result()
             finally:
