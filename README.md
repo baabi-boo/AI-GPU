@@ -26,14 +26,15 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**269,817 verified production lines** and 388,906 separate verification
-lines at `b285612b7` against the ADR-007 base. Try the
+**280,120 verified production lines** and 392,854 separate verification
+lines at `afbe3afd9` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
 [trainable transformer layers](docs/designs/b2_torch_layers.md),
 [mixed-precision optimizer](docs/designs/b2_torch_optimizer.md),
 [delayed scaling](docs/designs/b2_torch_precision.md),
 [packed matrix training](docs/designs/b2_torch_packed.md),
+[PyTorch distributed training](docs/designs/b2_torch_distributed.md),
 [distributed collectives](docs/designs/b2_distributed.md),
 [local decoder commands](docs/designs/b2_serving_cli.md),
 [paged decoder](docs/designs/b2_serving.md),
@@ -43,6 +44,7 @@ lines at `b285612b7` against the ADR-007 base. Try the
 [local completion API](docs/designs/b2_http.md),
 [tensor compiler and Triton-style kernels](docs/designs/b2_compiler.md),
 [quantization and grouped matrix kernels](docs/designs/b2_kernels.md),
+[embedding tables and bags](docs/designs/b2_kernels.md#embeddings-and-variable-length-bags),
 [host and native runtime](docs/designs/b2_runtime.md),
 [Linux driver and PCI mock](docs/designs/b2_driver.md),
 [SimX profiler](docs/designs/b2_profiler.md) or

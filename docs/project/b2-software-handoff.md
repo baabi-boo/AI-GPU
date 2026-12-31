@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**269,817** production lines and **388,906** separate verification lines
-at `b285612b7`. This is **53.96%** of the 500,000-line minimum.
+**280,120** production lines and **392,854** separate verification lines
+at `afbe3afd9`. This is **56.02%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `b285612b7` |
+| Sector | Lines at `afbe3afd9` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 28,781 |
-| Kernels | 38,482 |
-| Driver and runtime | 31,710 |
-| Frameworks and tools | 26,243 |
+| Compiler | 32,619 |
+| Kernels | 40,965 |
+| Driver and runtime | 34,301 |
+| Frameworks and tools | 27,634 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -87,6 +87,12 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `a47951da1` | [Linux device control](../designs/b2_driver.md). 35,560 mock checks per release, ASan with UBSan and TSan build, C++ client, 32-bit UAPI checks and offline module link passed. | Linux mock endpoint and Debian 6.12.117 headers |
 | `a99d098ea` | [Packed matrix kernels](../designs/b2_kernels.md). 123,678 planning and reduction checks, C17 clients and independent derivative comparisons passed. | Host and RV64 SimX |
 | `b285612b7` | [Packed training](../designs/b2_torch_packed.md). 16 tests and two examples passed. The three-step FP8 projection updates matched PyTorch exactly, with a separate NVFP4 shared-batch gradient error below 1.5 × 10⁻⁸. | Host and RV64 SimX, PyTorch 2.9.1+cpu |
+| `cd1ab8ab7` | [Native MX programs](../designs/b2_compiler.md). Four formats matched physical TFR replay on a 9 × 11 × 67 problem. The device rejected six invalid input sets, then accepted a zero-scale run. | Host and RV64 SimX, bank model |
+| `ae4551ce7` | [Score gradients](../designs/b2_kernels.md). 105,233 host sharding checks and 846 simulated DNN checks passed after rebuilding the changed records. | Host and RV64 SimX |
+| `e44132a62` | [Driver storage](../designs/b2_driver.md). 946,408 checks passed in each of release, ASan plus UBSan and TSan, with C++17 and ILP32 ABI checks. | Mock and offline Linux 6.12.117 module build |
+| `963b596df` | [Distributed updates](../designs/b2_torch_distributed.md). 34 reference and collective tests passed on the final sparse-option change. The two-process run checked 45 collective submissions on each rank. | Linux local sockets and PyTorch 2.9.1+cpu |
+| `d166950a1` | [Embeddings](../designs/b2_kernels.md#embeddings-and-variable-length-bags). C17, 16,206 routing and layout checks and five simulated requests passed. | Host and RV64 SimX |
+| `afbe3afd9` | [Tagged transfers](../designs/b2_torch_distributed.md#point-to-point-transfers). 34 distributed tests and a two-process run with 47 collectives and eight directed messages per rank passed. | Host, CPU and logical PyTorch devices |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -181,7 +187,7 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
-  for suite in objectives attention optimizer delayed packed; do
+  for suite in objectives attention optimizer delayed packed embedding; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -194,6 +200,25 @@ Its three SGD steps used FP8 weight, input and gradient storage, FP32
 arithmetic and host-backed loss evaluation. Loss decreased from 0.7141
 to 0.2464 on a two-row fixture. The driver link used an empty PCI ID
 table. No module was installed or loaded, and no PCI device was bound.
+
+The embedding image SHA-256 was
+`6df657628717e706890bff8e7cc18eafc01e6b7e647a76c50972aed916d1b4a9`.
+The earlier score-gradient image emitted a 10-second command
+processor advisory and completed within its configured 240-second
+poll timeout. Use the [distributed test recipe](../designs/b2_torch_distributed.md#reproduce)
+for the separate host-only PyTorch tests. With two microbatches per
+worker, model parameters, gradients and momentum buffers matched
+the full-batch CPU reference over five updates. Reference loss fell
+from 0.3793 to 0.1907. PyTorch reported no built-in timing support for
+the logical device.
+
+The MX compiler run covered 247 compiler, 18 SDK, 12 project and 69
+DSL tests. The 16 focused MX tests passed again after the diagnostic
+bit position was corrected. A separate 16,384-case model comparison
+covered MXFP8, MXBF8, MXFP4 and NVFP4. The four-format SimX program
+retired 116,847 instructions. One result differed from sequential
+scalar FP32 arithmetic by one ULP. Replay in the specified hardware
+order matched all four results exactly.
 
 The integration run built the two applications with `all` and launched
 `quant_device` and `gemm_device` with `VORTEX_DRIVER=simx` and
@@ -410,6 +435,9 @@ and missing scales on a packed conversion. Additional regressions
 cover incomplete loss-scale policies, stale operator images after
 source-list changes, overlapping PCIe capabilities and incidental
 attributes on ordinary PyTorch projections.
+Additional fixes covered cancellation in tied and dominant softmax
+gradients, invalid transfer replies, empty CCL split strides, subgroup
+identity during teardown and unsupported sparse reduction metadata.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -428,7 +456,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, compare distributed updates and compiled PyTorch programs,
-then exercise larger models and extend mock driver memory support.
+Next, compare embedding derivatives and compiled PyTorch programs,
+then exercise larger models and extend mock driver queue support.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.
