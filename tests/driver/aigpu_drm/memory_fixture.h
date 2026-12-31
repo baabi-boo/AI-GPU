@@ -20,9 +20,9 @@ struct arena {
   __u64 context;
 };
 
-static inline struct arena arena_open(__u64 local, __u64 system) {
+static inline struct arena arena_with_lanes(__u64 local, __u64 system, __u64 lanes) {
   struct arena result;
-  struct drm_aigpu_context context = create(1, 0, 1);
+  struct drm_aigpu_context context = create(1, 0, lanes);
 
   result.device = probe();
   result.file = client(result.device, 100, 1);
@@ -32,6 +32,10 @@ static inline struct arena arena_open(__u64 local, __u64 system) {
   CHECK(!CALL(result.file, CONTEXT, context));
   result.context = context.handle;
   return result;
+}
+
+static inline struct arena arena_open(__u64 local, __u64 system) {
+  return arena_with_lanes(local, system, 1);
 }
 
 static inline void arena_close(struct arena arena) {

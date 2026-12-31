@@ -70,6 +70,7 @@ struct ag_device {
   __u64 revision;
   __u64 next_context;
   __u64 next_object;
+  __u64 next_queue;
   __u64 resident_bytes;
   __u32 table_pages;
   __u32 slice_count;
@@ -125,6 +126,7 @@ void ag_detach(struct ag_file *file);
 void ag_unplug(struct ag_device *device);
 int ag_check(const struct ag_device *device);
 int ag_command_size(unsigned int command);
+bool ag_notifies(unsigned int command, const void *payload, int status);
 int ag_ioctl(struct ag_file *file, unsigned int command, void *payload, size_t bytes);
 void ag_default_layout(struct ag_device *device);
 int ag_apply_layout(struct ag_file *file, struct drm_aigpu_layout *layout);

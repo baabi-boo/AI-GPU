@@ -15,9 +15,16 @@ struct ag_mock_device {
   pthread_cond_t changed;
 };
 
+struct ag_mock_executor;
+
 struct ag_mock_file {
+  struct ag_mock_executor *executors;
   struct ag_file core;
   struct ag_mock_device *device;
 };
+
+typedef int (*ag_mock_predicate)(struct ag_mock_file *file, const void *argument);
+int ag_mock_wait_for(struct ag_mock_file *file, __u32 timeout_ms, ag_mock_predicate result,
+                     const void *argument);
 
 #endif

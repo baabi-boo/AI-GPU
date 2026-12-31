@@ -2,7 +2,7 @@
 #include "device.h"
 
 #include <linux/interrupt.h>
-#include <uapi/drm/aigpu_memory.h>
+#include <uapi/drm/aigpu_queue.h>
 
 static irqreturn_t ag_threaded_interrupt(int irq, void *data) {
   struct ag_irq *handler = data;
@@ -38,7 +38,8 @@ int ag_setup_interrupts(struct pci_dev *pci, struct ag_kernel *kernel,
     return rc;
   }
   if (PAGE_SIZE == DRM_AIGPU_PAGE_BYTES) {
-    capabilities = DRM_AIGPU_CAP_MEMORY | DRM_AIGPU_CAP_GEM_SHMEM | DRM_AIGPU_CAP_MANAGED;
+    capabilities = DRM_AIGPU_CAP_MEMORY | DRM_AIGPU_CAP_GEM_SHMEM | DRM_AIGPU_CAP_MANAGED
+                 | DRM_AIGPU_CAP_SOFTWARE_QUEUES;
   }
   rc = ag_start(&kernel->core, inventory, capabilities, count);
   if (rc) {

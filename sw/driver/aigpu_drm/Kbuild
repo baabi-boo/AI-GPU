@@ -6,4 +6,5 @@ aigpu_drm-y := kernel/module.o kernel/file.o kernel/interrupt.o kernel/sysfs.o \
 aigpu_drm-y += kernel/gem.o memory/object.o memory/table.o memory/bind.o \
                memory/translate.o memory/transfer.o memory/audit.o
 aigpu_drm-y += memory/residency.o memory/fault.o
+aigpu_drm-y += queue/control.o queue/submit.o queue/dispatch.o queue/audit.o queue/packet.o
 ccflags-y += -I$(src)/include

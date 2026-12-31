@@ -2,7 +2,7 @@
 
 The experimental driver in [sw/driver/aigpu_drm](../../sw/driver/aigpu_drm)
 shares its PCI decoder, context and slice accounting, event journal,
-memory management and ioctl handlers between a Linux DRM module and an in-process
+memory management, software queues and ioctl handlers between a Linux DRM module and an in-process
 mock endpoint. The adapter serializes state changes with one device
 mutex. Tests inject a synthetic PCI function and invoke the same C
 handlers used by the module.
@@ -78,7 +78,7 @@ cc -std=c17 -I"$SRC/sw/driver/aigpu_drm/include" client.c \
 ./client
 ```
 
-The following `client.c` admits two queues, reads the context event and
+The following `client.c` reserves two queue lanes, reads the context event and
 releases the reservation. It uses an ephemeral software device.
 
 ```c
@@ -168,8 +168,8 @@ Zero the request and set `header.version` to `DRM_AIGPU_VERSION` and
 `header.size` to the exact struct size. All flags and reserved fields
 are zero. Linux and mock commands use the same fixed-width records
 with 8-byte alignment for 64-bit fields, no native pointers and no
-implicit variable-length tails. The mock and client functions return
-zero or a negative Linux error number. Kernel ioctls use ordinary
+implicit variable-length tails. Mock and client requests return zero or a negative Linux error
+number. Packet codecs return a positive byte count on success. Kernel ioctls use ordinary
 Linux syscall error reporting. The mock copies successful responses
 back even when the caller's byte buffer is unaligned.
 
@@ -433,6 +433,213 @@ int main(void) {
     assert(result[i] == code);
   }
   assert(!ag_release(&endpoint, ctx));
+  assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+}
+```
+
+## Software command queues
+
+The [queue UAPI](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_queue.h)
+requires `DRM_AIGPU_CAP_SOFTWARE_QUEUES`. The mock and 4096-byte-page
+module share the queue handlers. A submitted line names only context
+virtual addresses. The kernel path requires explicit STEP calls. The
+mock also provides an optional asynchronous executor. Both run CPU
+operations under the same device mutex as memory management.
+No operation writes a hardware doorbell, configures an engine, triggers
+a kernel launch, or measures CP timing. The command-processor design
+and the existing Vortex runtime are unchanged.
+
+### Wire format
+
+[packet.h](../../sw/driver/aigpu_drm/include/aigpu/packet.h) encodes a
+strict subset of the [CP command format](command_processor.md#2-command-abi-and-isa).
+Each 64-byte line contains one or more complete, four-byte-aligned
+commands. The four header bytes are opcode, zero, zero, zero. All
+arguments are little-endian, with no padding between the header and
+arguments. Unused bytes at the end of each line must be zero. A
+nonzero flag, unknown opcode, partial command, empty line or nonzero
+padding rejects the entire submission. A zero remainder terminates
+the line.
+
+| Opcode | Bytes | Arguments in wire order |
+| --- | ---: | --- |
+| 0x03 MEM_COPY | 28 | u64 destination, u64 source, u64 length in bytes |
+| 0x07 FENCE | 8 | u32 scope mask, DMA bit 0 and GPU bit 1, at least one required |
+| 0x08 EVENT_SIGNAL | 20 | u64 address, u64 value |
+| 0x09 EVENT_WAIT | 28 | u64 address, u64 target, u64 unsigned compare, EQ 0, GE 1, GT 2, NE 3 |
+
+A COPY snapshots 1 through 262144 source bytes before committing
+writes. SIGNAL stores a little-endian 64-bit value. WAIT reads and
+tests one value. Both require eight-byte alignment. Each queue
+executes commands strictly in order. A FENCE at the head implies all
+earlier operations on the same queue have completed. Both scope bits
+have this same software ordering guarantee. Use explicit counters
+for ordering across lanes.
+
+### Submission and lifecycle
+
+A QUEUE binds one bit of a context's reservation mask by index 0
+through 63. One live queue may occupy each lane. Capacity is a power
+of two between 4 and 256 commands. A new queue starts open, with
+all three progress counters at zero. Its handle increases across files
+and is valid only in its creating file and context.
+
+- SUBMIT compares the old submitted count and the VM revision,
+  validates 1 through 16 lines including access permissions on every
+  referenced page, and reserves enough free slots. `-ESTALE` reports
+  a lost comparison, `-ENOSPC` insufficient credits. Unused lines
+  must be zero. A failure preserves the ring and all progress counters.
+  On success the returned sequence interval is inclusive, starts at
+  the old count plus one, and associates the opaque cookie with every
+  command. `submitted` advances to the last sequence.
+- DOORBELL advances `posted` after comparing its old value. A producer
+  may expose any nonempty prefix of the staged commands. SUBMIT with
+  `publish = 1` also posts its whole batch, provided no older commands
+  are staged. The two changes are atomic. An unposted command cannot
+  execute, even on a shared context with an active background executor.
+- Successful retirement advances `completed`. Free capacity equals
+  `capacity - (submitted - completed)`. Slot reuse never reuses a
+  sequence. INSPECT reads a retained command, cookie, VM revision,
+  state, issue attempts and last WAIT observation. An overwritten
+  sequence returns `-ESTALE`. Tickets within the successful prefix
+  still report success through `ag_ticket_status` after slot reuse.
+- DRAIN seals a queue against further submission and closes it after
+  the last posted command retires. It rejects staged work with
+  `-EBUSY`. ABORT cancels every outstanding sequence on a running
+  queue. It preserves existing terminal results. DESTROY requires a
+  closed, failed or aborted queue and invalidates all its tickets.
+  Closing a context frees its rings even when commands remain.
+- A failed command stops its queue permanently, preserves the successful
+  prefix and cancels all following commands, including staged ones.
+  The first failed ticket reports its own error and later ones report
+  `-ECANCELED`. A VM revision change between submission and issue fails
+  the command with `-ESTALE`, even for a fence. Slice reset causes
+  subsequent operations on the lost context to return `-EIO`.
+
+### Progress, faults and events
+
+STEP attempts up to 64 commands in a single context. A persistent
+round-robin cursor advances on each attempt and a context-wide serial
+numbers attempts from one. A successful copy or signal permits another
+probe of a prior unsatisfied WAIT within that STEP. A page miss blocks
+its lane until a later STEP. Multiple lanes can share the first
+pending context fault. A lane encountering another missing page waits
+on the same outstanding ticket before it can report its own fault.
+Service managed faults as described above. Canceling a fault leaves
+the command pending and a future attempt can raise a new ticket.
+
+STEP reports attempted commands, successful retirements, bytes
+transferred and a mask of lanes serviced during the call. Its other
+masks describe the end of the sweep. Ready, waiting and faulted
+identify running queues with a posted head by the outcome of its last
+attempt. A blocked head is rechecked on a later sweep even after a
+host write or fault resolution. Staged lanes can also have a posted
+head. Failed identifies terminal failures only. Aborted and closed
+queues are absent from the masks.
+
+Queue byte totals count completed transfers and successful reads
+including false WAIT comparisons. The wait counter counts only
+false comparisons, and misses counts attempts deferred by a pending
+page fault. Memory totals include this traffic. New blocked reasons
+or tickets, idle transitions at the posted tail, closure, abort and
+failure generate owner-file events with the queue handle in `value`.
+A drain closing at the tail posts closure instead of idle. A repeated
+miss on the same ticket or a repeated false comparison produces no
+additional blocked event. Inspect queue state after event loss.
+
+### C client and asynchronous execution
+
+Start a zeroed `ag_batch` using
+[queue.h](../../sw/driver/aigpu_drm/include/aigpu/queue.h).
+Builders commit the entire expansion or leave the batch unchanged.
+`ag_batch_measure` reports command bytes, padded bytes and minimum
+traffic for one successful pass with one probe per WAIT. A long
+`ag_batch_move` uses forward or reverse chunks to preserve overlapping
+moves. `ag_batch_fill64` doubles a seeded prefix and requires aligned
+whole words. `ag_batch_blit` checks the extent and nonoverlap of the
+bounding spans of two pitched volumes and coalesces contiguous rows
+and planes. Strides are in bytes. For operations spanning commands,
+keep the buffers exclusive and avoid unexpected virtual aliases.
+A caller must account for partial completion if a later command fails.
+
+`ag_drive` checks one ticket and steps the entire context up to the
+requested number of full sweeps. It returns `-EINPROGRESS` if a sweep
+makes no progress and `-ETIMEDOUT` when the budget runs out. Its
+optional final STEP output changes only after a successful STEP.
+`ag_mock_wait` instead waits on the device's monotonic condition
+variable. Timeout zero only checks the ticket. Waiting never issues a
+command.
+
+`ag_mock_executor_start` starts one background worker for a context.
+It runs full sweeps until no commands retire, then sleeps on the
+device change notification. Wakeups can include unrelated work or
+spurious notifications. No event acknowledgement is required for the
+worker to run. Read `ag_mock_executor_stats` for progress and exit
+status. A command failure affects its queue only. Context release,
+slice reset, unplug or a STEP error exits the worker. Even after exit,
+the file remains pinned until `ag_mock_executor_stop` joins the
+thread. Stop leaves pending commands intact. It consumes the executor
+on success and requires exclusive access to that executor handle.
+Stop executors and join pending callers before closing the file.
+
+### Cross-lane example
+
+Compile as `client.c` with the host command above. The consumer waits
+for a producer on a separate lane and copies the published value.
+
+```c
+#include <aigpu/queue.h>
+#include <assert.h>
+
+int main(void) {
+  struct drm_aigpu_resources caps = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct ag_pci_image image;
+  struct ag_mock_device *device;
+  struct ag_mock_file *file;
+  struct ag_endpoint api;
+  struct ag_placement placement = {
+    .system_bytes = 4096, .minimum_queues = 3, .queue_count = 2, .slice = AG_ANY_SLICE,
+  };
+  struct drm_aigpu_context context;
+  struct drm_aigpu_bo object;
+  struct drm_aigpu_queue producer, consumer;
+  struct ag_gap gap = {4096, 1ULL << 32, 4096, 4096, 0, 0, 0};
+  struct drm_aigpu_range counter = {0};
+  struct ag_mock_executor *worker;
+  struct ag_batch notify = {0}, copy = {0};
+  struct ag_submission job = { .publish = 1 };
+  struct ag_ticket first, last;
+  struct ag_progress progress;
+  __u8 result[8];
+
+  assert(!ag_mock_image(&caps, &image));
+  assert(!ag_mock_probe(&image, 4, &device));
+  assert(!ag_mock_open(device, 100, 0, &file));
+  assert(!ag_mock_endpoint(file, &api));
+  assert(!ag_acquire(&api, &placement, &context));
+  job.context = context.handle;
+  assert(!ag_buffer_new(&api, job.context, DRM_AIGPU_DOMAIN_SYSTEM, 4096, &object));
+  assert(!ag_vm_insert(&api, job.context, object.handle, 0,
+                       DRM_AIGPU_ACCESS_READ | DRM_AIGPU_ACCESS_WRITE,
+                       &gap, &counter.offset, &job.revision));
+  assert(!ag_queue_new(&api, job.context, 0, 8, &consumer));
+  assert(!ag_queue_new(&api, job.context, 1, 8, &producer));
+  assert(!ag_batch_wait(&copy, counter.offset, 123, DRM_AIGPU_COMPARE_EQ));
+  assert(!ag_batch_move(&copy, counter.offset + 8, counter.offset, 8));
+  assert(!ag_batch_signal(&notify, counter.offset, 123));
+  assert(!ag_mock_executor_start(file, job.context, &worker));
+  job.queue = consumer.queue;
+  assert(!ag_submit_batch(&api, &job, &copy, &last));
+  job.queue = producer.queue;
+  assert(!ag_submit_batch(&api, &job, &notify, &first));
+  assert(!ag_mock_wait(file, &last, 5000));
+  assert(!ag_mock_wait(file, &first, 0));
+  assert(!ag_mock_executor_stop(worker, NULL));
+  counter.offset += 8;
+  assert(!ag_download(&api, job.context, counter, result, 8, &progress));
+  assert(result[0] == 123 && result[7] == 0);
+  assert(!ag_release(&api, job.context));
   assert(!ag_mock_close(file));
   assert(!ag_mock_destroy(device));
 }

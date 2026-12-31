@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "memory.h"
+#include "../queue/internal.h"
 
 int ag_open_space(struct ag_file *file, __u64 handle, struct ag_space **out) {
   struct ag_context *context;
@@ -257,6 +257,7 @@ void ag_clear_space(struct ag_context *context) {
   if (!space) {
     return;
   }
+  ag_queue_clear(space);
   if (space->table) {
     space->file->device->table_pages -= space->table->count;
     ag_table_destroy(space->table);

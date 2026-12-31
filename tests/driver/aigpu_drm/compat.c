@@ -21,3 +21,12 @@ _Static_assert(DRM_IOCTL_AIGPU_TRANSLATE == 0xc0786448U, "translation ABI");
 _Static_assert(DRM_IOCTL_AIGPU_TRANSFER == 0xc4586449U, "payload ABI");
 _Static_assert(DRM_IOCTL_AIGPU_RESIDENCY == 0xc0c0644aU, "residency ABI");
 _Static_assert(DRM_IOCTL_AIGPU_FAULT == 0xc058644bU, "fault ABI");
+
+#include <uapi/drm/aigpu_queue.h>
+_Static_assert(sizeof(struct drm_aigpu_line) == 64, "line ABI");
+_Static_assert(__builtin_offsetof(struct drm_aigpu_submit, lines) == 64, "payload offset");
+_Static_assert(DRM_IOCTL_AIGPU_QUEUE == 0xc090644cU, "queue ABI");
+_Static_assert(DRM_IOCTL_AIGPU_SUBMIT == 0xc450644dU, "submission ABI");
+_Static_assert(DRM_IOCTL_AIGPU_DOORBELL == 0xc030644eU, "doorbell ABI");
+_Static_assert(DRM_IOCTL_AIGPU_INSPECT == 0xc078644fU, "inspector ABI");
+_Static_assert(DRM_IOCTL_AIGPU_STEP == 0xc0706450U, "scheduler ABI");

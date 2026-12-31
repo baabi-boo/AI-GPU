@@ -92,7 +92,10 @@ struct ag_fault {
   __u32 access;
 };
 
+struct ag_scheduler;
+
 struct ag_space {
+  struct ag_scheduler *scheduler;
   struct ag_file *file;
   struct ag_context *context;
   struct ag_view *view;

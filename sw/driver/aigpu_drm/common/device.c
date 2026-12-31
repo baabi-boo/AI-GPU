@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "../memory/memory.h"
+#include "../queue/internal.h"
 
 int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
              __u64 capabilities, __u16 vectors) {
@@ -13,6 +13,7 @@ int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
   device->revision = 1;
   device->next_context = 1;
   device->next_object = 1;
+  device->next_queue = 1;
   ag_default_layout(device);
   return 0;
 }
@@ -82,6 +83,11 @@ int ag_command_size(unsigned int command) {
   case DRM_IOCTL_AIGPU_TRANSFER:
   case DRM_IOCTL_AIGPU_RESIDENCY:
   case DRM_IOCTL_AIGPU_FAULT:
+  case DRM_IOCTL_AIGPU_QUEUE:
+  case DRM_IOCTL_AIGPU_SUBMIT:
+  case DRM_IOCTL_AIGPU_DOORBELL:
+  case DRM_IOCTL_AIGPU_INSPECT:
+  case DRM_IOCTL_AIGPU_STEP:
     return _IOC_SIZE(command);
   default:
     return -ENOTTY;
@@ -146,7 +152,54 @@ int ag_ioctl(struct ag_file *file, unsigned int command, void *payload, size_t b
     return ag_residency_command(file, payload);
   case DRM_IOCTL_AIGPU_FAULT:
     return ag_fault_command(file, payload);
+  case DRM_IOCTL_AIGPU_QUEUE:
+    return ag_queue_command(file, payload);
+  case DRM_IOCTL_AIGPU_SUBMIT:
+    return ag_submit_command(file, payload);
+  case DRM_IOCTL_AIGPU_DOORBELL:
+    return ag_doorbell_command(file, payload);
+  case DRM_IOCTL_AIGPU_INSPECT:
+    return ag_inspect_command(file, payload);
+  case DRM_IOCTL_AIGPU_STEP:
+    return ag_step_command(file, payload);
   default:
     return -ENOTTY;
+  }
+}
+
+// Do not wake a dormant queue executor when a client polls completion
+// or inspects a page. In particular a GET must not issue another WAIT.
+bool ag_notifies(unsigned int command, const void *payload, int status) {
+  if (status) {
+    return command == DRM_IOCTL_AIGPU_TRANSFER && status == -EAGAIN;
+  }
+  switch (command) {
+  case DRM_IOCTL_AIGPU_QUERY:
+  case DRM_IOCTL_AIGPU_EVENT:
+  case DRM_IOCTL_AIGPU_MEMORY:
+  case DRM_IOCTL_AIGPU_TRANSLATE:
+  case DRM_IOCTL_AIGPU_INSPECT:
+    return false;
+  case DRM_IOCTL_AIGPU_SLICE:
+    return ((const struct drm_aigpu_slice *)payload)->operation != DRM_AIGPU_SLICE_GET;
+  case DRM_IOCTL_AIGPU_CONTEXT:
+    return ((const struct drm_aigpu_context *)payload)->operation != DRM_AIGPU_CONTEXT_GET;
+  case DRM_IOCTL_AIGPU_BO:
+    return ((const struct drm_aigpu_bo *)payload)->operation != DRM_AIGPU_BO_GET;
+  case DRM_IOCTL_AIGPU_TRANSFER:
+    return ((const struct drm_aigpu_transfer *)payload)->operation != DRM_AIGPU_TRANSFER_DOWNLOAD;
+  case DRM_IOCTL_AIGPU_RESIDENCY: {
+    __u32 op = ((const struct drm_aigpu_residency *)payload)->operation;
+
+    return op != DRM_AIGPU_RESIDENCY_GET && op != DRM_AIGPU_RESIDENCY_CLEAR_MARKS;
+  }
+  case DRM_IOCTL_AIGPU_FAULT:
+    return ((const struct drm_aigpu_fault *)payload)->operation != DRM_AIGPU_FAULT_GET;
+  case DRM_IOCTL_AIGPU_QUEUE:
+    return ((const struct drm_aigpu_queue *)payload)->operation != DRM_AIGPU_QUEUE_GET;
+  case DRM_IOCTL_AIGPU_STEP:
+    return ((const struct drm_aigpu_step *)payload)->attempted != 0;
+  default:
+    return true;
   }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "memory.h"
+#include "../queue/internal.h"
 
 struct ag_totals {
   __u64 resident;
@@ -183,7 +183,8 @@ static bool ag_valid_space(const struct ag_file *file, const struct ag_context *
     return true;
   }
   if (!context->handle || !space->revision || space->context != context || space->file != file
-      || !ag_valid_charges(space) || !ag_valid_view(space) || !ag_valid_fault(space)) {
+      || !ag_valid_charges(space) || !ag_valid_view(space) || !ag_valid_fault(space)
+      || ag_queue_verify(space)) {
     return false;
   }
   totals->resident += space->local + space->system;

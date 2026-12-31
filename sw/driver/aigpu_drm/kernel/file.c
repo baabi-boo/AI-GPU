@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
 #include "device.h"
 
-#include <uapi/drm/aigpu_memory.h>
+#include <uapi/drm/aigpu_queue.h>
 #include <drm/drm_file.h>
 #include <drm/drm_ioctl.h>
 #include <linux/capability.h>
@@ -74,8 +74,7 @@ static int ag_run(struct drm_device *drm, struct drm_file *client, unsigned int 
   rc = ag_ioctl(file, command, payload, _IOC_SIZE(command));
   mutex_unlock(&kernel->lock);
   drm_dev_exit(token);
-  if ((!rc && command != DRM_IOCTL_AIGPU_QUERY && command != DRM_IOCTL_AIGPU_EVENT)
-      || (command == DRM_IOCTL_AIGPU_TRANSFER && rc == -EAGAIN)) {
+  if (ag_notifies(command, payload, rc)) {
     wake_up_all(&kernel->events);
   }
   return rc;
@@ -129,6 +128,26 @@ static int ag_fault_ioctl(struct drm_device *drm, void *payload, struct drm_file
   return ag_run(drm, client, DRM_IOCTL_AIGPU_FAULT, payload);
 }
 
+static int ag_queue_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_QUEUE, payload);
+}
+
+static int ag_submit_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_SUBMIT, payload);
+}
+
+static int ag_doorbell_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_DOORBELL, payload);
+}
+
+static int ag_inspect_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_INSPECT, payload);
+}
+
+static int ag_step_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_STEP, payload);
+}
+
 static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_QUERY, ag_info_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_LAYOUT, ag_layout_ioctl, DRM_RENDER_ALLOW),
@@ -142,6 +161,11 @@ static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_TRANSFER, ag_transfer_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_RESIDENCY, ag_residency_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_FAULT, ag_fault_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_QUEUE, ag_queue_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_SUBMIT, ag_submit_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_DOORBELL, ag_doorbell_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_INSPECT, ag_inspect_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_STEP, ag_step_ioctl, DRM_RENDER_ALLOW),
 };
 
 static __poll_t ag_poll(struct file *filp, struct poll_table_struct *table) {

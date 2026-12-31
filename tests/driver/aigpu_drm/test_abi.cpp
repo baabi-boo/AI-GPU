@@ -2,6 +2,7 @@
 #include <aigpu/control.h>
 #include <aigpu/memory.h>
 #include <aigpu/vfio.h>
+#include <aigpu/queue.h>
 
 #include <cassert>
 #include <cstddef>
@@ -48,6 +49,12 @@ static_assert(layout<drm_aigpu_transfer, DRM_IOCTL_AIGPU_TRANSFER, 9>());
 static_assert(layout<drm_aigpu_residency, DRM_IOCTL_AIGPU_RESIDENCY, 10>());
 static_assert(layout<drm_aigpu_fault, DRM_IOCTL_AIGPU_FAULT, 11>());
 
+static_assert(layout<drm_aigpu_queue, DRM_IOCTL_AIGPU_QUEUE, 12>());
+static_assert(layout<drm_aigpu_submit, DRM_IOCTL_AIGPU_SUBMIT, 13>());
+static_assert(layout<drm_aigpu_doorbell, DRM_IOCTL_AIGPU_DOORBELL, 14>());
+static_assert(layout<drm_aigpu_inspect, DRM_IOCTL_AIGPU_INSPECT, 15>());
+static_assert(layout<drm_aigpu_step, DRM_IOCTL_AIGPU_STEP, 16>());
+
 int main() {
   drm_aigpu_resources limits{3, 5, 7, 9, 12288, 4096};
   ag_pci_image image{};
@@ -62,6 +69,14 @@ int main() {
   drm_aigpu_context context{};
   assert(!ag_acquire(&endpoint, &placement, &context));
   assert(context.reservation.queues == 8);
+  drm_aigpu_queue queue{};
+  assert(!ag_queue_new(&endpoint, context.handle, 3, 4, &queue));
+  ag_batch batch{};
+  assert(!ag_batch_fence(&batch, DRM_AIGPU_FENCE_GPU));
+  ag_submission submit{context.handle, queue.queue, 1, 0, 0, 1};
+  ag_ticket ticket{};
+  assert(!ag_submit_batch(&endpoint, &submit, &batch, &ticket));
+  assert(!ag_drive(&endpoint, &ticket, 1, nullptr));
   assert(!ag_release(&endpoint, context.handle));
   assert(!ag_mock_close(file));
   assert(!ag_mock_destroy(device));

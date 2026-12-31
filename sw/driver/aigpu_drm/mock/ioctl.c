@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "internal.h"
 #include <aigpu/control.h>
-#include <uapi/drm/aigpu_memory.h>
+#include <uapi/drm/aigpu_queue.h>
 
 #include <time.h>
 
@@ -18,6 +18,11 @@ union ag_request {
   struct drm_aigpu_transfer transfer;
   struct drm_aigpu_residency residency;
   struct drm_aigpu_fault fault;
+  struct drm_aigpu_queue queue;
+  struct drm_aigpu_submit submit;
+  struct drm_aigpu_doorbell doorbell;
+  struct drm_aigpu_inspect inspect;
+  struct drm_aigpu_step step;
 };
 
 int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload, size_t bytes) {
@@ -40,8 +45,7 @@ int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload
   device = file->device;
   pthread_mutex_lock(&device->lock);
   rc = ag_ioctl(&file->core, command, &request, bytes);
-  if ((!rc && command != DRM_IOCTL_AIGPU_QUERY && command != DRM_IOCTL_AIGPU_EVENT)
-      || (command == DRM_IOCTL_AIGPU_TRANSFER && rc == -EAGAIN)) {
+  if (ag_notifies(command, &request, rc)) {
     pthread_cond_broadcast(&device->changed);
   }
   pthread_mutex_unlock(&device->lock);
@@ -51,17 +55,20 @@ int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload
   return rc;
 }
 
-static int ag_wait_locked(struct ag_mock_file *file, const struct timespec *deadline) {
+static int ag_wait_locked(struct ag_mock_file *file, const struct timespec *deadline,
+                          ag_mock_predicate result, const void *argument) {
   struct ag_mock_device *device = file->device;
-  const struct ag_history *history = &file->core.history;
   int rc = 0;
 
   for (;;) {
+    int status;
+
     if (device->core.removed) {
       return -ENODEV;
     }
-    if (history->acknowledged != history->latest) {
-      return 0;
+    status = result(file, argument);
+    if (status != -EINPROGRESS) {
+      return status;
     }
     if (rc) {
       return -rc;
@@ -77,7 +84,8 @@ static void ag_unlock_waiter(void *arg) {
   pthread_mutex_unlock(arg);
 }
 
-int ag_mock_poll(struct ag_mock_file *file, __u32 timeout_ms) {
+int ag_mock_wait_for(struct ag_mock_file *file, __u32 timeout_ms, ag_mock_predicate result,
+                     const void *argument) {
   struct timespec deadline;
   int rc;
 
@@ -92,9 +100,20 @@ int ag_mock_poll(struct ag_mock_file *file, __u32 timeout_ms) {
   deadline.tv_nsec %= 1000000000L;
   pthread_mutex_lock(&file->device->lock);
   pthread_cleanup_push(ag_unlock_waiter, &file->device->lock);
-  rc = ag_wait_locked(file, timeout_ms ? &deadline : NULL);
+  rc = ag_wait_locked(file, timeout_ms ? &deadline : NULL, result, argument);
   pthread_cleanup_pop(1);
   return rc;
+}
+
+static int ag_unread_event(struct ag_mock_file *file, const void *argument) {
+  const struct ag_history *history = &file->core.history;
+
+  (void)argument;
+  return history->acknowledged != history->latest ? 0 : -EINPROGRESS;
+}
+
+int ag_mock_poll(struct ag_mock_file *file, __u32 timeout_ms) {
+  return ag_mock_wait_for(file, timeout_ms, ag_unread_event, NULL);
 }
 
 static int ag_mock_submit(void *opaque, unsigned int command, void *payload, size_t bytes) {
