@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**182,417** production lines and **354,771** separate verification lines
-at `82065cf73`. This is **36.48%** of the 500,000-line minimum.
+**204,581** production lines and **362,690** separate verification lines
+at `151809614`. This is **40.92%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `82065cf73` |
+| Sector | Lines at `151809614` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 9,058 |
-| Kernels | 9,780 |
-| Driver and runtime | 10,898 |
-| Frameworks and tools | 8,080 |
+| Compiler | 13,048 |
+| Kernels | 17,746 |
+| Driver and runtime | 15,975 |
+| Frameworks and tools | 13,211 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -40,6 +40,15 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `7c43e7d87` | [RV64 lowering](../designs/b2_compiler.md). 102 compiler, 15 weight and 12 SDK checks passed. Six injected device errors and recovery, projection replay and 131 generated scalar stages passed. | Host and RV64 SimX |
 | `e1b9bfe1c` | [Trace debugger](../designs/b2_debugger.md). 46 tests passed. Checked 244 PCs across nine RV32 and RV64 ELF images against LLVM. Matched 76 fetched words, 1,024 instructions and 960 lane accesses in a native capture. | Host and RV64 SimX debug capture |
 | `82065cf73` | [Local-memory wakeup regression](../../tests/unittest/lmem_wakeup/). Timing and functional regressions passed. Three RV32 catalog checks passed. | SimX and RTL simulation |
+| `6db1c92be` | [DNN kernels](../designs/b2_kernels.md). Five host suites and 682 device checks passed for reductions, normalization, softmax and weighted loss. | Host with UBSan and 16 RV64 entries |
+| `57ebd6bab` | [Paged KV cache](../designs/b2_serving.md). 27 tests including grouped attention, local windows, rotary embeddings, prefix reuse and transactional appends passed. | NumPy |
+| `2da028932` | [Runtime C interface](../designs/b2_runtime.md). Five C17 clients checked 162 exports and imports. | Release, ASan with UBSan and separate TSan |
+| `daa3570c4` | [Posted writes](../../tests/unittest/simx_posted/). The direct simulator leak stopped reproducing. The RV32 catalog checks remained unchanged. | SimX and RTL simulation |
+| `56b75f8b5` | [Cooperative tiles](../designs/b2_compiler.md). 135 compiler, 15 weight and 12 SDK tests passed. Six tile variants, tuning, overflow recovery and scalar lowering passed. | Host and RV64 SimX |
+| `b2e436972` | [Continuous batching](../designs/b2_serving.md). 60 tests passed including speculative verification, sampling, prefix reuse, admission and rollback. | NumPy |
+| `20dcf4f85` | [Tiled attention](../designs/b2_kernels.md). 103,872 host checks and 315 device checks passed. | Host with UBSan and 12 RV64 forward and backward entries |
+| `305d8ac0e` | [Local model loading](../designs/b2_serving.md). 73 tests and nine Transformers comparisons passed. | Host CPU |
+| `151809614` | [Native runtime C interface and decompression](../designs/b2_runtime.md). Checked 168 host-only and 246 extended exports, 24 kernel launches including seven batches and 11,425,719 standalone DE cycles. | Host, RV64 SimX and Verilated `VX_de_top` |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -81,6 +90,16 @@ make -j1 -C tests/libs/aigpu_linear run-simx
 make -j1 -C tests/runtime_b2/native check-native
 python3 "$SRC/tests/compiler/test_rv64_simx.py" --runtime "$BUILD"
 make -j1 -C tests/unittest/lmem_wakeup run
+make -j1 -C tests/libs/aigpu_dnn dnn-host
+make -j1 -C tests/libs/aigpu_dnn run-simx
+make -j1 -C tests/libs/aigpu_flash flash-host
+make -j1 -C tests/libs/aigpu_flash run-simx
+make -j1 -C tests/runtime_b2/capi check
+make -j1 -C tests/runtime_b2/capi_native check-native
+make -j1 -C tests/runtime_b2/codec check check-port
+python3 -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
+python3 "$SRC/tests/compiler/test_tile_simx.py" --runtime "$BUILD"
+python3 "$SRC/tests/compiler/test_tune_simx.py" --runtime "$BUILD"
 ```
 
 The integration run built the two applications with `all` and launched
@@ -107,7 +126,27 @@ before completing. The runtime host sanitizers and native device teardown
 are separate results. LeakSanitizer reported 449,596 bytes in 2,320
 allocations on the native path. A separate device open and release with
 the original simulator reproduced shutdown leaks without the new runtime.
-The simulator and Ramulator require separate ownership checks.
+At `daa3570c4` a minimal open and close on the bank DRAM model went
+from 240 direct bytes in two allocations to no reported leaks. The
+native runtime passed with ASan and UBSan on that model. With default
+Ramulator, the minimal case went from 943,424 to 943,064 bytes. All
+4,731 remaining allocations were indirect. Treat default shutdown as
+an open issue. No suppression was used.
+
+The dense tile comparison matched four of six outputs exactly. The
+maximum absolute error was `2.98e-8`. The optional [serving reference
+test](../designs/b2_serving.md#independent-checks) compared all logits
+at 11 positions for each of three chunk sizes, five greedy tokens and
+repeated batched generation. Maximum absolute logit error was `1.79e-7`
+against local CPU models. These small models check the checkpoint
+formats and operator math. They do not measure throughput on large models.
+
+For decompression, 220 raw and 297 framed records covered success and
+error paths. A directed control confirmed that an invalid status or a
+short successful output resets the port. The Verilated leaf test uses
+assertions and checks consumption and output counts independently of
+the software path. It does not test a board, a host PCIe interface or
+the full memory system.
 
 ## DXA copy parity
 
@@ -157,7 +196,10 @@ Findings corrected and rechecked included direct graph result bounds,
 worker shutdown, ILP32 partition arithmetic, shared concatenation limits
 and valid zero-cycle idle cores. Later fixes covered temporary lifetimes,
 failed-event launch ordering, bounded BF16 conversion, inactive lane
-writes, corrupt gzip inputs and overlapping allocation histories. This internal review does not supply
+writes, corrupt gzip inputs and overlapping allocation histories.
+Further checks corrected cancellation in weighted cross-entropy,
+batch memory limits, mutable draft state, a sanitizer link flag and
+decompression abort handling. This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
 The [P248 public build](dxa-cold-pair-replay.md) passed the cold build,
@@ -175,7 +217,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, isolate callback lifetime from third-party simulator teardown,
-exercise paged attention and checkpoint loading, and compare generated
-model outputs to independent references. Keep native accelerator evidence
-separate from host execution.
+Next, connect the decoder to paged RV64 attention, exercise streaming
+requests under cancellation and resource pressure, and investigate the
+remaining Ramulator allocations. Keep host operations identified in
+mixed execution and repeat the P248 demo on a suitable build host.

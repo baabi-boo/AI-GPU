@@ -26,8 +26,9 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**182,417 verified production lines** and 354,771 separate verification
-lines at `82065cf73` against the ADR-007 base. Try the
+**204,581 verified production lines** and 362,690 separate verification
+lines at `151809614` against the ADR-007 base. Try the
+[paged decoder and local checkpoints](docs/designs/b2_serving.md),
 [tensor compiler](docs/designs/b2_compiler.md),
 [quantization and grouped matrix kernels](docs/designs/b2_kernels.md),
 [host and native runtime](docs/designs/b2_runtime.md),
