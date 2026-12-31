@@ -2,16 +2,20 @@
 
 ## B2 integration
 
-The [current integration](b2-integration.md) at `e85c6b265` has
-428,800 verified production lines and 466,871 separate verification
+The [current integration](b2-integration.md) at `01ec49320` has
+436,622 verified production lines and 471,594 separate verification
 lines. The [README](../../README.md#b2-progress) lists each production
 area. The local decoder supports PEFT adapters, JSON constraints and
 paged beam search. Separate workers can [share prompt state](../designs/b2_serving_prefill.md).
+The [host converter](../designs/b2_serving_quantize.md) prepares and
+verifies GPTQ and AWQ weight layouts from dense checkpoints.
 The compiler handles device helpers, segmented scans and cooperative
 reductions. Local workers can restore training state into different owner
 counts. Opt-in SimX comparisons exercise HBM timing and network interfaces.
-Three RTL problems remain open. They involve [reply overlap and escape
-packet assembly](../designs/b2_simx_niu.md) and [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard).
+Four RTL problems remain open. They involve [reply overlap and escape
+packet assembly](../designs/b2_simx_niu.md), [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard)
+and [repeated contributions](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)
+in the standalone collective extension.
 
 The developer tools now live outside the hosted compiler cache
 after [PR #28](https://github.com/baabi-boo/AI-GPU/pull/28) exposed a

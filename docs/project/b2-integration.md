@@ -2,8 +2,8 @@
 
 ## Measured scope
 
-The [tracker](../../ci/project/b2_program_tracker.py) at `e85c6b265` counted
-428,800 production and 466,871 verification lines against `96424fa`.
+The [tracker](../../ci/project/b2_program_tracker.py) at `01ec49320` counted
+436,622 production and 471,594 verification lines against `96424fa`.
 The baseline for this integration is the [PR #28 merge](https://github.com/baabi-boo/AI-GPU/commit/1d246c8515b532a24ac6df6e2364f22095eef2ff)
 with 392,043 production and 446,932 verification lines. See the
 [earlier handoff](b2-software-handoff.md) for the individual component
@@ -53,6 +53,13 @@ the fixed model on RV64 SimX and the processor RTL simulator. Each passed
 all five FP16 and all five BF16 cases. This checkout used the pinned
 Vortex 3.0.2 tools, GCC 12.2 and one build job. These results cover
 the local executor, independently of the hosted P04 workflow.
+
+At `52ed75804` GitHub completed [fresh dependency provenance](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325577),
+[managed preflight replay](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325548),
+[frozen baseline replay](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325539)
+and [warm workspace](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325595).
+These runs passed after moving the tracked packages. The fresh build
+reached native lifetime execution on GitHub.
 
 In an out-of-tree RV64 `aigpu-b2-tile` build with LLVM available, run
 the [profiler](../designs/b2_profiler.md) and [debugger](../designs/b2_debugger.md)
@@ -111,6 +118,19 @@ units and do not predict elapsed time. At `439ec621d` the
 checkpoint tests. It read 2,921 bytes of index and stored data for
 8,192 selected bytes from a 98,304-byte logical snapshot. A separate
 full check verified all 24 frames. Both changes passed the 30 restart tests.
+
+`080672d02` adds [paired placement checks](../designs/b2_distributed_rankcheck.md).
+All 252 tests across seven suites passed. On the local three-to-two
+worker example, moving table ownership preserved the measured training
+results and reduced transmitted data from 742,975 to 708,179 bytes.
+
+`6e75cf89d` implements [exact ranking on one owner](../designs/b2_distributed_owner.md).
+The host passed 72,168 C++ and 159 C17 checks in release builds,
+with address and undefined behavior sanitizers and separately with
+the thread sanitizer. C17 and numerical tests exercised 15 RV64
+SimX launches. The comparison covered 3,580 dot products. The Python
+tests included four more launches. Both backends returned identical
+candidate bytes in the example.
 
 ## Adapter selection and attention
 
@@ -174,6 +194,32 @@ full check verified all 24 frames. Both changes passed the 30 restart tests.
 - At `a726f3951` the [checkpoint reader](../designs/b2_weight_windows.md)
   passed 25 SDK tests, including 720 rectangular reads over eight dtypes.
 
+## Packed local checkpoints
+
+- `5271f44e5` and `85b2d0099` read [GPTQ and AWQ](../designs/b2_serving_lowbit.md)
+  tiles. The independent C++ and PyTorch import checked 20,736 GPTQ
+  values bit for bit. PyTorch reconstructed 14,208 AWQ values exactly.
+  All token choices matched Transformers on 480 logits over three
+  local models. AWQ maximum absolute logit error was below 3.58 × 10⁻⁷
+  on the host and below 2.69 × 10⁻⁷ with RV64 SimX attention.
+  Each format ran six native attention launches. The host expanded weights.
+- `e4a4909ec` adds [group-wise fitting](../designs/b2_serving_quantize.md).
+  Eight tests include scalar loss checks and 17 checkpoint round trips.
+  `9201f05ae` adds conversion and verification. Eleven tests passed,
+  including rejection of changed retained and packed weights. In the
+  example, fitting 14 projections reduced the tensor payload from 19,776
+  to 7,536 bytes across four shards.
+- At `6c6ff2d9c` the [activation calibration](../designs/b2_serving_quantize.md#calibrate-on-token-sequences)
+  tests covered 57 projections, 765 input rows and 1,824 channels
+  against Transformers hooks. The largest absolute difference in
+  mean square was below 5.97 × 10⁻⁷. The three exported checkpoints
+  passed physical and decoded checks.
+- `01ec49320` supports individual output rows during conversion.
+  All 16 conversion tests passed, including 32 buffer and format
+  combinations compared with whole-matrix conversion. Tensor digests
+  and decoded FP32 bytes matched. All three Transformers comparisons
+  also passed at a 4,096-byte weight read limit.
+
 ## Compiled maps, scans and reductions
 
 `9ad936ac4` adds [FP32 map compilation](../designs/b2_compiler_maps.md).
@@ -189,6 +235,12 @@ The checks included 23 ELF tests, 19 compiler core tests and ten RV64
 SimX launches. At `e85c6b265`, four [cooperative reduction](../designs/b2_compiler_fold.md)
 programs produced 69 bit-exact scheduled results. The RV64 runs also
 checked two fault paths, recovery and selection between two schedules.
+
+`17bd1e74e` adds [cooperative scans](../designs/b2_compiler_scan.md).
+SimX checked 37 bit-exact output tensors over 38 linked networks and six exact
+prefix outputs across three reverse windows. The broader RV64 run
+matched all 143 expected outputs, 129 of them bit-exact, and verified
+six device faults and subsequent recovery.
 
 ## SimX memory and interconnect experiments
 
@@ -225,6 +277,14 @@ RV64 tile build with Verilator available.
   passed 128,573 native checks and 8,206,016 comparisons against seven
   RTL units. The native checks also passed with address and undefined
   behavior sanitizers.
+- At `017c2d061` [collectives](../designs/b2_simx_collective.md)
+  passed 266,548 native checks and 8,460,169 comparisons against the
+  existing RTL. The [held-valid comparison](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)
+  exposes a fourth **open RTL fault**. In the standalone extension
+  the reorder path can stall while the tree counts an input again.
+  Two accepted ones sum to three. Waiting for the reorder path to
+  drain restores a sum of two. The integrated mesh disables the
+  collective function and excludes this particular sequence.
 
 ## Remaining checks
 

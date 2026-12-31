@@ -13,8 +13,10 @@ remain unassigned until an actual owner is identified.
   Verify the P04–P06 hosted jobs with a restored compiler cache and
   complete a clean governance run. Keep tracked packages out of `tools/`.
   Qualify corrections for [duplicate ACKs](../designs/b2_simx_niu.md#single-reply-admission-proposal),
-  [escape packet corruption](../designs/b2_simx_niu.md#escape-gap-admission-proposal)
-  and [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard).
+  [escape packet corruption](../designs/b2_simx_niu.md#escape-gap-admission-proposal),
+  [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard)
+  and [duplicate contributions](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)
+  during a stall in the standalone collective extension.
   Repeat affected parity and guarded SoC checks before updating RTL evidence.
   Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.
