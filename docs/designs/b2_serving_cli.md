@@ -1,0 +1,169 @@
+# B2 local decoder commands
+
+`python3 -m aigpu_serve` opens local checkpoints and emits JSON Lines.
+The standalone command routes native driver diagnostics to standard
+error. Python callers of `cli.main()` retain their own file descriptors.
+The [decoder](b2_serving.md) uses CPU NumPy by default. Point `SRC` to
+the source tree and `MODEL` to a local checkpoint. Run from a fresh
+configured build.
+
+```sh
+export PYTHONPATH="$SRC/python:$SRC/compiler:$SRC"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -m aigpu_serve inspect "$MODEL" --inventory
+python3 -m aigpu_serve inspect "$MODEL" --scan --weight-cache 64MiB
+python3 -m aigpu_serve generate "$MODEL" --ids 1,5,3 --max-tokens 8 --logprobs 2
+```
+
+A decoder directory needs `config.json` and one safetensors file or an
+indexed shard set. For SDK micro checkpoints, pass `--micro-context` with
+the intended position limit to read the embedded architecture. Inspection
+checks tensor names, dtypes, shapes, aliases, lengths and geometry.
+`--scan` additionally reads and decodes each logical weight. Exact tied
+aliases can require byte comparisons even without scanning. `--allow-unused`
+permits extra tensors. Unknown architectures are rejected.
+
+## Text and IDs
+
+Plain text uses a local `tokenizer.json` in the checkpoint directory or
+the override `--tokenizer`. Install the optional Tokenizers Python package
+as in [tokenizer handling](b2_serving_text.md). Use `--byte-offset 3`
+only for checkpoints explicitly trained or initialized with bytes in
+slots 3 through 258. Raw `--ids` generation uses the entire decoder
+vocabulary and its EOS set. It bypasses tokenizer controls and does not
+insert BOS. Use `--bos` to prepend the checkpoint BOS to plain text.
+For chat use the matching built-in template. No remote tokenizer or
+checkpoint code is executed.
+
+```sh
+python3 -m aigpu_serve tokenize "$MODEL" --prompt "A short question" --bos
+python3 -m aigpu_serve tokenize "$MODEL" --ids 1,5,3
+python3 -m aigpu_serve generate "$MODEL" --prompt "The largest planet is" \
+  --temperature 0.7 --seed 17 --top-p 0.95 --max-tokens 32 --stream
+python3 -m aigpu_serve generate "$MODEL" --messages chat.json \
+  --template chatml --guided-choice yes --guided-choice no --max-tokens 8
+```
+
+The chat file is a single UTF-8 JSON object such as
+`{"messages":[{"role":"user","content":"Is Mars a planet?"}]}`.
+The client supplies a format that matches the checkpoint. `--template auto`
+selects from the model family and checks marker availability. Use
+`--template plain` for simple byte-level tests. Text and chat generation
+use the [same planner and response format as HTTP](b2_http.md). CLI
+generation defaults to greedy sampling. A streamed CLI response uses
+one complete JSON value per line, including final usage, without SSE
+framing. Raw generated scores correspond to visible tokens only.
+
+## Budgets and speculative decoding
+
+```sh
+python3 -m aigpu_serve plan "$MODEL" --context 2048 --cache-dtype bf16 \
+  --max-sequences 4 --kv-budget 2GiB --kv-guard 64MiB --prefix-pages 32
+python3 -m aigpu_serve generate "$MODEL" --prompt "A short question" \
+  --speculate 4 --draft "$DRAFT" --draft-kv-budget 512MiB --draft-prefix-pages 8
+```
+
+`plan` checks the text configuration, checkpoint metadata and KV sizing
+without allocating pages or launching native code. It can check the
+requested draft geometry and special IDs. Ensure the same ID-to-token
+mapping for both models. Equal vocabulary sizes do not establish this.
+A plan is a memory estimate. Peak activation sizes, tile reads, scratch
+allocations, file mappings, queue overhead and optional device buffers
+have independent limits. KV data includes encoded K and V plus quantizer
+scales. The scheduler reserves the worst-case private page count for
+each admitted request. A full-size sequence must fit. When `--pages` is
+omitted, the target allocates up to the configured sequence count plus
+the prefix allowance, subject to the KV byte budget. Lower the requested
+context to serve a smaller window. No prompt is silently truncated.
+
+`--speculate K` enables prompt lookup. Supplying `--draft` replaces lookup
+with a second local host decoder. This decoder keeps one active history
+and can also publish full pages to its own bounded prefix cache. Before
+each proposal, the cursor compares exact IDs and either extends the active
+history, rolls back a rejected suffix or reattaches a longer cached prefix.
+A complete history hit returns a fresh copy of the final prediction.
+A failed forward cannot commit the partial KV transaction. The target
+alone verifies proposals and decides what to publish. Sampling with a
+draft can change individual draws for a fixed seed.
+
+## Corpus evaluation and batched files
+
+```sh
+python3 -m aigpu_serve score "$MODEL" --ids 1,5,3,8,6 --prefix 2 --top 3 --examples 2
+python3 -m aigpu_serve rank "$MODEL" --prompt "The answer is" \
+  --choice " yes" --choice " no" --length-penalty 1
+python3 -m aigpu_serve evaluate "$MODEL" questions.jsonl --ids-only --chunk 32
+python3 -m aigpu_serve batch "$MODEL" requests.jsonl --keep-going --prefix-pages 16
+```
+
+An evaluation file contains one of these records per line.
+
+```json
+{"id":"story","document":[1,5,3,8,6],"prefix":2}
+{"id":"question","prompt":[1,5,3],"choices":[[8,6],[9]],"answer":0}
+```
+
+Omit `--ids-only` to enable text documents, prompts and choices. When
+`--bos` is set for evaluation, it adds one token to the document or
+prompt before applying the prefix count. Use `--choice-ids` for raw
+suffixes with `rank`. Text prefix and suffix are tokenized separately.
+Choose exact token arrays when a tokenizer would merge across a boundary.
+Document likelihood uses sliding windows with reset positions and one
+score per target after the prefix. `--stride 1` retains the longest
+available history for every late target. `--examples` limits retained
+target scores. Ranking prefills the prompt once and forks one active
+suffix at a time. Candidates sort by descending total log probability
+divided by token count to the power `--length-penalty`, with input order
+breaking ties. Labels are zero-based. Final document totals are token
+weighted and exclude ranking questions. Accuracy covers labelled
+questions only. Infinite scores use the strings `Infinity` and `-Infinity`.
+
+The `batch` command processes local HTTP-style request objects in order
+using one long-lived worker. The model field defaults to `--name`. Lines
+with `messages` use chat. For streams the line number accompanies every
+chunk. `--keep-going` emits per-request errors and returns a nonzero exit
+status if any occurred. Invalid JSON framing still stops the job. Pass
+`-` to either file command to read standard input. Blank lines do not
+count towards `--max-rows`. The byte limit applies to each individual
+record excluding its line ending.
+
+## Native attention and serving
+
+Use only trusted, matched local shared libraries and device images.
+Reconfigure before building the native code. For expanded KV see
+[RV64 attention](b2_serving.md#rv64-attention-inside-the-decoder).
+For compressed DeepSeek use [the latent module](b2_latent.md) with
+`--latent-cache`. This example assumes the Vortex SimX runtime is
+configured as in those instructions.
+
+```sh
+DIR="$PWD/tests/libs/aigpu_latent"
+python3 -m aigpu_serve generate "$MODEL" --ids 1,5,3 --max-tokens 4 \
+  --latent-cache --native-library "$DIR/libaigpu_flash_native.so" \
+  --native-module "$DIR/kernel.vxbin" --native-partitions 2
+python3 -m aigpu_serve serve "$MODEL" --name local/b2 --template chatml \
+  --port 8000 --api-key-env AIGPU_LOCAL_KEY --grace 5
+```
+
+The second command assumes `AIGPU_LOCAL_KEY` is already set and uses
+host attention. Pass the same native flags to `serve` for native attention.
+The service opens device resources in its scheduler thread. Other decoder
+work and the draft remain on the host. The listener binds a numeric
+loopback address. A JSON record reports readiness and the selected port.
+`SIGINT` or `SIGTERM` stops admission, drains active handlers up to the
+configured grace period and requests cancellation. A bounded additional
+window allows error bodies to finish. An ongoing backend call can delay
+worker teardown. See [listener limits](b2_http.md) before using real data.
+
+## Verification
+
+```sh
+python3 -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
+```
+
+The default suite uses locally initialized small models and checks a
+separate CLI process over authenticated loopback HTTP, including shutdown.
+Tests compare speculative greedy results with ordinary decoding, incremental
+draft logits with fresh predictions, candidate scores with full-sequence
+scoring, and corpus totals with independent document accumulation.
+The native and optional dependency checks are separate.
