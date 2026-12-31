@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**167,841** production lines and **350,633** separate verification lines
-at `401302dbb`. This is **33.57%** of the 500,000-line minimum.
+**182,417** production lines and **354,771** separate verification lines
+at `82065cf73`. This is **36.48%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `401302dbb` |
+| Sector | Lines at `82065cf73` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
-| SimX | 7,705 |
-| Compiler | 5,166 |
-| Kernels | 5,821 |
-| Driver and runtime | 8,317 |
-| Frameworks and tools | 3,942 |
+| SimX | 7,711 |
+| Compiler | 9,058 |
+| Kernels | 9,780 |
+| Driver and runtime | 10,898 |
+| Frameworks and tools | 8,080 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -35,6 +35,11 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `d936ad55d` | [Compilation and checkpoints](../designs/b2_compiler.md). 83 compiler, 15 checkpoint and 12 SDK tests passed, including shared concatenation with 1,024 consumers. | Host, simulated DXA transport fixtures |
 | `e2183c93a` | [Graph replay, strided tensors, host paging and trace export](../designs/b2_runtime.md#graphs-and-capture). Seven binaries plus live trace validation passed, including separate ASan with UBSan and TSan runs. | C++ host |
 | `401302dbb` | [Counter and DXA profiles](../designs/b2_profiler.md). 49 tests passed. Nine matching SimX runs yielded 276 measurements. Eight rejection controls passed. | Host, native SimX and offline inspection |
+| `a65c27276` | [Linear algebra and activation derivatives](../designs/b2_kernels.md). Host UBSan suites passed 208,694, 457,660, 187,737 and 1,236 checks. The device image passed 940 checks. | Host and RV64 SimX |
+| `00aae7b33` | [Native runtime](../designs/b2_runtime.md). Seven host suites and trace validation passed. Device tests exercised storage reuse, six command-processor batches, 80 pitched DMA operations, two split-K INT8 projections and failed event dependencies. | Release tests passed. See shutdown caveat below. |
+| `7c43e7d87` | [RV64 lowering](../designs/b2_compiler.md). 102 compiler, 15 weight and 12 SDK checks passed. Six injected device errors and recovery, projection replay and 131 generated scalar stages passed. | Host and RV64 SimX |
+| `e1b9bfe1c` | [Trace debugger](../designs/b2_debugger.md). 46 tests passed. Checked 244 PCs across nine RV32 and RV64 ELF images against LLVM. Matched 76 fetched words, 1,024 instructions and 960 lane accesses in a native capture. | Host and RV64 SimX debug capture |
+| `82065cf73` | [Local-memory wakeup regression](../../tests/unittest/lmem_wakeup/). Timing and functional regressions passed. Three RV32 catalog checks passed. | SimX and RTL simulation |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -59,7 +64,7 @@ export PYTHONPATH="$SRC:$SRC/python:$SRC/compiler"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 make -j1 -C hw
 make -j1 -C sw/kernel
-make -j1 -C sw/runtime stub
+make -j1 -C sw/runtime stub simx
 make -j1 -C tests/runtime_b2 run
 python3 -m unittest discover -s "$SRC/tests/compiler" -p 'test_*.py'
 python3 -m unittest discover -s "$SRC/tests/python/sdk" -p 'test_*.py'
@@ -70,6 +75,12 @@ make -j1 -C tests/libs/aigpu_gemm gemm-host
 make -j1 -C tests/libs/aigpu_quant run-simx
 make -j1 -C tests/libs/aigpu_gemm run-simx
 make -j1 -C tests/tools/aigpu_prof run
+make -j1 -C tests/tools/aigpu_dbg run elf
+make -j1 -C tests/libs/aigpu_linear linear-host
+make -j1 -C tests/libs/aigpu_linear run-simx
+make -j1 -C tests/runtime_b2/native check-native
+python3 "$SRC/tests/compiler/test_rv64_simx.py" --runtime "$BUILD"
+make -j1 -C tests/unittest/lmem_wakeup run
 ```
 
 The integration run built the two applications with `all` and launched
@@ -83,14 +94,70 @@ and 10,326 cycles. Three `sgemm_tcu -m32 -n32 -k32` runs matched at
 3,168 instructions and 2,121 cycles. No conversion of these cycle
 counts to physical throughput has been established.
 
+The linear, native runtime and tensor compiler runs used the same separate
+RV64 tile simulator built before the local-memory change. The linear
+image SHA-256 was
+`c14e22129332fdf3c13367031bc6f34c42e536313bd62a643d609e02d2f6dbbf`.
+For the compiler test, 119 of 131 outputs were bit-exact and the
+remaining floating outputs passed with relative tolerance `2e-5` and
+absolute tolerance `1e-6`. The run reported 1,839 items, 1,832 thread
+completions, a sum of 55,877 MINSTRET and a maximum MCYCLE of 445,102.
+Some long device submissions emitted 10-second progress advisories
+before completing. The runtime host sanitizers and native device teardown
+are separate results. LeakSanitizer reported 449,596 bytes in 2,320
+allocations on the native path. A separate device open and release with
+the original simulator reproduced shutdown leaks without the new runtime.
+The simulator and Ramulator require separate ownership checks.
+
+## DXA copy parity
+
+A delayed input wakes local memory when the port reservation is made.
+Previously the idle check saw no delivered input and could return to sleep
+before the packet arrived. Counting reserved entries keeps the component
+awake. On an otherwise identical RV64 default build with DXA enabled,
+a one-group copy had hit an eight-second command-processor timeout with
+the original local memory. It completed after the change. Four and eight
+groups retained exactly the original instruction and cycle counts.
+
+| RV64 groups | Retired on both | SimX cycles | RTL cycles |
+|---:|---:|---:|---:|
+| 1 | 232 | 1,050 | 997 |
+| 4 | 832 | 3,426 | 3,373 |
+| 8 | 1,632 | 6,594 | 6,541 |
+
+These are diagnostic runs of `dxa_copy -d1 -s0 N -t0 16` for `N` of
+16, 64 and 128. The catalog gate uses RV32. In a separate default
+build, without the tile profile, run the following with the tool
+environment configured as in the developer guide.
+
+```sh
+"$SRC/configure" --xlen=32 --osversion=ubuntu/focal --tooldir="$TOOLS"
+make -j1 -C hw
+make -j1 -C sw/kernel
+make -j1 -C sw/runtime stub
+VX_XLEN=32 THREADS=1 OBJCACHE="" VORTEX_CP_POLL_TIMEOUT_S=30 \
+  python3 -m pytest -s -q \
+  'ci/test_runner.py::test_case[dxa:model_parity-copy:rtlsim]' \
+  'ci/test_runner.py::test_case[dxa:perf_gate-copy-nt4:rtlsim]' \
+  'ci/test_runner.py::test_case[dxa:perf_gate-copy-nt16:rtlsim]' -m dxa
+```
+
+The parity test retired 1,608 instructions on each simulator. SimX took
+6,520 cycles and RTL took 6,467 cycles, a 0.82% gap against a 5% limit.
+The four-thread and sixteen-thread RTL tests matched their original
+baselines at 6,467 and 1,829 cycles respectively. No baseline was edited.
+
 ## Review and open work
 
 Non-author reviewers examined each candidate before local integration.
 The runtime reviewer checked the compiler and kernels. The compiler
-reviewer checked the runtime. The kernel reviewer checked the profiler.
+reviewer checked the runtime. The kernel reviewer checked the profiler,
+debugger and local-memory correction.
 Findings corrected and rechecked included direct graph result bounds,
 worker shutdown, ILP32 partition arithmetic, shared concatenation limits
-and valid zero-cycle idle cores. This internal review does not supply
+and valid zero-cycle idle cores. Later fixes covered temporary lifetimes,
+failed-event launch ordering, bounded BF16 conversion, inactive lane
+writes, corrupt gzip inputs and overlapping allocation histories. This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
 The [P248 public build](dxa-cold-pair-replay.md) passed the cold build,
@@ -102,6 +169,13 @@ file runner can supply raw pin transcripts for decoder checks only. It
 has no qualifying receipt. Keep the original time limit and repeat the
 public demo on a host that meets it before claiming live client coverage.
 
-Next, check delayed local-memory requests in SimX against RTL, exercise
-native runtime integration and extend trace analysis to instruction
-locations. Retain evidence of both failed and successful launches.
+The standalone diagnostic binary exercised nine successful cases and
+nine injected second-read failures across two runs. Each successful
+result matched the expected dense product. Each injected failure withheld
+output. Under load, individual invocations in full-run attempts exceeded
+the 45-second limit, so this does not establish an uninterrupted pass.
+
+Next, isolate callback lifetime from third-party simulator teardown,
+exercise paged attention and checkpoint loading, and compare generated
+model outputs to independent references. Keep native accelerator evidence
+separate from host execution.

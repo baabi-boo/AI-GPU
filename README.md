@@ -26,12 +26,13 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**167,841 verified production lines** and 350,633 separate verification
-lines at `401302dbb` against the ADR-007 base. Try the
+**182,417 verified production lines** and 354,771 separate verification
+lines at `82065cf73` against the ADR-007 base. Try the
 [tensor compiler](docs/designs/b2_compiler.md),
 [quantization and grouped matrix kernels](docs/designs/b2_kernels.md),
-[host runtime](docs/designs/b2_runtime.md) or
-[SimX profiler](docs/designs/b2_profiler.md).
+[host and native runtime](docs/designs/b2_runtime.md),
+[SimX profiler](docs/designs/b2_profiler.md) or
+[trace debugger](docs/designs/b2_debugger.md).
 These opt-in components leave Wave 16 in progress. The P246 table
 below retains its original release counts.
 
