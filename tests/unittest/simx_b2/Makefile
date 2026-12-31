@@ -269,8 +269,27 @@ obj/capture/VCapture__ALL.a: TOP := VX_noc_trace_capture
 obj/capture/VCapture__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2
 obj/capture/VCapture__ALL.a: $(NOC_CONTROL)_trace_capture.sv
 
+EXTENSION_ARCHIVES := obj/reorder/VReorder__ALL.a obj/tree/VTree__ALL.a obj/extension/VExtension__ALL.a
+$(EXTENSION_ARCHIVES): EXTRA_VFLAGS := $(NOC_VFLAGS)
+$(EXTENSION_ARCHIVES): $(NOC_PACKAGES) $(NOC_HEADERS)
+CONTROL_RTL := $(addprefix $(NOC_CONTROL)_,age_matrix.sv adaptive_advisor.sv congestion_ctrl.sv \
+               token_bucket.sv trace_capture.sv pkt_rob.sv coll_tree_engine.sv adv_fabric_ext.sv)
+
+obj/reorder/VReorder__ALL.a: NAME := VReorder
+obj/reorder/VReorder__ALL.a: TOP := VX_noc_pkt_rob
+obj/reorder/VReorder__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2 -GNUM_NODES=4
+obj/reorder/VReorder__ALL.a: $(NOC_CONTROL)_pkt_rob.sv
+obj/tree/VTree__ALL.a: NAME := VTree
+obj/tree/VTree__ALL.a: TOP := VX_noc_coll_tree_engine
+obj/tree/VTree__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2
+obj/tree/VTree__ALL.a: $(NOC_CONTROL)_coll_tree_engine.sv
+obj/extension/VExtension__ALL.a: NAME := VExtension
+obj/extension/VExtension__ALL.a: TOP := VX_noc_adv_fabric_ext
+obj/extension/VExtension__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2 -GVC_DEPTH=8
+obj/extension/VExtension__ALL.a: $(CONTROL_RTL)
+
 B2_ARCHIVES := $(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES) \
-               $(CROSS_ARCHIVES) $(MONITOR_ARCHIVES)
+               $(CROSS_ARCHIVES) $(MONITOR_ARCHIVES) $(EXTENSION_ARCHIVES)
 $(B2_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --assert -DASSERTIONS $(EXTRA_VFLAGS) --top-module $(TOP) --prefix $(NAME) \
@@ -422,6 +441,38 @@ run-monitor: obj/monitor_native obj/monitor_rtl
 	./obj/monitor_native
 	./obj/monitor_rtl
 
+COLLECTIVE_MODEL := $(MONITOR_MODEL) obj/common/collective/reduction.o obj/collective/reorder.o \
+                    obj/collective/engine.o obj/collective/extension.o obj/collective/network.o \
+                    obj/collective/run.o
+COLLECTIVE_CHECK := obj/tests/collective/reorder.o obj/tests/collective/engine.o \
+                    obj/tests/collective/extension.o
+COLLECTIVE_INCLUDES := $(foreach d,reorder tree extension,-isystem obj/$(d))
+
+obj/tree/verilated.o obj/tree/verilated_threads.o: obj/tree/VTree__ALL.a
+	$(MAKE) -C $(@D) -f VTree.mk OBJCACHE= $(@F)
+
+$(COLLECTIVE_CHECK): obj/tests/collective/%.o: $(TEST)/collective/%.cpp $(EXTENSION_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(COLLECTIVE_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/collective_rtl: $(COLLECTIVE_CHECK) $(COLLECTIVE_MODEL) $(EXTENSION_ARCHIVES) \
+                    obj/tree/verilated.o obj/tree/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/collective_native: obj/tests/collective/native.o $(COLLECTIVE_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/collective_replay: obj/collective/replay.o obj/common/records.o $(COLLECTIVE_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+.PHONY: run-collective
+all: obj/collective_native obj/collective_rtl obj/collective_replay
+run: run-collective
+run-collective: obj/collective_native obj/collective_rtl obj/collective_replay
+	./obj/collective_native
+	./obj/collective_rtl
+	python3 $(TEST)/collective/replay.py ./obj/collective_replay
+
 clean:
 	rm -rf obj
 
@@ -429,3 +480,4 @@ clean:
 -include $(wildcard obj/hbm/*.d obj/guard/*.d obj/axi/*.d obj/noc/*.d)
 -include $(wildcard obj/common/router/*.d obj/router/*.d)
 -include $(wildcard obj/common/monitor/*.d obj/monitor/*.d)
+-include $(wildcard obj/common/collective/*.d obj/collective/*.d)

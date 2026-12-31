@@ -28,7 +28,7 @@ Channels<bool> by_network(const Grid<bool>& occupancy);
 
 /// Pre-edge wires observed at a single site. A direct congestion
 /// experiment can intentionally drive its channel reduction separately.
-struct Activity {
+struct SiteActivity {
   Grid<bool> busy{};
   Channels<bool> active{};
   bool starvation = false;
@@ -41,7 +41,7 @@ struct Activity {
              const Link& local, bool alert);
 };
 
-using ActivityMap = Nodes<Activity>;
+using ActivityMap = Nodes<SiteActivity>;
 
 struct SiteTotals {
   Performance router;

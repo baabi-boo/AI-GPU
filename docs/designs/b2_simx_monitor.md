@@ -35,7 +35,7 @@ the default policy. Wire-width errors throw before updating state.
 The [activity records](../../sim/common/b2/monitor/sample.h) support
 rectangles up to four columns by four rows. Arrays use the first
 `geometry.size()` entries, in row-major order. Each node has five
-ports and five channels. `Activity::sense` derives a busy bit per
+ports and five channels. `SiteActivity::sense` derives a busy bit per
 network and the node progress pulse from the current sample. A local
 injection, a local ejection or any arriving physical flit counts as
 progress. A physical departure alone does not.

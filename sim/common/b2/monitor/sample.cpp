@@ -82,8 +82,8 @@ Channels<bool> by_network(const Grid<bool>& occupancy) {
   return result;
 }
 
-void Activity::sense(const Grid<bool>& occupied, const Compass<Link>& arrivals,
-                     const Link& local, bool alert) {
+void SiteActivity::sense(const Grid<bool>& occupied, const Compass<Link>& arrivals,
+                         const Link& local, bool alert) {
   busy = occupied;
   active = by_network(occupied);
   starvation = alert;
