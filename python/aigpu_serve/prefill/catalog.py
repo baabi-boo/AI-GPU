@@ -233,6 +233,22 @@ class PrefixCatalog:
         """Iterate pinned records in index order, without reopening their files."""
         return self._index.tickets()
 
+    def lineage(self):
+        """Yield stable preorder (record, nearest shorter record or None) pairs."""
+        return self._index.lineage()
+
+    def subset(self, tickets):
+        """Reverify a selected subset against the digests pinned by this catalog."""
+        available = set(self.tickets())
+
+        def selected():
+            for ticket in tickets:
+                check(isinstance(ticket, Ticket) and ticket in available, "unknown or repeated ticket")
+                available.remove(ticket)
+                yield ticket.path.name, ticket.digest
+
+        return self._scan(self.directory, selected(), self.limits, self.transfers)
+
     def match(self, namespace, prompt, *, leave=1):
         """Find a ticket using a derived scope, as recorded on an issued ticket."""
         identifier(namespace, "catalog namespace")

@@ -199,6 +199,9 @@ callers can override a lookup with an explicit ticket, including on
 `Dispatcher.submit` and `Completions.start`. The latter applies the
 same ticket to all choices. No public request field selects a file.
 
+Use [prefix placement](b2_serving_placement.md) to select files for a
+smaller inventory from a sample of prompts and estimated RAM hits.
+
 ## Reproduction
 
 The first suite includes rollback, cancellation while queued, deadline

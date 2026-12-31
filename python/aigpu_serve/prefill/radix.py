@@ -135,3 +135,17 @@ class Index:
         for edge in self.vertices:
             if edge.value is not None:
                 yield edge.value
+
+    def lineage(self):
+        """Yield each ticket and its nearest shorter ticket in stable preorder."""
+        for scope, roots in sorted(self.roots.items()):
+            stack = [(roots[first], None) for first in sorted(roots, reverse=True)]
+            while stack:
+                index, parent = stack.pop()
+                edge = self.vertices[index]
+                if edge.value is not None:
+                    state(edge.value.namespace == scope, "prefix domain changed along a path")
+                    yield edge.value, parent
+                    parent = edge.value
+                for label in sorted(edge.children, reverse=True):
+                    stack.append((edge.children[label], parent))

@@ -26,6 +26,8 @@ def _bounds(parser, *, verify=False):
 
 
 def add_commands(commands, add, generate):
+    from .prefix_plan.command import add_plan
+    add_plan(commands)
     _bounds(generate, verify=True).add_argument(
         "--prefix-archive", type=Path, help="local prefix file for this generation only")
 
