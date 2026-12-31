@@ -216,3 +216,6 @@ last global coordinates in each field. NaN payloads and signed zeros
 retain their stored distinctions. A finer optional comparison
 placement reduces peak array requirements at the cost of possible
 repeated frame reads.
+
+For cross-vault comparisons, verified branches, selected row reads and
+the offline command line, see [Checkpoint snapshots](b2_distributed_snapshots.md).

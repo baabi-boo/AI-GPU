@@ -175,10 +175,9 @@ def _frames(reader, fields):
             yield frame, copies
 
 
-def _file(reader, local, channel, expected, arrays):
+def transfer(reader, owner, fields, expected, arrays):
     selected = stored = decoded = compressed = copied = 0
     digest = hashlib.sha256() if arrays is not None else None
-    fields = _locate(local, channel)
     for frame, copies in _frames(reader, fields):
         selected += 1
         stored += frame.size
@@ -195,7 +194,7 @@ def _file(reader, local, channel, expected, arrays):
         raise Corrupt("owner payload digest mismatch")
     if copied != expected:
         raise RuntimeError("incomplete transfer from checkpoint owner")
-    return Access(local.rank, copied, reader.overhead, stored, decoded, selected, reader.count, compressed)
+    return Access(owner, copied, reader.overhead, stored, decoded, selected, reader.count, compressed)
 
 
 def _views(local, values):
@@ -232,7 +231,8 @@ class Restore:
             local = self.ownership.source.local(source)
             channel = self.ownership.channels[source, rank]
             with opened(directory, self.manifest, source) as reader:
-                files.append(_file(reader, local, channel, row[rank], arrays))
+                fields = _locate(local, channel)
+                files.append(transfer(reader, source, fields, row[rank], arrays))
         result = Cost(rank, tuple(files))
         if result.logical != layout.logical_bytes:
             raise RuntimeError("incomplete checkpoint restore")

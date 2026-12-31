@@ -187,6 +187,13 @@ class Vault(Repository):
     is the only rank permitted to replace the catalog.
     """
 
+    def snapshot(self, revision=0, *, generation=None):
+        """Resolve a label or number and remember the exact catalog generation observed."""
+        from .snapshot import Point
+
+        with self._pin(generation=generation) as (_, state):
+            return Point(self, state.generation, state.lookup(revision))
+
     def save(self, group, plan, source, *, expected, label="", generation=None, versions=None,
              encoding=Encoding(), leader=0, budget=Budget(), call=Call()):
         """Save a tensor placement and local Shard, or an optimizer and local State.
