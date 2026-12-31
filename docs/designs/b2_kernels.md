@@ -4008,3 +4008,42 @@ derivatives. The RV64 client runs rectangular multi-positive cosine
 training, a strict missing-label failure and diagonal distance
 training. The C17 controls also cover tiny differences on large
 common scores, weak negatives and dominant normalized coordinates.
+
+## Triplet selection and metric learning
+
+The [triplet interface](../../sw/libs/aigpu_dnn/triplet/native.h)
+accepts explicit ordered triples or mines one triple per embedding.
+Choose the farthest same-label positive, optionally requiring a
+different group, then the closest different-label negative. Semi-hard
+selection requires a negative strictly farther than the selected
+positive. It can either fall back to the farthest negative or skip
+the anchor. Swap compares each negative to both endpoints. Lower
+row numbers win ties. The report shows all choices and distances.
+
+A diagonal metric weights absolute or squared coordinate differences.
+The Euclidean mode takes the square root after summation and compares
+squared norms before any root rounding. An optional smooth unit-vector
+projection shares the cosine derivative implementation. The hinge is
+inactive at zero. Positive temperature selects a smooth softplus
+penalty. Optional per-item weights scale the summands. Average by
+available terms or by active terms, or return the unnormalized sum.
+
+The scalar loss can seed derivatives for embeddings, metric, weights
+and a shared or per-item margin. Selection and counts remain fixed.
+An incidence index links contributing triples to embedding rows in
+item order. Each embedding task gathers its own contributions, then
+applies the transpose of normalization. Mining never stores a full
+pair matrix. Explicit triples avoid a mining pass altogether.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators triplet-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_triplet/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The host compares against a full distance matrix and direct gradient
+scatter. The RV64 run includes cross-group semi-hard mining, swapped
+distances, four gradients, disabled explicit triples and rollback
+on a malformed index.
