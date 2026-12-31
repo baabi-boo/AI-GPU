@@ -3,6 +3,9 @@
 
 from .codec import PatchCodec, PatchCodes, taper
 from .convolution import Convolution
+from .coordinates import Coordinates, affine_2d, compose, identity
+from .flow import Flow
+from .grid import AffineGrid, GridSample
 from .layer import ConvNd, FrozenConv, fold_batch_norm
 from .patches import Patches
 from .pool_layer import PoolNd
@@ -11,10 +14,13 @@ from .pyramid import Bands, FeaturePyramid, Pyramid
 from .resize import Resize, ResizeNd, Scale
 from .tiles import TileCost, TilePlan, Tiles
 from .unpool import MaxUnpoolNd, Unpool
+from .warp import Jitter, Warp
 from .window import Window
 
 __all__ = [
-    "Bands", "ConvNd", "Convolution", "Extrema", "FeaturePyramid", "FrozenConv", "MaxUnpoolNd",
+    "AffineGrid", "Bands", "ConvNd", "Convolution", "Coordinates", "Extrema", "FeaturePyramid",
+    "Flow", "FrozenConv", "GridSample", "Jitter", "MaxUnpoolNd",
     "PatchCodec", "PatchCodes", "Patches", "PoolNd", "Pooling", "Pyramid", "Resize", "ResizeNd",
-    "Scale", "TileCost", "TilePlan", "Tiles", "Unpool", "Window", "fold_batch_norm", "taper",
+    "Scale", "TileCost", "TilePlan", "Tiles", "Unpool", "Warp", "Window", "affine_2d",
+    "compose", "fold_batch_norm", "identity", "taper",
 ]
