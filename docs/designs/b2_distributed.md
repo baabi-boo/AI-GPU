@@ -594,3 +594,131 @@ failed. A store directory sync failure after rename has the separate
 retry. The [checkpoint tests](../../tests/ccl/managed/test_checkpoint.py)
 exercise a real cancellation after publication and a three-process
 save followed by a two-process restore with new field axes.
+
+## Replication and reduction of managed tensors
+
+The [replica extension](../../sw/ccl/python/aigpu_ccl/replicated/__init__.py)
+uses the managed tensor and CCL libraries from the preceding example.
+A `ReplicaPlan` groups several tensor fields into data buckets. It
+retains an explicit `Placement` for ordering, even when all workers
+hold full replicas. Use `input(rank)` and `output(rank)` to get the
+exact required local layouts before allocating any storage.
+
+| Operation | Input | Output |
+| --- | --- | --- |
+| `all_gather` | Owned shards | Full replicas |
+| `gather` | Owned shards | Full result at root |
+| `broadcast` | Full input at root | Full replicas |
+| `scatter` | Full input at root | Owned shards |
+| `reduce_scatter` | Full inputs | Owned reduced shards |
+| `reduce` | Full inputs | Full reduction at root |
+| `all_reduce` | Full inputs | Full reduced replicas |
+
+In this example three workers reduce FP16 inputs to uneven FP32
+column shards and use one all-gather to reconstruct identical full
+results. The input weights in a replica reduction may differ by rank.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+import aigpu_ccl as c
+import aigpu_ccl.managed as m
+import aigpu_ccl.replicated as rp
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+fields = m.Placement({"gradient": m.Field.balanced((2, 7), "float16", 3, axis=1)})
+with c.Topology.uniform(3) as network:
+    choice = rp.choose(fields, "reduce_scatter", network,
+                       reductions=rp.Reduction("mean", promote=True),
+                       widths=(16, 32, 128), constraints=rp.Constraints(launch_ns=500))
+scatter = choice.plan
+gather = rp.ReplicaPlan(scatter.result, "all_gather")
+
+
+def worker(endpoint):
+    with endpoint, c.Group(endpoint, options=choice.options) as group:
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            gradient = np.full((2, 7), group.rank + 1, dtype=np.float16)
+            local = scatter.input(group.rank)
+            with local.upload(lease, {"gradient": gradient}) as source:
+                with scatter.run(group, source, lease) as part:
+                    choice.forecast.check(part.receipt)
+                    with gather.run(group, part.shard, lease) as replica:
+                        return replica.shard.arrays()["gradient"]
+
+
+with ThreadPoolExecutor(3) as workers:
+    for value in workers.map(worker, c.Session.local(3, epoch=53)):
+        assert value.dtype == np.float32
+        np.testing.assert_array_equal(value, np.full((2, 7), 2, np.float32))
+```
+
+### Bucket formation and checks
+
+Supply one `Reduction` or a complete name-to-rule mapping for an
+arithmetic operation. Supported operations are sum, product, minimum,
+maximum and mean. The default rejects overflow. Explicit saturation
+uses the CCL endpoint conversion policy. The supported numeric inputs
+are FP32, FP16, BF16, E4M3FN, E5M2 and signed INT8. Promotion converts
+inputs through native CCL before reduction and publishes FP32 in
+`plan.result`. A BF16 field can use raw uint16 storage without
+`ml_dtypes`. A field declared as ordinary UINT16 cannot participate
+in an arithmetic reduction. FP8 arithmetic needs the optional package.
+
+The planner groups inputs by reduction, overflow policy and published
+scalar format. Copy-only operations use a common byte representation
+and preserve all scalar encodings. Within each family the planner
+visits ranks in order, then field names in ASCII order, then logical
+C-order elements of the owner's box. A bucket can end midway through
+a box. Every element fits in one bucket and each owner contributes a
+single contiguous interval, possibly empty. `BucketLimits` caps dense
+data bytes, total buckets and slice descriptors. Native packets and
+scratch can be larger due to widened arithmetic.
+
+Run all workers in a matching order with a dedicated session. Use
+`plan.input(rank).bind()` for an absent input. An absent output has
+no fields and needs no lease. Each transaction agrees on its complete
+geometry and reduction parameters, captures an immutable input,
+executes serial buckets and uploads fresh results before the final
+readiness barrier. Local array budget checks cover decoded arrays,
+private output arrays, dense inputs and outputs and transient tensor
+slices. Additional board, image and native program limits still apply.
+
+A broadcast plan's `compare` accepts a full replica on every rank,
+using the **output** layout. It compares every byte with the root's
+replica, reporting a byte count per differing rank and the logical
+coordinate and byte of the first discrepancy in bucket order. Every
+worker receives the same list. Call `check()` on the returned
+`Comparison` to raise `Diverged` locally. A mismatch is an observed
+data result and leaves a successfully completed session usable.
+
+### Schedule selection
+
+`plan.predict(topology, options)` compiles and verifies each distinct
+native data request. It records endpoint traffic, peak workspace,
+manifest and packet sizes. `forecast.cache()` simulates the group's
+manifest LRU starting empty. `forecast.check(receipt)` compares
+measured native payloads, transfer counts and combined element counts
+per data call. Equal counts alone cannot validate tensor contents.
+
+`choose` evaluates up to 64 explicit combinations of bucket byte cap
+and algorithm. A trial's estimated time is the sum of topology model
+costs and a caller-supplied per-bucket launch cost. Control rounds,
+packing, filesystem work and board transfers are outside that model.
+The planner uses the lowest estimated time among candidates within
+the native workspace, packet and agreement limits. It breaks ties by
+peak endpoint workspace, payload bytes, number of data calls and input
+order. Construct a group with the selected options and matching
+topology. Check live board, signature and array budgets separately.
+
+Use the configured environment from the managed tensor example. The
+tests share its private-board and process helpers. Optional low
+precision tests run when `ml_dtypes` is available.
+
+```sh
+PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
+  python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/replicated" -v
+```
