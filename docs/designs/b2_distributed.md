@@ -796,6 +796,10 @@ with ThreadPoolExecutor(2) as workers:
   AMSGrad maximum. LAMB applies the ratio of the global tensor norm
   to the norm of its bias-corrected direction including decay. Lion
   uses separate coefficients for its sign and stored velocity.
+  AdamW, Lion and decoupled SGD scale the old master by
+  `1 - learning_rate * decay` before subtracting the scaled direction.
+  This preserves the direction even when decay removes a large
+  old master entirely.
   Ordinary arithmetic is FP64. Proposed moments round to FP32 before
   use in the update. The master rounds once to FP32, then native CCL
   converts it to the model type with overflow rejection. Optional

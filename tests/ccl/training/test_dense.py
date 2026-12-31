@@ -212,3 +212,22 @@ class Dense(Train):
         for result in current:
             expected = {k: (v.astype("f4")*.875).astype(v.dtype) for k, v in arrays.items()}
             equal(result.weights.arrays(), expected)
+
+    def test_decoupled_full_decay_preserves_direction(self):
+        methods = {
+            "sgd": tr.SGD(decoupled=True),
+            "nesterov": tr.SGD(.5, nesterov=True, decoupled=True),
+            "lion": tr.Lion(),
+            "adam": tr.AdamW(0, 0, epsilon=1, amsgrad=True),
+        }
+        initial = {k: f32([2**80, -2**80, 0]) for k in methods}
+        settings = {k: tr.Parameters(rule, rate=.25, decay=4) for k, rule in methods.items()}
+        first = self.open(initial, settings)
+        gradients = {k: f32([1, -1, 1]) for k in methods}
+        second = self.step(first, [gradients] * self.size)
+        fields = self.inspect(second)
+        for name, expected in (("sgd", .25), ("nesterov", .375), ("lion", .25), ("adam", .125)):
+            wanted = f32([-expected, expected, -expected])
+            np.testing.assert_array_equal(fields[name]["master"], wanted)
+            for result in second:
+                np.testing.assert_array_equal(result.weights.arrays()[name], wanted)
