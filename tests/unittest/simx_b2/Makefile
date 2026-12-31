@@ -288,8 +288,10 @@ obj/extension/VExtension__ALL.a: TOP := VX_noc_adv_fabric_ext
 obj/extension/VExtension__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2 -GVC_DEPTH=8
 obj/extension/VExtension__ALL.a: $(CONTROL_RTL)
 
+include $(TEST)/tmem/models.mk
+
 B2_ARCHIVES := $(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES) \
-               $(CROSS_ARCHIVES) $(MONITOR_ARCHIVES) $(EXTENSION_ARCHIVES)
+               $(CROSS_ARCHIVES) $(MONITOR_ARCHIVES) $(EXTENSION_ARCHIVES) $(TMEM_ARCHIVES)
 $(B2_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --assert -DASSERTIONS $(EXTRA_VFLAGS) --top-module $(TOP) --prefix $(NAME) \
