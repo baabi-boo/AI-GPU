@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**328,478** production lines and **416,275** separate verification lines
-at `b8550f2ff`. This is **65.70%** of the 500,000-line minimum.
+**339,740** production lines and **421,779** separate verification lines
+at `c13cbeeb8`. This is **67.95%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `b8550f2ff` |
+| Sector | Lines at `c13cbeeb8` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 45,514 |
-| Kernels | 55,355 |
-| Driver and runtime | 45,906 |
-| Frameworks and tools | 37,102 |
+| Compiler | 48,574 |
+| Kernels | 59,373 |
+| Driver and runtime | 47,855 |
+| Frameworks and tools | 39,337 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -126,6 +126,16 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `90ee06969` | [Routed expert compilation](../designs/b2_compiler.md#routed-expert-layers). 383 compiler, 18 SDK and 88 DSL tests passed. After a correction to host work accounting, 29 compiler and five DSL cases passed. | Host, RV64 SimX and cached schedule replay |
 | `1b68eff5d` | [Page-aware runtime](../designs/b2_runtime.md#managed-cache-and-pressure). 4,047,817 host checks and 14,007 native integration checks passed, including four simulated affine launches. | Mock driver and RV64 SimX |
 | `b8550f2ff` | [Spatial training](../designs/b2_torch_vision.md). 382 framework tests and two examples passed. The final 21 convolution tests include both BatchNorm axis regressions. | Host and RV64 SimX |
+| `c3f2f55f0` | [Weighted patches and pooling](../designs/b2_torch_patches.md). 400 framework tests, two examples and 39 focused tests passed after correcting extrema index staging. | Host and RV64 SimX |
+| `62f7abeb7` | [Indexed scatter and separable resize](../designs/b2_kernels.md#unpool-and-separable-resize). C17, 135,600 scatter checks, 348,296 resize checks and Python integration passed. | Host and RV64 SimX |
+| `88f8917c2` | [Pyramids and reconstruction](../designs/b2_torch_resize.md). 418 framework tests, two examples and 57 focused tests passed, including exact blend endpoints. | Host and RV64 SimX |
+| `2935763e0` | [Affine and grid kernels](../designs/b2_kernels.md#grid-sampling-and-affine-coordinates). C17, 67,506 checks and host and device Python calls passed. | Host and RV64 SimX |
+| `579ba3e9d` | [Trainable warps](../designs/b2_torch_grid.md). 437 framework tests and two examples passed. The 76-test follow-up includes exact odd-frame identities. | Host and RV64 SimX |
+| `c76e77d51` | [Structured sparse matrix instructions](../designs/b2_compiler.md#structured-sparse-matrix-instructions). 419 compiler, 18 SDK and 92 DSL tests passed. Direct and staged sparse schedules matched physical replay. | Host, RV64 SimX and cached JIT replay |
+| `ed9f91408` | [Historical fixture checks](../../ci/project/test_p06_pinned_measurement_fixture.py). 44 fixture, exporter and contract tests and a separate 125-test qualification suite passed. | Synthetic tests, unchanged proofs |
+| `fa8a59eb4` | [Image normalization](../designs/b2_kernels.md#image-normalization-and-running-statistics). C17, 10,768 plan and arithmetic checks and Python calls for all four normalization modes passed. | Host and RV64 SimX |
+| `2d031f166` | [Sparse checkpoints and migration](../designs/b2_runtime.md#sparse-checkpoints-and-migration). 1,833,591 driver, 4,050,219 runtime and 14,031 native checks passed. The optional provider added 103,208 checks. | Mock endpoint, offline Linux module build and six RV64 SimX launches |
+| `c13cbeeb8` | [Standard PyTorch layers](../designs/b2_torch_dispatch.md). 459 framework tests passed. Later runs covered 60 focused tests, 17 final spatial dispatch tests and two examples. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -467,7 +477,22 @@ The [convolution comparison](../designs/b2_torch_vision.md#reproduce)
 used a shared filter for a grouped, lowered encoder and an indexed
 transposed decoder. Four calls included two pullbacks. Both outputs
 and five gradients agreed within 7.46 × 10⁻⁹ of a separate FP64
-PyTorch calculation. The two comparisons used distinct operator builds.
+PyTorch calculation. The [patch comparison](../designs/b2_torch_patches.md#reproduce)
+used the same native pair and eight calls. The largest error across
+its patch, fold, pooling and gradient results was below 6 × 10⁻⁸.
+
+The [resize](../designs/b2_torch_resize.md#checks) and
+[grid](../designs/b2_torch_grid.md#checks) examples each exercised two
+forward calls and two pullbacks. The largest errors against FP64 were
+below 1.5 × 10⁻⁸ and 4.8 × 10⁻⁷ respectively. A separate
+[standard PyTorch model](../designs/b2_torch_dispatch.md#reproduce)
+used convolution, average pooling, transposed convolution and bilinear
+resize through the same grid-capable build. The model also used a
+host reference SiLU. The eight native calls per backend agreed with
+the FP64 model within 6 × 10⁻⁸ for the image and all four gradients.
+Several simulated commands issued 10-second advisory messages and
+then retired normally within the configured timeout.
+
 Keep each library and image paired. The recorded SHA-256 values are
 specific to these builds.
 
@@ -475,6 +500,8 @@ specific to these builds.
 | --- | --- | --- |
 | Delta | `57a068c1b7708cabcdcb2e383fb1334d5fa8750d71f719c9825901b7d6fc6fb3` | `c03ea4faea90bffe229b29ea9001db58f77aa09b108119ae91d98687b694f142` |
 | Convolution | `19d7aef26747c1626a7317f278790f0202a4b36248a71f229fde7e6be6d8442f` | `1b076e5f32f617b6ac4d59f80355ba805b9065252b68e14238d5307aa3938277` |
+| Resize | `55bf95d2736f1cc3d0baad491632f12b4556a7bb61c9f9a1eeb39862fe625ffa` | `0f984f956172891b57e11804709e25c1698cdb8f2ac3f3a333c45c1b52e33a45` |
+| Grid and ATen | `2120280b2ebba4f0a4bc533c2602567999ce6be33755a116fdd4c936799aa7bd` | `bd218ed90fc22b54cec3de25f1e209530bcad5f32288ba98651b188842288f6f` |
 
 ## DXA copy parity
 
@@ -588,7 +615,11 @@ test passed separately in 17.7 seconds with a memory-backed temporary
 directory. The first checkout also recorded a managed runtime setup
 error and two generated benchmark setup errors. A third clean
 rehearsal at `bc4397384` with memory-backed temporary storage also
-recorded an inherited-process timeout error. These are local runs
+recorded an inherited-process timeout error. Older synthetic P06
+replays also read the live configure and two simulator sources after
+they changed. The test fixtures now preserve all three original Git
+blobs from `c0b44ce64`. Both frozen proofs still reject each of six
+divergent live sources when substituted individually. These are local runs
 on unpublished revisions. No rehearsal establishes qualification.
 
 Next, exercise compiled vision models and hybrid recurrent decoders.
