@@ -69,6 +69,9 @@ class SpatialJob(Job):
                 and native.index_bytes <= native.workspace_bytes,
                 f"{self.name} native spatial extents or table size differ")
 
+    def host_auxiliary(self, native):
+        return 0
+
     def prepare(self, context, gradients):
         config = self.config(gradients)
         self.verify(config)
@@ -82,7 +85,7 @@ class SpatialJob(Job):
         require(write == native.staging_bytes and read + write + native.workspace_bytes == native.device_bytes,
                 f"{self.name} invalid native workspace estimate")
         local = context.native is None
-        host = write + (native.workspace_bytes if local else 0)
+        host = write + (native.workspace_bytes if local else 0) + self.host_auxiliary(native)
         footprint = Footprint(read, write, host, 0 if local else native.device_bytes)
         return Schedule(footprint, config, protocol, native)
 

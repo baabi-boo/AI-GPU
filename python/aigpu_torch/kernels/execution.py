@@ -22,6 +22,7 @@ F32 = ct.c_float
 F64 = ct.c_double
 Floats = ct.POINTER(F32)
 Indices = ct.POINTER(U32)
+Longs = ct.POINTER(ct.c_int64)
 Bytes = ct.POINTER(ct.c_uint8)
 FLOATS = (torch.float16, torch.bfloat16, torch.float32)
 
@@ -145,7 +146,7 @@ def pointers(arrays, **tensors):
 def pointer(value, kind=Floats):
     if value is None:
         return None
-    dtype = {Floats: torch.float32, Indices: torch.uint32, Bytes: torch.uint8}.get(kind)
+    dtype = {Floats: torch.float32, Indices: torch.uint32, Bytes: torch.uint8, Longs: torch.int64}.get(kind)
     if not (type(value) is torch.Tensor and value.device.type == "cpu"
             and value.is_contiguous() and value.dtype == dtype and value.numel()
             and value.data_ptr() and value.data_ptr() % ct.alignment(kind._type_) == 0):
