@@ -13,23 +13,25 @@ from aigpu_drm import Runtime
 
 from ..group import Group
 from ..session import Session
-from . import continuity, exchange, telemetry
+from . import continuity, delivery, exchange, scoring, telemetry
 
 
 class Member:
     """One independent software board and a fresh private collective session."""
 
-    def __init__(self, group, ticket, study, trainer, lease, vault):
+    def __init__(self, group, ticket, study, trainer, lease, vault, resources):
         self.group = group
         self.ticket = ticket
         self.study = study
         self.trainer = trainer
+        self.resources = resources
         self.lease = lease
         self.vault = vault
         self.phase = study.phases[ticket.ordinal]
         self.limits = study.limits
         self.recorder = telemetry.Recorder(group.session)
         self.learning = telemetry.Learning(ticket.updates)
+        self.scans = scoring.Recorder(ticket.installation)
         self.local = {}
         self.shared = {}
         self.generation = ticket.generation
@@ -63,8 +65,10 @@ class Member:
         start = perf_counter_ns()
         checked = self.trainer.evaluate(
             self.group, state, cutoffs=self.study.cutoffs, capacity=self.study.capacity, keep=True,
-            resources=self.study.resources, budget=self.limits.budget, call=self.limits.call)
+            resources=self.resources, budget=self.limits.budget, call=self.limits.call)
         self.recorder.record(name + "_evaluate", checked.receipt, start)
+        for batch in checked.result.rounds:
+            self.scans.add(name, batch.search)
         start = perf_counter_ns()
         outputs, receipt = continuity.answers(
             self.group, self.trainer, checked, expected.answers if expected else None, self.limits)
@@ -122,10 +126,11 @@ class Member:
 
     def _update(self, current):
         start = perf_counter_ns()
-        with self.trainer.step(self.group, current, self.lease, resources=self.study.resources,
+        with self.trainer.step(self.group, current, self.lease, resources=self.resources,
                                budget=self.limits.budget, call=self.limits.call) as step:
             self.recorder.record("train", step.receipt, start)
             self.learning.add(step)
+            self.scans.add("train", step.activity.search)
             return step.state.retain()
 
     def run(self):
@@ -145,6 +150,7 @@ class Member:
         self.local["cache"] = asdict(self.group.cache)
         self.local["operations"] = self.recorder.finish()
         self.shared["training"] = self.learning.finish()
+        self.scans.publish(self.local, self.shared)
         return {
             "rank": self.group.rank,
             "pid": os.getpid(),
@@ -156,16 +162,21 @@ class Member:
         }
 
 
-def run(directory, startup):
+def run(directory, startup, *, child=False):
     ticket, study, trainer = exchange.join(directory)
+    if child and ticket.installation is not None:
+        # The parent may be emitting a single machine-readable JSON
+        # document. Route late native printf output to stderr through
+        # process exit, including queued simulator diagnostics.
+        os.dup2(2, 1)
     vault = ticket.open()
     runtime = Runtime(os.environ["AIGPU_DRM_LIB"])
     with Session.join(startup) as session, Group(session) as group:
         if session.epoch != ticket.epoch or group.size != trainer.table.size:
             raise ValueError("private session does not match the requested experiment")
-        with runtime.mock() as board:
+        with delivery.resources(study, ticket) as resources, runtime.mock() as board:
             with board.open() as file, file.reserve(study.limits.quota) as lease:
-                member = Member(group, ticket, study, trainer, lease, vault)
+                member = Member(group, ticket, study, trainer, lease, vault, resources)
                 record = member.run()
                 board.audit()
             board.audit()
@@ -173,4 +184,4 @@ def run(directory, startup):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), sys.argv[2])
+    run(Path(sys.argv[1]), sys.argv[2], child=True)

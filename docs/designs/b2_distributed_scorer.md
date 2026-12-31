@@ -16,6 +16,9 @@ on each concurrently active rank, one SimX context per process and a
 private working directory for each simulator. Bootstrapping, process
 ownership and paths remain caller responsibilities.
 
+For complete training groups, [rankbench can manage these engines](b2_distributed_nativebench.md)
+across worker changes, paired measurements and checkpoint recovery.
+
 The RV64 backend executes the owner heaps, filters and score arithmetic
 on the B2 tile simulator. CCL transport, managed snapshot handling,
 decoding the stored table values to FP32, source merging, sparse

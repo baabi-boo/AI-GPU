@@ -8,11 +8,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .._util import integer
+from .._util import instance, integer
 from ..checkpoint import Vault
 from ..ranker import Sessions
 from ..sparse.layout import LIMIT
 from .continuity import Boundary, digest
+from .delivery import Installation
 from .input import decode, encode, load, read, serialize
 from .settings import MAX_PHASES
 
@@ -36,6 +37,7 @@ class Ticket:
     sessions: int
     events: int
     boundary: Boundary | None
+    installation: Installation | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "phase ordinal", MAX_PHASES - 1)
@@ -54,6 +56,8 @@ class Ticket:
         digest(self.corpus_id)
         integer(self.sessions, "sessions", 1 << 31, 1)
         integer(self.events, "events", 1 << 31, self.sessions)
+        if self.installation is not None:
+            instance(self.installation, Installation, "owner deployment")
 
     def open(self):
         vault = Vault(self.directory)
@@ -92,6 +96,8 @@ def join(directory):
     fields = decode(read(directory / "ticket.json", MAX_TICKET))
     if fields["boundary"] is not None:
         fields["boundary"] = Boundary(**fields["boundary"])
+    if fields.get("installation") is not None:
+        fields["installation"] = Installation(**fields["installation"])
     ticket = Ticket(**fields)
     source = directory.parent
     study = load(source / "study.json")

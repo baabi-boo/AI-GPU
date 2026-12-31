@@ -9,7 +9,8 @@ from .. import evaluation
 from .._util import instance, integer
 from ..ranker.schedule import partition
 from ..sparse.layout import LIMIT
-from . import continuity
+from . import continuity, scans
+from .scans import batch_counts as _batch_counts
 from .settings import Study
 
 
@@ -46,6 +47,7 @@ class Plan:
     state_observation_bytes: int
     prediction_observation_bytes: int
     owners: tuple[Owner, ...]
+    scoring: scans.Schedule | None = None
 
     @property
     def training_targets(self):
@@ -56,21 +58,17 @@ class Plan:
         return self.next_update - self.first_update
 
     def as_dict(self):
+        fields = asdict(self)
+        if self.scoring is None:
+            del fields["scoring"]
         return {
-            **asdict(self),
+            **fields,
             "training_targets": self.training_targets,
             "updates": self.updates,
             "peak_owner_pages_bytes": max(owner.peak_pages_bytes for owner in self.owners),
             "optimizer_bytes": sum(owner.optimizer_bytes for owner in self.owners),
             "weight_bytes": sum(owner.weight_bytes for owner in self.owners),
         }
-
-
-def _batch_counts(schedule, first, after):
-    """Count full-sized windows and epoch tails without walking every update."""
-    tails = after // schedule.batches - first // schedule.batches
-    tail = schedule.examples - (schedule.batches - 1) * schedule.batch_size
-    return ((after - first - tails, schedule.batch_size), (tails, tail))
 
 
 def _owner(study, trainer, first, after, rank):
@@ -134,12 +132,13 @@ def _phase(study, trainer, index, first):
     integer(rounds, "validation rounds", bound.rounds)
     integer(min(study.capacity, queries), "validation batch size", study.resources.search.queries)
     owners = tuple(_owner(study, trainer, first, after, rank) for rank in range(phase.workers))
+    scoring = scans.schedule(study, trainer, index, first, after, owners)
     state = continuity.state_fields(trainer)
     answers = continuity.answer_fields(trainer, study.cutoffs[-1])
     return Plan(index, first, after, schedule.consumed(first), schedule.consumed(after),
                 after // schedule.batches - first // schedule.batches, rounds,
                 sum(field.packet_bytes for field in state),
-                sum(field.packet_bytes for field in answers), owners)
+                sum(field.packet_bytes for field in answers), owners, scoring)
 
 
 @dataclass(frozen=True, slots=True)

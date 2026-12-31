@@ -7,11 +7,15 @@ reads the same corpus. A group saves a [direct checkpoint](b2_distributed_checkp
 and shuts down before the next group starts. The next group can use
 a new row layout, rank count or both.
 
-The experiment exercises local AF_UNIX collectives, optimizer and
+The default experiment exercises local AF_UNIX collectives, optimizer and
 retrieval arithmetic on the CPU, sealed software-board allocations
 and Linux file storage. Run only with trusted workers and a private
 local directory. The reported times include host work. They cannot
 predict timing on a physical accelerator or a network.
+
+For an optional compiled host or RV64 SimX owner, see
+[native scoring across restarts](b2_distributed_nativebench.md).
+Each phase can select a backend and verification policy separately.
 
 ## Reproduce
 

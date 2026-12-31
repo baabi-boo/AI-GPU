@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from ..checkpoint import Rules
 from ..managed import Budget
 from ..rankbench.input import encode
+from .owners import Comparison
 from .protocol import SIDES
 from .statistics import Sample, summarize
 
@@ -63,6 +64,7 @@ class Collector:
         self.samples = []
         self.pairs = []
         self.identities = set()
+        self.owners = Comparison()
         self.stored = 0
 
     def _observe(self, trial):
@@ -83,6 +85,7 @@ class Collector:
         if (first.slot, second.slot) != expected:
             raise ValueError("experiments arrived out of the planned order")
         left, right = (second, first) if first.slot.optimized else (first, second)
+        self.owners.add(left, right)
         decisions = [_phase(i, a, b) for i, (a, b) in enumerate(
             zip(left.phases, right.phases, strict=True))]
         diagnostics = []
@@ -119,10 +122,14 @@ class Collector:
         if len(self.samples) != self.plan.protocol.pairs or len(self.first_seen) != len(SIDES):
             raise ValueError("incomplete experiment sample")
         matches = all(pair["checkpoints_equal"] and pair["trajectory_equal"] for pair in self.pairs)
-        return self.ledger.finish({
+        result = {
             "pairs": self.pairs, "statistics": summarize(self.samples),
             "trainer_id": self.plan.advice.original.trainer_id,
             "corpus_id": self.plan.advice.original.corpus_id,
             "checkpoint_bytes": self.stored, "matches": matches,
             "reproducible": self.repeated, "passed": matches and self.repeated,
-        })
+        }
+        owner_stats = self.owners.finish()
+        if owner_stats:
+            result["scoring"] = owner_stats
+        return self.ledger.finish(result)

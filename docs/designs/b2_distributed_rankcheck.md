@@ -8,12 +8,17 @@ Only table ownership can change. The experiment checks whether a
 candidate preserves the training results and reports what changed
 in communication, logical work and host time.
 
-Each side uses fresh local Linux processes, native CCL AF_UNIX
+By default each side uses fresh local Linux processes, native CCL AF_UNIX
 sessions, software boards, CPU arithmetic and a private checkpoint
 vault. Pairs run sequentially. File cache and machine load can
 affect timings. A successful check establishes equivalence for the
 observations in this experiment. It does not predict hardware
 performance or automatically deploy the candidate.
+
+For [native scoring](b2_distributed_nativebench.md) the archive also
+records paired owner profiles and digests of the user-space binaries
+used for the selections. The offline audit checks those observations
+without loading the native libraries.
 
 ## Reproduce a fresh comparison
 

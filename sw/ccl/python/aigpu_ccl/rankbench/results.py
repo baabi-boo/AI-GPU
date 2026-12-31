@@ -9,7 +9,7 @@ import math
 from .._util import integer
 from ..checkpoint import Assignment
 from ..transport import Traffic
-from . import exchange, telemetry
+from . import exchange, scoring, telemetry
 from .continuity import Boundary
 from .input import decode, encode, record
 
@@ -222,6 +222,8 @@ def group(directory, ticket, plan, job, study, trainer, vault, expected):
     if plan.updates:
         _evaluation("after", plan, entries, data["after"], trainer, plan.next_update, study.cutoffs)
     activity = _training(plan, trainer, entries, data["training"])
+    installation = scoring.validate(study, plan, entries, data)
+    _require(installation == ticket.installation, "actual owner deployment")
     totals = _operations(plan, entries)
     data.update(totals, owner_activity=activity, workers=entries, epoch=ticket.epoch, files=files,
                 elapsed_ns=job.elapsed_ns, earliest=catalog.earliest, retained_bytes=catalog.bytes)
@@ -262,6 +264,9 @@ def assemble(study, program, vault, phases, elapsed_ns):
         "published_bytes": sum(row["files"]["published_bytes"] for row in phases),
         "checkpoint_reads": sum(row["files"]["input_bytes"] for row in phases),
     }
+    owners = scoring.summarize(phases)
+    if owners:
+        summary["scoring"] = owners
     cursor = {
         "updates": program.next_update,
         "generation": final["generation"],

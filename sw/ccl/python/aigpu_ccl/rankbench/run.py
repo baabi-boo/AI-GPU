@@ -14,9 +14,9 @@ from aigpu_drm import Runtime
 from .. import _transport
 from .._util import instance, integer
 from ..checkpoint import Conflict, Retention, Schema, Vault
-from ..launcher import Job, Worker
+from ..launcher import Job
 from ..sparse.layout import LIMIT
-from . import exchange, results
+from . import delivery, exchange, results
 from .continuity import Boundary
 from .input import serialize
 from .planning import plan
@@ -49,13 +49,14 @@ def status(vault, *, audit=False):
     return result
 
 
-def _environment():
-    """Require both backends up front so a missing library cannot create an empty vault."""
+def _environment(study):
+    """Require requested backends up front so a missing library cannot create an empty vault."""
     for name in ("AIGPU_CCL_LIBRARY", "AIGPU_DRM_LIB"):
         if not os.environ.get(name):
             raise ValueError(f"set {name} to a configured shared library")
     _transport.library(os.environ["AIGPU_CCL_LIBRARY"])
     Runtime(os.environ["AIGPU_DRM_LIB"])
+    return delivery.preflight(study)
 
 
 def _expected(ticket, trainer, vault):
@@ -73,19 +74,21 @@ def _expected(ticket, trainer, vault):
     return vault.estimate(trainer.optimizer.layout.storage, revision=label, generation=ticket.generation)
 
 
-def _ticket(directory, trainer, program, stage, vault, revision, generation, epoch, previous):
+def _ticket(directory, trainer, program, stage, vault, revision, generation, epoch, previous,
+            installations):
     if trainer.identity.hex() != program.trainer_id:
         raise ValueError("trainer identity changed after planning")
+    receipt = None if stage.scoring is None else installations[stage.scoring.policy.backend]
     ticket = exchange.Ticket(stage.ordinal, epoch, stage.first_update, revision, generation,
                              str(vault.path), vault.identity.hex(), program.trainer_id,
-                             program.corpus_id, program.sessions, program.events, previous)
+                             program.corpus_id, program.sessions, program.events, previous, receipt)
     return ticket, exchange.launch(directory, ticket)
 
 
 def _report(settings, directory, ticket, stage, trainer, vault, expected):
-    runner = Worker.module("aigpu_ccl.rankbench.member", (directory,))
+    workers = delivery.workers(directory, ticket, len(stage.owners))
     limits = settings.limits
-    with Job.launch((runner,) * len(stage.owners), ticket.epoch, socket_bytes=limits.socket_bytes) as job:
+    with Job.launch(workers, ticket.epoch, socket_bytes=limits.socket_bytes) as job:
         completed = job.wait(limits.phase_ms).check()
     return results.group(directory, ticket, stage, completed, settings, trainer, vault, expected)
 
@@ -115,7 +118,7 @@ class Interrupted(RuntimeError):
         super().__init__(f"phase {stage.ordinal} failed ({cause}), {detail}")
 
 
-def _execute(study, corpus, vault, program, epoch, catalog, previous):
+def _execute(study, corpus, vault, program, epoch, catalog, previous, installations):
     started = perf_counter_ns()
     entries = []
     revision, serial = catalog.latest, catalog.generation
@@ -125,7 +128,7 @@ def _execute(study, corpus, vault, program, epoch, catalog, previous):
         for stage in program.phases:
             trainer = study.trainer(corpus, stage.ordinal)
             ticket, work = _ticket(directory, trainer, program, stage, vault, revision, serial,
-                                   epoch + stage.ordinal, previous)
+                                   epoch + stage.ordinal, previous, installations)
             expected = _expected(ticket, trainer, vault)
             try:
                 data = _report(study, work, ticket, stage, trainer, vault, expected)
@@ -142,15 +145,14 @@ def _preflight(study, corpus, updates, epoch):
     program = plan(study, corpus, updates=updates)
     first = integer(epoch, "first epoch", LIMIT - len(program.phases) + 1, 1)
     serialize(study)
-    _environment()
-    return program, first
+    return program, first, _environment(study)
 
 
 def run(study, corpus, path, *, retention=Retention(), epoch=1):
     """Create a new private vault and execute the full sequence of groups."""
-    program, first = _preflight(study, corpus, 0, epoch)
+    program, first, installations = _preflight(study, corpus, 0, epoch)
     vault = Vault.create(path, policy=retention)
-    return _execute(study, corpus, vault, program, first, vault.catalog(), None)
+    return _execute(study, corpus, vault, program, first, vault.catalog(), None, installations)
 
 
 def resume(study, corpus, vault, *, updates, generation, boundary=None, epoch=1):
@@ -163,11 +165,11 @@ def resume(study, corpus, vault, *, updates, generation, boundary=None, epoch=1)
     if boundary is not None:
         instance(boundary, Boundary, "boundary")
     serial = integer(generation, "repository generation", LIMIT)
-    program, first = _preflight(study, corpus, updates, epoch)
+    program, first, installations = _preflight(study, corpus, updates, epoch)
     catalog = vault.catalog()
     catalog.guard(serial)
     if bool(catalog.latest) != bool(program.first_update):
         raise Conflict("only an empty repository can start at update zero")
     if not catalog.latest and boundary is not None:
         raise ValueError("cannot compare a previous observation in an empty checkpoint repository")
-    return _execute(study, corpus, vault, program, first, catalog, boundary)
+    return _execute(study, corpus, vault, program, first, catalog, boundary, installations)

@@ -14,6 +14,11 @@ live check below uses local CPU arithmetic, the private software
 board and native CCL sockets. Estimated costs are in declared work
 units. They cannot establish speedup or predict hardware timing.
 
+When a phase selects [native scoring](b2_distributed_nativebench.md),
+the capacity search also checks its product and engine array limits.
+For the row-only bound it treats all prospective rows as eligible.
+Final planning uses the chosen placement and accounts for padding.
+
 ## Run the example
 
 Use the environment and release libraries from

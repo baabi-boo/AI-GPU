@@ -74,7 +74,7 @@ def execute(prepared, directory, start):
     if start is not None:
         if directory.parent.resolve(strict=True).is_relative_to(start.point.vault.path.resolve()):
             raise ValueError("output must be outside the source vault")
-    _environment()
+    _environment(prepared.advice.baseline)
     ledger = archive.Writer(directory, prepared.protocol)
     return _pairs(prepared, ledger, True, start)
 

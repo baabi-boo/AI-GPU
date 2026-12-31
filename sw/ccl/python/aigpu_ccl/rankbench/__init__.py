@@ -6,9 +6,12 @@ from .input import load, parse, record, serialize, sessions
 from .planning import Owner, Plan, Program, plan
 from .results import Result
 from .run import Interrupted, resume, run, status
-from .settings import Limits, Model, Phase, Study
+from .scans import Demand, Interval, Schedule
+from .settings import Limits, Model, Phase, Scoring, Study
 
 __all__ = [
-    "Boundary", "Interrupted", "Limits", "Model", "Owner", "Phase", "Plan", "Program", "Result",
-    "Study", "load", "parse", "plan", "record", "resume", "run", "serialize", "sessions", "status",
+    "Boundary", "Demand", "Interrupted", "Interval", "Limits", "Model", "Owner", "Phase", "Plan",
+    "Program", "Result", "Schedule",
+    "Scoring", "Study", "load", "parse", "plan", "record", "resume", "run", "serialize",
+    "sessions", "status",
 ]

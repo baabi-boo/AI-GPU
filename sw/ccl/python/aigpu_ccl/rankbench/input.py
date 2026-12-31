@@ -8,10 +8,10 @@ import json
 import math
 from pathlib import Path
 
-from .. import ranker, sparse
+from .. import owner, ranker, sparse
 from .._util import instance
 from ..checkpoint import Encoding
-from .settings import Limits, MAX_PHASES, METHODS, Model, Phase, Study
+from .settings import Limits, MAX_PHASES, METHODS, Model, Phase, Scoring, Study
 
 MAX_STUDY = 256 << 10
 MAX_LINE = 1 << 20
@@ -85,6 +85,19 @@ def _optimizer(data):
     return sparse.Policy(rule, schedule=schedule, **params)
 
 
+def _phase(data):
+    params = _mapping(data, Phase)
+    if "scoring" not in params:
+        return Phase(**params)
+    options = _mapping(params.pop("scoring"), Scoring)
+    if "limits" in options:
+        limits = _mapping(options["limits"], owner.Limits)
+        if options.get("backend") == "host":
+            limits.setdefault("device_bytes", 0)
+        options["limits"] = owner.Limits(**limits)
+    return Phase(**params, scoring=Scoring(**options))
+
+
 def parse(text):
     """Parse an experiment. Omitted optional fields inherit dataclass defaults."""
     if isinstance(text, str):
@@ -97,7 +110,7 @@ def parse(text):
     phases = options.pop("phases")
     if type(phases) is not list or not 1 <= len(phases) <= MAX_PHASES:
         raise ValueError(f"expected a list of 1 to {MAX_PHASES} phases")
-    stages = tuple(Phase(**_mapping(item, Phase)) for item in phases)
+    stages = tuple(_phase(item) for item in phases)
     model = Model(**_mapping(options.pop("model"), Model))
     objective = _objective(options.pop("objective", {}))
     optimizer = _optimizer(options.pop("optimizer", {}))
@@ -110,6 +123,9 @@ def record(study):
     """Return the fully expanded, portable experiment dictionary."""
     values = asdict(instance(study, Study, "experiment"))
     values["optimizer"]["name"] = type(study.optimizer.method).__name__
+    for phase in values["phases"]:
+        if phase["scoring"] is None:
+            del phase["scoring"]
     return values
 
 

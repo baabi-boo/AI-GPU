@@ -10,6 +10,7 @@ from dataclasses import replace
 
 from .. import embedding, sparse
 from ..rankbench.planning import _size_owner
+from ..rankbench.scans import check_capacity
 from .policy import Worker
 
 
@@ -22,6 +23,7 @@ def _fits(study, trainer, phase, rank, rows):
         table = embedding.Table.split(split, model.width, dtype=model.dtype)
         storage = sparse.Optimizer(table, study.optimizer, padding=model.padding).storage(rank)
         _size_owner(study, trainer, phase.first_update, phase.next_update, rank, 0, storage)
+        check_capacity(study, trainer, phase, rows)
     except ValueError:
         return False
     return True

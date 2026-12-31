@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 
 from .. import checkpoint as cp
 from .. import rankbench
-from ..rankbench import results
+from ..rankbench import results, scoring
 from ..rankbench.continuity import digest
 from ..rankbench.input import decode, encode
 from .archive import fingerprint
@@ -91,6 +91,7 @@ def _workers(phase, row):
 def _validate_phase(plan, slot, study, phase, row, vault, catalog, point, previous):
     trainer = study.trainer(plan.corpus, phase.ordinal)
     owners = _workers(phase, row)
+    scoring.validate(study, phase, owners, row)
     entry = point.entry
     _match(row, epoch=slot.epoch + phase.ordinal, revision=entry.number,
            generation=entry.generation, earliest=catalog.earliest,

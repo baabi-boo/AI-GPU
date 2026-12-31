@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from aigpu_drm import PAGE_BYTES, Quota, Resources
 
-from .. import _abi, _transport, embedding, evaluation, ranker, sparse
+from .. import _abi, _transport, embedding, evaluation, owner, ranker, sparse
 from .._util import choice, instance, integer, sequence
 from ..checkpoint import Encoding
 from ..managed import Budget
@@ -56,6 +56,40 @@ class Model:
 
 
 @dataclass(frozen=True, slots=True)
+class Scoring:
+    """Explicit native owner policy. Files are supplied separately in the environment.
+
+    A new worker group can choose another policy without changing
+    optimization state or the session order. Omit the policy to
+    keep all owner selection on the Python reference path.
+    """
+
+    backend: str
+    verify: bool = False
+    fit: bool = False
+    block_threads: int = 1
+    limits: owner.Limits | None = None
+
+    def __post_init__(self):
+        modes = ("host", "simx")
+        mode = modes[choice(self.backend, modes, "scoring backend")]
+        if type(self.verify) is not bool or type(self.fit) is not bool:
+            raise TypeError("verify and fit must be bool")
+        threads = integer(self.block_threads, "owner block threads", 1024, 1)
+        limits = self.limits
+        if limits is None:
+            limits = owner.Limits(device_bytes=0) if mode == "host" else owner.Limits()
+        instance(limits, owner.Limits, "owner limits")
+        if mode == "host" and (limits.device_bytes or threads != 1):
+            raise ValueError("host scoring requires zero device bytes and one thread")
+        if mode == "simx" and not limits.device_bytes:
+            raise ValueError("SimX scoring requires a positive device byte budget")
+        object.__setattr__(self, "backend", mode)
+        object.__setattr__(self, "block_threads", threads)
+        object.__setattr__(self, "limits", limits)
+
+
+@dataclass(frozen=True, slots=True)
 class Phase:
     """A fresh process group. A zero-update phase validates a checkpoint read-only."""
 
@@ -64,12 +98,15 @@ class Phase:
     lengths: tuple[int, ...] | None = None
     permutation: tuple[int, ...] | None = None
     leader: int = 0
+    scoring: Scoring | None = None
 
     def __post_init__(self):
         size = integer(self.workers, "worker count", _abi.MAX_RANKS, 1)
         object.__setattr__(self, "workers", size)
         object.__setattr__(self, "updates", integer(self.updates, "phase updates", MAX_STEPS))
         object.__setattr__(self, "leader", integer(self.leader, "checkpoint leader", size - 1))
+        if self.scoring is not None:
+            instance(self.scoring, Scoring, "owner scoring policy")
         if self.lengths is not None:
             entries = sequence(self.lengths, "owner lengths", size, size)
             parts = tuple(integer(value, "owner rows", (1 << 31) - 1) for value in entries)
