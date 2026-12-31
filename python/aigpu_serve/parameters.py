@@ -85,6 +85,10 @@ class ParameterSource:
     def __contains__(self, name):
         return name in self.inventory.specs
 
+    def for_rows(self, rows):
+        """All rows share a projection unless the caller supplies a routed view."""
+        return self
+
     def stats(self):
         return WeightStats(self._reads, self._encoded, self._decoded, self._hits, self._evictions,
                            self._largest, self._resident, self._peak)

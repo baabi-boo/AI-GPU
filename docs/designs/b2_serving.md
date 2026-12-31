@@ -6,6 +6,9 @@ test boundaries. The NumPy implementation executes on the host. Its
 numbers do not establish accelerator throughput, board measurements or
 end-to-end qualification.
 
+For adapted checkpoints, see [PEFT loading and composition](b2_serving_adapters.md)
+and [live multi-adapter batches](b2_serving_live.md).
+
 ## Paged grouped-query attention
 
 Run from a configured build with `SRC` set to the source checkout.

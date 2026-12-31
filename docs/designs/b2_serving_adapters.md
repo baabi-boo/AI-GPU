@@ -4,6 +4,8 @@ Use this host implementation to load, compose and compare low-rank updates
 on top of an existing [local decoder](b2_serving.md). The base checkpoint
 is read-only. Multiple overlays can share its decoded tile cache within the
 same single-owner model worker. No model code runs at load time.
+See [live multi-adapter batches](b2_serving_live.md) for mixed requests,
+replacement, cancellation and cache isolation.
 
 ## Load an adapter and score tokens
 

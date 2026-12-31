@@ -79,6 +79,13 @@ class FeedForward:
     def _expert(self, index, hidden):
         return self._dense(f"{self.root}.experts.{index}", hidden)
 
+    def _indexed_expert(self, dispatch, hidden):
+        weights = self.weights.for_rows(dispatch.rows)
+        if weights is self.weights:
+            return self._expert(dispatch.expert, hidden)
+        name = f"{self.root}.experts.{dispatch.expert}"
+        return gated_mlp(weights, name, hidden, self.config.activation)
+
     def __call__(self, hidden):
         if self.grouped is None:
             return self._dense(self.root, hidden), None
@@ -87,7 +94,8 @@ class FeedForward:
         correction = None
         if mixture.correction:
             correction = self.weights.get(self.root + ".gate.e_score_correction_bias")
-        result, stats = self.grouped.execute(hidden, logits, self._expert, correction=correction)
+        result, stats = self.grouped.execute_indexed(hidden, logits, self._indexed_expert,
+                                                     correction=correction)
         if mixture.shared_width:
             name = "shared_expert" if mixture.shared_gate else "shared_experts"
             value = self._dense(f"{self.root}.{name}", hidden)

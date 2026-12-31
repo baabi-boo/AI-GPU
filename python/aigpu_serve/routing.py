@@ -173,6 +173,12 @@ class GroupedExperts:
         self.score_limit = integer(score_limit, "score limit", 1)
 
     def execute(self, hidden, logits, evaluate, *, correction=None):
+        def by_number(dispatch, gathered):
+            return evaluate(dispatch.expert, gathered)
+        return self.execute_indexed(hidden, logits, by_number, correction=correction)
+
+    def execute_indexed(self, hidden, logits, evaluate, *, correction=None):
+        """Preserve the original packed token indices through expert permutation."""
         check(isinstance(hidden, np.ndarray) and hidden.ndim == 2, "expected token matrix")
         array(hidden, hidden.shape, "expert inputs", exact_dtype=np.float32)
         check(len(hidden) == len(logits), "expert input count mismatch")
@@ -180,7 +186,7 @@ class GroupedExperts:
         out = np.zeros_like(hidden, dtype=np.float32)
         calls = 0
         for batch in plan.dispatches(chunk=self.chunk):
-            result = evaluate(batch.expert, batch.gather(hidden))
+            result = evaluate(batch, batch.gather(hidden))
             with np.errstate(over="ignore", invalid="ignore"):
                 batch.combine(out, result)
             calls += 1
