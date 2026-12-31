@@ -725,6 +725,9 @@ PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
 
 ## Synchronous sharded optimizers
 
+To change active workers or rebalance owner slots during live
+training, see [tensor and optimizer handoff](b2_distributed_elastic.md).
+
 The [training package](../../sw/ccl/python/aigpu_ccl/training/__init__.py)
 keeps FP32 master weights, moments and accumulation buffers at the
 owners in a managed placement. A worker holds a full model replica
