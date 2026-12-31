@@ -63,6 +63,7 @@ class _Group:
     created: float
     cost: int
     pending: set[str]
+    prefixes: dict | None = None
     admitted: bool = False
     stopping: set[str] = field(default_factory=set)
     buffer: deque[Event] = field(default_factory=deque)
@@ -241,8 +242,10 @@ class Dispatcher:
             raise _detached(self._failure)
         check(not self._closing, "dispatcher shutting down", Closed)
 
-    def submit(self, request):
-        return self.submit_many((request,))
+    def submit(self, request, *, prefix=None):
+        check(isinstance(request, Request), "expected a request")
+        tickets = None if prefix is None else {request.name: prefix}
+        return self.submit_many((request,), prefixes=tickets)
 
     def _prepare(self, requests):
         jobs = []
@@ -265,11 +268,19 @@ class Dispatcher:
         check(jobs, "expected a nonempty request group")
         return _Group(tuple(jobs), time.monotonic(), cost, names)
 
-    def submit_many(self, requests):
+    def submit_many(self, requests, *, prefixes=None):
         """Atomically reserve a group. Errors on engine admission reach its stream."""
         with self._condition:
             self._ensure()
         group = self._prepare(requests)
+        if prefixes is not None:
+            from .prefill.ticket import Ticket
+            check(type(prefixes) is dict and len(prefixes) <= len(group.pending),
+                  "expected at most one prefix per request")
+            tickets = prefixes.copy()
+            check(tickets.keys() <= group.pending, "unknown request for prefix")
+            check(all(isinstance(item, Ticket) for item in tickets.values()), "expected prefix tickets")
+            group.prefixes = tickets
         with self._condition:
             self._ensure()
             if len(self._by_name) + len(group.pending) > self.limits.max_requests:
@@ -288,8 +299,8 @@ class Dispatcher:
             self._condition.notify_all()
             return Stream(self, group)
 
-    def generate(self, requests):
-        with self.submit_many(requests) as stream:
+    def generate(self, requests, *, prefixes=None):
+        with self.submit_many(requests, prefixes=prefixes) as stream:
             return stream.collect()
 
     def _cancel(self, group, name):
@@ -377,7 +388,7 @@ class Dispatcher:
                     raise DeadlineExceeded("request expired before engine admission")
                 request = replace(request, timeout=left)
             adjusted.append(request)
-        engine.submit_many(adjusted)
+        engine.submit_many(adjusted, prefixes=group.prefixes)
         group.admitted = True
 
     def _release(self, group):

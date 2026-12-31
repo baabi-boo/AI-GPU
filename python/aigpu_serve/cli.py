@@ -52,6 +52,8 @@ def build_parser():
     options.add_input(generate, messages=True)
     options.add_sampling(generate)
     generate.add_argument("--variant", help="select a public model ID from --adapter-manifest")
+    from .prefix_command import add_commands
+    add_commands(commands, add, generate)
     from .beam.command import add_search, run_corpus
     beam = add("beam", "Rank continuations with shared KV pages", _beam, chat=True)
     options.add_input(beam, messages=True)
@@ -153,13 +155,13 @@ def _raw_request(args, model, models):
     return Request("generate", args.ids, sampling, timeout=args.timeout, adapter=selection)
 
 
-def _raw_generate(args, app):
+def _raw_generate(args, app, ticket, limits):
     check(args.name is None and args.batch_delay is None and args.max_requests is None,
           "raw generation bypasses --name, --max-requests and --batch-delay")
-    with app.runtime() as (engine, models):
+    with app.runtime(transfers=limits) as (engine, models):
         job = _raw_request(args, engine.model, models)
         if args.stream:
-            engine.submit(job)
+            engine.submit(job, prefix=ticket)
             for event in engine.stream():
                 if event.error is not None:
                     raise event.error
@@ -174,7 +176,8 @@ def _raw_generate(args, app):
                         part["experts"] = engine.model.counters()
                 emit(part)
         else:
-            result, = engine.generate([job])
+            tickets = None if ticket is None else {job.name: ticket}
+            result, = engine.generate([job], prefixes=tickets)
             result.require_success()
             data = {"tokens": result.tokens, "finish_reason": result.finish, "usage": asdict(result.usage)}
             if args.logprobs is not None:
@@ -225,14 +228,16 @@ def _beam(args, target):
 
 
 def _generate(args, target):
+    from .prefix_command import generation_prefix
     _input_options(args)
     app = options.deployment(args, target)
     check(args.variant is None or app.adapter_manifest is not None, "--variant requires --adapter-manifest")
+    ticket, limits = generation_prefix(args, app)
     if args.ids is not None:
-        return _raw_generate(args, app)
+        return _raw_generate(args, app, ticket, limits)
     body, chat = _generation_request(args, app.name if args.variant is None else args.variant)
-    with app.serve() as service:
-        with service.start(body, chat=chat) as call:
+    with app.serve(transfers=limits) as service:
+        with service.start(body, chat=chat, prefix=ticket) as call:
             if call.plan.streaming:
                 for event in call.chunks():
                     emit(event)
@@ -364,7 +369,8 @@ def _serve(args, target):
 def main(argv=None):
     try:
         args = build_parser().parse_args(argv)
-        return args.run(args, options.checkpoint(args)) or 0
+        target = options.checkpoint(args) if getattr(args, "needs_model", True) else None
+        return args.run(args, target) or 0
     except ServingError as exc:
         emit({"error": exc.as_record()}, output=sys.stderr)
         return 2 if exc.status < 500 else 1

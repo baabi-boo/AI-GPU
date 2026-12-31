@@ -54,6 +54,46 @@ generation defaults to greedy sampling. A streamed CLI response uses
 one complete JSON value per line, including final usage, without SSE
 framing. Raw generated scores correspond to visible tokens only.
 
+## Reuse a local prompt
+
+Use [separate prefill and decode workers](b2_serving_prefill.md) when
+several continuations share the same input. The following commands use
+an empty private directory, a model with at least nine vocabulary entries
+and enough context for eight generated tokens.
+
+```sh
+work=$(mktemp -d)
+python3 -m aigpu_serve prefill "$MODEL" --ids 1,5,3,8,6,4 \
+  --output "$work/prompt.kv" --leave 2 --compression 3 --durable > "$work/receipt.json"
+digest=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["ticket"]["sha256"])' < "$work/receipt.json")
+python3 -m aigpu_serve prefix-info "$work/prompt.kv" --prefix-sha256 "$digest"
+python3 -m aigpu_serve generate "$MODEL" --ids 1,5,3,8,2,7 --max-tokens 8 \
+  --prefix-archive "$work/prompt.kv" --prefix-sha256 "$digest" --stream
+```
+
+The first four tokens match. The last two can change. `prefill` accepts
+the same raw IDs, text, built-in chat templates and adapter variants as
+`generate`. Pass the full prompt for both commands. `--leave` controls how
+many trailing prompt tokens to omit, with a minimum and default of one.
+Leave at least one token to export as well. Tokenization near a boundary
+can differ when a text suffix changes. The receiver checks the actual IDs.
+
+`prefill` creates a new regular file. Publication fails if that path
+already exists. Use `--durable` to sync it and the containing directory.
+The receipt reports computation separately from publication. Adjust
+`--pages`, `--kv-budget` and `--prefill-chunk` for this one prompt.
+Use `--archive-bytes` to cap the total stored bytes during writing,
+inspection or generation. The default is 1 GiB plus 16 MiB.
+
+`prefix-info` reads and verifies the entire record without opening a
+decoder. It reports dimensions, compressed pages, sizes and the digest.
+Both diagnostics omit the prompt IDs. Store the file privately and
+use a trusted channel to pass the digest. Without `--prefix-sha256`,
+generation pins the first verified version it reads. The engine checks
+it again on admission. Ordinary generation does no extra weight scan.
+Only the local decoder supports file handoff. Use the same model,
+attention backend, adapter selection, page size and precision throughout.
+
 ## Ranked generation
 
 Use `beam` to [rank possible continuations](b2_serving_beam.md) of a

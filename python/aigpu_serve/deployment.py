@@ -345,8 +345,8 @@ class Deployment:
                                pages=cap.pages, attention=attention)
 
     @contextmanager
-    def engine(self):
-        with self.runtime() as (engine, _):
+    def engine(self, *, transfers=None):
+        with self.runtime(transfers=transfers) as (engine, _):
             yield engine
 
     @contextmanager
@@ -361,27 +361,35 @@ class Deployment:
             yield model, models
 
     @contextmanager
-    def runtime(self):
-        """Open one engine together with the matching optional adapter catalog."""
+    def runtime(self, *, transfers=None):
+        """Open one engine. Pass TransferLimits to enable local prefix imports."""
+        if transfers is not None:
+            from .kv_io import TransferLimits
+            from .prefill import Receiver
+            check(isinstance(transfers, TransferLimits), "expected transfer limits")
+            check(self.parallel is None and self.checkpoint.experts is None,
+                  "prefix transfer requires the local decoder")
         with ExitStack() as stack:
             model, models = stack.enter_context(self.decoder())
             cap = self.capacity(model.config)
             draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
+            receiver = Receiver(model, limits=transfers) if transfers is not None else None
             engine = stack.enter_context(model.engine(
                 pages=cap.pages, prefix_pages=self.cache.prefix_pages, limits=self.scheduler,
                 byte_limit=cap.resident_bytes, drafter=draft, audit=self.audit,
+                receiver=receiver,
                 queue_tokens=self.dispatch.prompt_tokens, adapters=models.bank if models else None))
             yield engine, models
 
     @contextmanager
-    def serve(self):
+    def serve(self, *, transfers=None):
         # Acquire configuration from the worker's actual model instance.
         # The endpoint only needs the immutable configuration and tokenizer.
         configs = []
 
         @contextmanager
         def factory():
-            with self.runtime() as (engine, models):
+            with self.runtime(transfers=transfers) as (engine, models):
                 configs.append((engine.model.config, models))
                 yield engine
 
