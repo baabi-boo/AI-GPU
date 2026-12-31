@@ -197,17 +197,22 @@ class Vault(Repository):
         with instance(group, Group, "group")._transaction() as comm:
             schema = _format(plan)
             tx = Transaction(group, comm, call, budget, schema.size)
-            writer = _Writer(tx, self, schema, leader, encoding, expected, generation, label)
-            identity = b""
-            if schema.kind == "tensor":
-                shard = source
-            else:
-                if versions is not None:
-                    raise ValueError("optimizer states do not accept tensor version guards")
-                shard = history.require_state(plan, tx.rank, source)
-                identity = source.identity
-            arrays = buffers.capture(shard, writer.local, versions, budget)
-            return writer.publish(arrays, identity)
+            return self._save(tx, schema, plan, source, leader=leader, encoding=encoding,
+                              expected=expected, generation=generation, label=label, versions=versions)
+
+    def _save(self, tx, schema, plan, source, *, leader, encoding, expected, generation, label,
+              versions=None):
+        writer = _Writer(tx, self, schema, leader, encoding, expected, generation, label)
+        identity = b""
+        if schema.kind == "tensor":
+            shard = source
+        else:
+            if versions is not None:
+                raise ValueError("optimizer states do not accept tensor version guards")
+            shard = history.require_state(plan, tx.rank, source)
+            identity = source.identity
+        arrays = buffers.capture(shard, writer.local, versions, tx.budget)
+        return writer.publish(arrays, identity)
 
     def restore(self, group, plan, lease, *, revision=0, generation=None, leader=0, packing=None,
                 limits=Limits(), budget=Budget(), call=Call()):
@@ -220,26 +225,30 @@ class Vault(Repository):
         with instance(group, Group, "group")._transaction() as comm:
             schema = _format(plan)
             tx = Transaction(group, comm, call, budget, schema.size)
-            root = integer(leader, "leader", tx.size - 1)
-            program = plan if schema.kind != "tensor" else None
-            if program is not None:
-                if packing is not None:
-                    raise ValueError("optimizer states use sealed packing")
-                options = PACKING
-            else:
-                options = Packing() if packing is None else instance(packing, Packing, "packing")
-            buffers.admit(schema.storage.local(tx.rank), lease, options)
-            tx.agree(b"VPIN", self.identity, bytes((root,)), _selector(revision), _guard(generation),
-                     schema.signature())
-            with ExitStack() as refs:
-                with self._join(tx, root, generation, False) as (directory, state):
-                    entry = state.lookup(revision)
-                    output, cost = _upload(tx, directory, entry, schema, program, lease, options, limits)
-                    refs.enter_context(output)
-                    tx.barrier("restored")
-                result = Restored(entry, output, cost, tx.receipt())
-                refs.pop_all()
-                return result
+            return self._restore(tx, schema, plan, lease, leader=leader, revision=revision,
+                                 generation=generation, packing=packing, limits=limits)
+
+    def _restore(self, tx, schema, plan, lease, *, leader, revision, generation, limits, packing=None):
+        root = integer(leader, "leader", tx.size - 1)
+        program = plan if schema.kind != "tensor" else None
+        if program is not None:
+            if packing is not None:
+                raise ValueError("optimizer states use sealed packing")
+            options = PACKING
+        else:
+            options = Packing() if packing is None else instance(packing, Packing, "packing")
+        buffers.admit(schema.storage.local(tx.rank), lease, options)
+        tx.agree(b"VPIN", self.identity, bytes((root,)), _selector(revision), _guard(generation),
+                 schema.signature())
+        with ExitStack() as refs:
+            with self._join(tx, root, generation, False) as (directory, state):
+                entry = state.lookup(revision)
+                output, cost = _upload(tx, directory, entry, schema, program, lease, options, limits)
+                refs.enter_context(output)
+                tx.barrier("restored")
+            result = Restored(entry, output, cost, tx.receipt())
+            refs.pop_all()
+            return result
 
     def verify(self, group, *, revision=0, generation=None, leader=0, speeds=None, budget=Budget(),
                call=Call()):

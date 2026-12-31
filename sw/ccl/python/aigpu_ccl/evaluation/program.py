@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import struct
 
 import numpy as np
@@ -112,16 +112,11 @@ class Evaluator:
         return b"REVD", source, context
 
     def _batch(self, tx, dataset, snapshot, window, limits, reserved):
-        budget = tx.budget
-        budget.admit(reserved + 1)
-        try:
-            tx.budget = replace(budget, arrays=budget.arrays - reserved)
+        with tx.reserve(reserved):
             query = dataset.queries[window.local]
             batch = Batch.prepare(self.index.table, self.index.padding, query,
                                   dataset.exclude(window), None, False, limits, tx.budget)
             matches, work = self.index._search(tx, snapshot, batch, limits, None)
-        finally:
-            tx.budget = budget
         if work.local_queries != window.stop - window.start or work.total_queries != window.size:
             raise ValueError("queried rows differ from agreed evaluation window")
         return matches, work
@@ -168,11 +163,14 @@ class Evaluator:
             kind, shard, identity = self._source(source, group.rank, versions, context)
             tx = self.index._begin(group, comm, call, budget, kind, identity, self.policy.encode(),
                                    struct.pack("<I", self.capacity))
-            dataset = Dataset.prepare(self.index, self.policy, queries, judgments, exclude,
-                                      budget, resources)
-            plan = Schedule.agree(tx, self.index, self.policy, dataset, self.capacity, resources)
-            with shard.freeze(versions=versions, limits=budget.image) as snapshot:
-                outcome = self._evaluate(tx, dataset, snapshot, plan, resources, keep)
-                report, rounds, matches = outcome
-            tx.barrier("evaluated")
-            return Result(report, plan, rounds, tx.receipt(), matches, identity)
+            return self._run(tx, shard, queries, judgments, exclude, versions, identity, resources, keep)
+
+    def _run(self, tx, shard, queries, judgments, exclude, versions, identity, resources, keep):
+        dataset = Dataset.prepare(self.index, self.policy, queries, judgments, exclude,
+                                  tx.budget, resources)
+        plan = Schedule.agree(tx, self.index, self.policy, dataset, self.capacity, resources)
+        with shard.freeze(versions=versions, limits=tx.budget.image) as snapshot:
+            outcome = self._evaluate(tx, dataset, snapshot, plan, resources, keep)
+            report, rounds, matches = outcome
+        tx.barrier("evaluated")
+        return Result(report, plan, rounds, tx.receipt(), matches, identity)

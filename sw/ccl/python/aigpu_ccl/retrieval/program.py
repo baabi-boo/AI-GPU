@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import struct
 
 import numpy as np
@@ -184,13 +184,16 @@ class Index:
             scale = real(temperature, "temperature", positive=True)
             tx = self._begin(group, comm, call, budget, b"RNEG", state.identity,
                              struct.pack("<dd", gap, scale))
-            batch = Batch.prepare(self.table, self.padding, queries, exclude, targets, True,
-                                  limits, tx.budget)
-            matches, work = self._search(tx, state._weights, batch, limits, None)
-            objective, tape, offsets, rows = self._loss(tx, state, batch, matches, work,
-                                                        routing, scale, gap)
-            tx.barrier("differentiated")
-            return Training(matches, work, tx.receipt(), objective, tape, offsets, rows)
+            return self._train(tx, state, queries, targets, exclude, limits, routing, scale, gap)
+
+    def _train(self, tx, state, queries, targets, exclude, limits, routing, scale, gap):
+        batch = Batch.prepare(self.table, self.padding, queries, exclude, targets, True,
+                              limits, tx.budget)
+        matches, work = self._search(tx, state._weights, batch, limits, None)
+        objective, tape, offsets, rows = self._loss(tx, state, batch, matches, work,
+                                                    routing, scale, gap)
+        tx.barrier("differentiated")
+        return Training(matches, work, tx.receipt(), objective, tape, offsets, rows)
 
     def _loss(self, tx, state, batch, matches, work, routing, scale, margin):
         total = int(matches.counts.sum(dtype=np.uint64)) + batch.size
@@ -203,13 +206,9 @@ class Index:
         tx.budget.admit(extra + 1)
         offsets, rows = loss.requests(batch.labels, matches)
         lookup = Embedding(self.table, padding=self.padding)
-        budget = tx.budget
-        try:
-            tx.budget = replace(budget, arrays=budget.arrays - extra)
+        with tx.reserve(extra):
             vectors, tape = lookup._lookup(tx, state._weights, rows, None, None, None,
                                            state.identity, routing)
-        finally:
-            tx.budget = budget
         objective = loss.differentiate(tx, batch.queries, offsets, vectors,
                                        work.total_queries, scale, margin)
         return objective, tape, immutable(offsets), immutable(rows)

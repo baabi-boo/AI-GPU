@@ -129,17 +129,20 @@ class Optimizer:
         """
         with instance(group, Group, "group")._transaction() as comm:
             tx = self._begin(group, comm, call, budget, b"SSTP", instance(state, State, "state"))
-            storage = self._admit(tx, lease)
-            proposal = reduction.reduce(tx, state, inputs, average, storage)
-            if proposal.fields is None:
-                with ExitStack() as refs:
-                    kept = refs.enter_context(state.retain())
-                    tx.barrier("unchanged")
-                    result = Step(kept, proposal.observation, tx.receipt(), proposal.samples)
-                    refs.pop_all()
-                    return result
-            return self._publish(tx, lease, proposal.fields, proposal.model,
-                                 proposal.observation, proposal.samples)
+            return self._step_many(tx, state, inputs, lease, average)
+
+    def _step_many(self, tx, state, inputs, lease, average):
+        storage = self._admit(tx, lease)
+        proposal = reduction.reduce(tx, state, inputs, average, storage)
+        if proposal.fields is None:
+            with ExitStack() as refs:
+                kept = refs.enter_context(state.retain())
+                tx.barrier("unchanged")
+                result = Step(kept, proposal.observation, tx.receipt(), proposal.samples)
+                refs.pop_all()
+                return result
+        return self._publish(tx, lease, proposal.fields, proposal.model,
+                             proposal.observation, proposal.samples)
 
     def save(self, group, state, *, expected, scratch=None, store=None, label="", generation=None,
              root=0, incremental=True, call=Call(), budget=Budget()):
