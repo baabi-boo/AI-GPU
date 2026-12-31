@@ -854,3 +854,142 @@ rollback and low-bit packing. The SimX suite executes all six paged
 entry points plus the shared split reduction. The Python suite exercises
 the C interface on actual RV64 launches. These are small correctness
 tests and provide no throughput or large-model capacity measurement.
+
+## Multi-head latent attention
+
+[The latent kernels](../../sw/libs/aigpu_flash/latent/contract.hpp)
+consume one normalized latent vector L of rank R and one positional
+key P of width Dr per token. Every projection group shares those vectors.
+The external geometry has H query heads, G groups, query width Dc + Dr,
+and value width Dv. G divides H. The projection has shape
+`[G × (Dc + Dv), R]` with a Dc-row key matrix Wk followed by a Dv-row
+value matrix Wv in every group. It matches the row order of a grouped
+`kv_b_proj`. Latent normalization is upstream of this interface.
+
+The cache is either dense with one row per logical token, or paged with
+one physical head per token. For a transactional pool use
+`Contract::storage()` as its geometry and place L in the key tensor and
+P in the value tensor. Use the original expanded geometry for scoring
+rules. Rotary transforms, if enabled, must lie entirely within the
+positional suffix. Already rotated inputs omit the transform.
+
+### Choosing a basis
+
+[Inference](../../sw/libs/aigpu_flash/latent/inference.hpp) uses the
+absorbed form. For each query `[Qc | Qp]` it computes
+
+```text
+A = [transpose(Wk) × Qc | Qp]
+score(j) = dot(A, [L(j) | P(j)])
+Hlatent = sum(probability(j) × keep(j) × multiplier × L(j))
+Y = Wv × Hlatent
+```
+
+The score expression precedes the normal attention scaling, bias,
+mask and soft cap. The inner attention geometry uses one KV head,
+width R + Dr and value width R. Inference reads the disjoint L and P
+vectors directly, without storing their concatenation or expanding
+history per head. `Expanded` instead materializes
+`K = [Wk × L | P]` and `V = Wv × L` for the logical history, then runs
+standard grouped attention. Floating-point rounding can differ between
+the two forms.
+
+[Plan::choose](../../sw/libs/aigpu_flash/latent/plan.hpp) accepts a
+contract, attention budget, mode and intermediate encodings. The automatic
+mode compares the estimated work of both inference paths within the same
+workspace limit. Its estimate assumes a dense mask, includes projection
+work and excludes launch latency and memory locality. The selected basis
+determines the layout of the split workspace. Request a specific mode or
+split count when deterministic placement is important.
+
+`HostMemory` and `DeviceMemory` bind tensors and normalization storage
+for the chosen plan. The byte count includes projected intermediates,
+any split scratch, and any training and backward storage. It excludes
+inputs, final outputs, runtime resources, persistent weights and the
+optional reverse page index. Keep the owner alive until the last use of
+its borrowed views. To run absorbed inference on a configured runner,
+use the following call after allocating an absorbed plan.
+
+```cpp
+auto views = memory.views();
+auto operation = views.absorbed(input, destination);
+auto result = operation.run(runner, memory.split());
+```
+
+Check `result.success()` before using the output. Failed operations
+can leave partially written intermediate and destination tensors.
+
+### Compact training and shared pages
+
+[Training::record](../../sw/libs/aigpu_flash/latent/training.hpp)
+materializes a logical single-head tape with K = [L | P] and V = L.
+The pullback reuses dense grouped attention with rank-width upstream
+gradients. Its query and parameter projections use the original groups.
+For each logical token, dL sums the first R components of dK and all of
+dV. The positional derivative uses the suffix of dK. Select any nonempty
+subset of query, projection, cache pair, bias, head or global gradients.
+The upstream can also supply derivatives of the log partition and entropy.
+
+Paged cache gradients use a [reverse index](../../sw/libs/aigpu_flash/latent/reverse_index.hpp)
+with one compressed sparse row per physical page. Each link names a
+sequence and logical block. Build one using `ReversePlan::build` on
+the host storage batch and page table. Upload with `DeviceReverse`
+for a device run. The kernel verifies both directions of the mapping
+and its epoch before accepting a result. Each physical gradient cell
+has one writer. Its reduction includes all matching logical references,
+including partial first pages, cropped forks and repeated pages. Unused
+physical cells get zero. The index costs four bytes per offset, including
+the trailing offset, and eight bytes per logical page reference.
+
+One successful record can feed several backward passes. Keep every input,
+table, mask, recorded intermediate and normalization record unchanged
+throughout those passes. Use FP32 intermediates for gradient comparison.
+Lower precision intermediates differentiate the decoded quantities and
+treat encoding as an identity for gradient propagation. Reverse scratch
+in the planner always uses FP32.
+
+### Folding linear weights
+
+[Fold](../../sw/libs/aigpu_flash/latent/fold.hpp) accepts the query
+up-projection, grouped KV projection and output projection in checkpoint
+order. It precomputes the products of Wk transposed with the corresponding
+query content rows, and of each output head block with Wv. The positional
+query rows pass through unchanged. This transformation requires linear
+maps with no intervening nonlinearity or bias. Supply normalized adapter
+states when using a low-rank query projection.
+
+`FoldedInference` consumes token matrices in batch-major time order and
+produces a model-width token matrix. Either logical order is supported
+for the intermediate attention heads. Rebuild folded parameters whenever
+the original projections change. Folding may increase parameter size or
+the number of operations. `FoldCost::describe` reports storage and the
+multiply-add counts for a single-use conversion and per-token projections.
+`FoldedMap` exposes both transpose paths. `FoldedGradient` computes
+parameter contributions across active tokens and `UnfoldGradient`
+transfers them to the three original matrices, summing shared groups.
+
+### Native MLA interface and tests
+
+The [MLA C17 extension](../../sw/libs/aigpu_flash/latent/native.h) shares
+the open handle and status functions of the regular attention interface.
+The `aigpu_latent` build enables the extension and includes both families
+of RV64 entries. Use its shared library and matching module together.
+`aigpu_mla_requirements` gives host element counts and device bytes.
+`aigpu_mla_run` takes FP32 Q, normalized L, P, grouped projection,
+an optional page map and Y. Q and P have already been rotated. The
+causal alignment, page-offset convention and output publication contract
+are the same as for `aigpu_flash_run`. Grouped projections can use G = H
+for independent matrices or G less than H for weight sharing.
+
+```sh
+make -j1 -C tests/libs/aigpu_latent latent-host
+make -j1 -C tests/libs/aigpu_latent all
+make -j1 -C tests/libs/aigpu_latent run-simx
+make -j1 -C tests/libs/aigpu_latent python-simx
+```
+
+The tests compare against explicit expansion, finite differences of the
+original projections, physical page alias reductions, malformed reverse
+indices and exact scratch budgets. The Python test calls compressed and
+expanded attention on the same native session. Simulation exercises
+small fixtures and makes no large-model performance claim.

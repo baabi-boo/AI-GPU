@@ -2,6 +2,10 @@
 #include "native.h"
 #include "native_session.hpp"
 
+#ifdef AIGPU_FLASH_ENABLE_MLA
+#include "latent/bridge.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -156,3 +160,44 @@ extern "C" int32_t aigpu_flash_run(void* handle, const aigpu_flash_shape* shape,
     });
   });
 }
+
+#ifdef AIGPU_FLASH_ENABLE_MLA
+
+using aigpu::flash::Stage;
+using aigpu::flash::Status;
+
+extern "C" int32_t aigpu_mla_requirements(const aigpu_mla_shape* shape, aigpu_mla_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected latent geometry and size destination");
+    }
+    LatentRequest request;
+    Status status = LatentRequest::plan(*shape, request);
+    if (status == Status::ok) {
+      *sizes = request.sizes;
+    }
+    return finish("latent shape", {status, Stage::validate});
+  });
+}
+
+extern "C" int32_t aigpu_mla_run(void* handle, const aigpu_mla_shape* shape,
+                                 const float* q, const float* latent, const float* pe,
+                                 const float* kv_b_proj, const uint32_t* pages, float* y) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape) {
+        return fail(AIGPU_FLASH_INVALID, "missing latent geometry");
+      }
+      LatentRequest request;
+      Status status = LatentRequest::plan(*shape, request);
+      if (status != Status::ok) {
+        return finish("latent shape", {status, Stage::validate});
+      }
+      LatentExecution launch;
+      return finish("latent attention", launch.run(current, request,
+                                                     {q, latent, pe, kv_b_proj, pages, y}));
+    });
+  });
+}
+
+#endif
