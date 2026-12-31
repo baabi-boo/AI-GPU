@@ -13,7 +13,9 @@ from .patches import Patches
 from .pool_layer import PoolNd
 from .pooling import Extrema, Pooling
 from .pyramid import Bands, FeaturePyramid, Pyramid
+from .region_pyramid import PyramidROI, RegionAssignment
 from .resize import Resize, ResizeNd, Scale
+from .roi import ROI, RegionPool, pack_boxes
 from .tiles import TileCost, TilePlan, Tiles
 from .unpool import MaxUnpoolNd, Unpool
 from .warp import Jitter, Warp
@@ -24,6 +26,7 @@ __all__ = [
     "DeformConv", "DeformConvNd", "DeformFields", "DeformPredictor", "Flow", "FrozenConv",
     "GridSample", "Jitter", "MaxUnpoolNd", "Prediction",
     "PatchCodec", "PatchCodes", "Patches", "PoolNd", "Pooling", "Pyramid", "Resize", "ResizeNd",
-    "Scale", "TileCost", "TilePlan", "Tiles", "Unpool", "Warp", "Window", "affine_2d",
-    "compose", "fold_batch_norm", "identity", "taper",
+    "PyramidROI", "ROI", "RegionAssignment", "RegionPool", "Scale", "TileCost", "TilePlan",
+    "Tiles", "Unpool", "Warp", "Window", "affine_2d", "compose", "fold_batch_norm", "identity",
+    "pack_boxes", "taper",
 ]
