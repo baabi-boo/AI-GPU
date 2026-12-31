@@ -43,6 +43,8 @@ def build_parser():
                   _inspect, inference=False, text=False)
     inspect.add_argument("--scan", action="store_true", help="decode and check all weights")
     inspect.add_argument("--inventory", action="store_true", help="include every expected tensor shape")
+    from .quantize.command import add_commands as add_quantization_commands
+    add_quantization_commands(commands)
     add("plan", "Plan text service limits without launching a device", _plan, engine=True, chat=True)
     tokenize = add("tokenize", "Encode plain text or a chat conversation", _tokenize, chat=True,
                    inference=False)

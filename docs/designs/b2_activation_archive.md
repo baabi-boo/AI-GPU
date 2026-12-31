@@ -6,6 +6,8 @@ squares and the largest absolute activation for every selected input
 channel. It includes the number of input rows observed at each
 projection. Unused experts remain identifiable.
 
+For JSON Lines input, [calibrate and pack from the command line](b2_serving_cli.md#calibrate-and-pack-a-local-checkpoint).
+
 ## Save and combine two batches
 
 Set `MODEL` to a supported dense checkpoint directory. The example

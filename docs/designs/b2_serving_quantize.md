@@ -6,6 +6,8 @@ The fitter minimizes a group-wise reconstruction objective. GPTQ and
 AWQ here name the on-disk layouts. This routine does not compute a
 full inverse Hessian or change activation scales in neighboring layers.
 
+For a complete conversion, [run the local commands](b2_serving_cli.md#calibrate-and-pack-a-local-checkpoint).
+
 ## Fit a tile
 
 Follow the [serving environment setup](b2_serving.md). This example

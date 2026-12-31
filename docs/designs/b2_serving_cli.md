@@ -23,6 +23,59 @@ checks tensor names, dtypes, shapes, aliases, lengths and geometry.
 aliases can require byte comparisons even without scanning. `--allow-unused`
 permits extra tensors. Unknown architectures are rejected.
 
+## Calibrate and pack a local checkpoint
+
+Start with a supported dense model directory in `MODEL`. This example
+needs IDs 1 through 9, at least one projection that shrinks with
+three-bit GPTQ v2 packing and a private writable temporary directory.
+Run the commands in one shell. The plan predicts tensor layout before
+fitting. The final command opens the published model and uses its weights.
+
+```sh
+work=$(mktemp -d)
+printf '%s\n' '{"ids":[1,3,5,7]}' '{"ids":[1,2,3]}' > "$work/a.jsonl"
+printf '%s\n' '{"ids":[1,4,5,9]}' > "$work/b.jsonl"
+for batch in a b
+do
+  python3 -m aigpu_serve calibrate "$MODEL" "$work/$batch.jsonl" \
+    --output "$work/$batch.bin" --chunk 2
+done
+python3 -m aigpu_serve calibration-merge "$work/a.bin" "$work/b.bin" \
+  --output "$work/all.bin" > "$work/receipt.json"
+digest=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["archive"]["sha256"])' < "$work/receipt.json")
+python3 -m aigpu_serve calibration-info "$work/all.bin" --profile-sha256 "$digest" --details
+python3 -m aigpu_serve pack-weights "$MODEL" --plan --bits 3 --group-size 8 --reorder
+python3 -m aigpu_serve pack-weights "$MODEL" --output "$work/packed" \
+  --bits 3 --group-size 8 --reorder --profile "$work/all.bin" \
+  --profile-sha256 "$digest" --details
+python3 -m aigpu_serve generate "$work/packed" --ids 1,2,7 --max-tokens 2
+```
+
+Each nonblank JSON line contains only `ids` (an array of token IDs)
+or `text` (a string). Pass `-` to read standard input. `--bos` prepends
+the checkpoint BOS for either field. Text uses the same tokenizer
+options as plain generation. `--documents`, `--tokens` and `--line-bytes`
+are hard limits. The command rejects overlong documents. Adjust
+`--moment-bytes`, `--header-bytes` and `--kv-budget` for the
+[measurement and archive budgets](b2_activation_archive.md).
+
+Use `--only NAME` repeatedly for a subset of logical projections during
+calibration and conversion. With `--profile`, every selected projection
+must be present in the archive. To give unobserved experts in the
+profile equal channel weights, explicitly pass `--missing uniform`.
+Preserve the archive digest separately if it crosses a trust boundary.
+
+Use `--plan` without an archive. It reports expected byte savings and
+leaves `verified` false. For export, choose a new directory and allow
+space for both temporary and final data. Set `--shard-bytes` to limit
+the tensor payload in a shard. `--max-rms` and `--max-error` bound
+per-projection weight reconstruction errors. A failed bound prevents
+publication. `verified` confirms a successful readback, including
+decoded packed weight digests. Evaluate model quality separately.
+See [fitting controls and storage formats](b2_serving_quantize.md).
+Use `--tokenizer` for text on the new model, since conversion writes
+only model configuration and weights.
+
 ## Text and IDs
 
 Plain text uses a local `tokenizer.json` in the checkpoint directory or
