@@ -147,7 +147,13 @@ std::shared_ptr<Payload> lookup(aigpuHandle handle);
 template <typename T>
 inline constexpr aigpuObjectType object_type = 0;
 
-template <> inline constexpr auto object_type<Context> = aigpuObjectType(AIGPU_TYPE_CONTEXT);
+using SharedContext = std::shared_ptr<Context>;
+
+Options options_from(const aigpuContextOptions* source);
+aigpuContextOptions context_options(const Options& value);
+aigpuPoolStats pool_stats(const PoolStats& value);
+
+template <> inline constexpr auto object_type<SharedContext> = aigpuObjectType(AIGPU_TYPE_CONTEXT);
 template <> inline constexpr auto object_type<Stream> = aigpuObjectType(AIGPU_TYPE_STREAM);
 template <> inline constexpr auto object_type<Buffer> = aigpuObjectType(AIGPU_TYPE_BUFFER);
 template <> inline constexpr auto object_type<Ticket> = aigpuObjectType(AIGPU_TYPE_TICKET);
@@ -171,6 +177,12 @@ std::shared_ptr<T> get(aigpuHandle handle) {
   auto box = std::dynamic_pointer_cast<Box<T>>(lookup(handle));
   require(box != nullptr, Code::invalid_handle, "object has the wrong type");
   return std::shared_ptr<T>(box, &*box->object);
+}
+
+// Independent C handles can retain one partition's host context.
+template <>
+inline SharedContext get<Context>(aigpuHandle handle) {
+  return *get<SharedContext>(handle);
 }
 
 template <typename T>

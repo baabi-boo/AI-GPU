@@ -66,6 +66,10 @@ struct DynamicUse {
 };
 
 struct Access {
+  /// Bind an unpublished context to a partition and reclaim its pool on shutdown.
+  static std::shared_ptr<Pool> partition(Context& context, std::weak_ptr<Scheduler>& controller);
+  static void halt(const std::weak_ptr<Scheduler>& controller, bool cancel);
+
   static const std::shared_ptr<Allocation>& owner(const Buffer& buffer) noexcept {
     return buffer.owner_;
   }
@@ -153,7 +157,18 @@ struct Step {
   std::vector<std::size_t> predecessors;
 };
 
+void validate_options(const Options& options);
+void require_controller();
 std::shared_ptr<Pool> capture_pool(const Stream& stream);
+
+struct Endpoint {
+  Stream stream;
+  Command command;
+  std::vector<Ticket> after;
+};
+
+/// Atomically enqueue one producer and a dependent consumer in distinct contexts.
+std::pair<Ticket, Ticket> relay(const Endpoint& source, const Endpoint& destination);
 
 /// Multi-command batches must be topological and order every writable overlap.
 /// Their final step must depend directly or transitively on every other step.

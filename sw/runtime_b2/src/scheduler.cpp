@@ -44,7 +44,16 @@ static constexpr Completion success{Code::success, Code::success, 0};
 
 struct Result {
   Completion completion = success;
+  std::uint64_t origin_context = 0;
   std::array<char, 256> message{};
+
+  void dependency(Completion previous, std::uint64_t context, bool peer) noexcept {
+    completion = {Code::dependency_failed, previous.cause, previous.origin};
+    origin_context = context;
+    std::snprintf(message.data(), message.size(), "%sdependency failed in context %llu at job %llu",
+                  peer ? "peer " : "", static_cast<unsigned long long>(context),
+                  static_cast<unsigned long long>(previous.origin));
+  }
 
   void failure(Code code, std::uint64_t origin, const char* description) noexcept {
     completion = {code, code, origin};
@@ -111,6 +120,7 @@ public:
     {
       std::lock_guard<std::mutex> lock(mutex_);
       profile.finish_ns = timestamp();
+      origin_context = result.origin_context ? result.origin_context : profile.context;
       profile.completion = result.completion;
       message_ = result.message;
     }
@@ -120,6 +130,9 @@ public:
   // The scheduler also holds its queue lock for every mutation of the profile.
   const std::weak_ptr<Scheduler> owner;
   Profile profile;
+  // Written once at completion. A peer reads this after query() observes
+  // the terminal status, even when a failure has crossed several contexts.
+  std::uint64_t origin_context = 0;
 
 private:
   mutable std::mutex mutex_;
@@ -186,7 +199,13 @@ struct Work {
         return false;
       }
     }
-    return true;
+    // A remote signal has a different scheduler lock. Its mutex also
+    // publishes the staged producer bytes to the consuming worker.
+    return !external || detached || external->query().status != Code::pending;
+  }
+
+  std::size_t dependency_count() const noexcept {
+    return dependencies.size() + (external ? 1 : 0);
   }
 
   Result initial_result() const noexcept {
@@ -194,9 +213,14 @@ struct Work {
     for (const auto& dependency : dependencies) {
       const auto completion = dependency.signal->profile.completion;
       if (dependency.propagate && !completion.ok()) {
-        result.completion = {Code::dependency_failed, completion.cause, completion.origin};
-        std::snprintf(result.message.data(), result.message.size(), "dependency failed at job %llu",
-                      static_cast<unsigned long long>(completion.origin));
+        result.dependency(completion, dependency.signal->origin_context, false);
+        return result;
+      }
+    }
+    if (external && !detached) {
+      const auto completion = external->query();
+      if (!completion.ok()) {
+        result.dependency(completion, external->origin_context, true);
         return result;
       }
     }
@@ -239,6 +263,9 @@ struct Work {
   const std::shared_ptr<Signal> signal;
   const std::uint64_t queued_after;
   std::vector<Dependency> dependencies;
+  std::shared_ptr<Signal> external;
+  std::weak_ptr<Scheduler> consumer;
+  bool detached = false;
   bool claimed = false;
   bool cancel_requested = false;
 };
@@ -251,17 +278,34 @@ public:
       , capacity_(options.queue_capacity)
       , dependency_budget_(options.dependency_budget)
       , staging_limit_(options.staging_limit)
-      , trace_(options.trace_capacity) {}
+      , trace_(options.trace_capacity)
+      , remaining_workers_(options.workers) {}
 
   void check_open() const {
     std::lock_guard<std::mutex> lock(mutex_);
     require(open_, Code::closed, "context closed");
   }
 
-  void stop() {
+  void partition() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    require(open_ && !partitioned_, Code::wrong_context, "context already assigned or closed");
+    partitioned_ = true;
+  }
+
+  void stop(bool cancel = false) {
     {
       std::lock_guard<std::mutex> lock(mutex_);
       open_ = false;
+      if (cancel) {
+        for (auto& work : queue_) {
+          if (!work.claimed && work.signal->profile.kind != Kind::retire) {
+            // A quarantined consumer must not wait indefinitely for
+            // a foreign context. The producer still owns its packet.
+            work.detached = true;
+            work.cancel_requested = true;
+          }
+        }
+      }
     }
     changed_.notify_all();
   }
@@ -280,66 +324,41 @@ public:
 
   std::vector<Ticket> submit(StreamState& stream, const std::vector<Step>& steps,
                              const std::vector<Ticket>& after) {
-    require(!steps.empty(), Code::invalid_argument, "empty command batch");
-    require(after.size() <= capacity_, Code::out_of_range, "too many external dependencies");
-    std::list<Work> staged;
-    std::vector<Ticket> tickets;
+    Admission plan;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      require(open_, Code::closed, "context closed");
-      require(steps.size() <= capacity_ - queue_.size(), Code::queue_full, "queue capacity");
-      require(steps.size() <= std::numeric_limits<std::uint64_t>::max() - stats_.submitted,
-              Code::out_of_range, "job identity space exhausted");
-      for (const auto& ticket : after) {
-        require(Access::signal(ticket)->owner.lock().get() == this, Code::wrong_context,
-                "foreign dependency");
-      }
-      tickets.reserve(steps.size());
-      auto budget = dependency_budget_ - stats_.dependencies;
-      for (const auto& step : steps) {
-        const auto& definition = Access::definition(step.command);
-        validate(*definition);
-        require(definition->kind != Kind::retire || steps.size() == 1,
-                Code::invalid_argument, "retirement cannot be replayed");
-        const auto job = stats_.submitted + tickets.size() + 1;
-        auto signal = std::make_shared<Signal>(shared_from_this(), job, stream.id,
-                                               stream.priority, *definition);
-        signal->profile.context = id;
-        Work next(definition, signal, dispatch_count_);
-        if (step.predecessors.empty()) {
-          if (stream.tail) {
-            next.depend(stream.tail, budget);
-          }
-          for (const auto& ticket : after) {
-            next.depend(Access::signal(ticket), budget);
-          }
-        } else {
-          for (auto index : step.predecessors) {
-            require(index < tickets.size(), Code::invalid_argument, "batch is not topological");
-            next.depend(Access::signal(tickets[index]), budget);
-          }
-        }
-        // Internal batch hazards are already ordered by the verified graph.
-        for (const auto& previous : queue_) {
-          next.order_after(previous, budget);
-        }
-        tickets.emplace_back(Access::ticket(std::move(signal)));
-        staged.emplace_back(std::move(next));
-      }
-      // Nothing after the retirement transition may fail before admission.
-      if (staged.front().definition->kind == Kind::retire) {
-        Access::owner(staged.front().uses.front().buffer)->mark_retiring();
-      }
-      stream.tail = staged.back().signal;
-      queue_.splice(queue_.end(), staged);
-      stats_.submitted += steps.size();
-      stats_.dependencies = dependency_budget_ - budget;
-      stats_.peak_dependencies = std::max(stats_.peak_dependencies, stats_.dependencies);
-      stats_.outstanding = queue_.size();
-      stats_.peak_outstanding = std::max(stats_.peak_outstanding, queue_.size());
+      prepare(plan, stream, steps, after);
+      commit(plan, stream);
     }
     changed_.notify_all();
-    return tickets;
+    return std::move(plan.tickets);
+  }
+
+  static std::pair<Ticket, Ticket> relay(const Endpoint& source, const Endpoint& destination) {
+    const auto& from = Access::state(source.stream);
+    const auto& to = Access::state(destination.stream);
+    const auto& producer = from->scheduler;
+    const auto& consumer = to->scheduler;
+    require(producer != consumer, Code::wrong_context, "peer transfer needs distinct contexts");
+    Admission read;
+    Admission write;
+    {
+      std::scoped_lock lock(producer->mutex_, consumer->mutex_);
+      producer->prepare(read, *from, {{source.command, {}}}, source.after);
+      consumer->prepare(write, *to, {{destination.command, {}}}, destination.after);
+      require(write.remaining != 0, Code::queue_full, "peer dependency budget");
+      --write.remaining;
+      auto& first = read.work.front();
+      auto& second = write.work.front();
+      first.consumer = consumer;
+      second.external = first.signal;
+      ++second.signal->profile.dependency_count;
+      producer->commit(read, *from);
+      consumer->commit(write, *to);
+    }
+    producer->changed_.notify_all();
+    consumer->changed_.notify_all();
+    return {std::move(read.tickets.front()), std::move(write.tickets.front())};
   }
 
   bool cancel(const Signal& signal) {
@@ -418,6 +437,9 @@ public:
       auto work = select();
       while (work == queue_.end()) {
         if (!open_ && queue_.empty()) {
+          if (!--remaining_workers_ && partitioned_) {
+            pool->seal();
+          }
           return;
         }
         changed_.wait(lock);
@@ -435,13 +457,17 @@ public:
       lock.unlock();
       active->run(result);
       lock.lock();
-      stats_.dependencies -= work->dependencies.size();
+      auto peer = work->consumer.lock();
+      stats_.dependencies -= work->dependency_count();
       queue_.erase(work);
       update_statistics(result.completion);
       append_trace(signal);
       signal->finish(result);
       lock.unlock();
       changed_.notify_all();
+      if (peer) {
+        peer->wake_consumer();
+      }
     }
   }
 
@@ -449,6 +475,84 @@ public:
   const std::shared_ptr<Pool> pool;
 
 private:
+  struct Admission {
+    std::list<Work> work;
+    std::vector<Ticket> tickets;
+    std::size_t remaining = 0;
+  };
+
+  void prepare(Admission& plan, StreamState& stream, const std::vector<Step>& steps,
+               const std::vector<Ticket>& after) {
+    auto& staged = plan.work;
+    auto& tickets = plan.tickets;
+    auto& budget = plan.remaining;
+    require(!steps.empty(), Code::invalid_argument, "empty command batch");
+    require(after.size() <= capacity_, Code::out_of_range, "too many external dependencies");
+    require(open_, Code::closed, "context closed");
+    require(steps.size() <= capacity_ - queue_.size(), Code::queue_full, "queue capacity");
+    require(steps.size() <= std::numeric_limits<std::uint64_t>::max() - stats_.submitted,
+            Code::out_of_range, "job identity space exhausted");
+    for (const auto& ticket : after) {
+      require(Access::signal(ticket)->owner.lock().get() == this, Code::wrong_context,
+              "foreign dependency");
+    }
+    tickets.reserve(steps.size());
+    budget = dependency_budget_ - stats_.dependencies;
+    for (const auto& step : steps) {
+      const auto& definition = Access::definition(step.command);
+      validate(*definition);
+      require(definition->kind != Kind::retire || steps.size() == 1,
+              Code::invalid_argument, "retirement cannot be replayed");
+      const auto job = stats_.submitted + tickets.size() + 1;
+      auto signal = std::make_shared<Signal>(shared_from_this(), job, stream.id,
+                                             stream.priority, *definition);
+      signal->profile.context = id;
+      Work next(definition, signal, dispatch_count_);
+      if (step.predecessors.empty()) {
+        if (stream.tail) {
+          next.depend(stream.tail, budget);
+        }
+        for (const auto& ticket : after) {
+          next.depend(Access::signal(ticket), budget);
+        }
+      } else {
+        for (auto index : step.predecessors) {
+          require(index < tickets.size(), Code::invalid_argument, "batch is not topological");
+          next.depend(Access::signal(tickets[index]), budget);
+        }
+      }
+      // Internal batch hazards are already ordered by the verified graph.
+      for (const auto& previous : queue_) {
+        next.order_after(previous, budget);
+      }
+      tickets.emplace_back(Access::ticket(std::move(signal)));
+      staged.emplace_back(std::move(next));
+    }
+  }
+
+  void commit(Admission& plan, StreamState& stream) noexcept {
+    auto& staged = plan.work;
+    const auto budget = plan.remaining;
+    // Nothing after the retirement transition may fail before admission.
+    if (staged.front().definition->kind == Kind::retire) {
+      Access::owner(staged.front().uses.front().buffer)->mark_retiring();
+    }
+    stream.tail = staged.back().signal;
+    stats_.submitted += staged.size();
+    queue_.splice(queue_.end(), staged);
+    stats_.dependencies = dependency_budget_ - budget;
+    stats_.peak_dependencies = std::max(stats_.peak_dependencies, stats_.dependencies);
+    stats_.outstanding = queue_.size();
+    stats_.peak_outstanding = std::max(stats_.peak_outstanding, queue_.size());
+  }
+
+  void wake_consumer() {
+    // Pair the notification with the waiter's predicate check. The
+    // producer releases its own scheduler lock before entering here.
+    std::lock_guard<std::mutex> lock(mutex_);
+    changed_.notify_all();
+  }
+
   void validate(const Definition& definition) const {
     require(definition.staging_bytes <= staging_limit_,
             Code::out_of_memory, "command exceeds per-worker staging limit");
@@ -527,19 +631,33 @@ private:
   std::vector<std::shared_ptr<Signal>> trace_;
   std::size_t trace_head_ = 0;
   std::size_t trace_count_ = 0;
+  std::size_t remaining_workers_;
+  bool partitioned_ = false;
 };
+
+void validate_options(const Options& options) {
+  require(options.workers > 0 && options.workers <= 64,
+          Code::invalid_argument, "worker count must be in [1, 64]");
+  require(options.queue_capacity > 0 && options.queue_capacity <= 65536,
+          Code::invalid_argument, "queue capacity must be in [1, 65536]");
+  require(options.dependency_budget > 0 && options.dependency_budget <= 4194304,
+          Code::invalid_argument, "dependency budget must be in [1, 4194304]");
+  require(options.staging_limit > 0, Code::invalid_argument, "zero staging limit");
+  require(options.trace_capacity <= 1048576, Code::invalid_argument, "trace capacity too large");
+  require(options.slab_size > 0 && options.slab_size % Slab::alignment == 0,
+          Code::invalid_argument, "slab size must be a positive multiple of 256");
+  require(options.slab_size <= options.memory_limit, Code::invalid_argument,
+          "slab exceeds pool capacity");
+}
+
+void require_controller() {
+  require(!worker_thread, Code::would_deadlock, "worker cannot join a context");
+}
 
 class ContextState final {
 public:
   explicit ContextState(const Options& options) {
-    require(options.workers > 0 && options.workers <= 64,
-            Code::invalid_argument, "worker count must be in [1, 64]");
-    require(options.queue_capacity > 0 && options.queue_capacity <= 65536,
-            Code::invalid_argument, "queue capacity must be in [1, 65536]");
-    require(options.dependency_budget > 0 && options.dependency_budget <= 4194304,
-            Code::invalid_argument, "dependency budget must be in [1, 4194304]");
-    require(options.staging_limit > 0, Code::invalid_argument, "zero staging limit");
-    require(options.trace_capacity <= 1048576, Code::invalid_argument, "trace capacity too large");
+    validate_options(options);
     scheduler = std::make_shared<Scheduler>(options);
     workers_.reserve(options.workers);
     try {
@@ -578,6 +696,23 @@ private:
   std::mutex close_mutex_;
   std::vector<std::thread> workers_;
 };
+
+std::shared_ptr<Pool> Access::partition(Context& context, std::weak_ptr<Scheduler>& controller) {
+  const auto& scheduler = context.state_->scheduler;
+  scheduler->partition();
+  controller = scheduler;
+  return scheduler->pool;
+}
+
+void Access::halt(const std::weak_ptr<Scheduler>& controller, bool cancel) {
+  if (const auto scheduler = controller.lock()) {
+    scheduler->stop(cancel);
+  }
+}
+
+std::pair<Ticket, Ticket> relay(const Endpoint& source, const Endpoint& destination) {
+  return Scheduler::relay(source, destination);
+}
 
 std::shared_ptr<Pool> capture_pool(const Stream& stream) {
   const auto& state = Access::state(stream);
@@ -791,7 +926,7 @@ Completion Context::synchronize_for(std::chrono::nanoseconds timeout) const {
 }
 
 void Context::close() {
-  detail::require(!detail::worker_thread, Code::would_deadlock, "worker cannot join a context");
+  detail::require_controller();
   state_->stop(false);
 }
 

@@ -10,6 +10,8 @@ SOURCES := command.cpp memory.cpp scheduler.cpp graph.cpp graph_plan.cpp capture
            vmm_space.cpp vmm_mapping.cpp vmm_access.cpp \
            managed.cpp managed_cache.cpp profile.cpp graph_profile.cpp
 OBJECTS := $(patsubst %.cpp,$(OUT)/%.o,$(SOURCES))
+PARTITIONS := resources.cpp placement.cpp fabric.cpp incident.cpp peer.cpp
+OBJECTS += $(patsubst %.cpp,$(OUT)/partition/%.o,$(PARTITIONS))
 CODEC := checksum.cpp lz.cpp deflate.cpp frames.cpp port.cpp decoder.cpp
 OBJECTS += $(patsubst %.cpp,$(OUT)/codec/%.o,$(CODEC))
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -fPIC -I$(SRC)/include
@@ -23,6 +25,10 @@ endif
 all: $(LIB)
 
 $(OUT)/%.o: $(SRC)/src/%.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(OUT)/partition/%.o: $(SRC)/partition/%.cpp Makefile
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 

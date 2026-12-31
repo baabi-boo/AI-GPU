@@ -10,7 +10,8 @@ MAP := $(SRC)/capi/aigpu.map
 SOURCES := registry.cpp context.cpp stream.cpp command.cpp profile.cpp \
            graph.cpp capture.cpp graph_profile.cpp \
            space.cpp vm_command.cpp managed.cpp \
-           tensor.cpp tensor_command.cpp codec.cpp
+           tensor.cpp tensor_command.cpp codec.cpp \
+           partition.cpp inventory.cpp peer.cpp
 OBJECTS := $(patsubst %.cpp,$(OUT)/%.o,$(SOURCES))
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -fPIC -I$(SRC)/include
 LDFLAGS += -pthread -shared -Wl,--version-script=$(MAP),-z,defs,-soname,libaigpu.so

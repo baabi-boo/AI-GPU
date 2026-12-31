@@ -74,11 +74,7 @@ void Allocation::release() noexcept {
 Pool::Pool(const Options& options)
     : limit_(options.memory_limit)
     , normal_slab_(options.slab_size)
-    , cache_limit_(options.cache_limit) {
-  require(normal_slab_ > 0 && normal_slab_ % Slab::alignment == 0,
-          Code::invalid_argument, "slab size must be a positive multiple of 256");
-  require(normal_slab_ <= limit_, Code::invalid_argument, "slab exceeds pool capacity");
-}
+    , cache_limit_(options.cache_limit) {}
 
 void Pool::grow(Allocation& allocation, std::size_t extent) {
   const std::size_t available = limit_ - stats_.reserved_bytes;
@@ -110,6 +106,7 @@ std::shared_ptr<Allocation> Pool::allocate(std::size_t bytes) {
   auto allocation = std::make_shared<Allocation>(shared_from_this(), bytes);
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    require(!sealed_, Code::closed, "partition pool sealed");
     require(last_id_ != std::numeric_limits<std::uint64_t>::max(),
             Code::out_of_range, "allocation identity space exhausted");
     std::size_t best_extent = 0;
@@ -159,6 +156,24 @@ void Pool::release(Allocation& allocation) noexcept {
     stats_.idle_bytes += slab.size;
     trim_locked(cache_limit_);
   }
+}
+
+void Pool::seal() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  sealed_ = true;
+  cache_limit_ = 0;
+  trim_locked(0);
+  stopped_.notify_all();
+}
+
+void Pool::wait_sealed() {
+  std::unique_lock<std::mutex> lock(mutex_);
+  stopped_.wait(lock, [this] { return sealed_; });
+}
+
+bool Pool::sealed() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return sealed_;
 }
 
 PoolStats Pool::stats() const {

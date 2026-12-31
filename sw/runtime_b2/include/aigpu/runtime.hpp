@@ -371,6 +371,7 @@ public:
   void close();
 
 private:
+  friend struct detail::Access;
   std::unique_ptr<detail::ContextState> state_;
 };
 

@@ -10,7 +10,7 @@ NATIVE_DIR := $(B2)/$(OUT)/native
 LIB := $(NATIVE_DIR)/libaigpu.so
 VORTEX_RT_LIB ?= $(ROOT_DIR)/sw/runtime
 PROGRAM := $(OUT)/test_native
-CLIENTS := $(addprefix ../capi/$(OUT)/test_,core concurrency graph memory tensor codec)
+CLIENTS := $(addprefix ../capi/$(OUT)/test_,core concurrency graph memory tensor codec partition)
 SOURCES := main.c dma.c dispatch.c pipeline.c client.c
 OBJECTS := $(patsubst %.c,$(OUT)/%.o,$(SOURCES))
 CFLAGS += -std=c17 -pthread -Wall -Wextra -Wpedantic -Werror -I$(PUBLIC) \

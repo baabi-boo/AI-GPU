@@ -21,7 +21,7 @@ def expect(actual, wanted, description):
 
 def main(public, library, *programs, native=False):
     headers = ["aigpu.h", "aigpu/graph.h", "aigpu/profile.h", "aigpu/memory.h", "aigpu/tensor.h",
-               "aigpu/codec.h"]
+               "aigpu/codec.h", "aigpu/partition.h"]
     if native:
         headers.extend(["aigpu/native.h", "aigpu/native_kernel.h", "aigpu/native_pool.h"])
     names = set()

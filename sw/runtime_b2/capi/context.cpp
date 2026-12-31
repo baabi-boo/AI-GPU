@@ -4,7 +4,7 @@
 using namespace aigpu::b2;
 using namespace aigpu::b2::capi;
 
-namespace {
+namespace aigpu::b2::capi {
 
 Options options_from(const aigpuContextOptions* source) {
   if (!source) {
@@ -23,22 +23,29 @@ Options options_from(const aigpuContextOptions* source) {
   return options;
 }
 
-} // namespace
+aigpuContextOptions context_options(const Options& value) {
+  return {sizeof(aigpuContextOptions), value.workers, value.queue_capacity,
+          value.dependency_budget, value.memory_limit, value.slab_size,
+          value.cache_limit, value.staging_limit, value.trace_capacity};
+}
+
+aigpuPoolStats pool_stats(const PoolStats& value) {
+  return {value.live_buffers, value.live_bytes, value.reserved_bytes,
+          value.idle_bytes, value.peak_live_bytes, value.peak_reserved_bytes,
+          value.slab_allocations, value.slab_evictions, value.reused_buffers};
+}
+
+} // namespace aigpu::b2::capi
 
 aigpuResult aigpuContextOptionsInit(aigpuContextOptions* options) {
   return invoke([&] {
-    const Options defaults;
-    output(options) = {
-        sizeof(aigpuContextOptions), defaults.workers, defaults.queue_capacity,
-        defaults.dependency_budget, defaults.memory_limit, defaults.slab_size,
-        defaults.cache_limit, defaults.staging_limit, defaults.trace_capacity};
+    output(options) = context_options({});
   });
 }
 
 aigpuResult aigpuContextCreateHost(const aigpuContextOptions* options, aigpuContext* context) {
-  return invoke([&] {
-    Output<Context> result(context);
-    result.emplace(options_from(options));
+  return create<SharedContext>(context, [&] {
+    return std::make_shared<Context>(options_from(options));
   });
 }
 
@@ -56,10 +63,7 @@ aigpuResult aigpuContextClose(aigpuContext context) {
 
 aigpuResult aigpuContextPoolStats(aigpuContext context, aigpuPoolStats* stats) {
   return invoke([&] {
-    const auto value = get<Context>(context)->pool_stats();
-    output(stats) = {value.live_buffers, value.live_bytes, value.reserved_bytes,
-                     value.idle_bytes, value.peak_live_bytes, value.peak_reserved_bytes,
-                     value.slab_allocations, value.slab_evictions, value.reused_buffers};
+    output(stats) = pool_stats(get<Context>(context)->pool_stats());
   });
 }
 

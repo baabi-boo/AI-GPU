@@ -4,6 +4,7 @@
 #include "aigpu/runtime.hpp"
 
 #include <atomic>
+#include <condition_variable>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -66,6 +67,9 @@ public:
   std::shared_ptr<Allocation> allocate(std::size_t bytes);
   void release(Allocation& allocation) noexcept;
   PoolStats stats() const;
+  void seal();
+  bool sealed() const;
+  void wait_sealed();
   std::size_t trim(std::size_t keep_bytes);
 
 private:
@@ -75,6 +79,8 @@ private:
   std::size_t limit_;
   std::size_t normal_slab_;
   std::size_t cache_limit_;
+  bool sealed_ = false;
+  std::condition_variable stopped_;
   mutable std::mutex mutex_;
   std::list<Slab> slabs_;
   PoolStats stats_;

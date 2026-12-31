@@ -1494,3 +1494,178 @@ next callback. Consume an incoming span before returning. Drivers must
 validate arithmetic packets even for copies. `finish` stages the result
 and returns the saturation count. Publish only when `drive` returns
 its receipt. A callback exception after reservation aborts the session.
+
+## Logical partition admission and peer transfers
+
+The [C++17 controller](../../sw/runtime_b2/include/aigpu/partition.hpp)
+places groups of host contexts on an explicit inventory. The
+[C17 extension](../../sw/runtime_b2/include/aigpu/partition.h) lives in
+the host and optional native shared libraries. Each slice runs the
+ordinary host scheduler. Admission accounts for logical clusters,
+cache ways, channels, queues and bandwidth. Physical scheduling, GPU
+page tables, register programming, enforcement against untrusted clients,
+PCIe peer DMA and hardware fault reporting remain outside this controller.
+A client that can call the host runtime can create independent contexts
+or fabrics. A tenant ID is an accounting key.
+
+```sh
+make -j1 -C tests/runtime_b2/partition check
+make -j1 -C tests/runtime_b2/partition SANITIZE=address,undefined check
+make -j1 -C tests/runtime_b2/partition SANITIZE=thread check
+make -j1 -C tests/runtime_b2/capi check
+```
+
+The partition tests compare placement feasibility against an independent
+enumerator, run bidirectional data transfers on single-worker contexts,
+and exercise admission rollback, cancellation, retained allocations,
+worker teardown and selective quarantine.
+
+### Inventory and placement
+
+A fabric owns 1 to 64 logical devices and 1 to 4,096 registered tenants.
+A device has a unique board and die pair. Its array index is the ordinal
+used in requests and routes. Bits in its four 64-bit masks name resources
+independently. Each mask must be nonempty. Each channel contributes the
+same number of bytes. A route authorizes staged transfers from one device
+to another. A self-route enables two different slices of the same device
+to communicate. The reverse direction requires a separate route.
+
+Each request specifies positive counts of all four resources, a positive
+bandwidth share, and ordinary context options. The worker count cannot
+exceed the number of queues. The memory limit must fit the requested
+channels. An exact mask pins an entire dimension and must have the
+requested population. Pinning requires a device ordinal. A zero mask
+leaves the dimension free. A tenant's aggregate reservations cover
+contexts, workers, memory, per-worker staging summed over workers, queue
+slots, dependency edges, trace slots and bandwidth units. Zero is a hard
+limit. Use `Budget::unlimited()` to remove limits selectively. These
+reservations exclude user callback allocations, transport buffers,
+native device memory and graph metadata.
+
+`preview` and `provision` use the same deterministic, bounded search.
+A group contains one to 64 requests. The planner first reserves fixed
+bits. It tries requests with fewer feasible devices first, breaking ties
+by larger memory limit and original order. Compact packing prefers fewer
+free clusters, then lower available bandwidth. Spread reverses both
+preferences. Both choose lower ordinals and lower free bits on ties.
+An affinity can constrain all group members to one board or device, or
+require pairwise distinct boards or devices. With `mutual_peers`, every
+pair must have a route in both directions. Placement issues no grants.
+
+The default search budget is 65,536 candidate assignments. The hard
+limit is 1,048,576. Infeasibility returns `out_of_memory`. Hitting the
+search budget returns `out_of_range`. Tenant quota and registration
+failures return `access_denied`. A pinned conflict returns `busy`.
+A proposal reserves nothing. To reject a stale proposal with `busy`,
+repeat the requests and policy with `expected_revision` set to its
+revision. Zero disables this guard. Provision publishes all contexts in
+request order after every worker pool has been created.
+
+```cpp
+#include <aigpu/partition.hpp>
+
+using namespace aigpu::b2::partition;
+
+bool transfer() {
+  Device left{0, 0, {0xf, 0xf, 0x3, 0xf}, 1u << 28, 100};
+  Device right = left;
+  right.die = 1;
+  Fabric fabric({left, right}, {{9, Budget::unlimited()}},
+                {{0, 1, 4, 4096}, {1, 0, 4, 4096}});
+  Request a, b;
+  a.device = 0;
+  b.device = 1;
+  Policy policy;
+  policy.affinity = Affinity::distinct_devices;
+  policy.mutual_peers = true;
+  policy.expected_revision = fabric.preview(9, {a, b}, policy).revision;
+  auto group = fabric.provision(9, {a, b}, policy);
+  auto peer = fabric.connect(group[0], group[1]);
+  auto source = group[0].context();
+  auto destination = group[1].context();
+  auto from = source->stream();
+  auto to = destination->stream();
+  auto input = source->allocate(16);
+  auto output = destination->allocate(16);
+  from.fill(input, 42);
+  auto result = peer.copy(from, input, to, output);
+  return result.consumer.wait().ok()
+      && to.download(output).get() == std::vector<std::uint8_t>(16, 42);
+}
+```
+
+### Ownership, shutdown and recovery
+
+A slice, a shared context reference, a peer permit or an owning C group
+can keep contexts alive. `Slice::context()` gives shared access to the
+same context, including its events, graphs, pools and virtual memory
+spaces. Ordinary streams do not keep admission open. Closing a slice
+invalidates future admission through all existing context and stream
+references. Direct context close also drains the partition. Closing,
+provisioning or quarantining from a scheduler worker reports
+`would_deadlock`.
+
+`close(false)` stops admission and drains. `close(true)` also requests
+cancellation for unclaimed jobs. Already claimed callbacks run to
+completion. Local dependencies stay ordered. Cancellation of a pending
+peer consumer during shutdown detaches its remote edge so an unrelated
+producer cannot hold up local teardown. Retirement always releases the
+allocation, even on a failed dependency. Once the final worker exits its
+dispatch loop, the partition pool seals and releases idle slabs. If
+storage remains, the slice enters `retained` and keeps its full allocation
+and quota. Returning the last live allocation releases the reservation.
+An alias of a retired buffer retains no storage. Explicit slice close
+reports `draining` during shutdown. A directly closed or destroyed
+context may still appear active until its pool seals.
+
+`quarantine(device, masks, reason)` requires a nonempty subset of the
+device resources and a nonzero application-defined reason. It records a
+new incident, stops every intersecting slice with cancellation, and
+drains them outside the inventory lock. A slice hit by several
+incidents keeps the first incident ID. Quarantined bits remain
+unavailable until `recover` succeeds. Overlapping active incidents
+return `busy`. Recovery also returns `busy` until no charged slice
+intersects the incident. Recovery permits new placements and leaves old
+contexts closed. Incident IDs are local to the fabric. Inventory
+snapshots include open incidents and charged slices. They preserve their
+values across recovery. The placement revision can advance on
+provisioning, lifecycle transitions and incident changes. Pool and route
+counters are sampled independently.
+
+### Peer grants and backpressure
+
+A grant names two distinct, active slices in the same fabric and tenant.
+`copy` requires equally sized, nonempty buffers and the correct source
+and destination streams. `fence` submits the same dependency with no
+payload. Optional wait lists name additional local dependencies on
+each endpoint. Ordinary streams still reject foreign tickets.
+
+Admission reserves a shared route packet and its payload bytes. It
+validates both commands, stream tails, local hazards, queue limits,
+per-command staging limits and an additional consumer dependency under
+both scheduler locks. An error admits neither job. The producer snapshots
+the source after its dependencies. The consumer becomes runnable only
+after local and remote completion, leaving its worker free for unrelated
+streams. A producer failure skips publication. The consumer ticket
+preserves the original failure cause and job number. Its diagnostic
+identifies the originating context across multiple transfers. Individual
+ticket cancellation follows ordinary stream rules and waits for
+predecessors. A peer grant can be revoked for new submissions while
+accepted operations drain.
+
+All permits on a directed route share packet and staging budgets. Packet
+exhaustion returns `queue_full`, staging exhaustion `out_of_memory`.
+In-flight and peak counters include reservations during admission. The
+submitted, delivered, discarded and delivered-byte counters include only
+accepted operations and saturate at `UINT64_MAX`. A fence counts as one
+packet with zero bytes. Both jobs must release the packet before its
+credit returns, including when a remote producer outlives a cancelled
+local consumer.
+
+The C API uses `aigpuRetain` and `aigpuRelease` for every handle.
+`aigpuSliceGroupGet` and `aigpuSliceContext` return independent owning
+handles. `aigpuPeerCopy` and `aigpuPeerFence` reserve both ticket handles
+before admission. Release both tickets after use. A successful
+`aigpuFabricQuarantine` returns an incident handle. Read its ID with
+`aigpuIncidentGetInfo` and use that ID with the originating fabric for
+recovery. Releasing the incident handle never changes placement.
