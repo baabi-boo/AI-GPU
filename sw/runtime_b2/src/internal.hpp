@@ -58,9 +58,10 @@ struct DomainUse {
 struct DynamicUse {
   std::size_t size;
   Mode mode;
+  bool staged = true;
 
   bool operator==(const DynamicUse& other) const noexcept {
-    return size == other.size && mode == other.mode;
+    return size == other.size && mode == other.mode && staged == other.staged;
   }
 };
 

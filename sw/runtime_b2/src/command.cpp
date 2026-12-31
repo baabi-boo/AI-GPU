@@ -105,6 +105,24 @@ const char* name(Kind kind) noexcept {
     return "managed_prefetch";
   case Kind::managed_flush:
     return "managed_flush";
+  case Kind::native_upload:
+    return "native_upload";
+  case Kind::native_download:
+    return "native_download";
+  case Kind::native_copy:
+    return "native_copy";
+  case Kind::native_fill:
+    return "native_fill";
+  case Kind::native_launch:
+    return "native_launch";
+  case Kind::native_batch:
+    return "native_batch";
+  case Kind::native_barrier:
+    return "native_barrier";
+  case Kind::native_client:
+    return "native_client";
+  case Kind::native_pipeline:
+    return "native_pipeline";
   }
   return "unknown";
 }
@@ -166,10 +184,12 @@ Definition::Definition(Kind kind, std::string label, std::vector<Use> uses,
   require(this->uses.size() <= 1024 && this->dynamic.size() <= 1024 - this->uses.size(),
           Code::out_of_range, "too many command arguments");
   require(kind == Kind::retire || static_cast<bool>(this->function), Code::invalid_argument, "missing host function");
-  auto account = [&](std::size_t bytes, Mode mode) {
+  auto account = [&](std::size_t bytes, Mode mode, bool staged = true) {
     require(mode == Mode::read || mode == Mode::write || mode == Mode::read_write,
             Code::invalid_argument, "invalid access mode");
-    staging_bytes = checked_add(staging_bytes, bytes);
+    if (staged) {
+      staging_bytes = checked_add(staging_bytes, bytes);
+    }
     if (mode != Mode::write) {
       read_bytes = checked_add(read_bytes, bytes);
     }
@@ -178,7 +198,7 @@ Definition::Definition(Kind kind, std::string label, std::vector<Use> uses,
     }
   };
   for (const auto& use : this->dynamic) {
-    account(use.size, use.mode);
+    account(use.size, use.mode, use.staged);
   }
   for (std::size_t i = 0; i < this->uses.size(); ++i) {
     const Use& use = this->uses[i];

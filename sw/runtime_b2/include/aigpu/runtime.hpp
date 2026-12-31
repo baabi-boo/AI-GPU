@@ -135,7 +135,16 @@ enum class Kind : std::uint8_t {
   managed_access,
   managed_advise,
   managed_prefetch,
-  managed_flush
+  managed_flush,
+  native_upload,
+  native_download,
+  native_copy,
+  native_fill,
+  native_launch,
+  native_batch,
+  native_barrier,
+  native_client,
+  native_pipeline
 };
 
 const char* name(Kind kind) noexcept;

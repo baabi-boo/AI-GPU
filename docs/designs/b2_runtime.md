@@ -380,3 +380,167 @@ To inspect a live trace with graph branches and a propagated error, run
 tests/runtime_b2/obj/release/test_profile --json > runtime-trace.json
 python3 -m json.tool runtime-trace.json
 ```
+
+## Native Vortex2 queues
+
+The optional [native adapter](../../sw/runtime_b2/include/aigpu/native.hpp)
+links the C++ host library to the existing Vortex2 dispatcher. Device work
+uses the selected backend. The live suite exercises RV64 SimX with the B2
+tile profile. This supplies simulated execution evidence only. Device
+instructions, driver timing, FPGA execution and RTL equivalence require
+separate evidence.
+
+After the RV64 tile configuration above, build the generated headers,
+kernel library and matching runtime. The native test also builds device
+code from the [grouped WMMA library](b2_kernels.md#warp-matrix-products).
+
+```sh
+make -j1 -C hw
+make -j1 -C sw/kernel
+make -j1 -C sw/runtime stub simx
+make -j1 -C tests/runtime_b2/native check-native
+```
+
+For a matching prebuilt simulator and kernel in another configured tree,
+set `SIMX_BUILD` to that build root and use its libraries read-only.
+
+```sh
+make -j1 -C hw
+make -j1 -C tests/runtime_b2/native check-native \
+  VORTEX_RT_LIB="$SIMX_BUILD/sw/runtime" \
+  VORTEX_KN_PATH="$SIMX_BUILD/sw/kernel"
+```
+
+To use the native interface from an application, build
+`make -j1 -C sw/runtime_b2/native` and add both `sw/runtime_b2/include` and
+`sw/runtime/include` from the source tree to the include path. Link, in
+order, `sw/runtime_b2/native/obj/release/libaigpu_native.a`,
+`sw/runtime_b2/obj/release/libaigpu_b2.a` and
+`-L"$SIMX_BUILD/sw/runtime" -lvortex -pthread`. At launch select the
+matching runtime via `LD_LIBRARY_PATH` and set `VORTEX_DRIVER=simx`.
+
+```cpp
+#include <aigpu/native.hpp>
+
+std::vector<std::uint8_t> round_trip() {
+  using namespace aigpu::b2::native;
+  auto device = Device::open("simx");
+  auto producer = device.queue();
+  auto consumer = device.queue();
+  auto storage = device.allocate(128);
+  Region view(storage.slice(3, 100), {6, 4, 2}, {9, 48});
+  std::vector<std::uint8_t> data(view.bytes(), 23);
+  auto done = producer.write(view, data.data(), data.size());
+  return consumer.read(view, {done}).get();
+}
+```
+
+### Ownership and dispatch
+
+The process must open the backend through `Device::open` before any raw
+dispatcher opens. The explicit driver argument must match
+`VORTEX_DRIVER`. The underlying dispatcher caches its first backend.
+Changing the driver in a running process is unsupported, even after a
+failed attempt. There is one live session per process. All queues,
+events, timelines, native buffers, modules and kernel launches retain
+that session. Keep its configuration and process environment fixed.
+
+Native handles are borrowed. Keep the wrapper alive during any raw call
+and retain wrappers for every outstanding use. Do not release borrowed
+handles or signal returned completion events. Raw device work goes
+inside `Queue::exclusive`, which drains previously admitted work on all
+native queues, excludes new submissions and finishes the supplied queue
+on exit. The callback must use that raw queue for its work. Keep host
+pointers valid through completion and finish asynchronous accesses before
+destroying local arrays. Avoid reentering runtime submission or waiting
+for another caller to enter the same device. A host stream can perform
+the same operation with staged host arguments via `Bridge::exclusive`.
+
+The native queue snapshots uploads. Each download owns its host memory.
+Use `Buffer::slice` for offsets. Rectangles use positive byte pitches and
+pack each row densely on the host. Copy requests require equal shape
+and disjoint byte envelopes. Fills must contain whole patterns of at
+most 64 KiB. The queue bounds unfinished commands and the sum of their
+transfer payloads, patterns and parameter bytes. This budget excludes
+allocator metadata, CP ring storage and backend-private staging.
+
+An enqueue returns one event with an immutable device-wide submission
+number. Operations on a queue are FIFO. Use event wait lists for
+cross-queue ordering. The adapter also serializes outstanding launches
+across queues because launch programming and console state are shared.
+Use explicit waits to propagate producer failures. A command failure
+can poison subsequent operations on that queue until `finish()` reports
+the error. Reopen a failed session after a backend fault. Timeline
+signals monotonically raise a separate counter. Host timeline waits
+can time out. Queue dependencies always refer to previously admitted
+events.
+
+`Event::wait()` reports errors by exception. `wait_for` and `wait_all`
+return false if still pending at the host deadline. The latter uses one
+timeout budget for the entire list. `Event::profile()` returns the native
+worker's host timestamps and requires a profiling-enabled queue.
+`Queue::stats()` counts accepted transfer bytes and launches, including
+failed work. The queue reclaims completed staging on its next admission,
+statistics query, drain or destruction. `Device::collect()` reclaims
+completed payloads across queues.
+
+### Modules and host graph integration
+
+`Image` checks the VMA range, initialized payload and optional VXSYMTAB
+footer. Limits default to 256 MiB of file data, 1 GiB of loaded memory
+and 65,536 entries. The loader preserves the conventional single-entry
+`main` alias, checks entry addresses against the image and verifies the
+PC reported by Vortex2 for every kernel. Use trusted programs and a
+little-endian host. Image validation cannot establish the generated
+instruction set, parameter ABI or memory safety of kernel code.
+
+`Params::copy` snapshots a trivially copyable argument block.
+`Params::bind(offset, buffer, mode)` writes an aligned 64-bit device
+address and retains the buffer. Use `retain` for indirect references.
+Declare all reachable buffers. The runtime cannot discover pointers in
+arbitrary bytes or enforce the access mode of a compiled kernel.
+`Launch` validates nonempty dimensions, cluster divisibility and
+co-resident warp and local-memory capacity. `Geometry::cover` rounds
+up the grid. The kernel must check edges. `occupancy` gives resource
+bounds, excluding register pressure, actual scheduling and stalls.
+
+A `Batch` submits up to 32 validated launches using one
+`vx_enqueue_commands` call. A failure may leave a partial device result.
+A `Bridge` lets streams and replayable graphs submit native DMA, batches
+and clients. Bridges on a device share one conservative host ordering
+domain bound to the same context while any such commands are retained.
+Direct queue enqueues require separate caller ordering. Reported bytes
+include declared device bindings, which consume no host staging. Native
+transfer staging has its own queue budget. A failed graph command
+preserves host outputs but cannot roll back writes to device memory.
+
+### Device page pool and scratch planning
+
+The [page pool](../../sw/runtime_b2/include/aigpu/native_pool.hpp) uses
+power-of-two heaps and a binary buddy allocator. Page and heap sizes
+are powers of two. A new heap is at least as large as the rounded request.
+Capacity limits usable heap storage. Each allocation charges the smallest
+power-of-two page count that covers the request. Each heap asks the
+device for up to one extra page minus one byte for alignment. Backend
+allocator rounding can add more. `stats()` separates requested, charged,
+capacity and backing bytes. `heaps()` reports largest contiguous free
+blocks. Fragmentation may prevent an allocation despite spare bytes
+elsewhere. Contents are uninitialized. Views, bound parameters, native
+queue payloads and compiled commands keep their leases live.
+
+A `Pipeline` preflights one batch and plans a single aligned scratch
+arena. Declare one binding per scratch slot per stage. The first use
+must be a full write and every later user must stay within the declared
+size. Lifetimes include both endpoint stages. Size-first and chronological
+packing orders compete on total bytes. A verifier checks alignment,
+bounds and every simultaneously live pair. The runtime binds permanent
+and temporary arguments separately and rejects overlapping permanent
+and scratch storage. `bind` returns a batch retaining its arena.
+`Bridge::pipeline` instead allocates on execution, allowing repeated
+graph launches to reuse the same pooled memory.
+
+The [live checks](../../tests/runtime_b2/native) include concurrent
+submitters, pitched transfers, guard bytes around 3D launch results,
+page fragmentation, scratch lifetime reuse, four-stage affine batches
+and graph replay of resident split-K INT8 projections checked against
+an independent host dot product.
