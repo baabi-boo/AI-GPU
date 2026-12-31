@@ -22,6 +22,11 @@ ELEMENTWISE = (
     FLOAT_UNARY | NUMERIC_UNARY | PREDICATES | COMPARISONS | LOGICAL | BINARY
     | {"logical_not", "where", "cast"}
 )
+KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | {
+    "matmul", "conv2d", "max_pool2d", "avg_pool2d", "layer_norm", "rms_norm",
+    "softmax", "log_softmax", "swiglu", "geglu", "attention", "rope",
+    "quantize", "dequantize", "requantize", "arange", "fill",
+}
 
 
 def _elementwise(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> TensorType:

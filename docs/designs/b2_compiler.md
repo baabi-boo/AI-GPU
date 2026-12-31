@@ -129,3 +129,222 @@ arithmetic operation aborts the run and returns no output mapping.
   `requantize` instead multiplies INT32 by a positive 31-bit integer,
   shifts by zero to 62 places with floor or nearest-even rounding,
   adds a zero point and clamps to the chosen byte range.
+
+## Compile, run, replay and export a bundle
+
+Continue the Python example in a fresh directory to prepare a graph, a
+weight checkpoint and a runtime input checkpoint.
+
+```python
+from pathlib import Path
+from aigpu_cc.frontend import write_checkpoint
+
+Path("projection.json").write_bytes(dumps(graph))
+write_checkpoint("weights", {"proj.weight": inputs[w]})
+write_checkpoint("example", {"a": inputs[a]})
+```
+
+Run these commands in the same directory with the previous environment.
+The compiler and CLI use NumPy. The Python SDK adapters also require
+`$SRC/python` on `PYTHONPATH`.
+
+```sh
+python3 -m aigpu_cc weights weights --digests
+python3 -m aigpu_cc compile projection.json --target reference --weights weights --bind w=proj.weight -o host.bundle
+python3 -m aigpu_cc inspect host.bundle --format plan
+python3 -m aigpu_cc run host.bundle --checkpoint example -o host-run
+python3 -m aigpu_cc verify host.bundle --checkpoint example --run host-run
+python3 -m aigpu_cc export host.bundle --checkpoint example --run host-run -o checked
+python3 -m aigpu_cc weights checked --digests
+```
+
+An explicit `reference` target runs the optimized graph on the CPU.
+The CLI also accepts `--inputs DIR` with one `NAME.bin` per input in
+physical layout. Checkpoints store logical row-major arrays. Repacking
+moves storage words, preserving BF16 payload bits. The example embeds
+the projection weight at compile time. Every other input remains in the
+compiled signature. Specify one `--bind INPUT[=KEY]` per embedded key.
+The CLI embeds up to 48 MiB of new parameter bytes, subject to the graph
+and bundle size limits.
+
+A bundle stores the source graph, exact compiler options, schedule, arena
+plan, program steps, change history and canonical SHA-256. Loading verifies
+the digest, recompiles the graph and requires an exact plan match.
+Supply `--sha256` to pin a known bundle on inspect, run, verify or export.
+Stored hashes provide consistency checks. They cannot identify the author
+of an untrusted report. Bundles and output directories require fresh paths.
+Runtime outputs and the success report are published together in
+`RUN/outputs` after all steps succeed. A failed execution can leave a
+failure marker and diagnostic commands in the run directory.
+
+Verification checks input bytes and types, replays scheduled operations
+and compares every output byte against a fresh evaluation of the original
+graph. It checks each retained DXA panel and response against the stored
+report, reconstructs both 64-byte input rows for every slot, validates
+reported command counts and recomputes split reductions. This is an offline
+consistency check. For full raw model event auditing retain the separate
+device traces. Export repeats verification and publishes only the checked
+outputs, with the bundle and report digests in checkpoint metadata.
+
+## Rewrites and placement
+
+Use `aigpu_cc.program.compile_graph(graph, target="reference")` or pass
+an explicit `Options` object. Graphs are pure SSA programs. The optimizer
+prunes unreachable work, composes shape changes and slices, eliminates
+identical expressions and folds bounded exact constants. Matrix,
+convolution and attention products retain operator provenance. It can
+fold integer operand transposes into a product, then combine single-user
+bias and activation chains without crossing a cast or public result.
+`--no-constant-folding` and `--no-epilogue-fusion` disable these passes.
+The verification graph and optimized graph must both fit the scalar work
+limits.
+
+The scheduler compares source, depth-first and greedy dependency orders.
+`--order` selects one. Each trial allocates an aligned arena with inclusive
+last-use intervals. Inputs and constants are packed before execution.
+Byte-preserving aligned views extend the underlying allocation's lifetime.
+A separate interval sweep checks the final addresses for conflicts.
+`--no-views` requests materialization, `--preserve-inputs` prevents reuse
+of input and constant storage, and `--max-bytes` caps the compiled arena.
+The execution `--arena-limit` also bounds aggregate input bytes. Host
+scratch, interpreter arrays and report storage are additional.
+
+The following command only compiles a DXA program. It requires no model.
+
+```sh
+python3 -m aigpu_cc compile projection.json --target dxa --weights weights --bind w=proj.weight --authorize-host add --authorize-host requantize -o dxa.bundle
+python3 -m aigpu_cc inspect dxa.bundle --format plan
+```
+
+The DXA target is a host driver for the existing P248
+`dxa-int8-gemm` client and its checked, reusable
+`dxa-cold-kpair-sim` build. It requires live signed INT8 matrix or
+grouped convolution products. All products must meet that contract.
+Other live computation, including fused bias and activation, requires
+explicit host permissions. There is no retry on the CPU. Packing,
+layout views, address arithmetic, panel extraction, checked split-K
+reduction and final placement are host operations. Every native tile
+is 4 by 16 by 4 with zero-filled tails. Convolutions collect just the
+current panel from NCHW and OIHW inputs. The tiler searches rectangular
+blocks and minimizes pair count, command count, host bytes and depth
+splits in that order. The default budgets allow 512 useful tiles per
+call, 128 calls and 256 paired model processes per program. Smaller
+`--tiles-per-call` limits can add commands or padding. Use `--max-calls`,
+`--max-pairs` and `--encoding stored|fixed|tail` to set transport policy.
+
+To submit the device bundle, point `CLIENT` and `MODEL` at trusted
+absolute build paths with a matching build receipt. The run directory
+must be outside the model directory. The compiler invokes executable
+code from those paths. Choose trusted builds. The optional `--trace`
+flag retains the raw model streams per command.
+
+```sh
+python3 -m aigpu_cc run dxa.bundle --checkpoint example --client "$CLIENT" --model "$MODEL" --trace -o dxa-run
+python3 -m aigpu_cc verify dxa.bundle --checkpoint example --run dxa-run
+```
+
+The model invocation is conditional on a valid external model build.
+Host tests exercise panel packing, scalar differential checks, receipt
+validation, failure handling and offline replay with controlled transport
+fixtures. These tests establish no successful model execution, SimX
+parity, hardware throughput or completed roadmap wave.
+
+## Checkpoint and SDK adapters
+
+`aigpu_sdk.weights.open_weights` accepts a file, a Hugging Face
+`.index.json` with sibling shard names, or a directory with exactly one
+of `model.safetensors` and `model.safetensors.index.json`. All headers
+are validated at open. Indexed names and the optional total byte count
+must match the actual shards. The store opens ordinary regular files,
+rejects symlink shard names and checks file identity during reads.
+`WeightLimits` bounds the index, headers, tensors, shards, payload and
+individual or combined eager reads. The working set also includes
+temporary arrays and Python objects.
+
+```python
+from aigpu_sdk.weights import open_weights
+from aigpu_sdk.checkpoint import save_weights
+
+with open_weights("weights") as store:
+    print(store.metadata, store.index_metadata, store.keys())
+    print(store.info("proj.weight"), store.shard_metadata("proj.weight"))
+    print(store.array("proj.weight", rows=(0, 2)))
+    receipt = save_weights("repacked", store, names={"w": "proj.weight"})
+receipt.verify()
+```
+
+The store returns owned raw bytes, bounded byte chunks, or independent
+NumPy arrays. BF16 and FP8 E4M3FN widen to FP32 on array access. The
+other supported encodings are F32, F16, I8, U8, I32 and BOOL. Use
+`raw` for exact bytes. Common file metadata and index metadata remain
+separate. `save_weights` takes an open store or a mapping of SDK
+`TensorData` values and writes a new directory. It streams whole
+tensors in sorted key order and rejects a tensor larger than
+`max_shard_bytes`. Resharding defaults to common file metadata.
+
+`aigpu_cc.frontend.WeightBinding` optionally selects first-axis rows,
+pins their raw SHA-256 and applies an axis permutation before converting
+to the argument's physical layout. `plan_bindings` checks the full
+selection before loading payloads. `read_checkpoint` requires the exact
+argument set. FP8 requires an explicit conversion outside TensorIR.
+
+Use `import_sdk` on a validated SDK `CompiledGraph` from
+`aigpu_sdk.compiler`. The returned object retains original external
+names and translates arguments with `feeds`, model weights with `bind`
+and results with `results`. The adapter follows the SDK graph's 2D
+matrix views, explicit normalization and cast boundaries and statically
+growing cache appends. A packed SwiGLU splits gate then up. Rank-three
+attention means batch, sequence, width. Attention variants lower to
+the TensorIR attention calculation. Rotary embedding needs explicit
+cosine and sine operands. Unsupported attributes and ambiguous
+non-square causal attention are rejected. This adapter is scoped to the
+information retained by the SDK graph. It does not interpret arbitrary
+PyTorch programs or guarantee framework operator coverage.
+
+## Shape specialization
+
+A shape template pairs a fully checked witness graph with bounded
+dimensions and optional integer attribute formulas. Every symbol must
+occur directly on an input axis. Repeated occurrences enforce equal
+extents. Derived expressions support checked signed arithmetic,
+positive-divisor floor and ceiling division, modulo, minimum and
+maximum. The remaining canonical attributes stay fixed, including
+normalized reshape extents and slice endpoints. Parameterize these
+explicitly when they must track runtime shapes.
+
+```python
+from aigpu_cc.shapes import Dim, Family, ShapeTemplate
+from aigpu_cc.program import Options
+
+batch = Dim("batch", 1, 4)
+template = ShapeTemplate(graph, {"a": {0: batch}})
+Path("projection.template").write_bytes(template.dumps())
+family = Family(template, Options("reference"), max_entries=4)
+print(family.run(inputs).outputs["y"].array())
+write_checkpoint("full-inputs", inputs)
+```
+
+Matching checks argument names, rank, dtype, layout, fixed dimensions
+and all equality constraints. Specialization reinfers every node and
+can reject individual assignments. `Family` coalesces concurrent
+compilations and evicts the least recently used specialization by count
+and encoded bundle bytes. `require_cached=True` rejects a cold shape.
+
+```sh
+python3 -m aigpu_cc compile projection.template --dim batch=2 --target reference -o two.bundle
+python3 -m aigpu_cc audit-shapes projection.template --target reference
+python3 -m aigpu_cc compile-shapes projection.template --target reference -o family
+python3 -m aigpu_cc verify-shapes family
+python3 -m aigpu_cc select family --checkpoint full-inputs -o selected.bundle
+python3 -m aigpu_cc run selected.bundle --checkpoint full-inputs -o selected-run
+python3 -m unittest discover -s "$SRC/tests/python/sdk" -p 'test_*.py'
+```
+
+Grid enumeration checks the Cartesian product size before allocation.
+The CLI defaults to 256 assignments. An audit reports rejected variants
+and returns status 3 when any fail. Compilation publishes a complete
+archive only if all requested assignments fit. The Python
+`ShapeArchive.build` API also accepts an explicit subset. Selection
+uses checkpoint headers alone, then verifies the chosen bundle against
+the specialized source and exact compilation options. Pin a trusted
+archive digest with `--sha256` for selection or full verification.
