@@ -202,7 +202,42 @@ obj/escape/VEscape__ALL.a: NAME := VEscape
 obj/escape/VEscape__ALL.a: TOP := VX_noc_escape_vc_ctrl
 obj/escape/VEscape__ALL.a: $(NOC_ROUTER)_escape_vc_ctrl.sv
 
-$(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES): Makefile obj/flags
+CROSS_ARCHIVES := obj/router_top/VRouter__ALL.a obj/qos/VQos__ALL.a obj/allocate/VAllocate__ALL.a \
+                  obj/switch/VSwitch__ALL.a obj/fork/VFork__ALL.a obj/crossbar/VCrossbar__ALL.a \
+                  obj/latch/VLatch__ALL.a
+$(CROSS_ARCHIVES): EXTRA_VFLAGS := $(NOC_VFLAGS)
+$(CROSS_ARCHIVES): $(NOC_PACKAGES) $(NOC_HEADERS)
+ROUTER_RTL := $(addprefix $(NOC_ROUTER)_,credit_ctrl.sv escape_vc_ctrl.sv flit_latch.sv \
+              input_vc_buf.sv mcast_fork.sv qos_arbiter.sv route_comp.sv router_telemetry.sv \
+              sw_alloc.sv vc_alloc.sv vc_state.sv xbar.sv router_top.sv)
+
+obj/router_top/VRouter__ALL.a: NAME := VRouter
+obj/router_top/VRouter__ALL.a: TOP := VX_noc_router_top
+obj/router_top/VRouter__ALL.a: PARAMS := $(ROUTER_SITE) -GVC_DEPTH=8
+obj/router_top/VRouter__ALL.a: $(ROUTER_RTL)
+obj/qos/VQos__ALL.a: NAME := VQos
+obj/qos/VQos__ALL.a: TOP := VX_noc_qos_arbiter
+obj/qos/VQos__ALL.a: $(NOC_ROUTER)_qos_arbiter.sv
+obj/allocate/VAllocate__ALL.a: NAME := VAllocate
+obj/allocate/VAllocate__ALL.a: TOP := VX_noc_vc_alloc
+obj/allocate/VAllocate__ALL.a: $(NOC_ROUTER)_vc_alloc.sv
+obj/switch/VSwitch__ALL.a: NAME := VSwitch
+obj/switch/VSwitch__ALL.a: TOP := VX_noc_sw_alloc
+obj/switch/VSwitch__ALL.a: $(NOC_ROUTER)_qos_arbiter.sv $(NOC_ROUTER)_sw_alloc.sv
+obj/fork/VFork__ALL.a: NAME := VFork
+obj/fork/VFork__ALL.a: TOP := VX_noc_mcast_fork
+obj/fork/VFork__ALL.a: PARAMS := $(ROUTER_SITE)
+obj/fork/VFork__ALL.a: $(NOC_ROUTER)_mcast_fork.sv
+obj/crossbar/VCrossbar__ALL.a: NAME := VCrossbar
+obj/crossbar/VCrossbar__ALL.a: TOP := VX_noc_xbar
+obj/crossbar/VCrossbar__ALL.a: PARAMS := -GMESH_X=3
+obj/crossbar/VCrossbar__ALL.a: $(NOC_ROUTER)_xbar.sv
+obj/latch/VLatch__ALL.a: NAME := VLatch
+obj/latch/VLatch__ALL.a: TOP := VX_noc_flit_latch
+obj/latch/VLatch__ALL.a: $(NOC_ROUTER)_flit_latch.sv
+
+B2_ARCHIVES := $(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES) $(CROSS_ARCHIVES)
+$(B2_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --assert -DASSERTIONS $(EXTRA_VFLAGS) --top-module $(TOP) --prefix $(NAME) \
 	  --Mdir $(@D) $(PARAMS) $(filter %.sv,$^)
@@ -292,6 +327,37 @@ run: run-intake
 run-intake: obj/intake_native obj/intake_rtl
 	./obj/intake_native
 	./obj/intake_rtl
+
+ROUTER_MODEL := $(INTAKE_MODEL) obj/common/router/counters.o obj/router/allocation.o \
+                obj/router/arbitration.o obj/router/crossbar.o obj/router/multicast.o \
+                obj/router/router.o obj/router/experiment.o
+CROSS_CHECK := obj/tests/router/decisions.o obj/tests/router/replication.o obj/tests/router/top.o
+CROSS_INCLUDES := $(foreach d,router_top qos allocate switch fork crossbar latch,-isystem obj/$(d))
+
+obj/router_top/verilated.o obj/router_top/verilated_threads.o: obj/router_top/VRouter__ALL.a
+	$(MAKE) -C $(@D) -f VRouter.mk OBJCACHE= $(@F)
+
+$(CROSS_CHECK): obj/tests/router/%.o: $(TEST)/router/%.cpp $(CROSS_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(CROSS_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/router_rtl: $(CROSS_CHECK) $(ROUTER_MODEL) $(CROSS_ARCHIVES) \
+                obj/router_top/verilated.o obj/router_top/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/router_native: obj/tests/router/native.o $(ROUTER_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/router_replay: obj/router/replay.o obj/common/records.o $(ROUTER_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+.PHONY: run-router
+all: obj/router_native obj/router_rtl obj/router_replay
+run: run-router
+run-router: obj/router_native obj/router_rtl obj/router_replay
+	./obj/router_native
+	./obj/router_rtl
+	python3 $(TEST)/router/replay.py ./obj/router_replay
 
 clean:
 	rm -rf obj
