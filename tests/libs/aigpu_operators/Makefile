@@ -24,7 +24,7 @@ QKV_TEST := $(TEST_ROOT)/aigpu_qkv
 LM := $(DNN)/lm
 LM_TEST := $(TEST_ROOT)/aigpu_lm
 BATCH := $(DNN)/batch
-DNN_BATCH := ffn
+DNN_BATCH := ffn ssm
 BATCH_LIBS := $(addprefix $(DNN)/,$(DNN_BATCH))
 BATCH_HOST := $(addsuffix -host,$(DNN_BATCH))
 BATCH_C := $(addsuffix -c,$(DNN_BATCH))
@@ -86,7 +86,7 @@ NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE -DAIGPU_FLASH_ENABLE_OPERATORS \
                 -DAIGPU_FLASH_ENABLE_CE -DAIGPU_FLASH_ENABLE_ATTENTION -DAIGPU_FLASH_ENABLE_OPTIM \
                 -DAIGPU_FLASH_ENABLE_DELAYED -DAIGPU_FLASH_ENABLE_PACKED -DAIGPU_FLASH_ENABLE_EMBEDDING \
-                -DAIGPU_FLASH_ENABLE_QKV -DAIGPU_FLASH_ENABLE_LM -DAIGPU_FLASH_ENABLE_FFN
+                -DAIGPU_FLASH_ENABLE_QKV -DAIGPU_FLASH_ENABLE_LM -DAIGPU_FLASH_ENABLE_FFN -DAIGPU_FLASH_ENABLE_SSM
 
 .PHONY: operators-host objectives-host attention-host optimizer-host delayed-host packed-host
 .PHONY: embedding-host qkv-host lm-host $(BATCH_HOST) native python-simx clean-operators

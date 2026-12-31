@@ -2319,3 +2319,83 @@ succeed. Direct C++ users must also preserve source values and masks
 during replay and use the pass order in
 [runner.hpp](../../sw/libs/aigpu_dnn/ffn/runner.hpp).
 These are functional kernels for the specified simulator profile.
+
+## Selective state-space scan
+
+[The SSM interface](../../sw/libs/aigpu_dnn/ssm/native.h) evaluates
+diagonal continuous-time state transitions with input-dependent
+coefficients, independent output gates and optional derivatives.
+The C17 operations use the same explicit host or native session
+choice as the feed-forward branch. Run the numerical checks from
+a configured build as follows.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators ssm-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_ssm/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### State and sharing
+
+Each of B sequences has T steps and D input channels, split evenly
+among H contiguous heads. Each channel maintains N states. Each head
+has its own duration at each step. A rate can be shared over a head
+or given per head and state. B and C coefficients can each be fixed
+per channel and state or vary with the sequence, step, group and
+state. Each of G contiguous groups contains H/G heads.
+
+Choose H=D and G=1 for a per-channel selective scan with one dynamic
+input and output vector per token. For a scalar decay shared across
+a multidimensional head, set H equal to the head count and enable
+`AIGPU_SSM_SCALAR_A`. The optional skip can be per head or per channel.
+
+For each enabled step, add an optional learned head bias to the
+duration input, optionally apply softplus and clamp to any supplied
+positive bounds. The effective duration must be nonnegative. The
+effective rate a must be nonpositive and representable in FP64.
+Use `AIGPU_SSM_LOG_A` when the stored parameter is log(-a). Input
+arrays must be finite everywhere. Rate and duration transformations
+are evaluated at enabled steps only.
+
+For input x and duration dt, each state updates to
+`exp(dt*a) * previous + scale * B * x`. The default scale is dt.
+Exact hold uses the integral of the exponential for a constant drive,
+including its limit at a=0. The
+[transition derivatives](../../sw/libs/aigpu_dnn/ssm/transition.hpp)
+use a local series near zero to avoid subtracting nearly equal terms.
+The output sums C times the updated states, adds any skip contribution
+and applies the optional SiLU gate multiplicatively.
+
+An enabled reset starts a fresh segment. Disabled steps keep the
+current state, ignore resets and return zero. Set FINAL to return the
+terminal FP32 state, ordered by sequence, channel and state. Pass it
+as INITIAL for the next piece. In reverse, the gradient on that initial
+state is the previous piece's FINAL_UPSTREAM. Sum the derivatives of
+shared parameters across pieces. A boundary rounds the FP64 carry
+to FP32, so chunked and unchunked evaluations can differ slightly.
+
+### Differentiation and storage
+
+Each phase selects a group, head or channel as its work unit so that
+a worker owns every contribution to a shared parameter in one
+sequence. The scan collects C, gate and skip derivatives during the
+forward pass. A reverse pass computes derivatives of the initial state,
+input, B, rate and duration parameters when requested. A separate
+reduction combines static parameter contributions across sequences in
+fixed order. There are no concurrent additions to output buffers.
+
+- Forward-only inference retains B × D × N binary64 states. The same
+  state footprint suffices in training unless A, DELTA or BIAS needs
+  a derivative. Those derivatives save T state rows, or
+  `ceil(T / K) + K - 1` rows for checkpoint interval K. A checkpointed
+  reverse pass regenerates interior states of each earlier interval.
+- A reverse pass keeps one additional B × D × N row of adjoints.
+  The static parameter reduction uses a pair of FP64 numbers for each
+  selected parameter element and sequence. A dynamic B or C gradient
+  uses B × G × N such pairs, reused across steps and directions.
+- `aigpu_ssm_requirements` reports workspace, publication storage and
+  combined device payload with the same accounting conventions as
+  the feed-forward API above. A failed operation leaves every public
+  output unchanged. Keep sources stable through the complete scan.

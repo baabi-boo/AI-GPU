@@ -50,6 +50,10 @@
 #include "../aigpu_dnn/ffn/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_SSM
+#include "../aigpu_dnn/ssm/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -769,6 +773,26 @@ extern "C" int32_t aigpu_ffn_host(const aigpu_ffn_shape* shape, const aigpu_ffn_
 extern "C" int32_t aigpu_ffn_run(void* handle, const aigpu_ffn_shape* shape,
                                  const aigpu_ffn_arrays* arrays) {
   return operator_run("feed-forward", handle, shape, arrays, ffn_api::run);
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_SSM
+
+namespace ssm_api = aigpu::dnn::ssm::native;
+
+extern "C" int32_t aigpu_ssm_requirements(const aigpu_ssm_shape* shape, aigpu_ssm_sizes* sizes) {
+  return operator_sizes("selective scan shape", shape, sizes, ssm_api::requirements);
+}
+
+extern "C" int32_t aigpu_ssm_host(const aigpu_ssm_shape* shape, const aigpu_ssm_arrays* arrays,
+                                  uint32_t workers) {
+  return operator_host("host selective scan", shape, arrays, workers, ssm_api::host);
+}
+
+extern "C" int32_t aigpu_ssm_run(void* handle, const aigpu_ssm_shape* shape,
+                                 const aigpu_ssm_arrays* arrays) {
+  return operator_run("selective scan", handle, shape, arrays, ssm_api::run);
 }
 
 #endif
