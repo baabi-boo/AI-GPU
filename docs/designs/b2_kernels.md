@@ -2702,3 +2702,87 @@ is near one. For cancellation along a normalized key, the
 its diagonal from epsilon and the other raw coordinates. The transpose
 uses the same correction. This scalar implementation still has finite
 FP64 range and precision. No device failure triggers a CPU retry.
+
+## Grouped, depthwise and transposed convolution
+
+The [convolution API](../../sw/libs/aigpu_dnn/conv/native.h) accepts
+contiguous FP32 tensors with one to three spatial axes. A call can
+compute any subset of the input, filter, bias, gain and residual
+derivatives together with the result. Build and run the independent
+C, C++ and Python tests from a configured tree.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators conv-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_conv/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### Shape and grouping
+
+Use `aigpu_conv_requirements` before allocating the results. Set rank
+to one, two or three. Use the first rank entries of each
+[window](../../sw/libs/aigpu_dnn/spatial/window.h) field. Set unused
+entries and reserved to zero. For each axis use positive image size
+L, kernel width K, stride S and dilation D. The effective width is
+W = 1 + (K−1)D. The unscaled operation sums the products of filter
+coefficients and input values at coordinates `r*S + k*D - before`,
+where k is a tap in [0,K) and r is an output coordinate.
+
+* Direct cross-correlation has output extent
+  `R = floor((L + before + after - W) / S) + 1`. Output padding
+  must be zero. Filters have shape [O,I/G,\*K].
+* TRANSPOSE takes R input sites and produces
+  `L = (R-1)*S + W + output_padding - before - after` sites.
+  Output padding must be less than S. The filter shape is [I,O/G,\*K].
+  The operation applies the transpose of the sampling map, including
+  all repeated boundary contributions.
+* The boundary rule applies to the L domain. ZERO skips positions
+  outside it. EDGE clamps, CIRCULAR wraps, and REFLECT mirrors without
+  repeating the edge. Both reflection pads must be smaller than L.
+  Every computed spatial extent must fit a positive uint32.
+
+Input and output channels I and O must be multiples of G. Each group
+connects I/G consecutive channels to O/G consecutive channels. Use
+G = I for depthwise convolution. CHANNEL_LAST moves the channel axis
+of input, result, upstream and residual to the end. Filters keep their
+channel axes before the spatial dimensions. The batch is always first.
+
+### Fused operation and execution
+
+The pre-activation is alpha times the grouped sum plus optional
+per-channel bias. Multiply the activation by an optional output
+channel gain and add beta times an optional residual. Supported
+activations are identity, ReLU, SiLU, exact or tanh GELU, sigmoid and
+squared ReLU. Alpha must be nonzero. Beta must be nonzero exactly
+when a residual is present. ENABLED supplies one binary
+byte per batch and output site. Disabled sites contribute zero output
+and zero upstream signal across all channels. All input tensors must
+be finite, even at disabled sites.
+
+Set optional and gradient bits by operand index. Set absent pointers
+to null. Supply upstream exactly with derivatives. Destinations may
+not overlap inputs or one another. Outputs publish together on
+success. Native execution uses the loaded module and propagates any
+device failure. Host execution explicitly chooses the worker count.
+
+The [spatial walker](../../sw/libs/aigpu_dnn/spatial/walk.hpp) computes
+neighbors analytically by default. INDEX requests a map of right
+sites and taps to left sites for each axis. Indexed reverse traversal
+also stores prefix offsets and edge lists by left site. Reverse
+traversal of a nonzero boundary requires this index automatically.
+Its size is proportional to the sum of the per-axis products R × K
+plus reverse row offsets, independent of batch and channel counts.
+LOWER optionally caches every direct sampling patch in row-major
+[batch,channel,site,tap] order for reuse across output channels and
+filter derivatives. LOWER cannot be combined with TRANSPOSE.
+
+The default direct inference path needs no temporary arrays. The
+requirements call reports index and lowered bytes separately within
+the total FP64 workspace, plus FP32 staging and total device payload.
+The forward pass stores pre-activation adjoints for input, weight or
+bias gradients, and activation values for gain gradients. Independent
+workers gather the reverse relation at each input or reduce the terms
+for a filter or channel. The scalar implementation uses compensated
+sums and writes FP32 results. It makes no tensor-core throughput claim.

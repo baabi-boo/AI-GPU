@@ -26,7 +26,7 @@ LM_TEST := $(TEST_ROOT)/aigpu_lm
 WEIGHTS := $(BLAS)/weights
 WEIGHT_IMAGE := $(addprefix $(WEIGHTS)/,image.cpp pack.cpp gptq.cpp)
 BATCH := $(DNN)/batch
-DNN_BRIDGES := delta
+DNN_BRIDGES := delta conv
 DNN_MODULES := causal $(DNN_BRIDGES)
 DNN_COMPILED := ffn ssm causal
 DNN_BATCH := $(DNN_COMPILED) $(DNN_BRIDGES)
@@ -68,6 +68,7 @@ VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.h
              storage.hpp forward.hpp backward.hpp) $(OBJECTIVES)/native.h \
            $(addprefix $(WEIGHTS)/,native.h layout.hpp reader.hpp model.hpp product.hpp projection.hpp) \
            $(BATCH)/layout.hpp $(BATCH)/frame.hpp $(BATCH)/contract.hpp \
+           $(wildcard $(DNN)/spatial/*.hpp) $(DNN)/spatial/window.h \
            $(foreach dir,$(BATCH_LIBS),$(filter-out $(dir)/runner.hpp $(dir)/launch.hpp,$(wildcard $(dir)/*.hpp))) \
            $(addsuffix /native.h,$(BATCH_LIBS)) \
            $(FLASH)/native.h $(FLASH)/attention/native.h $(PACKED)/reduction.hpp
@@ -89,7 +90,7 @@ NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTIO
                $(QKV)/launch.cpp $(LM)/launch.cpp $(foreach op,$(DNN_COMPILED),$(DNN)/$(op)/launch.cpp) \
                $(WEIGHT_IMAGE) $(addprefix $(WEIGHTS)/,cache.cpp launch.cpp exports.cpp) \
                $(foreach op,$(DNN_MODULES),$(DNN)/$(op)/exports.cpp)
-NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
+NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h $(DNN)/spatial/window.h \
                   $(MOE)/training/native.h $(OPERATORS)/native.h $(OBJECTIVES)/native.h \
                   $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h $(PACKED)/native.h \
                   $(WEIGHTS)/native.h $(EMBED)/native.h $(QKV)/native.h $(LM)/native.h $(addsuffix /native.h,$(BATCH_LIBS))
