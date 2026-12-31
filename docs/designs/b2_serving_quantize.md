@@ -223,6 +223,8 @@ coverage, counts, peaks and RMS values.
 
 `a.merge(b)` combines compatible profiles by adding sums and counts
 and keeping elementwise maxima. Repeating a sample counts it again.
+Use [calibration archives](b2_activation_archive.md) to reuse exact
+measurements across processes or save combined profiles.
 Profiles identify the decoded model configuration and exact tensor
 bytes independently of sharding. They also record a digest of execution
 options, including score tiling and NumPy version. Merging requires

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import hashlib
 import json
 from types import MappingProxyType
@@ -38,35 +38,41 @@ def fingerprint(weights):
     return digest.hexdigest()
 
 
-def _freeze(value):
-    """Use an immutable byte owner so callers cannot re-enable writes."""
-    return np.frombuffer(value.astype("<f8", copy=False).tobytes(), dtype="<f8")
-
-
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(frozen=True, slots=True, init=False)
 class Moments:
     rows: int
-    squared: np.ndarray
-    peak: np.ndarray
+    _squared: bytes = field(repr=False)
+    _peak: bytes = field(repr=False)
 
-    def __post_init__(self):
-        object.__setattr__(self, "rows", integer(self.rows, "projection rows"))
-        for field in ("squared", "peak"):
-            value = getattr(self, field)
+    def __init__(self, rows, squared, peak):
+        object.__setattr__(self, "rows", integer(rows, "projection rows"))
+        for name, value in (("squared", squared), ("peak", peak)):
             check(isinstance(value, np.ndarray) and value.ndim == 1 and value.size > 0
                   and value.dtype == np.float64 and np.all(np.isfinite(value)) and np.all(value >= 0),
-                  f"invalid activation {field}")
-            object.__setattr__(self, field, _freeze(value))
+                  f"invalid activation {name}")
+            object.__setattr__(self, "_" + name, value.astype("<f8", copy=False).tobytes())
         check(len(self.squared) == len(self.peak), "mismatched activation channels")
-        check(np.max(self.peak) <= np.finfo(np.float32).max, "impossible FP32 activation")
+        check(np.max(self.peak) <= np.finfo(np.float32).max and
+              np.array_equal(self.peak.astype(np.float32).astype(np.float64), self.peak),
+              "impossible FP32 activation")
         peak2 = self.peak ** 2
         check(np.all(self.squared >= peak2) and
               np.all(self.squared <= peak2 * self.rows * (1. + 1.e-7)),
               "inconsistent activation moments")
 
     @property
+    def squared(self):
+        # A read-only array still permits shape and dtype edits. Give each
+        # reader its own view descriptor over immutable storage.
+        return np.frombuffer(self._squared, dtype="<f8")
+
+    @property
+    def peak(self):
+        return np.frombuffer(self._peak, dtype="<f8")
+
+    @property
     def width(self):
-        return len(self.squared)
+        return len(self._squared) // 8
 
     @property
     def seen(self):
