@@ -3823,3 +3823,62 @@ a dense filter, projection and explicit temporal Jacobian for comparison.
 Native cases include complex input, a learned filter, decibel clipping,
 orthonormal cepstra, second derivatives in time, a rejected negative
 weight and a generated Slaney filter on an odd FFT grid.
+
+## Rational resampling and its transpose
+
+The [resampler](../../sw/libs/aigpu_dnn/resample/native.h) accepts
+batch-major, channel-major real signals and positive integral sample
+rates. The shape query reduces the ratio to `up / down`. For a source
+of length S the output length is the ceiling of `S * up / down`.
+Use first and count to select a contiguous interval on the **global**
+output grid. Every call reads the original source layout. Adjacent
+output slices can therefore be concatenated without a phase restart.
+Input derivatives from separate slices must be summed. Optional active
+lengths shorten the valid prefixes of both input and output. A delay
+of half a sample moves all centers forward by half a source sample.
+
+For output index j the center is `j * down / up + delay`. Integer
+quotient and remainder track its location without accumulating drift.
+Let a be rolloff times the smaller of one and the rate ratio. For a
+source index i, evaluate `x = a * (i - center)`. The tap is a times
+the normalized sinc at x times a Hann, Kaiser or Blackman taper on
+the configured number of lobes. Both tap and derivative are zero at
+and outside the support boundary. The derivative convention there
+matters for a Kaiser taper. The radius in source samples is limited
+to 1,048,576. The implementation separates integer sinc zeros from
+small offsets to preserve sensitivity to fractional shifts.
+
+ZERO, REFLECT, BORDER and CIRCULAR supply the samples outside each
+valid record. RAW applies the filter directly. NORMALIZE divides by
+the sum of all taps. VALID requires ZERO padding and normalizes just
+the in-range taps. A zero denominator rejects a normalized call.
+The pullback covers the input signal, per-record delays, rolloff and
+Kaiser beta. It differentiates the normalization and adds every
+reflected or repeated contribution to its original source position.
+Each channel owns its input transpose. Channel partials are combined
+for delay and the two shared scalar parameters in fixed order.
+
+TABLE builds at most one complete cycle of phases for the chosen crop
+and retains only the requested coefficient derivatives. Without delay
+inputs all records share one table. Omitting TABLE recomputes the taps,
+saving the coefficient workspace. Both modes report their staging,
+transpose and reduction storage before execution. Results publish
+together after data validation and every kernel completes.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators resample-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_resample/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 checks cover constant preservation, tiny delays, exact integer
+phases and failed-call rollback. C++ verifies the integer grid against
+direct rate products and the Kaiser series against Bessel functions.
+Python builds dense matrices and checks parameter derivatives by finite
+differences. Longer host cases reconstruct entire outputs from crops.
+Native cases cover a delayed Kaiser downsample, invalid delay and a
+cropped two-channel Hann upsample with the transpose.
