@@ -466,3 +466,122 @@ layer finite differences with and without an adapter. The RV64 suite
 uses small fixtures, malformed metadata, both warp vector orientations,
 a resident layer and multi-result publication. It establishes simulator
 functionality for those cases only.
+
+## Masked row operations
+
+[Row descriptors](../../sw/libs/aigpu_dnn/rows.hpp) support a different
+segment per sample and a packed bitmap per row. Bit zero selects the
+earliest column of each byte. Clear any unused tail bits. The segment
+intersects the bitmap. Omit both for a full row. Inactive coordinates
+produce zero, including for log probabilities, so pass the mask to the
+consumer too. Input tensors may use either physical orientation. Use
+row-major outputs for the streaming operations. The same chunk alignment,
+report handling and disjoint allocation rules described above apply.
+
+[Reduce](../../sw/libs/aigpu_dnn/reduce.hpp) can retain FP64 moments,
+a compensated sum and absolute sum, extrema and their first indices.
+The scalar output selects sum, mean, either extremum, population or
+sample variance, population standard deviation, L1 or L2 norm, RMS or
+sum of squares. Empty selections return zero with sentinel extrema
+indices. Sample variance requires two values. For parallel reduction
+across a wide row, size scratch via `Partitions::bytes`, submit
+`PartialRows`, then `CombineRows`. The merge checks the absolute
+indices and coverage of each recorded partition. Never reuse a
+partition array until the consumer completes.
+
+### Layer and RMS normalization
+
+[Normalize](../../sw/libs/aigpu_dnn/normalize.hpp) evaluates the
+following equations for each active element.
+
+```text
+U = FP32(alpha × input + beta × residual + pre_bias)
+X = (U − center) / sqrt(variance + epsilon)
+Y = (gain × X + bias) × gate
+```
+
+Layer normalization uses the group mean and population variance. RMS
+uses zero and the mean of the squares. Groups partition a row into
+contiguous slices, with extra columns assigned to the first groups.
+Only selected elements contribute. Supply a positive epsilon, residual
+exactly when beta is nonzero, optional column vectors and an optional
+elementwise gate. A unit-offset gain adds one to the supplied gain.
+Use `pre_norm` to tap the residual stream U. Each output gets its own
+encoding. Statistics are computed before those conversions.
+
+The backward kernels require the same inputs, mask and parameters.
+Keep them and any saved records immutable. State metadata validation
+can detect configuration and order mismatches, but cannot prove that
+the input contents are unchanged. `NormalizeBackward` uses the saved
+records or recomputes the statistics. It can incorporate a derivative
+from a separate consumer of U. The optional `d_sum` is the derivative
+with respect to U including this contribution. Sum it across samples
+to obtain the pre-bias gradient. `NormParameters` requires saved records
+and reduces affine derivatives across samples. `WarpNormalize` targets
+one group per row. It merges partial FP64 moments via warp shuffles
+and distributes complete output chunks among the lanes.
+
+### Distributions and cross entropy
+
+[Softmax](../../sw/libs/aigpu_dnn/softmax.hpp) and
+[CrossEntropy](../../sw/libs/aigpu_dnn/cross_entropy.hpp) share an
+online exponential sum and score transformations.
+
+```text
+raw = input × scale × row_scale + column_bias + bias
+score = cap × tanh(raw / cap)    when cap > 0
+score = raw                      when cap = 0
+```
+
+Both scales must be positive. The backward operations use the original
+scores, with optional saved FP64 distribution parameters for softmax.
+Softmax derivatives include all scaling and the soft-cap derivative.
+A requested bias derivative is an elementwise result. Reduce it over
+samples for a column bias. Rounding and selection are held fixed.
+
+Use a uint32 label array with a configurable ignore value, or a dense
+nonnegative target matrix. Dense masses must have positive row totals
+and be zero outside the selection. They are normalized before label
+smoothing. Smoothing assigns a uniform fraction over active classes.
+Class weights multiply the resulting targets. The per-sample loss is
+the sample weight times the sum of the weighted cross entropy and
+`z_loss × log_partition²`. The gradient is for the sum of losses.
+Ignored samples emit zeros. `ReduceLoss` aggregates the optional
+`LossRecord` array. Its mean divides by the sum of nonignored sample
+weights. Accuracy uses the number of nonignored samples, including
+zero-weight ones, and the primary target is the first maximum mass.
+`LossSummary::merge` combines microbatches. Use `MeanGradient` with the
+same aggregate on each batch to scale the gradients. A zero denominator
+produces zero mean and gradient.
+
+[ScorePlan](../../sw/libs/aigpu_dnn/score_plan.hpp) can select independent
+rows, one warp per row or a three-launch reduction across pieces of each
+row. The automatic policy estimates parallelism from the supplied block,
+lane, column and memory limits. It makes no measured speed prediction.
+The warp option is forward-only. Split backward recomputes statistics
+and requires an absent saved state. Split execution rescales the partial
+exponential sums and weighted upstream terms to a common maximum before
+emitting results. Supply a disjoint workspace of at least `plan.bytes()`
+and a fresh nonzero generation per split call. For other topologies
+supply an absent buffer and generation zero. Worker order affects rounding.
+All three steps must complete successfully. A shard's generation and
+bounds are checked at merge and final application.
+
+Include [runner.hpp](../../sw/libs/aigpu_dnn/runner.hpp) for typed
+`Engine` bindings. [ScoreRunner](../../sw/libs/aigpu_dnn/score_runner.hpp)
+retains device workspace and advances generations across synchronous calls.
+Use the engine's block limit and the tile's actual warp width when planning.
+The host path uses `tensor::run_host` for individual operations and
+`ScorePlan::run_host` for a planned distribution.
+
+```sh
+make -j1 -C tests/libs/aigpu_dnn dnn-host
+make -j1 -C tests/libs/aigpu_dnn all
+make -j1 -C tests/libs/aigpu_dnn run-simx
+```
+
+The host suite includes finite differences for normalization, softmax
+and both label forms, packed tails and negative state checks. The RV64
+suite exercises the reduction, classification, normalization and warp
+entries on small fixtures including a split forward and backward. These
+checks cover execution and numerical agreement on their fixtures.
