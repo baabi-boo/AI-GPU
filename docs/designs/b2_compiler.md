@@ -3269,3 +3269,93 @@ cd "$APP_BUILD"
 python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_routing*.py'
 python3 "$SRC/tests/compiler/test_routing_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Incremental grouped-query attention
+
+`aigpu_cc.kv` lowers a streaming layer to a fixed-shape TensorIR graph.
+The caller supplies projected Q, K and V for each chunk and chooses
+how many tokens to accept from each lane. The same executable handles
+partial prompts, speculative scoring, decode and idle lanes. Each
+invocation returns the contexts of every active query, the next keys and
+values, and the updated occupancy. For example, this step scores five
+tokens across two sequences and commits three.
+
+```python
+from aigpu_cc import Tensor, kv
+
+spec = kv.Spec(batch=2, heads=2, kv_heads=1, width=4, values=3,
+               chunk=3, capacity=4, history=3, rotary=kv.Rotary(4))
+plan = kv.Plan(spec)
+data = {k: Tensor.splat(t, .25) for k, t in spec.features.items()}
+chunk = kv.Chunk(spec, data, active=[3, 2], accept=[1, 2])
+step = plan.step(plan.empty(), chunk)
+result = kv.check(step)
+assert result.state.position == (1, 2)
+assert result.lane(0).shape == (2, 3, 3)
+assert result.lane(0, accepted_only=True).shape == (2, 1, 3)
+assert kv.trace(step, 0, 0, 2).first == 0
+```
+
+The new queries and keys can use full or partial rotary encoding with
+split halves or interleaved pairs. The host computes angles from absolute
+positions in binary64 and supplies the sine and cosine in FP32. The graph
+rotates the new vectors once, appends them to the right-aligned row-major
+history and scores each active row against itself and up to `history`
+preceding tokens. Optional per-head slopes add a relative position bias.
+Padded queries produce zero context. The same vector of gather indices
+selects the chronological suffix of K and V after the accepted prefix.
+An unaccepted token can affect a later proposed query but cannot enter the
+successor cache.
+
+### Prefill, rollback and beam changes
+
+Use `kv.Chunk.pack` to pad independent rank-three feature sets. Pass `None`
+for idle lanes. `kv.Prefill` splits longer rank-four prompts at chunk
+boundaries. `prefill.stream.verify()` checks the packed computation on the
+host and `prefill.assemble(result)` returns contexts with the original
+padded time extent. `prefill.decode(result, shorter_plan)` transfers the
+state to a compatible decode specialization. The new program may change
+the query chunk size, input layout and cache capacity while preserving
+the attention window, precision and positional settings. Transfer and
+`state.rewind` reject requests that would require evicted keys.
+
+A `kv.Stream` takes a plan, the incoming state and a sequence of chunks
+or turns. A turn can fork a beam by repeating a parent lane or start a
+fresh stream using `None` in its parent list. The stream predicts token
+positions, evictions, occupancy and visible score counts before the first
+launch. Admission checks bound tensor volume, graph work and reference
+score computation. Compact host snapshots omit padding. `kv.load` restores
+it and verifies the canonical manifest and reconstructed tensor identities.
+A caller retaining the digest from `kv.save` can pin the expected snapshot.
+
+Use `python3 -m aigpu_cc.kv --help` to inspect the file interface. The
+`graph` and `empty` commands take a geometry file written by `spec.dumps()`.
+`inputs` exports the launch tensors for a checkpoint and a safetensors
+archive containing `query`, `key` and `value`. `check` and `prefill` run
+the interpreter with a separate chronological reference. `trace` gives
+absolute token numbers, row scores, normalized weights and entropy.
+`status`, `fork`, `rewind` and `transfer` operate on host checkpoints.
+
+### Native verification
+
+Compile `plan.graph` with `rv64.compile_native` and a Flash policy. Call
+`stream.run(module, session, directory)` to execute each turn on RV64
+SimX and `stream.replay(module, directory, expected_sha256=result.digest)`
+to recheck the recorded runs. Both require exact agreement with scheduled
+online attention replay, including the cache outputs. An independent
+binary64 attention calculation uses the same rounded rotary coefficients
+and checks the committed history exactly. Only context comparisons against
+that calculation allow numerical tolerances. The default relative and
+absolute tolerances are 1e-5 and 1e-6. The BF16 integration example
+explicitly supplies 0.01 and 0.004.
+
+The host transfers the full explicit state between launches. Beam remapping,
+checkpoint handling and prefix decisions also run on the host. The tests
+cover preprojected inputs and make no claim of persistent device storage,
+end-to-end model inference or hardware speed.
+
+```sh
+cd "$APP_BUILD"
+python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_kv*.py'
+python3 -u "$SRC/tests/compiler/test_kv_simx.py" --runtime "$SIM_BUILD"
+```
