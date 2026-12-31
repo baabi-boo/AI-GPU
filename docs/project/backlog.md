@@ -10,9 +10,10 @@ remain unassigned until an actual owner is identified.
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
-  Compare native optimizer steps and mixed-precision checkpoint
-  restoration against PyTorch. Verify distributed gradient reduction
-  and compiler lowering. Measure host and native work separately.
+  Verify distributed PyTorch gradient reduction and compiler lowering.
+  Exercise adapter training and packed checkpoints on larger models.
+  Extend mock driver coverage to memory mappings and queue lifetimes.
+  Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248
   public demo on a suitable build host.
 

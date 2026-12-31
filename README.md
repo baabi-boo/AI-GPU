@@ -26,11 +26,14 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**262,360 verified production lines** and 385,511 separate verification
-lines at `0eb687768` against the ADR-007 base. Try the
+**269,817 verified production lines** and 388,906 separate verification
+lines at `b285612b7` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
 [trainable transformer layers](docs/designs/b2_torch_layers.md),
+[mixed-precision optimizer](docs/designs/b2_torch_optimizer.md),
+[delayed scaling](docs/designs/b2_torch_precision.md),
+[packed matrix training](docs/designs/b2_torch_packed.md),
 [distributed collectives](docs/designs/b2_distributed.md),
 [local decoder commands](docs/designs/b2_serving_cli.md),
 [paged decoder](docs/designs/b2_serving.md),
@@ -41,6 +44,7 @@ lines at `0eb687768` against the ADR-007 base. Try the
 [tensor compiler and Triton-style kernels](docs/designs/b2_compiler.md),
 [quantization and grouped matrix kernels](docs/designs/b2_kernels.md),
 [host and native runtime](docs/designs/b2_runtime.md),
+[Linux driver and PCI mock](docs/designs/b2_driver.md),
 [SimX profiler](docs/designs/b2_profiler.md) or
 [trace debugger](docs/designs/b2_debugger.md).
 These opt-in components leave Wave 16 in progress. The P246 table

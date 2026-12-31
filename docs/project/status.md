@@ -1,11 +1,14 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `0eb687768`
-has 262,360 verified production lines and 385,511 separate verification
+The [B2 software checkpoint](b2-software-handoff.md) at `b285612b7`
+has 269,817 verified production lines and 388,906 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter
 steps matched the CPU reference using host SGD. Separate optimizer
-tests covered native updates and overflow handling.
+tests covered native updates and overflow handling. Three FP8
+projection updates with scaled gradients matched a PyTorch reference
+on the host and RV64 SimX. The Linux driver compiled offline against
+Debian 6.12 headers. Control operations ran on a mock PCI endpoint.
 Paged and compressed attention and grouped experts ran inside small
 decoders with RV64 SimX. Rank-local collective workers completed 160
 verified simulated launches using host transport. Kernel tuning and

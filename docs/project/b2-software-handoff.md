@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**262,360** production lines and **385,511** separate verification lines
-at `0eb687768`. This is **52.47%** of the 500,000-line minimum.
+**269,817** production lines and **388,906** separate verification lines
+at `b285612b7`. This is **53.96%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `0eb687768` |
+| Sector | Lines at `b285612b7` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
 | Compiler | 28,781 |
-| Kernels | 35,808 |
-| Driver and runtime | 29,233 |
-| Frameworks and tools | 23,937 |
+| Kernels | 38,482 |
+| Driver and runtime | 31,710 |
+| Frameworks and tools | 26,243 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -81,6 +81,12 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `e42c26f2d` | [Runtime partitions](../designs/b2_runtime.md). 4,096 placement comparisons, bidirectional copies, quarantine and recovery passed. Seven C17 clients covered 198 exports. The native build covered 276 exports with eight clients and 24 kernel launches. | Host logical partitions and RV64 SimX native clients |
 | `c39210e02` | [Module training](../designs/b2_torch_layers.md). 11 module tests and a training example passed, including frozen weights and FP32 adapter export under BF16 autocast. | Host and RV64 SimX kernels, host optimizer |
 | `0eb687768` | [Optimizer plans](../designs/b2_kernels.md). 36,541 checks, C17 controls and mixed-group updates with global clipping, state and overflow handling passed. | Host and RV64 SimX |
+| `8e6a126a5` | [Native optimizer bindings](../designs/b2_torch_optimizer.md). 16 tests, the example and a four-step comparison passed. The maximum parameter difference was below 6 × 10⁻⁸. One step skipped an injected infinity. | Host and RV64 SimX |
+| `fb25a0298` | [Delayed quantization](../designs/b2_kernels.md). 1,706,315 calibration and encoding checks, C17 clients and the ctypes codebook and history comparisons passed. | Host and RV64 SimX |
+| `dbd9550df` | [Precision streams](../designs/b2_torch_precision.md). 14 host tests and the example passed. Two NVFP4 steps and an E4M3FN forward with MX E2M3 upstream agreed with host encoding. | Host and RV64 SimX |
+| `a47951da1` | [Linux device control](../designs/b2_driver.md). 35,560 mock checks per release, ASan with UBSan and TSan build, C++ client, 32-bit UAPI checks and offline module link passed. | Linux mock endpoint and Debian 6.12.117 headers |
+| `a99d098ea` | [Packed matrix kernels](../designs/b2_kernels.md). 123,678 planning and reduction checks, C17 clients and independent derivative comparisons passed. | Host and RV64 SimX |
+| `b285612b7` | [Packed training](../designs/b2_torch_packed.md). 16 tests and two examples passed. The three-step FP8 projection updates matched PyTorch exactly, with a separate NVFP4 shared-batch gradient error below 1.5 × 10⁻⁸. | Host and RV64 SimX, PyTorch 2.9.1+cpu |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -128,6 +134,7 @@ make -j1 -C tests/libs/aigpu_flash flash-host
 make -j1 -C tests/libs/aigpu_flash run-simx
 make -j1 -C tests/runtime_b2/capi check
 make -j1 -C tests/runtime_b2/partition check
+make -j1 -C tests/driver/aigpu_drm check
 make -j1 -C tests/runtime_b2/capi_native check-native
 make -j1 -C tests/runtime_b2/codec check check-port
 python3 -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
@@ -174,11 +181,19 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
-  for suite in objectives attention optimizer; do
+  for suite in objectives attention optimizer delayed packed; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
 ```
+
+For the optional PyTorch and Linux checks use the linked design notes
+at the listed revisions. The packed training image SHA-256 was
+`628380a750ef76fba21651eb1749e77ad89518d0f487876e61ad7f2e0624d20e`.
+Its three SGD steps used FP8 weight, input and gradient storage, FP32
+arithmetic and host-backed loss evaluation. Loss decreased from 0.7141
+to 0.2464 on a two-row fixture. The driver link used an empty PCI ID
+table. No module was installed or loaded, and no PCI device was bound.
 
 The integration run built the two applications with `all` and launched
 `quant_device` and `gemm_device` with `VORTEX_DRIVER=simx` and
@@ -391,7 +406,10 @@ stride changes and release of training scratch after failed uploads.
 The latest checks caught a missing readback buffer in the host memory
 estimate, overlap during gradient unscaling, adapter export under
 autocast, tiny changes lost to cancellation in classification metrics
-and missing scales on a packed conversion.
+and missing scales on a packed conversion. Additional regressions
+cover incomplete loss-scale policies, stale operator images after
+source-list changes, overlapping PCIe capabilities and incidental
+attributes on ordinary PyTorch projections.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -410,7 +428,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, connect the optimizer ABI to PyTorch training and checkpoint
-restoration, then compare distributed updates and compiled programs.
+Next, compare distributed updates and compiled PyTorch programs,
+then exercise larger models and extend mock driver memory support.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.
