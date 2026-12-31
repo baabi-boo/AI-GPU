@@ -3613,3 +3613,77 @@ enumerates complete short paths, prunes by collapsed transcript after
 each step and compares reported alignments against all legal paths.
 Native checks cover all three modes, transition scores, optional and
 required matches, and a rejected window-constrained transcript.
+
+## Recurrent neural transducer objective
+
+The [RNN-T ABI](../../sw/libs/aigpu_dnn/rnnt/native.h) evaluates a
+batch of transcripts with independent frame and target lengths. Start
+at frame zero with no targets emitted. A blank consumes one frame.
+An emission consumes the next target at the current frame, so repeated
+targets can occupy the same frame. A path must take a final blank
+after emitting the complete transcript. An empty transcript with zero
+frames has a single empty path. Optional label windows constrain each
+emission time to a half-open interval. Delay downweights late emissions
+by subtracting `delay * time / max(1, frames - 1)` from their log mass.
+This changes the objective after normalization. It leaves blanks alone.
+
+Direct scores have layout `[batch, time, position, class]`, including
+one extra position after the last label. The three direct modes use the
+same score conventions as CTC. LOGITS performs its own log softmax.
+LOG_PROBS takes nonpositive finite log probabilities and differentiates
+their entries independently. PROJECTED uses the same inputs with the
+log-softmax pullback. Supply normalized values in the latter two modes
+when interpreting the resulting path sums as probabilities.
+
+JOINT combines an encoder row for the frame and a prediction row for
+the position, adds optional hidden bias and applies linear, tanh, ReLU
+or SiLU activation. ReLU uses zero slope at zero. A matrix with one
+row per class projects this vector to logits. Both LOGITS and JOINT
+apply scale, optional class bias and optional tanh cap in that order
+before log softmax. The joint mode retains only one hidden vector and
+one score row per sequence for this calculation. Its input and output
+volumes exclude the full four-dimensional vocabulary tensor.
+
+The forward scan extends same-frame prefixes from left to right,
+sending blanks to the next frame. It tracks log mass in compensated
+binary64 pairs. For normalized scores near certainty it also measures
+rejected probability, including the effect of delay, to retain small
+losses. The reverse scan walks frames and positions in descending order
+and computes two conditional edge marginals per cell. Their sum is the
+cell visit probability. A direct LOG_PROBS score gradient is the
+negative marginal on that edge. The log-softmax pullback adds visit
+probability times class probability for each class. The joint mode
+propagates class derivatives through the projection and activation.
+Each sequence owns its frame gradients, prediction gradients and local
+parameter partials. The final pass reduces parameter partials in fixed
+batch order. Sample weights, reduction and upstream scale affect the
+loss or its derivatives, never the reported path marginals.
+
+The requirements query reports lattice, joint and derivative scratch
+separately. Stride one stores every completed prefix row. Larger
+strides retain rows arriving by blank at chunk boundaries and replay
+one chunk at a time during reverse. The two rolling suffix rows are
+independent of the chunk size. A loss or sample-weight-only request
+without posteriors skips reverse and its tape. ZERO_INFINITY maps an
+impossible transcript to zero loss, zero derivatives and zero posterior
+without shrinking the reduction denominator. Invalid active metadata,
+nonfinite input or unrepresentable output fails before publication.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators rnnt-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_rnnt/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 tests cover repeated labels, impossible windows, rare rejection,
+joint activation tails and rollback. C++ checks cover storage bounds,
+legal combinations and scheduling. Python enumerates all nondecreasing
+emission times for short transcripts and independently differentiates
+each joint cell. A longer host case checks probability conservation
+and bitwise equality across replay schedules. The native cases include
+a constrained repeated target with all joint gradients, rejection of a
+blank target and direct projected log probabilities.
