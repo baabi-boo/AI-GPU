@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
 from ..ir import InvalidIR
+from ..norm import Cache as RowCache
 from ..reference import Limits
 from ..simt import Staging
 from ..tile import Traversal
@@ -37,6 +38,7 @@ def _design(args) -> Design:
         ("acc_counts", "acc_registers"), ("a_sources", "a_source"),
         ("b_layouts", "b_layout"),
         ("kv_tiles", "kv_tile"), ("value_counts", "value_registers"), ("head_counts", "query_heads"),
+        ("row_teams", "row_warps"), ("norm_caches", "norm_cache"),
     )
     for axis, option in selections:
         if getattr(args, axis) is not None and getattr(args, option) is not None:
@@ -48,12 +50,15 @@ def _design(args) -> Design:
         seed.block = args.widths[0]
     if args.producer_counts is not None:
         seed.producer_warps = args.producer_counts[0]
+    if args.row_teams is not None:
+        seed.row_warps = args.row_teams[0]
     options = args.make_options(seed)
     orders = None if args.traversals is None else tuple(map(_traversal, args.traversals))
     variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes,
                      orders=orders, staging=args.staging_modes, producers=args.producer_counts,
                      accumulators=args.acc_counts, a_sources=args.a_sources, b_layouts=args.b_layouts,
-                     key_tiles=args.kv_tiles, value_registers=args.value_counts, head_counts=args.head_counts)
+                     key_tiles=args.kv_tiles, value_registers=args.value_counts, head_counts=args.head_counts,
+                     row_warps=args.row_teams, caches=args.norm_caches)
     budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
     accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
     reference = Limits(max_elements=args.reference_elements, max_work=args.reference_work,
@@ -98,6 +103,9 @@ def _axes(parser):
     axes.add_argument("--kv-tiles", nargs="+", type=int, action=_Once, help="attention panel sizes")
     axes.add_argument("--value-counts", nargs="+", type=int, action=_Once, help="value registers per lane")
     axes.add_argument("--head-counts", nargs="+", type=int, action=_Once, help="query heads per CTA")
+    axes.add_argument("--row-teams", nargs="+", type=int, action=_Once, help="warps per normalization row")
+    axes.add_argument("--norm-caches", nargs="+", choices=[c.value for c in RowCache], action=_Once,
+                      help="normalization LMEM cache placements")
     axes.add_argument("--compile-count", type=int, default=Budget().compile_count,
                       help="maximum selected native variants, including cache hits")
     axes.add_argument("--repetitions", type=int, default=Budget().repetitions)
@@ -120,7 +128,7 @@ def _comparison(parser):
 def add_commands(command, source_options, options, build, output):
     for name, help_text in (
         ("prune", "select a bounded cooperative tuning experiment without executing any program"),
-        ("measure", "build, run, verify and rank selected matrix variants on SimX"),
+        ("measure", "build, run, verify and rank selected cooperative variants on SimX"),
         ("verify-measurement", "repeat the comparisons and rank validated SimX evidence"),
     ):
         parser = command(name, _run, help_text)

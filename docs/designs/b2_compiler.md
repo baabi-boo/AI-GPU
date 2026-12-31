@@ -1934,3 +1934,187 @@ cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_flash_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_flash_schedule_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Fused row normalization and activation packing
+
+With `--norm`, the RV64 compiler lowers each live `layer_norm` or
+`rms_norm` to `normalize_apply`. A private operand addition can become
+a residual read inside the same kernel. An exclusive integer quantizer
+or last-axis group quantizer can become the output writer. A shared
+floating result blocks this latter fusion. Explicit `--no-residual-fusion`
+and `--no-quant-fusion` controls leave the respective edges in the graph.
+
+Integer results support signed and unsigned bytes, FP32 broadcast
+scales and optional matching zero points. A fixed group quantizer reads
+external scale bytes. The dynamic form consumes a `block_scale` and
+`block_quantize` pair over the same normalized tensor. It computes and
+stores the packed bytes and group scales together. TensorIR exposes
+the two planes through slices and reshapes with the original names.
+The scale plane starts at the next aligned offset, with zero bytes in
+between. With normal arena aliasing these views need no extra launch.
+FP4 and FP6 tails also clear unused high bits. The ABI supports all
+six scalar group formats described above.
+
+### Choose an arithmetic order
+
+Each team owns a row spanning a suffix of the input shape. The row
+uses one, two, four or eight adjacent warps. Its width in threads must
+divide the CTA width. The final partial tile still participates in all
+barriers. Choose the arithmetic order with `--norm-order`.
+
+* `ordered` sums FP32 samples on worker zero in feature order. The
+  team receives the result by warp shuffle and, for multiple warps,
+  shared memory.
+* `tree` forms lane-strided FP32 partials, then combines lanes using XOR
+  distances 4, 2, 1. The second reduction combines warp partials with
+  distances below the team's warp count in the same descending order.
+* `wide` follows the tree schedule in FP64. Each exchange shuffles both
+  32-bit halves. Normalization and affine arithmetic use FP64, then
+  round through FP32 to the declared element type.
+
+The residual sum rounds through the declared element type before
+computing statistics. LayerNorm computes a mean and a second centered
+sum of squares. RMSNorm uses an uncentered sum of squares. Epsilon is a
+positive FP32 value. Packing observes the normalized value after its
+storage rounding. A reordered reduction can change both codes and
+scales near encoding boundaries. An invalid scale or nonfinite cast
+produces a device failure report and withholds outputs.
+
+A shared cache can hold inputs, normalized values before packing, or both
+in succession. `--norm-cache stream` bypasses the cache. Use `input`,
+`output` or `both` for fixed placement. The planner normally enumerates
+the eligible placements with explicit work, local storage and CTA
+residency constraints. Each warp publishes its reduction in one aligned
+64-bit exchange word. Row caches store pairs of eight consecutive FP32
+features across the eight banks. The emitter holds shuffle results live
+on participating lanes before conditional publication. Linked image
+validation checks butterfly sites and the expected CTA fence count.
+
+### Calibrate one node and export its graph
+
+Run this example in an empty directory. The two input directories are
+complete calibration cases. Both use the same static tensor types.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor
+from aigpu_cc.ir import dumps
+
+b = Builder("pack_rows")
+x = b.input("x", (3, 37))
+r = b.input("r", (37,))
+w = b.input("w", (37,))
+s = b.op("add", x, r)
+h = b.op("rms_norm", s, w, axis=-1)
+scale = b.op("block_scale", h, format="mxfp6_e3m2", name="scale")
+codes = b.op("block_quantize", h, scale, format="mxfp6_e3m2", name="codes")
+graph = b.finish(codes, scale)
+Path("rows.json").write_bytes(dumps(graph))
+rng = np.random.default_rng(91)
+for case in ("first", "next"):
+    Path(case).mkdir()
+    for arg in graph.inputs:
+        data = rng.standard_normal(arg.type.shape)
+        tensor = Tensor.from_array(data, arg.type)
+        Path(case, arg.name+".bin").write_bytes(tensor.data)
+PY
+python3 -m aigpu_cc.rv64 norm fuse rows.json
+python3 -m aigpu_cc.rv64 norm ir rows.json --norm-order wide --row-warps 2
+python3 -m aigpu_cc.rv64 norm route rows.json --feature 9 --row 1
+python3 -m aigpu_cc.rv64 norm counts rows.json
+python3 -m aigpu_cc.rv64 norm study rows.json --inputs first --feature 9 --row 1
+python3 -m aigpu_cc.rv64 norm select rows.json --inputs first \
+  --extra-inputs next --block 32 > selection.json
+selection=$(python3 -c 'import json; print(json.load(open("selection.json"))["selection_sha256"])')
+python3 -m aigpu_cc.rv64 norm select rows.json --inputs first \
+  --extra-inputs next --block 32 --sha256 "$selection" --graph-only > selected.json
+python3 -m aigpu_cc.rv64 norm ir selected.json --block 32 --authored
+```
+
+`norm study` isolates one row and reports lane and warp statistics,
+encoded samples, and differences from a compensated FP64 calculation
+after the residual boundary. `--all-teams` exercises all twelve legal
+arithmetic and team combinations on the host, independently of a CTA
+size. `norm select` instead restricts the choices to those compatible
+with the requested block. Specify `--node NAME` when the plan contains
+multiple normalization launches.
+
+For each compatible mode, selection compares all logical rows to the
+compensated target and records worst-case witnesses, RMS error, changed
+logical codes and changed dynamic scale bytes. FP6 comparisons count a
+single changed element even when two output bytes differ. The default
+limits permit zero changed encodings compared with rounding the target
+through storage and its codec. Use `--code-changes` and `--scale-changes`
+for explicit absolute allowances across the entire corpus. The
+`--max-normalized`, `--rms-normalized`, `--max-reconstructed` and
+`--rms-reconstructed` limits compare floating or decoded values with
+the unrounded target. A nonfinite normalized sample disqualifies its
+mode. Rows with such samples have no codec observations.
+
+Candidates satisfying the local limits enter complete graph checks
+in static cost order. Each confirmation recompiles a typed schedule,
+replays its producers and verifies the calibrated operand bytes.
+All graph outputs must then match the source CPU reference on every
+case. Floating output tolerances use `--rtol` and `--atol`. Integer
+and packed comparisons require exact bytes. A failed candidate does
+not consume another candidate's reserved cases. Limits bound the
+number of examples, aggregate input and operand bytes, isolated row
+width, total rows, scheduled feature evaluations and confirmations.
+These checks are finite sample observations, with no timing guarantee.
+
+The confirmed graph stores the selected arithmetic and leaves any
+other normalization orders explicit. `norm select --graph-only` fails
+without a confirmed candidate. The digest binds the original plan,
+ordered cases, accuracy policy, scores, proposals and checks. Reusing
+`--sha256` recomputes the selection before export. Compile the resulting
+graph at the calibration block width with automatic cache placement.
+Use `--authored` on `norm` diagnostics for graphs already carrying
+their own orders. The source for `verify` on that artifact is the
+exported graph. To compare against pre-fusion numerics use the original
+graph and inputs with `rv64.compare_graph`.
+
+```sh
+python3 -m aigpu_cc.rv64 compile selected.json --block 32 --timeout 240 \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format norm-ir
+python3 -m aigpu_cc.rv64 run module --inputs first --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" --timeout 240 -o run
+python3 -m aigpu_cc.rv64 verify-scheduled module --inputs first --run run
+```
+
+`verify-scheduled` checks a saved transcript against schedule replay.
+Replay includes physical MX and WGMMA products and online attention
+when those backends are active in the Python plan. Other TensorIR
+operations use their CPU definitions. `norm simulate` provides the
+corresponding offline evaluation.
+
+### Inspect storage and tune
+
+`norm item` decodes a completion index. `norm group` locates a
+microscale and its assigned warp. `route` traces one feature to
+individual stored bits, and `destination` maps a stored byte back to
+its writer and contributing features. `local` inverts shared memory
+addresses. `counts` sizes a range analytically before generating any
+trace. `requests` streams JSON lines and `locality` estimates cache
+and bank activity. A full trace checks byte counts against the planner.
+
+Use `prune` and `measure` with `--norm --row-teams 1 2 --norm-caches
+stream input` to compare placement and team choices. The JIT frontend
+supports shared `weight` and `bias` pointers for `tl.layer_norm` and
+`weight` for `tl.rms_norm`. A scalar pointer denotes the consecutive
+normalized suffix. A pointer block can specify a different mapping
+when every program uses the same addresses. Single-program grids may
+also supply a computed block. The regular ownership checker processes
+these reads. Use `tl.quantize`, `tl.dequantize` and `tl.block_pack` for
+integer and group conversion. The JIT tuner takes `backend="norm"` with
+`row_warps`, `norm_order`, `norm_cache`, `residual_fusion` and
+`quant_fusion` controls. Exercise the native kernels, fault handling,
+measured choices and JIT bindings from the application tree.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_norm_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_norm_schedule_simx.py" --runtime "$SIM_BUILD"
+```

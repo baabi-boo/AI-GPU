@@ -31,6 +31,12 @@ class Operand(str, Enum):
     KEY = "key"
     VALUE = "value"
     MASK = "mask"
+    INPUT = "input"
+    RESIDUAL = "residual"
+    WEIGHT = "weight"
+    SCALE = "scale"
+    ZERO = "zero"
+    EXCHANGE = "exchange"
 
 
 class Direction(str, Enum):

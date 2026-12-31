@@ -10,6 +10,7 @@ import math
 import struct
 
 from .. import flash as online
+from .. import norm as rows
 from ..ir import Graph, InvalidIR, Node, TensorType, fingerprint
 from ..ir.codec import encode_json
 from ..ir.types import integer
@@ -64,6 +65,7 @@ class Options:
     mx: WarpPolicy | None = None
     wgmma: GroupPolicy | None = None
     flash: online.Policy | None = None
+    norm: rows.Policy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -104,6 +106,10 @@ class Options:
             if type(self.flash) is not online.Policy:
                 raise InvalidIR("expected a checked online attention policy")
             self.flash.consumers(self.block)
+        if self.norm is not None:
+            if type(self.norm) is not rows.Policy:
+                raise InvalidIR("expected a checked row normalization policy")
+            self.norm.teams(self.block)
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -118,7 +124,8 @@ class Options:
             return data
 
         if type(record) is dict:
-            record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None, "flash": None, **record}
+            record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None,
+                      "flash": None, "norm": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -135,6 +142,8 @@ class Options:
             data["wgmma"] = GroupPolicy.parse(data["wgmma"])
         if data["flash"] is not None:
             data["flash"] = online.Policy.parse(data["flash"])
+        if data["norm"] is not None:
+            data["norm"] = rows.Policy.parse(data["norm"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -149,6 +158,8 @@ class Options:
             del record["wgmma"]
         if self.flash is None:
             del record["flash"]
+        if self.norm is None:
+            del record["norm"]
         return record
 
 
@@ -196,6 +207,7 @@ class Stage:
     mx: ScaledProgram | None = None
     wgmma: GroupProgram | None = None
     flash: online.Program | None = None
+    norm: rows.Program | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -209,7 +221,7 @@ class Stage:
         integer(self.work, "kernel element work", 1, MAX_WORK)
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
-        programs = self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash
+        programs = self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash, self.norm
         if sum(p is not None for p in programs) > 1:
             raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
@@ -218,6 +230,14 @@ class Stage:
             if (self.items != self.block * self.dxa.programs or self.grid > self.dxa.programs
                     or self.local_bytes != self.dxa.local_bytes or self.work != self.dxa.estimated_work):
                 raise InvalidIR("DXA load differs from its launch descriptor")
+        elif self.norm is not None or self.operation.kind == "normalize_apply":
+            if type(self.norm) is not rows.Program:
+                raise InvalidIR("expected a row normalization program")
+            grid = self.norm.grid
+            if (self.operation != grid.problem.operation or self.grid != grid.blocks
+                    or self.block != grid.block or self.items != grid.items
+                    or self.local_bytes != self.norm.storage.local_bytes or self.work != self.norm.cost.work):
+                raise InvalidIR("normalization program differs from its launch descriptor")
         elif self.flash is not None:
             if type(self.flash) is not online.Program:
                 raise InvalidIR("expected a single online attention program")
@@ -298,6 +318,8 @@ class Stage:
             record["wgmma_ir"] = self.wgmma.describe()
         if self.flash is not None:
             record["flash_ir"] = self.flash.describe()
+        if self.norm is not None:
+            record["norm_ir"] = self.norm.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -322,12 +344,21 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         wmma = None
         wgmma = None
         flash = None
+        norm = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
         if dxa is not None:
             items, cost = options.block * dxa.programs, dxa.estimated_work
             grid, local = min(options.max_blocks, dxa.programs), dxa.local_bytes
+        elif node.kind == "normalize_apply":
+            problem = rows.Problem(node, args)
+            norm = rows.lower(problem, options.block, options.norm, max_blocks=options.max_blocks,
+                              max_work=options.max_work-work)
+            items, cost = norm.grid.items, norm.cost.work
+            grid, local = norm.grid.blocks, norm.storage.local_bytes
+            if items > MAX_ARENA:
+                raise CapacityError(f"{node.name}: normalization exceeds the logical item limit")
         elif options.flash is not None and node.kind == "attention":
             problem = online.Problem(node, args)
             flash = online.lower(problem, options.block, options.flash, max_blocks=options.max_blocks,
@@ -368,7 +399,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx, wgmma, flash))
+                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -382,6 +413,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("MX WMMA requires a live scaled product")
     if options.flash and not any(stage.flash for stage in stages):
         raise InvalidIR("online attention requires a live attention operation or fusible score chain")
+    if options.norm and not any(stage.norm for stage in stages):
+        raise InvalidIR("row normalization requires a live layer or RMS normalization")
     return tuple(stages)
 
 
@@ -440,6 +473,8 @@ class Plan:
             backend = "mx" if backend == "scalar" else backend + "+mx"
         if self.options.flash:
             backend = "flash" if backend == "scalar" else backend + "+flash"
+        if any(stage.norm for stage in self.stages):
+            backend = "norm" if backend == "scalar" else backend + "+norm"
         return {
             "target": TARGET,
             "profile": PROFILE,
@@ -468,5 +503,7 @@ def lower(source: Graph, options: Options = Options()) -> Plan:
     optimized = optimize(source, options.optimization)
     if options.flash and options.flash.fusion:
         optimized = online.optimize(optimized)
+    if options.norm:
+        optimized = rows.optimize(optimized, options.norm, options.storage.alignment)
     scheduled = schedule(optimized.graph, options.storage, strategies=options.schedules)
     return Plan(source, options, optimized, scheduled, _launches(scheduled, options))

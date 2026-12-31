@@ -35,6 +35,10 @@ class Limits:
         for spec in (*inputs, node.type):
             if spec.numel > self.max_elements:
                 raise InvalidIR(f"{node.name}: tensor exceeds reference element limit")
+        if node.kind == "normalize_apply":
+            from ..norm import Problem
+            if Problem(node, inputs).source.numel > self.max_elements:
+                raise InvalidIR(f"{node.name}: normalized intermediate exceeds reference element limit")
         work = element_work(node, inputs)
         if work > self.max_work:
             raise InvalidIR(f"{node.name}: exceeds reference work limit")
@@ -60,6 +64,10 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
     kind = node.kind
     opts = node.options
     n = node.type.numel
+    if kind == "normalize_apply":
+        from ..norm import Problem
+        p = Problem(node, inputs)
+        return p.source.numel*(9+2*p.center+p.first_parameter+p.affine+14*p.output.packed)+n
     if kind == "dot_scaled":
         return n * (6 * opts["length"] + 1)
     if kind == "block_scale":
@@ -117,6 +125,9 @@ def _evaluate(node: Node, args: tuple[Tensor, ...]) -> Tensor:
         return pooling(node, args)
     if kind in ("layer_norm", "rms_norm"):
         return normalize(node, args)
+    if kind == "normalize_apply":
+        from ..norm import Problem, execute
+        return execute(Problem(node, tuple(arg.type for arg in args)), args)
     if kind in ("softmax", "log_softmax"):
         result = softmax(wide(args[0].array()), node.options["axis"], log=kind == "log_softmax")
         return Tensor.from_array(result, node.type)

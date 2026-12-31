@@ -223,8 +223,8 @@ class Blocks:
         operation = "log_softmax" if flag(log, "log") else "softmax"
         return self.e.elementwise(operation, block, axis=index + 1)
 
-    def normalize(self, value, axis=-1, *, epsilon=1e-5, rms=False):
+    def normalize(self, value, axis=-1, *, epsilon=1e-5, rms=False, parameters=()):
         block = self.e.as_value(value)
         index = axis_index(axis, block.ndim)
         operation = "rms_norm" if flag(rms, "rms") else "layer_norm"
-        return self.e.elementwise(operation, block, axis=index + 1, epsilon=epsilon)
+        return self.e.value(self.e.operation(operation, block.name, *parameters, axis=index + 1, epsilon=epsilon))

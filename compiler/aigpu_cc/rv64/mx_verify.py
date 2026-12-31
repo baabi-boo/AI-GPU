@@ -8,7 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from .. import flash
+from .. import flash, norm
 from ..ir import Graph, InvalidIR, Tensor
 from ..ir.types import integer
 from ..mx import Receipt, replay
@@ -73,6 +73,30 @@ class AttentionReplay:
 
 
 @dataclass(frozen=True, slots=True)
+class NormalizationReplay:
+    stage: int
+    name: str
+    rows: int
+    width: int
+    algorithm: norm.Algorithm
+    warps: int
+    output: norm.Output
+    result_sha256: str
+    values_sha256: str | None
+    scales_sha256: str | None
+
+    @classmethod
+    def capture(cls, stage: Stage, result: Tensor):
+        p = stage.norm.problem
+        values = scales = None
+        if p.bundle:
+            first, second = p.bundle.split(result)
+            values, scales = first.digest(), second.digest()
+        return cls(stage.ordinal, p.operation.name, p.rows, p.width, p.algorithm, p.warps, p.output,
+                   result.digest(), values, scales)
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduleReplay:
     """A bounded execution of a scheduled graph or its requested input slice."""
 
@@ -81,6 +105,7 @@ class ScheduleReplay:
     ordinary_nodes: int
     plan_sha256: str
     attention: tuple[AttentionReplay, ...] = ()
+    normalization: tuple[NormalizationReplay, ...] = ()
 
     @property
     def issued(self):
@@ -103,6 +128,13 @@ class ScheduleReplay:
         label = "scheduled-tfr-replay" if dense else "scheduled-mx-tfr-replay"
         if self.attention:
             label = "scheduled-attention-tfr-replay" if self.matrices else "scheduled-attention-replay"
+        if self.normalization:
+            names = ["normalization"]
+            if self.attention:
+                names.append("attention")
+            if self.matrices:
+                names.append("tfr")
+            label = "scheduled-"+"-".join(names)+"-replay"
         return {
             "reference": label,
             "plan_sha256": self.plan_sha256,
@@ -113,6 +145,7 @@ class ScheduleReplay:
             **({"wgmma_elements": dense} if dense else {}),
             "stages": [item.describe() for item in self.matrices],
             **({"attention": [item.describe() for item in self.attention]} if self.attention else {}),
+            **({"normalization": [asdict(item) for item in self.normalization]} if self.normalization else {}),
             "output_sha256": {name: value.digest() for name, value in self.outputs.items()},
         }
 
@@ -173,6 +206,8 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
     remaining = {key: len(consumers) for key, consumers in graph.uses.items()}
     matrices = []
     attention = []
+    normalization = []
+    row_stages = {s.operation.name: s for s in plan.stages if s.norm is not None}
     ordinary = 0
     for node in graph.nodes:
         stage = stages.get(node.name)
@@ -184,7 +219,13 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
             if online_limits and node.kind == "attention":
                 raise InvalidIR(f"{node.name}: missing online attention schedule")
             result = evaluate_node(node, tuple(values[name] for name in node.inputs), limits=limits)
-            ordinary += 1
+            if node.kind == "normalize_apply":
+                stage = row_stages.get(node.name)
+                if stage is None or stage.operation != node:
+                    raise InvalidIR(f"{node.name}: inconsistent scheduled normalization")
+                normalization.append(NormalizationReplay.capture(stage, result))
+            else:
+                ordinary += 1
         else:
             if stage.operation != node:
                 raise InvalidIR(f"{node.name}: inconsistent scheduled TFR operation")
@@ -217,7 +258,7 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
             if key not in keep and not remaining[key]:
                 del values[key]
     table = MappingProxyType({name: values[name] for name in graph.outputs})
-    return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest(), tuple(attention))
+    return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest(), tuple(attention), tuple(normalization))
 
 
 def _check(plan: Plan):
@@ -298,6 +339,9 @@ def _compare_schedule(plan: Plan, reference: ScheduleReplay, outputs: Mapping[st
     expected = tuple((s.ordinal, s.operation.name, bool(s.wgmma)) for s in stages)
     if expected != tuple((item.stage, item.name, item.group) for item in reference.matrices):
         raise InvalidIR("TFR replay does not cover the module's matrix stages")
+    normalized = [(s.ordinal, s.operation.name) for s in plan.stages if s.norm is not None]
+    if normalized != [(item.stage, item.name) for item in reference.normalization]:
+        raise InvalidIR("replay does not cover the scheduled normalizations")
     return compare_outputs(plan.graph, reference.outputs, outputs, tolerance)
 
 

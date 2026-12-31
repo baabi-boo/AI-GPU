@@ -9,7 +9,7 @@ import math
 from types import MappingProxyType
 from typing import Mapping
 
-from aigpu_cc import flash, rv64, simt, tile, wgmma
+from aigpu_cc import flash, norm, rv64, simt, tile, wgmma
 from aigpu_cc.ir.codec import encode_json
 from aigpu_cc.ir.types import check_name, integer
 from aigpu_cc.rv64.build import sha256
@@ -77,6 +77,11 @@ class Config:
     query_heads: int | None = None
     value_registers: int | None = None
     attention_fusion: bool | None = None
+    norm_order: str | None = None
+    row_warps: int | None = None
+    norm_cache: str | None = None
+    residual_fusion: bool | None = None
+    quant_fusion: bool | None = None
 
     def __post_init__(self):
         require(isinstance(self.kwargs, Mapping) and len(self.kwargs) <= 128,
@@ -92,7 +97,8 @@ class Config:
         integer(self.group_rows, "row grouping", 1, 256)
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
-        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma", "flash"), "unknown matrix backend")
+        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma", "flash", "norm"),
+                "unknown scheduling backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
             require(self.layout == "auto", "bank layout applies only to shared tiling")
@@ -108,6 +114,14 @@ class Config:
         else:
             controls = self.kv_tile, self.query_heads, self.value_registers, self.attention_fusion
             require(all(v is None for v in controls), "attention controls require the flash backend")
+        if self.backend == "norm":
+            require(self.num_stages == 1 and self.traversal == "row" and self.group_rows == 1,
+                    "row normalization uses one reusable row cache and linear traversal")
+            for choice in self.norm_order, self.norm_cache:
+                require(choice is None or type(choice) is str, "expected a normalization policy string")
+        else:
+            controls = self.norm_order, self.row_warps, self.norm_cache, self.residual_fusion, self.quant_fusion
+            require(all(v is None for v in controls), "row controls require the norm backend")
         if self.backend not in ("wmma", "mx", "wgmma", "flash"):
             require(self.staging == "auto" and self.producers == 0,
                     "operand staging and producer warps require WMMA")
@@ -124,7 +138,7 @@ class Config:
 
     def _options(self, base: rv64.Options) -> rv64.Options:
         traversal = tile.Traversal(self.traversal, self.group_rows)
-        shared = matrix = group = attention = None
+        shared = matrix = group = attention = rows = None
         if self.backend == "shared":
             shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
                                      min_resident=self.min_resident)
@@ -145,10 +159,18 @@ class Config:
                 min_resident=self.min_resident,
                 fusion=True if self.attention_fusion is None else self.attention_fusion,
             )
+        elif self.backend == "norm":
+            rows = norm.Policy(
+                algorithm="ordered" if self.norm_order is None else self.norm_order,
+                warps=1 if self.row_warps is None else self.row_warps,
+                cache=self.norm_cache, min_resident=self.min_resident,
+                residual=True if self.residual_fusion is None else self.residual_fusion,
+                quantization=True if self.quant_fusion is None else self.quant_fusion,
+            )
         schedules = base.schedules if self.schedule == "auto" else (self.schedule,)
         return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
                        tiling=shared, wmma=matrix if self.backend == "wmma" else None,
-                       mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention)
+                       mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention, norm=rows)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")

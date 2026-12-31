@@ -149,6 +149,7 @@ def suite(seed=8712):
     op("rms_norm", x, v)
     op("layer_norm", x, v, v)
     op("layer_norm", x, axis=0)
+    op("normalize_apply", x, v, v, mode="layer_norm", affine=2, algorithm="tree")
     op("softmax", x)
     op("log_softmax", x, axis=0)
     op("swiglu", x, x)

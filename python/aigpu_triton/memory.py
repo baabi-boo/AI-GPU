@@ -10,6 +10,7 @@ normal scheduling and liveness analysis, including reads after stores.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 
@@ -137,6 +138,30 @@ class Memory:
                 base = e.operation("slice", base, starts=(start,), ends=(end,))
             return e.reshape(base, positions.shape)
         return e.operation("gather", base, e.array(positions), axis=0)
+
+    def shared_parameter(self, site: Site, address, shape: tuple[int, ...], name: str):
+        """Read a parameter shared by all programs, omitting the redundant grid dimension.
+
+        A scalar pointer denotes a dense physical interval. A pointer
+        block may specify an arbitrary map but every program must read
+        precisely that map. The ordinary ownership proof still sees
+        all readers before a single logical copy is taken.
+        """
+        if type(address) is Value:
+            require(self.emit.programs == 1,
+                    f"{name} requires a shared pointer on a multi-program grid")
+            require(address.shape == shape, f"{name} requires block shape {shape}")
+            return self.emit.reshape(address.name, shape)
+        require(type(address) is Pointer, f"{name} requires a parameter pointer or single-program block")
+        if not address.shape:
+            self.budget.block(shape)
+            contiguous = self.indices.arange(0, math.prod(shape)).reshape(shape, self.budget)
+            address = address.add(contiguous, self.indices)
+        require(address.shape == shape, f"{name} pointer block must have shape {shape}")
+        offsets = address.offset.data
+        require(bool((offsets == offsets[0]).all()), f"{name} addresses vary across programs")
+        request = self._request(site, "load", address, None)
+        return self.gather(self._flat(address.name), request.access.safe_offsets()[0])
 
     def merge(self, pointer: Pointer, updates: str, targets: np.ndarray, sources: np.ndarray):
         """Apply a one-to-one map of target addresses to indices in a flat update vector."""

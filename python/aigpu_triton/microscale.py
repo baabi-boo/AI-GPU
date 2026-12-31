@@ -29,6 +29,30 @@ class Microscale:
     def __init__(self, emit: Emitter):
         self.emit = emit
 
+    def _affine(self, name, source, scale, zero_point, encoding):
+        """Align the program axis before broadcasting quantization parameters."""
+        e = self.emit
+        factors = e.as_value(scale)
+        require(factors.dtype is DType.FP32, "quantization scale must be FP32")
+        args = [source.name, e.align(factors, source.ndim)]
+        if zero_point is not None:
+            zero = e.as_value(zero_point)
+            require(zero.dtype.integral, "zero point must have integer elements")
+            args.append(e.align(e.cast(zero, encoding), source.ndim))
+        options = {"dtype": encoding.value} if name == "quantize" else {}
+        return e.value(e.operation(name, *args, **options))
+
+    def quantize(self, x, scale, zero_point=None, *, dtype=DType.I8):
+        """Round scaled values to nearest-even and saturate to signed or unsigned bytes."""
+        require(type(dtype) is DType and dtype in (DType.I8, DType.U8),
+                "quantize requires tl.int8 or tl.uint8 storage")
+        return self._affine("quantize", self.emit.as_value(x), scale, zero_point, dtype)
+
+    def dequantize(self, x, scale, zero_point=None):
+        source = self.emit.as_value(x)
+        require(source.dtype in (DType.I8, DType.U8), "dequantize requires signed or unsigned bytes")
+        return self._affine("dequantize", source, scale, zero_point, source.dtype)
+
     def block_scale(self, x, format, axis=-1):
         source = self.emit.as_value(x)
         index = axis_index(axis, source.ndim) + 1

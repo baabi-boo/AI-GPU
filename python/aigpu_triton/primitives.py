@@ -9,6 +9,7 @@ import math
 
 from aigpu_cc import DType
 from aigpu_cc.ir.infer import FLOAT_UNARY, PREDICATES
+from aigpu_cc.ir.types import axis_index
 
 from . import language
 from .attention import Attention
@@ -124,6 +125,7 @@ _STATIC = {
 }
 _MICROSCALE = frozenset({
     "dot_scaled", "block_scale", "block_quantize", "block_dequantize", "block_pack",
+    "quantize", "dequantize",
 })
 _ATTENTION = frozenset({"attention", "attention_mask", "alibi", "rope"})
 INTRINSICS = frozenset({
@@ -180,6 +182,8 @@ class Primitives:
             return partial(self.memory.atomic, site, _ATOMICS[name])
         if name == "atomic_cas":
             return partial(self.atomic_cas, site)
+        if name in ("layer_norm", "rms_norm"):
+            return partial(getattr(self, name), site)
         require(name in self.functions, f"unknown language operation tl.{name}")
         return self.functions[name]
 
@@ -222,11 +226,20 @@ class Primitives:
     def cat(self, first, second, axis=0):
         return self.concat((first, second), axis)
 
-    def layer_norm(self, x, axis=-1, *, epsilon=1e-5):
-        return self.blocks.normalize(x, axis, epsilon=epsilon)
+    def _normalize(self, site, x, axis, epsilon, rms, weight, bias):
+        value = self.emit.as_value(x)
+        index = axis_index(axis, value.ndim)
+        shape = value.shape[index:]
+        require(weight is not None or bias is None, "a normalization bias requires a weight")
+        parameters = tuple(self.memory.shared_parameter(site, pointer, shape, name)
+                           for pointer, name in ((weight, "weight"), (bias, "bias")) if pointer is not None)
+        return self.blocks.normalize(value, axis, epsilon=epsilon, rms=rms, parameters=parameters)
 
-    def rms_norm(self, x, axis=-1, *, epsilon=1e-5):
-        return self.blocks.normalize(x, axis, epsilon=epsilon, rms=True)
+    def layer_norm(self, site, x, axis=-1, *, epsilon=1e-5, weight=None, bias=None):
+        return self._normalize(site, x, axis, epsilon, False, weight, bias)
+
+    def rms_norm(self, site, x, axis=-1, *, epsilon=1e-5, weight=None):
+        return self._normalize(site, x, axis, epsilon, True, weight, None)
 
     def log_softmax(self, x, axis=-1):
         return self.blocks.softmax(x, axis, log=True)

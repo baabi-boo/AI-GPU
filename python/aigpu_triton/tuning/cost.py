@@ -96,6 +96,20 @@ class StageCost:
             synchronize = 8*estimates.fences*warps
             slots = attention.grid.tiles*attention.grid.shape.consumers
             imbalance = _up(compute*(slots-attention.grid.active_rows), attention.grid.active_rows)
+        elif stage.norm:
+            execution = "norm"
+            estimates = stage.norm.cost
+            traffic = estimates.traffic
+            input_bytes = traffic.global_bytes-traffic.result
+            compute = _up(estimates.work, LANES)
+            if stage.norm.problem.algorithm.value == "ordered":
+                source = stage.norm.problem.source
+                compute += source.numel*(1+stage.norm.problem.center)
+            memory = 6*_up(input_bytes, 32)+4*_up(output_bytes, 32)
+            memory += 2*_up(traffic.local_bytes, 4*LANES)
+            synchronize = 8*estimates.barriers*warps
+            productive = stage.items-estimates.wasted_workers
+            imbalance = _up(compute*estimates.wasted_workers, productive)
         elif stage.mx:
             execution = "mx"
             estimates = stage.mx.cost

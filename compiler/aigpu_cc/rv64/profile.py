@@ -72,6 +72,13 @@ class Profile:
                     "predicted_warp_shuffles": stage.flash.cost.shuffles,
                     "balance": flash_balance(stage.flash).describe(),
                 }
+            if stage.norm is not None:
+                records[-1]["static_normalization"] = {
+                    "butterfly_sites": [{"pc": pc, "word": word} for pc, word in stats.butterfly_sites],
+                    "predicted_lane_shuffles": stage.norm.cost.lane_shuffles,
+                    "predicted_barriers": stage.norm.cost.barriers,
+                    "predicted_traffic": stage.norm.cost.traffic.describe(),
+                }
             if stage.dxa is not None:
                 records[-1]["static_dxa"] = [
                     {"pc": pc, "word": word} for pc, word in stats.dxa_sites

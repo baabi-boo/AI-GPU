@@ -10,6 +10,7 @@ from typing import Iterable
 from ..ir import Graph, InvalidIR, fingerprint
 from ..ir.codec import encode_json
 from ..ir.types import integer
+from ..norm import Cache as RowCache
 from ..passes import CapacityError
 from ..reference import Limits
 from ..simt import Staging
@@ -27,10 +28,10 @@ MAX_COMPILE = 16
 
 
 def _backend(variant: Options) -> str:
-    selected = tuple(name for name in ("tiling", "wmma", "mx", "wgmma", "flash")
+    selected = tuple(name for name in ("tiling", "wmma", "mx", "wgmma", "flash", "norm")
                      if getattr(variant, name) is not None)
     if len(selected) != 1:
-        raise InvalidIR("a tuning design must use one matrix backend")
+        raise InvalidIR("a tuning design must use one matrix backend or one cooperative row backend")
     return selected[0]
 
 
@@ -68,7 +69,7 @@ class Design:
         if type(self.tolerance) is not Tolerance or type(self.reference) is not Limits:
             raise InvalidIR("invalid tuning comparison contract")
         if (type(self.variants) is not tuple or not 1 <= len(self.variants) <= MAX_VARIANTS
-                or any(type(v) is not Options or not (v.tiling or v.wmma or v.mx or v.wgmma or v.flash)
+                or any(type(v) is not Options or not (v.tiling or v.wmma or v.mx or v.wgmma or v.flash or v.norm)
                        for v in self.variants)):
             raise InvalidIR(f"expected one to {MAX_VARIANTS} cooperative variants")
         if len(set(self.variants)) != len(self.variants):
@@ -77,10 +78,14 @@ class Design:
         selected = _backend(first)
         for variant in self.variants[1:]:
             if _backend(variant) != selected:
-                raise InvalidIR("a tuning design must use one matrix backend")
+                raise InvalidIR("a tuning design must use one matrix backend or one cooperative row backend")
             common = replace(variant, block=first.block, max_blocks=first.max_blocks,
                              tiling=first.tiling, wmma=first.wmma, mx=first.mx, wgmma=first.wgmma,
-                             flash=first.flash)
+                             flash=first.flash, norm=first.norm)
+            if first.norm and (variant.norm.algorithm != first.norm.algorithm
+                               or variant.norm.residual != first.norm.residual
+                               or variant.norm.quantization != first.norm.quantization):
+                raise InvalidIR("normalization schedules must share arithmetic and fusion choices")
             if first.flash and first.flash.fusion != variant.flash.fusion:
                 raise InvalidIR("all attention schedules must share a fusion policy")
             if common != first:
@@ -122,9 +127,11 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
           b_layouts: tuple[Source, ...] | None = None,
           key_tiles: tuple[int, ...] | None = None,
           value_registers: tuple[int, ...] | None = None,
-          head_counts: tuple[int, ...] | None = None) -> tuple[Options, ...]:
+          head_counts: tuple[int, ...] | None = None,
+          row_warps: tuple[int, ...] | None = None,
+          caches: tuple[RowCache, ...] | None = None) -> tuple[Options, ...]:
     """Cartesian grid of explicit choices. Unspecified axes use the supplied base policy."""
-    if type(base) is not Options or not (base.tiling or base.wmma or base.mx or base.wgmma or base.flash):
+    if type(base) is not Options or not (base.tiling or base.wmma or base.mx or base.wgmma or base.flash or base.norm):
         raise InvalidIR("a tuning sweep requires a cooperative base policy")
     backend = _backend(base)
     matrix = base.wmma or base.mx
@@ -139,6 +146,20 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
     if group is None and any(v is not None for v in (accumulators, a_sources, b_layouts)):
         raise InvalidIR("accumulator or descriptor sweep requires a WGMMA policy")
     policy = getattr(base, backend)
+    if base.norm:
+        if slots is not None or orders is not None:
+            raise InvalidIR("normalization uses neither a ring nor matrix traversal")
+        axes = (_axis(widths, base.block, "width"), _axis(grids, base.max_blocks, "grid size"),
+                _axis(row_warps, base.norm.warps, "warps per row"), _axis(caches, base.norm.cache, "row cache"))
+        size = 1
+        for axis in axes:
+            size *= len(axis)
+        if size > MAX_VARIANTS:
+            raise InvalidIR(f"tuning grid of size {size} exceeds limit {MAX_VARIANTS}")
+        return tuple(replace(base, block=w, max_blocks=b, norm=replace(policy, warps=r, cache=c))
+                     for w, b, r, c in product(*axes))
+    if row_warps is not None or caches is not None:
+        raise InvalidIR("warps per row and row caching require a normalization policy")
     choices = (
         _axis(widths, base.block, "width"),
         _axis(grids, base.max_blocks, "grid size"),
@@ -195,13 +216,15 @@ class Prediction:
         scaled = [s.mx for s in plan.stages if s.mx is not None]
         groups = [s.wgmma for s in plan.stages if s.wgmma is not None]
         online = [s.flash for s in plan.stages if s.flash is not None]
-        if not tiles and not matrices and not scaled and not groups and not online:
+        normalized = [s.norm for s in plan.stages if s.norm is not None]
+        if not tiles and not matrices and not scaled and not groups and not online and not normalized:
             raise InvalidIR("launch has no cooperative stages")
         score = sum(t.candidate.cost.score for t in tiles)
         score += sum(m.selection.best.estimate.score for m in matrices)
         score += sum(m.cost.score for m in scaled)
         score += sum(m.cost.score for m in groups)
         score += sum(m.candidate.priority[0] for m in online)
+        score += sum(n.cost.estimate for n in normalized)
         # The front-end and memory passes are invariant across a design. Identical
         # emitted code and launch arrays need only be measured once.
         key = {
@@ -219,7 +242,7 @@ class Prediction:
             work=plan.work,
             score=score,
             kernels=len(plan.stages),
-            products=len(tiles) + len(matrices) + len(scaled) + len(groups) + len(online),
+            products=len(tiles) + len(matrices) + len(scaled) + len(groups) + len(online) + len(normalized),
         )
 
 

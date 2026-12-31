@@ -26,7 +26,7 @@ PACKED = frozenset({"dot_scaled", "block_scale", "block_quantize", "block_dequan
 KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | PACKED | {
     "matmul", "conv2d", "max_pool2d", "avg_pool2d", "layer_norm", "rms_norm",
     "softmax", "log_softmax", "swiglu", "geglu", "attention", "rope",
-    "quantize", "dequantize", "requantize", "arange", "fill",
+    "quantize", "dequantize", "requantize", "arange", "fill", "normalize_apply",
 }
 
 
@@ -102,6 +102,9 @@ def _infer(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> Tens
         return pooling(kind, inputs, attrs)
     if kind in ("layer_norm", "rms_norm"):
         return normalization(kind, inputs, attrs)
+    if kind == "normalize_apply":
+        from ..norm.signature import infer as infer_normalize
+        return infer_normalize(inputs, attrs)
     if kind in ("softmax", "log_softmax"):
         check_arity(inputs, 1)
         require_fp(inputs[0])

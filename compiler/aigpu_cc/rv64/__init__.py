@@ -6,10 +6,13 @@ from .build import Environment
 from .cache import Cache, CacheMiss, Compilation, Family
 from .compare import Comparison, Mismatch, Tolerance, compare_graph, compare_tensor
 from .flash_verify import VerifiedFlash, compare_flash, flash_operands, replay_flash, verify_flash_run
+from .flash_verify import VerifiedSchedule, replay_scheduled, verify_scheduled_run
+from .mx_verify import NormalizationReplay
 from .metrics import Fault, Metrics, Progress
 from .mx_verify import MatrixReplay, ScheduleReplay, VerifiedMX, compare_mx, mx_operands, replay_mx, verify_mx_run
 from .mx_verify import VerifiedTFR, compare_tfr, replay_tfr, tfr_operands, verify_tfr_run
 from .plan import Mode, Options, Plan, Stage, lower
+from .norm_select import Selection, SelectionPolicy, select_norm, verify_selection
 from .process import InvocationError
 from .profile import Profile
 from .result import Result, Verified, read_run, verify_run
@@ -26,4 +29,6 @@ __all__ = (
     "MatrixReplay", "ScheduleReplay", "VerifiedMX", "compare_mx", "mx_operands", "replay_mx", "verify_mx_run",
     "VerifiedTFR", "compare_tfr", "replay_tfr", "tfr_operands", "verify_tfr_run",
     "VerifiedFlash", "compare_flash", "flash_operands", "replay_flash", "verify_flash_run",
+    "NormalizationReplay", "VerifiedSchedule", "replay_scheduled", "verify_scheduled_run",
+    "Selection", "SelectionPolicy", "select_norm", "verify_selection",
 )

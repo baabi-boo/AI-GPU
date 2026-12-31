@@ -89,6 +89,13 @@ class Module:
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
             if stage.flash is not None:
                 inventory.check_attention()
+            if stage.norm is not None:
+                wide = stage.norm.problem.algorithm.value == "wide"
+                schedule = stage.norm.candidate.events
+                barriers = sum(event.phase.value == "sync" for event in schedule)
+                inventory.check_collectives("normalization", 6 if wide else 3, barriers)
+                if dict(inventory.mix).get("barrier", 0) != barriers:
+                    raise InvalidIR(f"{stage.symbol}: a normalization CTA fence was duplicated")
         object.__setattr__(self, "image", image)
         object.__setattr__(self, "inventories", inventories)
         content = {

@@ -91,11 +91,14 @@ class Inventory:
 
     def check_attention(self):
         """One reduction needs three exchanges for a complete eight-lane warp."""
-        if len(self.butterfly_sites) < 3:
-            raise InvalidIR(f"{self.name}: missing online attention shuffle reduction")
+        self.check_collectives("online attention", 3, 2)
+
+    def check_collectives(self, operator: str, shuffles: int, barriers: int):
+        if len(self.butterfly_sites) < shuffles:
+            raise InvalidIR(f"{self.name}: missing {operator} shuffle reduction")
         mix = dict(self.mix)
-        if mix.get("butterfly", 0) != len(self.butterfly_sites) or mix.get("barrier", 0) < 2:
-            raise InvalidIR(f"{self.name}: inconsistent online attention collectives")
+        if mix.get("butterfly", 0) != len(self.butterfly_sites) or mix.get("barrier", 0) < barriers:
+            raise InvalidIR(f"{self.name}: inconsistent {operator} collectives")
         for pc, word in self.butterfly_sites:
             if category(word) != "butterfly":
                 raise InvalidIR(f"{self.name} at {pc:#x}: unexpected shuffle encoding")

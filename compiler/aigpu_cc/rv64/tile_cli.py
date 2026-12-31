@@ -12,6 +12,7 @@ from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
 from ..flash import Policy as FlashPolicy
 from ..ir import InvalidIR
 from ..ir.codec import encode_json
+from ..norm import Algorithm, Cache as RowCache, Policy as RowPolicy
 from ..reference import evaluate, evaluate_node
 from ..simt import Rectangle, Staging, WarpPolicy
 from ..tile import Order, Policy, Shape, TilePolicy, Traversal
@@ -25,7 +26,15 @@ from .plan import Plan, Stage, lower
 
 
 def add_policy(parser):
-    group = parser.add_argument_group("cooperative matrix products")
+    group = parser.add_argument_group("cooperative kernels")
+    group.add_argument("--norm", action="store_true", help="schedule fused row normalization")
+    group.add_argument("--row-warps", type=int, action=_Once, help="warps per normalization row")
+    group.add_argument("--norm-order", choices=[a.value for a in Algorithm], action=_Once,
+                       help="accumulation order and precision")
+    group.add_argument("--norm-cache", choices=[c.value for c in RowCache], action=_Once,
+                       help="inputs or normalized outputs retained in LMEM")
+    group.add_argument("--no-residual-fusion", action="store_true", help="keep adds before normalization")
+    group.add_argument("--no-quant-fusion", action="store_true", help="keep separate output quantizers")
     group.add_argument("--shared", action="store_true", help="lower live products to cooperative CTA loops")
     group.add_argument("--wmma", action="store_true", help="use dense eight-lane Vortex WMMA")
     group.add_argument("--wgmma", action="store_true", help="use Vortex WGMMA and local descriptors")
@@ -60,8 +69,12 @@ def add_policy(parser):
 
 
 def policy_options(args) -> dict:
-    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash)) > 1:
-        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma or --flash")
+    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm)) > 1:
+        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash or --norm")
+    normalization = {"algorithm": args.norm_order, "cache": args.norm_cache, "warps": args.row_warps}
+    if not args.norm and (args.no_residual_fusion or args.no_quant_fusion
+                          or any(x is not None for x in normalization.values())):
+        raise InvalidIR("row scheduling and normalization options require --norm")
     attention = {"keys": args.kv_tile, "registers": args.value_registers, "heads": args.query_heads}
     if not args.flash and (args.no_flash_fusion or any(x is not None for x in attention.values())):
         raise InvalidIR("attention options require --flash")
@@ -88,6 +101,12 @@ def policy_options(args) -> dict:
         options["traversal"] = Traversal(args.tile_order, rows)
     if args.layout_policy is not None:
         options["layout"] = Policy(args.layout_policy)
+    if args.norm:
+        if args.tile is not None or set(options)-{"shared_limit", "min_resident"}:
+            raise InvalidIR("matrix tile options do not apply to row normalization")
+        options.update({k: v for k, v in normalization.items() if v is not None})
+        return {"norm": RowPolicy(**options, residual=not args.no_residual_fusion,
+                                  quantization=not args.no_quant_fusion)}
     launch = {}
     if args.wmma or args.mx or args.wgmma or args.flash:
         if args.producer_warps is not None:
@@ -123,7 +142,7 @@ def policy_options(args) -> dict:
     if args.shared or getattr(args, "cooperative_default", False):
         launch["tiling"] = TilePolicy(**options)
     elif options:
-        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma or --flash")
+        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma, --flash or --norm")
     return launch
 
 

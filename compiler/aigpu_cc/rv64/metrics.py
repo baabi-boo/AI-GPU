@@ -8,6 +8,7 @@ from enum import IntEnum
 from struct import Struct
 
 from ..ir import InvalidIR
+from ..norm import Output as NormOutput, Task as NormTask
 from ..wgmma import Task as GroupTask
 from ..mx.routes import Task as ScaledTask
 from ..simt import Task
@@ -48,13 +49,38 @@ class DeviceFault:
     def describe(self) -> dict:
         return {**asdict(self), "code": self.code.name}
 
-    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | ScaledTask | GroupTask | None:
+    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | ScaledTask | GroupTask | NormTask | None:
         """Identify possible stores, without attributing the fault to one register."""
         if not 1 <= self.stage <= len(plan.stages):
             raise InvalidIR("device fault stage outside the current module")
         stage = plan.stages[self.stage - 1]
         if stage.operation.name != self.name:
             raise InvalidIR("device fault names a different stage")
+        if stage.norm is not None:
+            grid = stage.norm.grid
+            item = grid.task(self.item)
+            if item.row is None or item.block*grid.block+item.thread != self.thread:
+                raise InvalidIR("normalization fault attributed to an inactive or different thread")
+            p = grid.problem
+            if p.output is NormOutput.FLOAT or self.code not in (Fault.INVALID_SCALE, Fault.NONFINITE_CAST):
+                raise InvalidIR("unexpected fault for a normalization epilogue")
+            if p.output is NormOutput.INTEGER and not item.count:
+                raise InvalidIR("normalization thread has no quantization work")
+            if p.output.packed:
+                if not item.group_count:
+                    raise InvalidIR("normalization warp has no pack groups")
+                group = grid.group(item.row, item.first_group)
+                # A warp beginning on a short final group may reach
+                # another whole group on its next line. If two visits
+                # land on tails, the warp stride repeats that residue.
+                if item.group_count > 1 and group.features < p.blocks.format.group:
+                    group = grid.group(item.row, item.first_group+p.warps)
+                if (item.lane >= group.size and
+                        (p.output is NormOutput.FIXED or item.lane >= group.features)):
+                    raise InvalidIR("normalization lane has no packing work")
+                if p.output is NormOutput.DYNAMIC and self.code == Fault.INVALID_SCALE:
+                    raise InvalidIR("a computed normalization scale cannot be invalid")
+            return item
         if stage.mx is not None:
             item = ScaledTask.decode(stage.mx, self.item)
             if item.grid_thread != self.thread:
@@ -133,7 +159,7 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
-            if stage.tile or stage.wmma or stage.mx or stage.wgmma:
+            if stage.tile or stage.wmma or stage.mx or stage.wgmma or stage.norm:
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:

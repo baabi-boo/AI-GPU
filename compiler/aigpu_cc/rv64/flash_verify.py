@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Scheduled online attention verification, including mixed TFR projection stages."""
+"""Scheduled normalization and online attention, including mixed TFR projections."""
 
 from __future__ import annotations
 
@@ -21,6 +21,30 @@ from .result import Result, read_run
 def _check(plan):
     if type(plan) is not Plan or not any(s.flash for s in plan.stages):
         raise InvalidIR("expected an RV64 plan with online attention")
+
+
+def replay_scheduled(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits = Limits(),
+                     online_limits: flash.ReplayLimits = flash.ReplayLimits(),
+                     matrix_limits: MatrixLimits = MatrixLimits(),
+                     operands: Stage | None = None) -> ScheduleReplay:
+    """Replay selected arithmetic contracts, optionally stopping at a stage's operands.
+
+    Normalization is explicit TensorIR with a declared lane ordering.
+    MX, WGMMA and online attention use their scheduled interpreters.
+    Other stages use scalar TensorIR, including ordinary dense matmul.
+    """
+    if type(plan) is not Plan or type(online_limits) is not flash.ReplayLimits:
+        raise InvalidIR("expected a checked plan and online attention limits")
+    if not any(s.norm or s.flash or s.mx or s.wgmma for s in plan.stages):
+        raise InvalidIR("no normalization, attention or TFR schedules to replay")
+    graph = plan.graph
+    if operands is not None:
+        if type(operands) is not Stage or operands not in plan.stages:
+            raise InvalidIR("expected a stage from the selected module")
+        requested = tuple(dict.fromkeys(operands.operation.inputs))
+        graph = graph.slice(requested, keep_inputs=True)
+    online = online_limits if plan.options.flash else None
+    return _execute(plan, graph, inputs, limits, matrix_limits, online_limits=online)
 
 
 def replay_flash(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits = Limits(),
@@ -65,15 +89,12 @@ def flash_operands(plan: Plan, inputs: Mapping[str, Tensor], stage: Stage, *, li
     _check(plan)
     if type(stage) is not Stage or stage.flash is None or stage not in plan.stages:
         raise InvalidIR("expected an online attention stage from this plan")
-    if type(online_limits) is not flash.ReplayLimits:
-        raise InvalidIR("expected online attention replay limits")
-    requested = tuple(dict.fromkeys(stage.operation.inputs))
-    graph = plan.graph.slice(requested, keep_inputs=True)
-    return _execute(plan, graph, inputs, limits, matrix_limits, online_limits=online_limits)
+    return replay_scheduled(plan, inputs, limits=limits, online_limits=online_limits,
+                            matrix_limits=matrix_limits, operands=stage)
 
 
 @dataclass(frozen=True, slots=True)
-class VerifiedFlash:
+class VerifiedSchedule:
     result: Result
     reference: ScheduleReplay
     comparisons: tuple[Comparison, ...]
@@ -94,6 +115,28 @@ class VerifiedFlash:
         }
 
 
+VerifiedFlash = VerifiedSchedule
+
+
+def verify_scheduled_run(module: Module, inputs: Mapping[str, Tensor], directory: str | Path, *,
+                         expected_sha256: str | None = None, limits: Limits = Limits(),
+                         online_limits: flash.ReplayLimits = flash.ReplayLimits(),
+                         matrix_limits: MatrixLimits = MatrixLimits(),
+                         tolerance: Tolerance = Tolerance()) -> VerifiedSchedule:
+    """Check all scheduled outputs and bind them to a previously captured SimX run."""
+    if type(module) is not Module or type(tolerance) is not Tolerance:
+        raise InvalidIR("expected a checked module and comparison policy")
+    supplied = dict(inputs)
+    result = read_run(module, supplied, directory, expected_sha256=expected_sha256)
+    observed = replay_scheduled(module.plan, supplied, limits=limits, online_limits=online_limits,
+                                matrix_limits=matrix_limits)
+    if module.plan.options.flash:
+        checks = compare_flash(module.plan, observed, result.outputs, tolerance=tolerance)
+    else:
+        checks = _compare_schedule(module.plan, observed, result.outputs, tolerance)
+    return VerifiedSchedule(result, observed, checks, limits, online_limits, matrix_limits, tolerance)
+
+
 def verify_flash_run(module: Module, inputs: Mapping[str, Tensor], directory: str | Path, *,
                      expected_sha256: str | None = None, limits: Limits = Limits(),
                      online_limits: flash.ReplayLimits = flash.ReplayLimits(),
@@ -103,9 +146,6 @@ def verify_flash_run(module: Module, inputs: Mapping[str, Tensor], directory: st
     if type(module) is not Module or type(tolerance) is not Tolerance:
         raise InvalidIR("expected a checked module and comparison policy")
     _check(module.plan)
-    supplied = dict(inputs)
-    result = read_run(module, supplied, directory, expected_sha256=expected_sha256)
-    observed = replay_flash(module.plan, supplied, limits=limits, online_limits=online_limits,
-                            matrix_limits=matrix_limits)
-    checks = compare_flash(module.plan, observed, result.outputs, tolerance=tolerance)
-    return VerifiedFlash(result, observed, checks, limits, online_limits, matrix_limits, tolerance)
+    return verify_scheduled_run(module, inputs, directory, expected_sha256=expected_sha256,
+                                limits=limits, online_limits=online_limits, matrix_limits=matrix_limits,
+                                tolerance=tolerance)
