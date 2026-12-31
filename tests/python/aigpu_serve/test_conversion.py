@@ -123,9 +123,13 @@ class ConvertModel(unittest.TestCase):
         for name in ("model.norm.weight", "missing.weight"):
             with self.assertRaisesRegex(InvalidRequest, "ineligible"):
                 preview(self.source, RECIPE, options=Conversion(only=(name,)))
-        for storage in (Storage(chunk_bytes=128), Storage(tensor_limit=len(self.dense))):
+        # With partial words enabled, the largest decoded input row
+        # (24 FP32 entries) is the minimum for this entire checkpoint.
+        for storage in (Storage(chunk_bytes=95), Storage(tensor_limit=len(self.dense))):
             with self.assertRaises(ResourceLimit):
                 preview(self.source, RECIPE, storage=storage)
+        for budget in (96, 128):
+            self.assertEqual(len(preview(self.source, RECIPE, storage=Storage(chunk_bytes=budget)).selected), 7)
         with self.assertRaisesRegex(ResourceLimit, "shard budget"):
             preview(self.source, RECIPE, options=Conversion(max_shard_bytes=1))
         oversized = replace(RECIPE, group_size=1, scale_type="F32")

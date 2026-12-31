@@ -145,15 +145,20 @@ An exceeded limit rejects the conversion.
 ### Resource limits
 
 The plan accounts for tensor payloads. Its scratch and output estimate
-is twice the output payload plus additional space needed for headers,
-the model configuration and an optional shard index. Budget for
-filesystem overhead separately. No tensor is split across shards.
+is twice the output payload. Budget separately for headers, the model
+configuration, an optional shard index and filesystem overhead.
+No tensor is split across shards.
 Set `max_shard_bytes` to fit the largest physical tensor. Storage
 limits apply to both the source and converted checkpoint.
 
 `Storage.chunk_bytes` bounds a decoded source tile, each raw copy
-chunk and each verification read. A split projection must fit a
-whole block of output rows as described above. The converter disables
+chunk and each verification read. It must fit the largest decoded
+weight row and each one-dimensional parameter. The converter uses
+whole words when possible. With a smaller budget it retains up to
+one partial I32 word per zero-point group and, for AWQ, per input
+channel. A three-bit zero point can straddle two adjacent words.
+Consecutive tiles can contribute fields to the same word.
+Only the last physical word can have padding. The converter disables
 the retained weight cache. The fitter uses additional temporary arrays
 for a tile and a group, including FP64 search values. Other costs
 include calibration vectors, headers and the plan. The two payloads
@@ -238,6 +243,8 @@ python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
   -p test_quantize.py
 python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
   -p test_conversion.py
+python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
+  -p test_fragmented_conversion.py
 python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
   -p test_calibration.py
 ```

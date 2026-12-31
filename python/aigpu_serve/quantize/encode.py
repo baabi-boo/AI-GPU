@@ -116,10 +116,11 @@ class Encoded:
 
     def decode(self):
         """Expand the fitted affine model before serialization."""
-        plan = self.recipe.projection(*self.codes.shape)
         index = self.group_index
         if index is None:
-            index = np.arange(plan.inputs) // plan.group
+            inputs = self.codes.shape[1]
+            size = self.recipe.group_size if self.recipe.group_size > 0 else inputs
+            index = np.arange(inputs) // size
         restored = self.codes.astype(np.float32)
         restored -= self.zeros[index].T
         restored *= self.scales[index].T
@@ -135,14 +136,20 @@ def encode(matrix, recipe=Recipe(), *, energy=None):
     """
     check(isinstance(recipe, Recipe), "expected compression recipe")
     check(isinstance(matrix, np.ndarray) and matrix.ndim == 2, "expected rank-two weight tile")
-    array(matrix, matrix.shape, "weight tile", exact_dtype=np.float32)
     plan = recipe.projection(*matrix.shape)
+    return fit_rows(matrix, recipe, plan, energy)
+
+
+def fit_rows(matrix, recipe, plan, energy):
+    """Fit a slice of the logical matrix, allowing partial output words on disk."""
+    array(matrix, (len(matrix), plan.inputs), "weight tile", exact_dtype=np.float32)
+    state(0 < len(matrix) <= plan.outputs, "invalid fit window")
     check(not recipe.reorder or energy is not None, "reordering requires input energy")
     energy = channel_energy(energy, plan.inputs)
     order, group_index = group_order(energy, plan)
     normalized = energy / float(np.max(energy))
     codes = np.empty(matrix.shape, dtype=np.uint8)
-    zeros = np.empty((plan.groups, plan.outputs), dtype=np.uint8)
+    zeros = np.empty((plan.groups, len(matrix)), dtype=np.uint8)
     scales = np.empty_like(zeros, dtype="<f2" if recipe.scale_type == "F16" else "<f4")
     error = Error.zero()
     for group in range(plan.groups):

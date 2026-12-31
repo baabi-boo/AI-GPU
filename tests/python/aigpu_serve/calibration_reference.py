@@ -27,7 +27,7 @@ def compare(torch, transformers, family, options):
     with TemporaryDirectory() as directory:
         path = Path(directory) / "source"
         model.save_pretrained(path, safe_serialization=True, max_shard_size="12KB")
-        storage = Storage(chunk_bytes=32 * cfg.intermediate_size * 4, cache_bytes=256 << 10)
+        storage = Storage(chunk_bytes=4096, cache_bytes=256 << 10)
         measured = calibrate(path, DOCS, limits=SamplingLimits(chunk=3), storage=storage)
         modules = dict(model.named_modules())
         with ExitStack() as stack:

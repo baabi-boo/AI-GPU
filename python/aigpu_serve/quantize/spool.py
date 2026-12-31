@@ -5,13 +5,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+from math import gcd
 
 import numpy as np
 
 from aigpu_sdk.extent import FileTensor
 
 from ..errors import InvalidModel, check, state
-from .encode import Error, encode
+from .encode import Error, fit_rows
+from .fragments import Fragments
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,18 +99,27 @@ class Writer:
         spec = source.inventory[choice.name]
         name = spec.name
         prefix = name.removesuffix("weight")
+        recipe = self.layout.recipe
+        plan = recipe.projection(*spec.shape, prefix=prefix)
+        block = 32 // gcd(32, recipe.bits)
+        partial = choice.tile_rows < min(block, plan.outputs)
+        fragments = Fragments(plan) if partial else None
         error = Error.zero()
         digest = hashlib.sha256()
         count = 0
         for start in range(0, spec.shape[0], choice.tile_rows):
             end = min(spec.shape[0], start + choice.tile_rows)
             _, tile = next(source.tiles(name, start, end))
-            fitted = encode(tile, self.layout.recipe, energy=energy)
+            fitted = fit_rows(tile, recipe, plan, energy)
             error += fitted.error
             digest.update(fitted.decode().astype("<f4", copy=False).tobytes())
-            for key, data in fitted.physical(prefix).items():
+            parts = fragments.push(start, fitted) if partial else fitted.physical(prefix).items()
+            for key, data in parts:
                 self._append(start, key, data)
             count += 1
+        if partial:
+            for key, data in fragments.finish():
+                self._append(plan.outputs, key, data)
         state(error.elements == spec.elements, "fit did not cover all logical weights")
         policy = self.layout.options
         if policy.max_error is not None:

@@ -118,10 +118,8 @@ def _selection(source, spec, recipe, options, required, omitted):
                 rows = source.tile_rows(name)
                 if rows < spec.shape[0]:
                     block = 32 // gcd(recipe.bits, 32)
-                    rows -= rows % block
-                    minimum = block * spec.row_bytes
-                    check(rows > 0, f"{name} needs a decoded tile budget of at least {minimum} bytes",
-                          ResourceLimit)
+                    if rows >= block:
+                        rows -= rows % block
     if cause and name in required:
         raise InvalidRequest(f"cannot pack {name}: {cause}")
     return Selection(name, rows, original, converted, cause)
