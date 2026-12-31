@@ -26,8 +26,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**339,740 verified production lines** and 421,779 separate verification
-lines at `c13cbeeb8` against the ADR-007 base. Try the
+**350,181 verified production lines** and 427,236 separate verification
+lines at `9eba05b17` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
@@ -48,6 +48,11 @@ lines at `c13cbeeb8` against the ADR-007 base. Try the
 [image pyramids and resampling](docs/designs/b2_torch_resize.md),
 [affine grids and trainable warps](docs/designs/b2_torch_grid.md),
 [standard PyTorch layers on B2](docs/designs/b2_torch_dispatch.md),
+[spatial normalization](docs/designs/b2_torch_channel.md),
+[adapting a local model](docs/designs/b2_torch_models.md),
+[deformable filters](docs/designs/b2_torch_deform.md),
+[region alignment and multiscale pooling](docs/designs/b2_torch_roi.md),
+[compiled convolution and gradients](docs/designs/b2_compiler.md#grouped-convolution-and-its-two-adjoints),
 [sparse matrix compilation](docs/designs/b2_compiler.md#structured-sparse-matrix-instructions),
 [routed expert compilation](docs/designs/b2_compiler.md#routed-expert-layers),
 [PyTorch distributed training](docs/designs/b2_torch_distributed.md),
@@ -63,6 +68,8 @@ lines at `c13cbeeb8` against the ADR-007 base. Try the
 [embedding tables and bags](docs/designs/b2_kernels.md#embeddings-and-variable-length-bags),
 [host and native runtime](docs/designs/b2_runtime.md),
 [sparse checkpoints and migration](docs/designs/b2_runtime.md#sparse-checkpoints-and-migration),
+[C17](docs/designs/b2_runtime.md#c17-software-drm-client) and
+[Python software-device clients](docs/designs/b2_runtime.md#python-software-board-client),
 [Linux driver and PCI mock](docs/designs/b2_driver.md),
 [SimX profiler](docs/designs/b2_profiler.md) or
 [trace debugger](docs/designs/b2_debugger.md).

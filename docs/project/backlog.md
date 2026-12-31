@@ -12,8 +12,8 @@ remain unassigned until an actual owner is identified.
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
   Extend the compiled PyTorch workload set to image models.
   Integrate gated recurrent layers with dense attention and decoding.
-  Validate managed checkpoints through C17 and Python clients.
-  Compare full vision models against the individual native operators.
+  Check strided tensor views and multi-process recovery over managed checkpoints.
+  Compare compiled vision models against the individual native operators.
   Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248
   public demo on a suitable build host.

@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**339,740** production lines and **421,779** separate verification lines
-at `c13cbeeb8`. This is **67.95%** of the 500,000-line minimum.
+**350,181** production lines and **427,236** separate verification lines
+at `9eba05b17`. This is **70.04%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `c13cbeeb8` |
+| Sector | Lines at `9eba05b17` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 48,574 |
-| Kernels | 59,373 |
-| Driver and runtime | 47,855 |
-| Frameworks and tools | 39,337 |
+| Compiler | 50,745 |
+| Kernels | 61,999 |
+| Driver and runtime | 51,824 |
+| Frameworks and tools | 41,012 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -136,6 +136,15 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `fa8a59eb4` | [Image normalization](../designs/b2_kernels.md#image-normalization-and-running-statistics). C17, 10,768 plan and arithmetic checks and Python calls for all four normalization modes passed. | Host and RV64 SimX |
 | `2d031f166` | [Sparse checkpoints and migration](../designs/b2_runtime.md#sparse-checkpoints-and-migration). 1,833,591 driver, 4,050,219 runtime and 14,031 native checks passed. The optional provider added 103,208 checks. | Mock endpoint, offline Linux module build and six RV64 SimX launches |
 | `c13cbeeb8` | [Standard PyTorch layers](../designs/b2_torch_dispatch.md). 459 framework tests passed. Later runs covered 60 focused tests, 17 final spatial dispatch tests and two examples. | Host and RV64 SimX |
+| `ad30c9752` | [Channel normalization](../designs/b2_torch_channel.md). The final 20 focused tests and both examples passed. Masked training and frozen evaluation exercised four calls including two pullbacks. | Host and RV64 SimX |
+| `0cd20039a` | [C17 software DRM client](../designs/b2_runtime.md#c17-software-drm-client). The release build passed 16 clients and checked 315 exports. | Host software device |
+| `84ae09828` | [Grouped deformable convolution](../designs/b2_kernels.md#grouped-deformable-convolution). C17, 55,792 C++ checks and independent Python derivative comparisons passed. | Host and RV64 SimX |
+| `7c4a39e60` | [Local model preparation](../designs/b2_torch_models.md). 499 framework tests and two examples passed. The 62-test follow-up checks shared weights, optimizer continuity, registration and running state. | Host ResNet and a smaller host and RV64 classifier |
+| `362259e17` | [Python software-device client](../designs/b2_runtime.md#python-software-board-client). 33 tests and one example passed. Layout assertions cover 78 structures. | Linux LP64 host |
+| `a7b02e567` | [Region pooling](../designs/b2_kernels.md#region-alignment-and-pooling). C17, 59,841 C++ checks and Python comparisons passed, including a corrected sub-bin midpoint case in the C and C++ suites. | Host and RV64 SimX |
+| `59f947c84` | [Learned displacement fields](../designs/b2_torch_deform.md). 54 focused tests and both examples passed. | Host and RV64 SimX |
+| `207ac77d2` | [Compiler convolution and adjoints](../designs/b2_compiler.md#grouped-convolution-and-its-two-adjoints). 445 compiler, 18 SDK and 96 frontend tests passed. The grouped training graph issued 56 WMMA instructions and stored 328 elements. | Host, RV64 SimX and JIT |
+| `9eba05b17` | [Region feature extraction](../designs/b2_torch_roi.md). 45 focused tests and two examples passed. Cross-level routing preserves box order and gradients. | Host and RV64 SimX for the rotated box example |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -493,6 +502,16 @@ the FP64 model within 6 × 10⁻⁸ for the image and all four gradients.
 Several simulated commands issued 10-second advisory messages and
 then retired normally within the configured timeout.
 
+The local Transformers 4.57.6 comparison used randomly initialized
+ResNet weights. On the host, both standard dispatch and model adaptation
+matched PyTorch training and evaluation, including gradients and buffers.
+An adapted convolution, BatchNorm, SiLU and linear classifier ran eight
+native calls on each backend, with maximum error below 2.4 × 10⁻⁷
+against FP64. The deformable filter and rotated-region examples each
+used two native calls. For those fixed inputs all outputs and five
+and four gradients respectively matched the FP64 references rounded
+to FP32. The two examples used different builds of the spatial library.
+
 Keep each library and image paired. The recorded SHA-256 values are
 specific to these builds.
 
@@ -502,6 +521,9 @@ specific to these builds.
 | Convolution | `19d7aef26747c1626a7317f278790f0202a4b36248a71f229fde7e6be6d8442f` | `1b076e5f32f617b6ac4d59f80355ba805b9065252b68e14238d5307aa3938277` |
 | Resize | `55bf95d2736f1cc3d0baad491632f12b4556a7bb61c9f9a1eeb39862fe625ffa` | `0f984f956172891b57e11804709e25c1698cdb8f2ac3f3a333c45c1b52e33a45` |
 | Grid and ATen | `2120280b2ebba4f0a4bc533c2602567999ce6be33755a116fdd4c936799aa7bd` | `bd218ed90fc22b54cec3de25f1e209530bcad5f32288ba98651b188842288f6f` |
+| Normalization and classifier | `16a1ddf86ce30875106b68af6da98a7f82c1400092aef0989bd358798f0577b9` | `c5cb7a0c91a76ccc718df824335dfe2dc9f86e969bbccb82ace6bd1ee4712a7a` |
+| Deformation | `a717d9630e4515099baf4c7bca5c7e1e3b3246b7de1161a38eea13dbb4690a6b` | `055d23936655918b736f3dad2cacc3f4e6948948f716de01fe467b13b2e4409c` |
+| Rotated regions | `f406ab6791ac8cc9ed619bf313fb1da8778b83126f374757ff475b1bce1423fb` | `6a84a295249560d638c0471d5d44c97bdc8b27ea4c2df851571c585afaf3ef5c` |
 
 ## DXA copy parity
 
@@ -620,7 +642,14 @@ replays also read the live configure and two simulator sources after
 they changed. The test fixtures now preserve all three original Git
 blobs from `c0b44ce64`. Both frozen proofs still reject each of six
 divergent live sources when substituted individually. These are local runs
-on unpublished revisions. No rehearsal establishes qualification.
+on unpublished revisions. The second and third rehearsals were stopped
+after errors to reduce contention. No rehearsal establishes qualification.
+
+In a separate group of 455 qualified-warm tests, two cancellation
+cases exceeded their readiness limits and two short-lived child tests
+lacked the expected subprocess record. All four passed in an isolated
+seven-test run with memory-backed temporary storage and unchanged
+timeouts. Cancellation failures recurred in a larger rerun.
 
 Next, exercise compiled vision models and hybrid recurrent decoders.
 Keep host and native paths identified, investigate the remaining
