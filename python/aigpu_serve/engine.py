@@ -53,13 +53,19 @@ class Engine:
 
     def __init__(self, model, *, pages, prefix_pages=0, limits=None, byte_limit=1 << 30,
                  drafter=None, clock=time.monotonic, metric_history=128, audit=False,
-                 queue_tokens=1 << 22, adapters=None):
+                 queue_tokens=1 << 22, adapters=None, receiver=None):
         self.model = model
         self.vocab = integer(model.vocab, "model vocabulary", 1, 1 << 31)
         self.context = integer(model.context, "model context", 1, 1 << 30)
         check(isinstance(model.geometry, Geometry), "invalid model geometry", InvalidModel)
         check(callable(model.forward), "model must provide forward", InvalidModel)
         check_capacity(model, pages)
+        if receiver is not None:
+            from .prefill.ticket import Receiver
+            check(isinstance(receiver, Receiver) and receiver.model is model,
+                  "prefix receiver belongs to another decoder", InvalidModel)
+        self._receiver = receiver
+        self._prefixes = {}
         self._adapters = None
         if adapters is not None:
             from .adapters.session import Session
@@ -133,10 +139,11 @@ class Engine:
         check(pages <= self.scheduler.capacity, "request cannot fit KV arena", ResourceLimit)
         return pages
 
-    def submit(self, request):
-        return self.submit_many([request])[0]
+    def submit(self, request, *, prefix=None):
+        check(isinstance(request, Request), "expected request")
+        return self.submit_many([request], prefixes=None if prefix is None else {request.name: prefix})[0]
 
-    def submit_many(self, requests):
+    def submit_many(self, requests, *, prefixes=None):
         """Validate an entire group before making any member visible."""
         with self._exclusive():
             available = self.limits.max_waiting - len(self.scheduler.waiting)
@@ -151,18 +158,29 @@ class Engine:
                 check(cost <= self._prompt_capacity, "prompt token budget exceeded", ResourceLimit)
                 jobs.append((request, pages))
                 names.add(request.name)
+            handoffs = {}
+            if prefixes is not None:
+                check(self._receiver is not None, "engine has no prefix receiver")
+                check(type(prefixes) is dict and prefixes.keys() <= names,
+                      "prefixes must be keyed by submitted request names")
+                handoffs = prefixes.copy()
             now = self._now()
             if self._adapters is not None:
                 self._adapters.acquire([request for request, _ in jobs])
             try:
+                for request, _ in jobs:
+                    if request.name in handoffs:
+                        self._receiver.validate(request, self._namespace(request), handoffs[request.name])
                 for request, pages in jobs:
                     self.scheduler.submit(request.name, pages, priority=request.priority)
                     self._live[request.name] = Live.queued(request, now)
+                self._prefixes.update(handoffs)
             except BaseException:
                 for name in names:
                     if name in self.scheduler.waiting:
                         self.scheduler.remove(name)
                     self._live.pop(name, None)
+                    self._prefixes.pop(name, None)
                     if self._adapters is not None:
                         self._adapters.release(name)
                 raise
@@ -191,6 +209,7 @@ class Engine:
         return () if self._adapters is None else self._adapters.revisions(name)
 
     def _finish(self, item, choices, now, reason, error=None):
+        self._prefixes.pop(item.name, None)
         if item.name in self.cache:
             self.cache.release(item.name)
         self.scheduler.remove(item.name)
@@ -213,17 +232,42 @@ class Engine:
                 events.append(self._finish(item, (), now, "timeout", DeadlineExceeded("deadline exceeded")))
         return events
 
+    def _namespace(self, request):
+        if self._adapters is not None:
+            return self._adapters.namespace(request.name)
+        if self._receiver is not None:
+            # A caller can choose text that looks like a bank-issued scope.
+            # Separate those domains even when no bank is installed locally.
+            from .adapters.catalog import base_namespace
+            return base_namespace(request.namespace)
+        return request.namespace
+
+    def _attach_prompt(self, request):
+        name = request.name
+        namespace = self._namespace(request)
+        if name not in self._prefixes:
+            return self.cache.create(name, request.prompt, namespace=namespace)
+        ticket = self._prefixes.pop(name)
+        try:
+            received = self._receiver.restore(self.cache, request, namespace, ticket)
+        except ServingError:
+            self.metrics.counters["prefix_import_errors"] += 1
+            raise
+        self.metrics.counters["prefix_imports"] += 1
+        self.metrics.counters["prefix_import_bytes"] += received.wire_bytes
+        self.metrics.counters["prefix_import_tokens"] += received.manifest.count
+        return received.manifest.count
+
     def _admit(self, now):
         events = []
         for name in self.scheduler.admit():
             item = self._get(name)
             request = item.request
             try:
-                namespace = request.namespace if self._adapters is None else self._adapters.namespace(name)
-                ready = self.cache.create(name, request.prompt, namespace=namespace)
+                ready = self._attach_prompt(request)
                 item.admit(now, self.vocab, self.context, ready, self.limits.speculation)
             except ServingError as exc:
-                events.append(self._finish(item, (), now, "error", exc))
+                events.append(self._finish(item, (), self._now(), "error", exc))
                 continue
             self.metrics.counters["admissions"] += 1
         return events
@@ -351,7 +395,12 @@ class Engine:
             started = self._now()
             forwards = self.metrics.counters["forwards"]
             events = self._expire(started)
+            imports = len(self._prefixes)
             events.extend(self._admit(started))
+            if len(self._prefixes) < imports:
+                # Reading a snapshot may have consumed this or a sibling's
+                # deadline. Recheck before beginning any model work.
+                events.extend(self._expire(self._now()))
             plan = self.scheduler.plan({key: self._demand(key) for key in self.scheduler.active})
             work = []
             for grant in plan.chunks:
@@ -386,10 +435,10 @@ class Engine:
         while self.pending:
             yield from self.step()
 
-    def generate(self, requests):
+    def generate(self, requests, *, prefixes=None):
         """Synchronous helper for an idle engine, preserving caller result order."""
         check(not self.pending, "generate needs an idle engine", Conflict)
-        names = self.submit_many(requests)
+        names = self.submit_many(requests, prefixes=prefixes)
         collector = Collector()
         collector.extend(self.stream())
         return collector.ordered(names)
@@ -404,6 +453,8 @@ class Engine:
 
     def audit(self):
         self.scheduler.audit()
+        state(self._prefixes.keys() <= self.scheduler.waiting.keys(),
+              "dangling queued prefix reservation")
         self.cache.audit()
         if self._adapters is not None:
             self._adapters.audit(self._live, self.cache)
