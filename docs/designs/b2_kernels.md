@@ -1518,3 +1518,75 @@ cover noncontiguous views and assert that a late target-gradient
 overflow leaves all destinations unchanged. The ctypes tests check
 both derivative families against independently perturbed scalar
 objectives and exercise tiny and large weighted means.
+
+## Contiguous attention training through C17
+
+Use [`aigpu_flash/attention/native.h`](../../sw/libs/aigpu_flash/attention/native.h)
+for contiguous FP32 input and output arrays. `aigpu_attn_requirements` sizes the
+tensor arena, packed metadata, optional forward and backward records, and
+optional split workspace separately. The sum excludes device context, loaded
+module, dispatch metadata and host staging. `aigpu_attn_host` runs an explicit
+host computation. `aigpu_attn_run` uses the same handle as the other calls in
+the combined library.
+
+```sh
+make -C tests/libs/aigpu_operators attention-host native
+cd tests/libs/aigpu_operators
+VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank LD_LIBRARY_PATH=../../../sw/runtime \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_attention/test_native.py" \
+  ./libaigpu_flash_native.so ./kernel.vxbin
+```
+
+Run from a configured RV64 build tree with `VORTEX_HOME` pointing to the
+source checkout. The combined `operators-host` and `python-simx` targets
+also exercise this interface.
+
+Choose head-major `[batch, head, token, feature]` or token-major
+`[batch, token, head, feature]` order for all four arrays. Query heads
+map in contiguous groups to KV heads. Key and query widths agree.
+Output and value widths agree and may differ from query width.
+A sequence record supplies valid prefix lengths and absolute origins
+for one batch slot. The default uses full lengths and both origins zero.
+For suffix queries set the query origin to key length minus query length
+and leave the key origin zero. Set `right = 0` for causal attention and
+`left = UINT32_MAX` for unbounded history. Empty or padded rows have
+zero output, zero log-partition and zero entropy.
+
+The bias, visibility and dropout controls have independent axis masks.
+Preserve the selected axes of the query in physical order, then append
+key position. For example, selecting only batch and query gives
+`[batch, queries, keys]` in either order. With no selected axes a single
+vector of length `keys` applies throughout. The bridge checks the binary
+visibility and keep inputs, then packs each into one bit per query-key
+pair with byte-aligned rows. The device footprint for either bitmap is
+`query_rows * ceil(keys / 8)` even for a broadcast source. Keep operates
+after softmax, with a supplied multiplier for the retained values.
+Log-partition and entropy describe the distribution before dropout.
+
+An optional block-CSR mask lists permitted key blocks per query block.
+Each plane stores `ceil(queries / query_block)` rows. Batch-and-head
+planes run in batch-major order. Use one global offset vector starting
+at zero, terminating at `block_entries`, and sorted unique column
+indices per row. For rotary position transforms provide cosine and
+sine pairs covering every active absolute position. Pairs use adjacent
+features or the corresponding features of two halves within the
+selected subrange.
+
+Request gradients by setting the leaf bits and supplying an output
+adjoint. The call computes the forward pass, optionally with split
+reduction, then consumes its own tape. Log-partition and entropy
+adjoints are optional and require the matching statistics flag.
+The bias adjoint reduces over the omitted axes. The C++ helper
+`Scoring::bias_row` takes the geometry together with the query to
+resolve these projections. Head gradients are pairs of scale
+multiplier and relative-position slope. The shared pair contains
+scale and cap gradients. Disabled optional parameters in a requested
+pair receive zero. Leave omitted pointers null and keep all writes
+disjoint from one another and all sources. The bridge publishes the
+results together after all selected work succeeds.
+
+The C++ tests invert all eight projections in both orders and exercise
+mask tails at byte boundaries. The C17 tests cover all-hidden rows and
+late overflow without output publication. The Python test independently
+computes scores, statistics and finite differences and compares both an
+inference case and a split training case on the requested device.

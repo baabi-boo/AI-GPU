@@ -15,6 +15,7 @@ COMMON := $(BLAS)/arena.cpp $(BLAS)/engine.cpp $(BLAS)/resident_io.cpp
 SRCS := $(SRC_DIR)/test_device.cpp $(COMMON)
 VX_SRCS := $(FLASH)/forward_device.cpp $(PAGED)/paged_device.cpp
 VX_HDRS := $(wildcard $(QUANT)/*.hpp) $(DNN)/activation.hpp $(DNN)/epilogue.hpp \
+           $(FLASH)/attention/broadcast.hpp \
            $(DNN)/rows.hpp $(DNN)/summary.hpp $(DNN)/logits.hpp \
            $(FLASH)/geometry.hpp $(FLASH)/mask.hpp $(FLASH)/rotary.hpp $(FLASH)/scores.hpp \
            $(FLASH)/online.hpp $(FLASH)/forward.hpp $(FLASH)/split.hpp \

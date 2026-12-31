@@ -384,23 +384,7 @@ private:
         return step;
       });
     };
-    if (rules.scoring.scope == BiasScope::entry) {
-      return contribute(chunk.line);
-    }
-    bool shared = rules.scoring.scope == BiasScope::shared;
-    size_t first = shared ? 0 : chunk.line;
-    size_t count = shared ? grid.heads : 1;
-    for (size_t batch = 0; batch < grid.batches; ++batch) {
-      for (size_t token = 0; token < grid.queries; ++token) {
-        for (size_t head = first; head < first + count; ++head) {
-          Status status = contribute(grid.query_row({batch, token, head}));
-          if (status != Status::ok) {
-            return status;
-          }
-        }
-      }
-    }
-    return Status::ok;
+    return projection(rules.scoring.scope).visit(grid, chunk.line, contribute);
   }
 };
 

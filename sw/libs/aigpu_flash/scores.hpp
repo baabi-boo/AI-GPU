@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "attention/broadcast.hpp"
 #include "mask.hpp"
 #include "rotary.hpp"
 
 namespace aigpu::flash {
-
-enum class BiasScope : uint8_t { entry, head, shared };
 
 /// Scores include a head-specific temperature, optional linear relative
 /// position bias and additive offsets, followed by an optional soft cap.
@@ -25,23 +24,11 @@ struct alignas(8) Scoring {
   }
 
   size_t bias_rows(const Geometry& grid) const {
-    switch (scope) {
-    case BiasScope::entry:
-      return grid.query_rows();
-    case BiasScope::head:
-      return grid.heads;
-    case BiasScope::shared:
-      return 1;
-    default:
-      return 0;
-    }
+    return projection(scope).rows(grid);
   }
 
-  size_t bias_row(const Query& query) const {
-    if (scope == BiasScope::entry) {
-      return query.row;
-    }
-    return scope == BiasScope::head ? query.index.head : 0;
+  size_t bias_row(const Geometry& grid, const Query& query) const {
+    return projection(scope).row(grid, query.index);
   }
 
   Status check(const Geometry& grid) const {
@@ -196,6 +183,7 @@ public:
     }
     Transform transform;
     transform.spec_ = &spec.scoring;
+    transform.grid_ = &spec.grid();
     if (!spec.scoring.bias.absent()) {
       status = tensor::Reader::open(spec.scoring.bias, transform.bias_);
       if (status != Status::ok) {
@@ -215,7 +203,7 @@ public:
     double raw = dot * row.scale + row.slope * row.query.offset(key);
     if (!spec_->bias.absent()) {
       float bias;
-      Status status = bias_.read(spec_->bias_row(row.query), key, bias);
+      Status status = bias_.read(spec_->bias_row(*grid_, row.query), key, bias);
       if (status != Status::ok) {
         return status;
       }
@@ -235,6 +223,7 @@ public:
 
 private:
   const Scoring* spec_ = nullptr;
+  const Geometry* grid_ = nullptr;
   tensor::Reader bias_;
 };
 

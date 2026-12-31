@@ -18,6 +18,10 @@
 #include "../aigpu_dnn/objectives/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_ATTENTION
+#include "attention/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -410,6 +414,43 @@ extern "C" int32_t aigpu_ce_run(void* handle, const aigpu_ce_shape* shape,
         return fail(AIGPU_FLASH_INVALID, "missing classification geometry or arrays");
       }
       return finish("classification", ce_api::run(current.engine(), current.capacity(), *shape, *arrays));
+    });
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_ATTENTION
+
+namespace attn_api = aigpu::flash::attention;
+
+extern "C" int32_t aigpu_attn_requirements(const aigpu_attn_shape* shape, aigpu_attn_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected attention geometry and size destination");
+    }
+    return finish("attention shape", attn_api::requirements(*shape, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_attn_host(const aigpu_attn_shape* shape, const aigpu_attn_arrays* arrays,
+                                   uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing attention geometry or arrays");
+    }
+    return finish("host attention", attn_api::host(*shape, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_attn_run(void* handle, const aigpu_attn_shape* shape,
+                                  const aigpu_attn_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing attention geometry or arrays");
+      }
+      return finish("attention", attn_api::run(current.engine(), current.capacity(), *shape, *arrays));
     });
   });
 }

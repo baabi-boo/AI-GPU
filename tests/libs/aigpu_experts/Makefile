@@ -20,6 +20,7 @@ VX_SRCS := $(FLASH)/forward_device.cpp $(FLASH)/backward_device.cpp \
            $(PAGED)/paged_device.cpp $(LATENT)/latent_device.cpp \
            $(DNN)/map_device.cpp $(MOE)/routing_device.cpp $(EXPERTS)/experts_device.cpp
 VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.hpp) \
+           $(FLASH)/attention/broadcast.hpp \
            $(wildcard $(MOE)/*.hpp) $(addprefix $(EXPERTS)/,contract.hpp expand.hpp down.hpp \
              gate_pullback.hpp input_gradient.hpp parameter_gradient.hpp) \
            $(wildcard $(DNN)/*.hpp)
