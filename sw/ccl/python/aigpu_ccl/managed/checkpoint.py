@@ -180,44 +180,58 @@ class Checkpoint:
         """
         with instance(group, Group, "group")._transaction() as comm:
             tx = Transaction(group, comm, call, budget, self.placement.size)
-            _leader(group, self.root, store)
+            return self._save(tx, source, expected=expected, scratch=scratch, store=store,
+                              generation=generation, label=label, versions=versions,
+                              incremental=incremental)
+
+    def _save(self, tx, source, *, expected, scratch, store, generation, label, versions, incremental):
+        """Share the caller's transaction when checkpointing a compound operation."""
+        group = tx.group
+        _leader(group, self.root, store)
+        if tx.rank == self.root:
+            instance(scratch, Lease, "scratch lease")
+        elif scratch is not None:
+            raise ValueError("only the leader supplies the scratch lease")
+        if type(incremental) is not bool:
+            raise TypeError("incremental must be bool")
+        number = integer(expected, "expected", _MAX - 1)
+        request = struct.pack("<BBQ", self.root, incremental, number)
+        tx.agree(b"SAVE", request, _guard(generation), _tag(label), self.collect.schedule.signature())
+        tx.admit_root(_HEADER.size + len(label))
+        work = self.collect.schedule.work(tx.rank)
+        publication = None
+        with self.collect._move(tx, source, scratch, versions, Packing(mapped=False)) as collected:
             if tx.rank == self.root:
-                instance(scratch, Lease, "scratch lease")
-            elif scratch is not None:
-                raise ValueError("only the leader supplies the scratch lease")
-            if type(incremental) is not bool:
-                raise TypeError("incremental must be bool")
-            number = integer(expected, "expected", _MAX - 1)
-            request = struct.pack("<BBQ", self.root, incremental, number)
-            tx.agree(b"SAVE", request, _guard(generation), _tag(label), self.collect.schedule.signature())
-            tx.admit_root(_HEADER.size + len(label))
-            work = self.collect.schedule.work(tx.rank)
-            publication = None
-            with self.collect._move(tx, source, scratch, versions, Packing(mapped=False)) as collected:
-                if tx.rank == self.root:
-                    with collected.bundle() as bundle:
-                        publication = store.capture(bundle, expected=number, generation=generation,
-                                                    label=label, incremental=incremental)
-            try:
-                payload = Token.select(publication.catalog).encode() if publication else b""
-                token = Token.decode(tx.root(self.root, payload))
-                if token.label != label or token.revision != number + 1:
-                    raise ValueError("leader announced a different checkpoint")
-                if generation is not None and token.generation != int(generation) + 1:
-                    raise ValueError("unexpected checkpoint generation")
-                tx.barrier("published")
-                deferred = publication.deferred if publication else ()
-                return Saved(token, work, tx.receipt(), deferred)
-            except Exception as error:
-                if publication is not None:
-                    raise Published(publication) from error
-                raise
+                with collected.bundle() as bundle:
+                    publication = store.capture(bundle, expected=number, generation=generation,
+                                                label=label, incremental=incremental)
+        try:
+            payload = Token.select(publication.catalog).encode() if publication else b""
+            token = Token.decode(tx.root(self.root, payload))
+            if token.label != label or token.revision != number + 1:
+                raise ValueError("leader announced a different checkpoint")
+            if generation is not None and token.generation != int(generation) + 1:
+                raise ValueError("unexpected checkpoint generation")
+            tx.barrier("published")
+            deferred = publication.deferred if publication else ()
+            return Saved(token, work, tx.receipt(), deferred)
+        except Exception as error:
+            if publication is not None:
+                raise Published(publication) from error
+            raise
 
     def load(self, group, lease, *, store=None, revision=0, generation=None, packing=Packing(),
              budget=Budget(), call=Call()):
         """Restore one selected dense image into a new per-rank placement."""
-        with instance(group, Group, "group")._transaction() as comm, ExitStack() as refs:
+        with instance(group, Group, "group")._transaction() as comm:
             tx = Transaction(group, comm, call, budget, self.placement.size)
+            return self._load(tx, lease, store=store, revision=revision, generation=generation,
+                              packing=packing)
+
+    def _load(self, tx, lease, *, store, revision, generation, packing):
+        """Retain a single revision without releasing the caller's session reservation."""
+        group = tx.group
+        with ExitStack() as refs:
             _leader(group, self.root, store)
             tx.agree(b"LOAD", bytes((self.root,)), _selector(revision), _guard(generation),
                      self.distribute.schedule.signature())

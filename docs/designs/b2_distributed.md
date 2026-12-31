@@ -722,3 +722,133 @@ precision tests run when `ml_dtypes` is available.
 PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
   python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/replicated" -v
 ```
+
+## Synchronous sharded optimizers
+
+The [training package](../../sw/ccl/python/aigpu_ccl/training/__init__.py)
+keeps FP32 master weights, moments and accumulation buffers at the
+owners in a managed placement. A worker holds a full model replica
+for its local forward and backward pass. Each successful call
+returns fresh sealed software-board allocations. The caller may
+retain an earlier state to retry or branch. This host implementation
+uses NumPy for update arithmetic and native CCL on private local
+sockets for transport and reductions. A software-board allocation
+is host-backed. No physical PCIe device or inter-host service is
+involved.
+
+The following step averages gradients from two independent workers.
+Worker zero owns two rows and worker one owns the last row. The
+optimizer preserves an FP32 master behind an FP16 model replica.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+import aigpu_ccl as c
+import aigpu_ccl.managed as m
+import aigpu_ccl.training as tr
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+model = m.Placement({"w": m.Field.balanced((3, 2), "float16", 2)})
+optimizer = tr.Optimizer(model, tr.Parameters(tr.SGD(momentum=.9), rate=.125),
+                         scale=tr.Scale(8, 1, 64, 100))
+
+
+def train(session):
+    with session, c.Group(session) as group:
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            local = model.local(group.rank)
+            values = local.extract({"w": np.ones((3, 2), np.float16)})
+            with local.upload(lease, values) as shard:
+                with optimizer.initialize(group, shard, lease) as first:
+                    grad = np.full((3, 2), 1 + 2 * group.rank, np.float32)
+                    raw = {"w": grad * first.clock.scale}
+                    with optimizer.gradient(group.rank).upload(lease, raw) as gradients:
+                        with optimizer.step(group, first.state, gradients, lease) as second:
+                            assert second.clock.updates == 1
+                            return second.weights.arrays()["w"]
+
+
+with ThreadPoolExecutor(2) as workers:
+    for data in workers.map(train, c.Session.local(2, epoch=54)):
+        np.testing.assert_array_equal(data, np.full((3, 2), .75, np.float16))
+```
+
+### Numerical and ownership contracts
+
+* Initialize from one assigned shard per worker. The model may use
+  FP32, FP16, BF16 or either CCL FP8 format. BF16 can use raw uint16
+  bits. FP8 needs `ml_dtypes`. A scalar or an empty owner participates
+  in the same protocol. All gradients are dense, full-model FP32
+  tensors. Scale them by the current loss scale before submission.
+* The update computes an equally weighted rank mean by bucketed
+  reduce-scatter. Accumulation stores an online mean of the accepted
+  microbatches. Each mean rounds to FP32. The caller is responsible
+  for any sample-count weighting before submission. At a complete
+  window each owner sums its contribution to the squared norm in
+  FP64. Workers exchange these partials and apply a common clipping
+  multiplier before decay and moment updates.
+* Pass one `Parameters` value or a complete name-to-rule map. SGD
+  supports coupled or decoupled decay, momentum with first-step
+  initialization, dampening and Nesterov. AdamW optionally uses an
+  AMSGrad maximum. LAMB applies the ratio of the global tensor norm
+  to the norm of its bias-corrected direction including decay. Lion
+  uses separate coefficients for its sign and stored velocity.
+  Ordinary arithmetic is FP64. Proposed moments round to FP32 before
+  use in the update. The master rounds once to FP32, then native CCL
+  converts it to the model type with overflow rejection. Optional
+  EMA starts at the initial weights and blends each accepted master
+  with the prior average. Use `evaluate(average=True)` to gather it.
+* A nonfinite gradient, unrepresentable moment, master or model
+  triggers a shared skip decision. The observation lists the first
+  veto on each affected worker at the failing phase. A skip clears
+  the whole pending window and growth counter and halves the scale
+  down to the configured minimum. Masters and moments are unchanged.
+  The learning-rate schedule and scale growth count only completed
+  successful updates. Numeric skips still return a new state and
+  a full replica. Input schema, allocation, version and transport
+  failures abort the session. A nonfinite initial model is an error.
+* A `Step` owns both its `state` and `weights`. Use `retain()` on
+  either before closing the step to extend its lifetime. Inspect
+  owner-local state with `state.inspect()`, which returns independent
+  NumPy arrays. The `storage(rank)` query exposes new board storage
+  and logical array admission charges. Live prior outputs, inputs,
+  site-specific packing, image capture, native programs and packet
+  buffers need additional space. Timeouts apply to individual
+  collective calls. Reserve each group for one ordered training loop.
+
+### Save and resume
+
+All workers call `optimizer.save(group, state, expected=tip, ...)`.
+Only the selected root supplies `store` and a scratch lease. Each
+worker presents the same policy, counters and distributed content
+identifier. This check catches accidental mixing of snapshots from
+different branches at the same step. It assumes trusted participants.
+The managed checkpoint packs the full masters, moments, optional EMA,
+partial mean, clock and policy in one revision. Its publication and
+lost acknowledgement rules apply unchanged.
+
+Call `optimizer.restore(group, lease, revision=..., ...)` with a store
+only at the selected root. The worker count, leader, bucket width and
+ownership boxes may change. The definition of every model field and
+its optimizer and scaling rules must match exactly. The returned
+step includes the selected revision and combines load and replica
+traffic in one receipt. The restored FP32 slots retain their exact
+bits. Future floating reductions can differ in rounding after a
+topology change. This checkpoint covers optimizer state. Preserve
+the application's own data cursor and randomness separately.
+
+The tests include an actual restart of a least-squares training job
+from three subprocesses to two, with a saved partial accumulation
+window. They compare final parameters with an independent dense fit
+and exercise numerical skips, version fences and acknowledgement
+loss. Use the environment from the managed example.
+
+```sh
+for suite in managed training; do
+  PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
+    python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/$suite" -v
+done
+```
