@@ -131,6 +131,8 @@ class Processor:
         check(len(self.history) + options.max_tokens <= self.history.limit, "sampling length exceeds limit")
         check(graph is None or isinstance(graph, TokenGraph) and graph.vocab == vocab,
               "token graph vocabulary mismatch")
+        if graph is not None:
+            graph.validate_sampling(options)
         self.graph = graph
         self.nodes = [] if graph is None else [graph.start]
         self.allowed = None if options.allowed is None else frozenset(options.allowed)
@@ -144,7 +146,7 @@ class Processor:
     def admissible(self):
         allowed = self.allowed
         if self.graph is not None:
-            choices = self.graph.allowed(self.nodes[-1], self.options.eos)
+            choices = self.graph.allowed_at(self.nodes[-1], self.options, self.generated)
             allowed = set(choices) if allowed is None else allowed.intersection(choices)
         excluded = self.history.excluded()
         excluded.update(self.options.blocked)

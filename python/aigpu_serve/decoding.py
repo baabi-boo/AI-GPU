@@ -316,3 +316,11 @@ class TokenGraph:
         else:
             candidates.difference_update(eos)
         return tuple(sorted(candidates))
+
+    def validate_sampling(self, options):
+        """Specialized graphs can bind transition tables to decoding limits."""
+        return self
+
+    def allowed_at(self, node, options, generated):
+        """Allowed continuations for a particular position within the request."""
+        return self.allowed(node, options.eos)

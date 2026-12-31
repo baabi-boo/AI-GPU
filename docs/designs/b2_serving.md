@@ -188,6 +188,8 @@ penalty over prompt and generation history. Presence and frequency
 penalties apply to generated tokens. Allowed IDs, forbidden suffixes,
 no-repeat n-grams, minimum length and an optional finite token graph
 constrain the remaining distribution. An empty intersection is an error.
+The [guide compiler](b2_serving_guided.md) can derive that graph from
+a text language and reserve enough tokens for a complete suffix.
 Positive-temperature sampling applies top-k, relative and absolute
 probability cutoffs, top-p, then typical mass. Ties favor lower token IDs.
 Temperature zero selects the mode and reports scores under the untempered

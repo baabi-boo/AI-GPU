@@ -8,7 +8,9 @@ import unittest
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 from aigpu_serve import Choice, InvalidModel, InvalidRequest
+from aigpu_serve import Sampling
 from aigpu_serve.chat import ChatTemplate, Message
+from aigpu_serve.guided import Vocabulary, compile_guide, either, repeat, sequence
 from aigpu_serve.stream_text import TextStream
 from aigpu_serve.tokenizer import FastTokenizer
 
@@ -50,6 +52,34 @@ class Reference(unittest.TestCase):
         with self.assertRaises(InvalidRequest):
             self.codec.token_id(339)
         self.assertIn(339, self.codec.undefined)
+
+    def test_guided_byte_level(self):
+        codec = self.codec
+        vocab = Vocabulary(codec)
+        language = sequence(either("🙈", "か"), repeat("apple", 1, 2), "!")
+        opts = Sampling(eos=(1,), max_tokens=14)
+        graph = compile_guide(language, vocab, opts)
+        singles = {codec.token_bytes(i): i for i in vocab.ids if len(codec.token_bytes(i)) == 1}
+        for word in ("🙈apple!", "かapple!", "かappleapple!"):
+            ids = codec.encode(word)
+            self.assertTrue(graph.accepts(ids))
+            split = tuple(singles[bytes([b])] for b in word.encode())
+            self.assertTrue(graph.accepts(split))
+            self.assertEqual(codec.decode(split), word)
+        one = compile_guide("apple", vocab, Sampling(eos=(1,), max_tokens=1))
+        self.assertEqual(one.allowed(0), codec.encode("apple"))
+
+    def test_added_token_bytes(self):
+        token = Tokenizer.from_str(self.actual.to_str())
+        token.add_tokens(["Ġtest", "étest", "中", "\nraw", "<B>"])
+        codec = FastTokenizer(token, vocab=token.get_vocab_size(), bos=0, eos=(1,), byte_level=True)
+        for word in ("Ġtest", "étest", "中", "\nraw", "<B>"):
+            i = token.token_to_id(word)
+            self.assertEqual(codec.token_bytes(i).decode("utf-8", errors="replace"), token.decode([i]))
+        graph = compile_guide(" test", codec, Sampling(eos=(1,), max_tokens=1))
+        self.assertTrue(graph.accepts([token.token_to_id("Ġtest")]))
+        middle = token.token_to_id("étest")
+        self.assertFalse(graph.accepts([middle]))
 
     def test_split_and_flush(self):
         ids = self.codec.encode("🥐")[:-1]

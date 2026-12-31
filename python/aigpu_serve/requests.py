@@ -49,6 +49,7 @@ class Request:
         check(max(self.prompt) < vocab, "prompt token outside model vocabulary")
         if self.grammar is not None:
             check(self.grammar.vocab == vocab, "grammar vocabulary mismatch")
+            self.grammar.validate_sampling(self.sampling)
         self.sampling.validate(vocab)
 
 

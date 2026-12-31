@@ -247,7 +247,6 @@ class FastTokenizer(Tokenizer):
         marked = {key for key, item in added.items() if item.special}
         super().__init__(vocab, special=marked | set(special), bos=bos, eos=eos)
         self._impl = impl
-        self._added = frozenset(added)
         self._byte_map = _byte_alphabet() if byte_level else None
         check(self.vocab <= (1 << 21), "model vocabulary too large for tokenizer", InvalidModel)
         table = impl.get_vocab(with_added_tokens=True)
@@ -314,12 +313,13 @@ class FastTokenizer(Tokenizer):
         if self._byte_map is None:
             return None
         piece = self._impl.id_to_token(token)
-        if token in self._added:
-            return piece.encode()
         try:
             return bytes(self._byte_map[c] for c in piece)
         except KeyError:
-            return None
+            # ByteLevel attempts the inverse mapping for the entire
+            # token, including added tokens. It falls back to literal
+            # UTF-8 if any character is outside the encoded alphabet.
+            return piece.encode()
 
     def decoder(self, *, max_tokens=1 << 20, max_bytes=1 << 24):
         return _FastStream(self, max_tokens, max_bytes)
