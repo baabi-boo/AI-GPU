@@ -4047,3 +4047,56 @@ The host compares against a full distance matrix and direct gradient
 scatter. The RV64 run includes cross-group semi-hard mining, swapped
 distances, four gradients, disabled explicit triples and rollback
 on a malformed index.
+
+## Differentiable dynamic time warping
+
+The [alignment API](../../sw/libs/aigpu_dnn/soft_dtw/native.h) takes
+two batches of FP32 sequences with a shared feature dimension. It
+aligns active lengths from the first frame pair to the last. Each
+step advances one stream or both. A diagonal band and optional
+binary mask restrict the available cells. The cell cost is a metric-
+weighted squared or absolute difference, summed across features.
+Advances on only one stream can incur a learned gap penalty for that
+stream. Two empty sequences match at zero cost. Other pairs without
+a complete path reject the call or contribute zero under the explicit
+zero-infinity option.
+
+For positive gamma the cost is the negative, gamma-scaled logarithm
+of the partition over all paths. The result may be negative because
+several paths contribute. Gamma zero selects the cheapest path and
+breaks predecessor ties in the order diagonal, left stream, right
+stream. Optional length normalization divides by the sum of active
+lengths. Per-example weights apply before returning one loss per
+pair, a batch sum or a mean over all pairs.
+
+A forward sweep retains two rows of compensated costs and explicit
+reachability. Each soft minimum shifts by the least predecessor and
+uses `log1p` for the remaining mass. Alignment and derivative requests
+also store the three predecessor probabilities and their entropy per
+cell, except for weight-only derivatives which need only the final
+cost. A descending sweep transports expected visits through these
+conditional distributions. Separate rolling rows collect vertical,
+diagonal and horizontal flows. Optional alignment diagnostics show
+the unweighted expected visits, or the chosen path in hard mode.
+
+The transpose differentiates both sequences, the metric, both gap
+penalties, example weights and positive gamma. The gamma derivative
+accumulates negative local entropy weighted by expected visits.
+Only the losses accept upstream seeds. Shared parameter reductions
+use fixed batch order. Requirements report rolling state, transition
+storage, signal gradients and parameter partials separately.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators soft_dtw-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_soft_dtw/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The independent Python client enumerates complete paths on tiny
+rectangular problems, including uneven lengths, hard ties, masking,
+soft alignments and all six gradient arrays. The C17 client checks
+the uniform three-path distribution, a weak off-diagonal tail and
+failure before publication. RV64 covers both positive gamma and a
+hard alignment, plus an invalid active mask.
