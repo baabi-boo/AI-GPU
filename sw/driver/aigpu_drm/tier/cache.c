@@ -38,14 +38,19 @@ void ag_rollback_eviction(struct ag_eviction *selection) {
 
 /* The device lock pins all candidates until commit or rollback. Check
  * both logical and payload budgets. This bounds even all-zero pages. */
-int ag_stage_eviction(struct ag_space *space, struct ag_eviction *selection) {
+int ag_stage_eviction(struct ag_space *space, struct ag_eviction *selection,
+                      __u64 restored, __u64 reclaimed) {
   const struct ag_device *device = space->file->device;
   const struct ag_cache_state *cache = &space->cache;
   __u64 bytes = selection->count * DRM_AIGPU_PAGE_BYTES;
   __u32 i;
 
-  if (cache->saved_bytes + bytes > AG_SAVED_LIMIT
-      || device->saved_bytes + bytes > AG_SAVED_DEVICE_LIMIT) {
+  if (restored > cache->saved_bytes || reclaimed > cache->encoded_bytes
+      || restored > device->saved_bytes || reclaimed > device->encoded_bytes) {
+    return -EUCLEAN;
+  }
+  if (cache->saved_bytes - restored + bytes > AG_SAVED_LIMIT
+      || device->saved_bytes - restored + bytes > AG_SAVED_DEVICE_LIMIT) {
     return -ENOSPC;
   }
   for (i = 0; i < selection->count; ++i) {
@@ -57,8 +62,8 @@ int ag_stage_eviction(struct ag_space *space, struct ag_eviction *selection) {
       return rc;
     }
     selection->encoded += candidate->snapshot->bytes;
-    if (cache->encoded_bytes + selection->encoded > AG_ENCODED_LIMIT
-        || device->encoded_bytes + selection->encoded > AG_ENCODED_DEVICE_LIMIT) {
+    if (cache->encoded_bytes - reclaimed + selection->encoded > AG_ENCODED_LIMIT
+        || device->encoded_bytes - reclaimed + selection->encoded > AG_ENCODED_DEVICE_LIMIT) {
       ag_rollback_eviction(selection);
       return -ENOSPC;
     }

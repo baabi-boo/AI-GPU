@@ -34,12 +34,13 @@ int ag_snapshot_decode(const struct ag_saved *saved, __u8 *destination);
 void ag_release_resident(struct ag_space *space, struct ag_page *page);
 void ag_drop_saved(struct ag_space *space, struct ag_page *page, bool restored);
 void ag_page_receipt(const struct ag_page *page, struct drm_aigpu_page *receipt);
-int ag_stage_eviction(struct ag_space *space, struct ag_eviction *selection);
+int ag_stage_eviction(struct ag_space *space, struct ag_eviction *selection,
+                      __u64 restored, __u64 reclaimed);
 void ag_rollback_eviction(struct ag_eviction *selection);
 void ag_commit_eviction(struct ag_space *space, struct ag_eviction *selection);
 int ag_choose_victims(struct ag_space *space, const struct drm_aigpu_pressure *pressure,
                       struct drm_aigpu_victim *victims, struct ag_eviction *selection,
-                      __u32 *eligible);
+                      __u32 *eligible, struct ag_page *const *exclude, __u32 excluded);
 bool ag_cache_valid(const struct ag_space *space);
 int ag_cache_command(struct ag_file *file, struct drm_aigpu_cache *request);
 int ag_tier_command(struct ag_file *file, struct drm_aigpu_tier *request);

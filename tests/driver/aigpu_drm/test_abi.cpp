@@ -5,6 +5,7 @@
 #include <aigpu/queue.h>
 #include <aigpu/health.h>
 #include <aigpu/tier.h>
+#include <aigpu/service.h>
 
 #include <cassert>
 #include <cstddef>
@@ -69,6 +70,11 @@ static_assert(sizeof(drm_aigpu_tier) == 1632);
 static_assert(sizeof(drm_aigpu_trim) == 1864);
 static_assert(offsetof(drm_aigpu_tier, pages) == 96);
 static_assert(offsetof(drm_aigpu_trim, victims) == 72);
+
+static_assert(layout<drm_aigpu_service, DRM_IOCTL_AIGPU_SERVICE, 25>());
+static_assert(sizeof(drm_aigpu_service) == 3744);
+static_assert(offsetof(drm_aigpu_service, demand) == 160);
+static_assert(offsetof(drm_aigpu_service, victims) == 1952);
 
 int main() {
   drm_aigpu_limits sensors{};

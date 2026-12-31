@@ -88,7 +88,18 @@ struct ag_table {
   struct ag_pt_page *nodes[AG_TABLE_LIMIT];
 };
 
+/* Only the addressing information of a stalled transfer is retained.
+ * The service path never needs the original upload or fill payload. */
+struct ag_fault_work {
+  struct drm_aigpu_range source;
+  struct drm_aigpu_range destination;
+  __u64 bytes;
+  __u64 revision;
+  __u32 operation;
+};
+
 struct ag_fault {
+  struct ag_fault_work work;
   __u64 ticket;
   __u64 object;
   __u64 offset;
@@ -163,6 +174,8 @@ int ag_object_command(struct ag_file *file, struct drm_aigpu_bo *request);
 struct ag_object *ag_object_find(struct ag_space *space, __u64 handle);
 int ag_bind_command(struct ag_file *file, struct drm_aigpu_bind *request);
 int ag_translate_command(struct ag_file *file, struct drm_aigpu_translation *request);
+int ag_object_path(struct ag_space *space, const struct drm_aigpu_range *range,
+                   __u64 bytes, __u32 access, struct ag_object **out);
 int ag_transfer_command(struct ag_file *file, struct drm_aigpu_transfer *request);
 int ag_transfer(struct ag_space *space, struct drm_aigpu_transfer *request);
 int ag_table_build(const struct ag_view *view, __u32 limit, struct ag_table **out);

@@ -3,7 +3,7 @@
 
 #include <uapi/drm/aigpu_queue.h>
 #include <uapi/drm/aigpu_attest.h>
-#include <uapi/drm/aigpu_tier.h>
+#include <uapi/drm/aigpu_service.h>
 #include <drm/drm_file.h>
 #include <drm/drm_ioctl.h>
 #include <linux/capability.h>
@@ -182,6 +182,10 @@ static int ag_trim_ioctl(struct drm_device *drm, void *payload, struct drm_file 
   return ag_run(drm, client, DRM_IOCTL_AIGPU_TRIM, payload);
 }
 
+static int ag_service_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_SERVICE, payload);
+}
+
 static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_QUERY, ag_info_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_LAYOUT, ag_layout_ioctl, DRM_RENDER_ALLOW),
@@ -208,6 +212,7 @@ static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_CACHE, ag_cache_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_TIER, ag_tier_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_TRIM, ag_trim_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_SERVICE, ag_service_ioctl, DRM_RENDER_ALLOW),
 };
 
 static __poll_t ag_poll(struct file *filp, struct poll_table_struct *table) {

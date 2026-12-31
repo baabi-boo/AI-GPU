@@ -54,3 +54,7 @@ _Static_assert(sizeof(struct drm_aigpu_victim) == 56, "trim record ABI");
 _Static_assert(DRM_IOCTL_AIGPU_CACHE == 0xc0806456U, "cache ABI");
 _Static_assert(DRM_IOCTL_AIGPU_TIER == 0xc6606457U, "managed tier ABI");
 _Static_assert(DRM_IOCTL_AIGPU_TRIM == 0xc7486458U, "trim ABI");
+
+#include <uapi/drm/aigpu_service.h>
+_Static_assert(sizeof(struct drm_aigpu_demand) == 56, "managed demand ABI");
+_Static_assert(DRM_IOCTL_AIGPU_SERVICE == 0xcea06459U, "service ABI");

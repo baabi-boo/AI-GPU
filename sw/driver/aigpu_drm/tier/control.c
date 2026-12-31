@@ -43,7 +43,7 @@ static int ag_evict_pages(struct ag_space *space, struct ag_page *pages,
     request->evicted |= 1ULL << i;
     selection->candidates[selection->count++].page = &pages[i];
   }
-  rc = ag_stage_eviction(space, selection);
+  rc = ag_stage_eviction(space, selection, 0, 0);
   if (!rc) {
     ag_commit_eviction(space, selection);
     request->evicted_bytes = selection->count * DRM_AIGPU_PAGE_BYTES;

@@ -11,4 +11,5 @@ aigpu_drm-y += health/sensor.o health/capture.o health/update.o health/control.o
 aigpu_drm-y += kernel/sensor.o kernel/ras.o kernel/hwmon.o
 aigpu_drm-y += attest/wire.o attest/validate.o attest/control.o
 aigpu_drm-y += tier/codec.o tier/cache.o tier/control.o tier/policy.o tier/audit.o
+aigpu_drm-y += service/balance.o service/walk.o service/planning.o service/control.o
 ccflags-y += -I$(src)/include

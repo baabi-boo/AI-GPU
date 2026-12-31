@@ -164,7 +164,10 @@ static bool ag_valid_fault(const struct ag_space *space) {
     return true;
   }
   if (fault->ticket != space->fault_count || !ag_page_aligned(fault->offset)
-      || (fault->revision && fault->revision != space->revision)) {
+      || (fault->revision && fault->revision != space->revision)
+      || !fault->work.revision || fault->work.revision > space->revision
+      || fault->work.operation > DRM_AIGPU_TRANSFER_FILL || !fault->work.bytes
+      || fault->work.bytes > AG_TRANSFER_LIMIT) {
     return false;
   }
   for (i = 0; i < DRM_AIGPU_MAX_OBJECTS; ++i) {

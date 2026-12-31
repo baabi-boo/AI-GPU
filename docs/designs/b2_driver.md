@@ -273,6 +273,7 @@ mappings, a missed page or a reset are outstanding.
 | Bytes per upload or download ioctl | 1024 |
 | Pages per residency ioctl | 256 |
 | Pages per TIER or TRIM ioctl | 64 or 32 |
+| Distinct managed pages per SERVICE transfer | 32 |
 | Saved logical bytes per context / device | 32 / 64 MiB |
 | Encoded payload bytes per context / device | 8 / 32 MiB |
 
@@ -1224,6 +1225,182 @@ int main(void) {
   all.offset = 12284;
   assert(!ag_download(&endpoint, ctx, all, &actual, sizeof(actual), &io));
   assert(actual == word);
+  assert(!ag_release(&endpoint, ctx));
+  assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+}
+```
+
+## Working-set fault service
+
+The [SERVICE ioctl](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_service.h)
+handles a stalled software transfer as one residency transaction. Check
+`DRM_AIGPU_CAP_SERVICE` in QUERY. The offline Linux module and userspace
+model share the planner, mapping checks and commit logic. Service
+allocates software backing. Hardware page faults, concurrent GPU access,
+Linux reclaim and transparent host memory paging remain outside this API.
+
+### What a fault records
+
+On the first miss in a context, the driver retains the transfer kind,
+ranges, byte count and current mapping revision alongside the existing
+fault ticket. It retains no upload data, fill value or userspace pointer.
+Further misses leave that descriptor unchanged. FAULT_GET still reports
+only the first absent page. Single-page resolve, cancellation and
+prefetch remain available. A context with an outstanding ticket may
+have other independently executable commands.
+
+Submit the context, ticket and service policy. Each request rechecks both
+ranges, including a destination the original command may never have
+reached. An object range with version zero uses the current object
+contents. Explicit object versions must still match. Any virtual range
+requires the same mapping revision as the stalled transfer. A mapping
+change can cancel a virtual fault or make a pending direct fault with
+a virtual destination stale. Cancel a still-pending ticket after an
+unrecoverable range error.
+
+The demand list describes each distinct managed page, ordered by first
+appearance in the source and then destination. Virtual aliases merge
+their access bits. Ordinary resident objects need no service and have
+no demand entries. The original transfer can cover up to 16 MiB.
+More than 32 distinct managed pages, including resident ones, returns
+`-E2BIG`. This bound applies to one service request. A longer transfer
+can still proceed by successive single-page resolutions if the whole
+working set fits.
+
+### Placement and eviction
+
+Resident demand pages remain in their current domain. Each absent
+page requests the policy domain, or its own advice when the policy
+domain is zero. Unspecified advice defaults to SYSTEM. LOCAL is a
+userspace model capability. A strict explicit LOCAL request without
+that capability returns `-EOPNOTSUPP`.
+
+EVICT permits displacing resident managed pages from this context
+outside the entire demand list. Its priority ceiling, optional stamp
+cutoff, optional CLEAN filter and mandatory RETAIN exclusion follow
+TRIM. Without EVICT, set the filter fields to zero. The receipt gives
+the pre-service free bytes in each reservation, the free combined
+capacity after context and global limits capped at 32 pages, and
+eligible counts for each domain. A zero eligible count is reported
+when eviction is disabled.
+
+By default every absent page must receive its preferred domain.
+FALLBACK allows any feasible split. The planner chooses the fewest
+evictions, then the fewest deviations from preferences, then the
+largest SYSTEM count. Earlier demand pages keep their preferences
+first within each domain. Mandatory displacements use the earliest
+eligible victims in each domain. An additional combined shortfall
+uses the earliest candidates remaining across both domains. The
+receipt lists all chosen victims in TRIM order. Every demand and
+victim includes the object version and pre-service page state.
+
+Insufficient combined capacity returns `-ENOSPC`. A domain constraint
+with no feasible split returns `-EDQUOT`. The planner chooses a split
+before testing its encoded storage requirement. It does not replace
+a victim or change a split after a codec or allocation failure.
+
+### Atomicity and progress
+
+The driver stages all new pages, restores any saved bytes, compresses
+the selected victims and checks all budgets before changing placement.
+Restored pages give immediate credit against saved logical and encoded
+limits. This permits a swap when a backing quota is full. A failed
+plan changes no placement, versions, access marks, stamps, byte counts
+or tickets. DRY_RUN performs the same staging and discards it. It
+neither reserves pages nor pins a choice of victims for a later call.
+
+Successful commit consumes the ticket and wakes a sleeping mock
+executor. It does not execute the stalled transfer. Reissue a direct
+operation or drive queues to retry it. The placement is protected
+only during the ioctl. Another command may evict a page before the
+retry. A second resolver of a consumed ticket receives `-ESTALE`.
+
+The [C17 helpers](../../sw/driver/aigpu_drm/include/aigpu/service.h)
+support several levels of control.
+
+- `ag_service` takes a FAULT_GET receipt, rechecks returned ranges,
+  accounting, victim ordering and placement decisions, and writes
+  its output on success. A malformed reply returns `-EPROTO`. Actual
+  commit can precede a transport or receipt failure. Inspect current
+  state before retrying.
+- `ag_managed_upload` and `ag_managed_download` require exclusive use
+  of the fault channel. An existing ticket returns `-EBUSY`. Each
+  function advances only the confirmed prefix and carries the returned
+  version across retries. An unaligned 1024-byte packet can span two
+  pages. Both pages must fit. An exhausted fault budget returns
+  `-EAGAIN` with the new miss pending. Resolve or cancel it before
+  resuming at the confirmed prefix.
+- `ag_drive_managed` dispatches a context until a target queue ticket
+  terminates, the dispatch budget ends (`-ETIMEDOUT`), a sweep makes
+  no progress without a reported page fault (`-EINPROGRESS`), or the
+  service budget ends at a fault (`-EAGAIN`). It may service other lanes.
+  A completed target can leave another lane's fault pending. Use one
+  dispatcher per context. Each call reports dispatches, commands
+  attempted and moved, and confirmed service totals.
+- `ag_batch_managed_move` splits aligned moves at 16 pages and all
+  others at 15 pages. This bounds each combined source and destination
+  working set by 32 pages. It retains memmove ordering and the original
+  exclusive access and alias restrictions. The batch builder leaves
+  the batch unchanged on failure. Dispatch commits each command
+  separately.
+
+Automatic helpers reject DRY_RUN. Their per-call service budget counts
+transactions. A zero budget still permits resident work. Reported
+committed bytes count newly resident pages, including restores.
+Restored and evicted bytes count logical pages. Reclaimed and encoded
+bytes count removed and newly saved payloads. Service activity does
+not advance the transfer stamp.
+
+### Streaming beyond a reservation
+
+This client uploads and retrieves four pages through a one-page
+reservation. The direct packet boundaries stay within a single page.
+
+```c
+#include <aigpu/service.h>
+#include <assert.h>
+#include <string.h>
+
+int main(void) {
+  struct drm_aigpu_resources limits = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct ag_pci_image image;
+  struct ag_mock_device *device;
+  struct ag_mock_file *file;
+  struct ag_endpoint endpoint;
+  struct ag_placement placement = {
+    .system_bytes = 4096, .queue_count = 1, .slice = AG_ANY_SLICE,
+  };
+  struct drm_aigpu_context context;
+  struct drm_aigpu_bo object;
+  struct drm_aigpu_range start = {0};
+  struct ag_pager pager = {
+    .policy = { .flags = DRM_AIGPU_SERVICE_EVICT, .priority = DRM_AIGPU_PRIORITY_MAX },
+    .budget = 4,
+  };
+  struct ag_io_report report;
+  __u8 input[16384], output[16384];
+  __u64 ctx;
+
+  for (size_t i = 0; i < sizeof(input); ++i) {
+    input[i] = 1 + i / 4096;
+  }
+  assert(!ag_mock_image(&limits, &image));
+  assert(!ag_mock_probe(&image, 4, &device));
+  assert(!ag_mock_open(device, 100, 0, &file));
+  assert(!ag_mock_endpoint(file, &endpoint));
+  assert(!ag_acquire(&endpoint, &placement, &context));
+  ctx = context.handle;
+  assert(!ag_buffer_new(&endpoint, ctx, DRM_AIGPU_DOMAIN_MANAGED, sizeof(input), &object));
+  start.object = object.handle;
+  start.version = object.version;
+  assert(!ag_managed_upload(&endpoint, ctx, start, input, sizeof(input), &pager, &report));
+  assert(report.service.transactions == 4 && report.service.evicted_bytes == 12288);
+  assert(report.service.encoded_bytes == 3 * 256);
+  start.version = report.range.version;
+  assert(!ag_managed_download(&endpoint, ctx, start, output, sizeof(output), &pager, &report));
+  assert(report.service.restored_bytes == sizeof(output));
+  assert(!memcmp(input, output, sizeof(output)));
   assert(!ag_release(&endpoint, ctx));
   assert(!ag_mock_close(file));
   assert(!ag_mock_destroy(device));

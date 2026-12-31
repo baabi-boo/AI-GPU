@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "batch.h"
 
+#include <aigpu/service.h>
 #include <errno.h>
 #include <stdbool.h>
 
@@ -15,12 +16,13 @@ static int ag_emit_copy(struct ag_batch *batch, __u64 destination, __u64 source,
   return ag_append_packet(batch, &op);
 }
 
-static int ag_expand_move(struct ag_batch *batch, __u64 destination, __u64 source, __u64 bytes) {
+static int ag_expand_move(struct ag_batch *batch, __u64 destination, __u64 source,
+                          __u64 bytes, __u64 limit) {
   bool reverse = destination > source && destination - source < bytes;
   __u64 remaining = bytes;
 
   while (remaining) {
-    __u64 chunk = remaining < DRM_AIGPU_COPY_MAX ? remaining : DRM_AIGPU_COPY_MAX;
+    __u64 chunk = remaining < limit ? remaining : limit;
     __u64 offset = reverse ? remaining - chunk : bytes - remaining;
     int rc = ag_emit_copy(batch, destination + offset, source + offset, chunk);
 
@@ -32,7 +34,8 @@ static int ag_expand_move(struct ag_batch *batch, __u64 destination, __u64 sourc
   return 0;
 }
 
-int ag_batch_move(struct ag_batch *batch, __u64 destination, __u64 source, __u64 bytes) {
+static int ag_bounded_move(struct ag_batch *batch, __u64 destination, __u64 source,
+                           __u64 bytes, __u64 limit) {
   struct ag_batch trial;
   int rc = ag_batch_validate(batch);
 
@@ -43,11 +46,25 @@ int ag_batch_move(struct ag_batch *batch, __u64 destination, __u64 source, __u64
     return -EINVAL;
   }
   trial = *batch;
-  rc = ag_expand_move(&trial, destination, source, bytes);
+  rc = ag_expand_move(&trial, destination, source, bytes, limit);
   if (!rc) {
     *batch = trial;
   }
   return rc;
+}
+
+int ag_batch_move(struct ag_batch *batch, __u64 destination, __u64 source, __u64 bytes) {
+  return ag_bounded_move(batch, destination, source, bytes, DRM_AIGPU_COPY_MAX);
+}
+
+int ag_batch_managed_move(struct ag_batch *batch, __u64 destination, __u64 source, __u64 bytes) {
+  __u64 limit = (DRM_AIGPU_SERVICE_PAGES / 2 - 1) * DRM_AIGPU_PAGE_BYTES;
+
+  if (!(destination % DRM_AIGPU_PAGE_BYTES) && !(source % DRM_AIGPU_PAGE_BYTES)
+      && !(bytes % DRM_AIGPU_PAGE_BYTES)) {
+    limit += DRM_AIGPU_PAGE_BYTES;
+  }
+  return ag_bounded_move(batch, destination, source, bytes, limit);
 }
 
 int ag_batch_fill64(struct ag_batch *batch, __u64 address, __u64 value, __u64 bytes) {
@@ -132,7 +149,7 @@ static int ag_emit_box(struct ag_batch *batch, const struct ag_box *destination,
 
     for (y = 0; y < rows; ++y) {
       int rc = ag_expand_move(batch, to + y * destination->row_stride,
-                              from + y * source->row_stride, row_bytes);
+                              from + y * source->row_stride, row_bytes, DRM_AIGPU_COPY_MAX);
 
       if (rc) {
         return rc;

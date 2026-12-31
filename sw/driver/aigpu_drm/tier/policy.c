@@ -26,9 +26,20 @@ static void ag_consider_page(struct drm_aigpu_victim *victims, struct ag_evictio
   selection->candidates[position].page = page;
 }
 
+static bool ag_excludes_page(struct ag_page *page, struct ag_page *const *exclude, __u32 count) {
+  __u32 i;
+
+  for (i = 0; i < count; ++i) {
+    if (page == exclude[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int ag_choose_victims(struct ag_space *space, const struct drm_aigpu_pressure *pressure,
                       struct drm_aigpu_victim *victims, struct ag_eviction *selection,
-                      __u32 *eligible) {
+                      __u32 *eligible, struct ag_page *const *exclude, __u32 excluded) {
   __u32 i;
 
   *eligible = 0;
@@ -45,7 +56,7 @@ int ag_choose_victims(struct ag_space *space, const struct drm_aigpu_pressure *p
     for (index = 0; index < object->bytes / DRM_AIGPU_PAGE_BYTES; ++index) {
       struct ag_page *page = &object->pages[index];
 
-      if (!page->domain) {
+      if (!page->domain || ag_excludes_page(page, exclude, excluded)) {
         continue;
       }
       ag_page_receipt(page, &record.before);
@@ -81,9 +92,10 @@ int ag_trim_command(struct ag_file *file, struct drm_aigpu_trim *request) {
     return -ENOMEM;
   }
   memset(request->victims, 0, sizeof(request->victims));
-  rc = ag_choose_victims(space, &request->pressure, request->victims, selection, &request->eligible);
+  rc = ag_choose_victims(space, &request->pressure, request->victims, selection,
+                         &request->eligible, NULL, 0);
   if (!rc) {
-    rc = ag_stage_eviction(space, selection);
+    rc = ag_stage_eviction(space, selection, 0, 0);
   }
   if (!rc) {
     request->stamp = space->cache.stamp;

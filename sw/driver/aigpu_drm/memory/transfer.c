@@ -56,8 +56,8 @@ static int ag_validate_transfer(const struct drm_aigpu_transfer *request) {
   return 0;
 }
 
-static int ag_object_path(struct ag_space *space, const struct drm_aigpu_range *range,
-                          __u64 bytes, __u32 access, struct ag_object **out) {
+int ag_object_path(struct ag_space *space, const struct drm_aigpu_range *range,
+                   __u64 bytes, __u32 access, struct ag_object **out) {
   struct ag_object *object = ag_object_find(space, range->object);
 
   if (!object) {
@@ -259,6 +259,7 @@ static int ag_execute_transfer(struct ag_space *space, struct drm_aigpu_transfer
 int ag_transfer(struct ag_space *space, struct drm_aigpu_transfer *request) {
   struct ag_path source = {0};
   struct ag_path destination = {0};
+  bool outstanding = space->fault.ticket != 0;
   int rc = ag_validate_transfer(request);
 
   if (rc) {
@@ -274,6 +275,14 @@ int ag_transfer(struct ag_space *space, struct drm_aigpu_transfer *request) {
   }
   if (!rc) {
     rc = ag_execute_transfer(space, request, &source, &destination);
+  } else if (!outstanding && rc == -EAGAIN && space->fault.ticket) {
+    struct ag_fault_work *work = &space->fault.work;
+
+    work->operation = request->operation;
+    work->revision = space->revision;
+    work->source = request->source;
+    work->destination = request->destination;
+    work->bytes = request->bytes;
   }
   ag_clear_path(&source);
   ag_clear_path(&destination);
