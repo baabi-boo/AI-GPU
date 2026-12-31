@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .._util import choice, integer
+from .._util import TYPES, array, choice, instance, integer, scalar_format
 from . import _native
 
 
@@ -28,6 +28,57 @@ class Limits:
 
 
 @dataclass(frozen=True, slots=True)
+class Encoding:
+    """Independent, unscaled CCL scalar encodings for query and owner matrices."""
+
+    queries: str = "f32"
+    table: str = "f32"
+
+    def __post_init__(self):
+        choice(self.queries, TYPES, "query scalar")
+        choice(self.table, TYPES, "table scalar")
+
+    @classmethod
+    def from_dtypes(cls, queries, table):
+        """Use NumPy or ml_dtypes scalars. Native uint16 denotes raw BF16."""
+        return cls(TYPES[scalar_format(queries)], TYPES[scalar_format(table)])
+
+    @property
+    def codes(self):
+        return TYPES.index(self.queries), TYPES.index(self.table)
+
+    @property
+    def compact(self):
+        return self.queries != "f32" or self.table != "f32"
+
+    @staticmethod
+    def _size(kind):
+        if kind == "f32":
+            return 4
+        return 2 if kind in ("f16", "bf16") else 1
+
+    @property
+    def query_bytes(self):
+        return self._size(self.queries)
+
+    @property
+    def table_bytes(self):
+        return self._size(self.table)
+
+    @staticmethod
+    def _operand(value, name, expected, shape=None):
+        array(value, name, shape=shape)
+        if TYPES[scalar_format(value.dtype)] != expected:
+            raise TypeError(f"{name} requires {expected}, got {value.dtype}")
+
+    def check_queries(self, values, shape):
+        self._operand(values, "queries", self.queries, shape)
+
+    def check_table(self, values, shape=None):
+        self._operand(values, "table", self.table, shape)
+
+
+@dataclass(frozen=True, slots=True)
 class Shape:
     """One owner's global half-open row interval, query batch and tile limit."""
 
@@ -41,9 +92,11 @@ class Shape:
     metric: str = "dot"
     padding: int | None = None
     exclusions: int = 0
+    encoding: Encoding = Encoding()
 
     def __post_init__(self):
         choice(self.metric, _native.METRICS, "metric")
+        instance(self.encoding, Encoding, "encoding")
         for name, limit, lower in (("rows", 0x7fffffff, 1), ("width", 0x7fffffff, 1),
                                    ("queries", 1 << 24, 0), ("tile", 1 << 20, 1),
                                    ("exclusions", 1 << 27, 0)):

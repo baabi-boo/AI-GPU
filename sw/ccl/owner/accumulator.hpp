@@ -166,7 +166,8 @@ private:
   Magnitude negative_;
 };
 
-inline double length(const float* query, uint32_t width) {
+template <typename Vector>
+inline double length(const Vector& query, uint32_t width) {
   Magnitude squares;
   for (uint32_t column = 0; column < width; ++column) {
     Component value(word(query[column]));
@@ -175,7 +176,8 @@ inline double length(const float* query, uint32_t width) {
   return __builtin_sqrt(squares.rounded());
 }
 
-inline double dot(const float* query, const float* row, uint32_t width) {
+template <typename Left, typename Right>
+inline double dot(const Left& query, const Right& row, uint32_t width) {
   Sum value;
   for (uint32_t column = 0; column < width; ++column) {
     value.add(word(query[column]), word(row[column]));
@@ -183,9 +185,20 @@ inline double dot(const float* query, const float* row, uint32_t width) {
   return value.finish();
 }
 
-inline double cosine(const float* query, const float* row, uint32_t width, double norm) {
-  auto scale = norm * length(row, width);
-  auto product = dot(query, row, width);
+template <typename Left, typename Right>
+inline double cosine(const Left& query, const Right& row, uint32_t width, double norm) {
+  // Read and decode each table coordinate once, using its exact
+  // binary32 representation for both the norm and the product.
+  Sum products;
+  Magnitude squares;
+  for (uint32_t column = 0; column < width; ++column) {
+    auto bits = word(row[column]);
+    Component value(bits);
+    value.multiply(value, squares);
+    products.add(word(query[column]), bits);
+  }
+  auto scale = norm * __builtin_sqrt(squares.rounded());
+  auto product = products.finish();
   if (!scale) {
     return 0.0;
   }

@@ -5,9 +5,7 @@ namespace aigpu::ccl::owner {
 
 namespace {
 
-void validate_input(const Shape& shape, const Input& input) {
-  uint64_t expected = uint64_t{shape.queries} * shape.width;
-  argument(expected == input.query_elements, "wrong query element count");
+void validate_input(const Shape& shape, const TypedInput& input, Layout layout) {
   argument(input.excluded_elements == shape.exclusions, "wrong exclusion count");
   if (!input.offset_elements) {
     argument(!shape.exclusions && !input.offsets, "missing or ambiguous exclusion offsets");
@@ -15,16 +13,17 @@ void validate_input(const Shape& shape, const Input& input) {
     argument(input.offset_elements == uint64_t{shape.queries} + 1,
              "expected offsets for each query and one final sentinel");
   }
-  span(input.queries, input.query_elements, "invalid query span");
   span(input.exclusions, input.excluded_elements, "invalid exclusion span");
   span(input.offsets, input.offset_elements, "invalid offset span");
   if (input.offsets) {
     argument(!input.offsets[0] && input.offsets[shape.queries] == shape.exclusions,
              "offsets must cover all exclusions");
   }
+  validate_matrix(input.queries, input.query_bytes, uint64_t{shape.queries} * shape.width,
+                  layout.queries);
 }
 
-Bounds excluded(const Shape& shape, const Input& input, uint32_t index) {
+Bounds excluded(const Shape& shape, const TypedInput& input, uint32_t index) {
   if (!input.offsets) {
     return {};
   }
@@ -46,19 +45,36 @@ Bounds excluded(const Shape& shape, const Input& input, uint32_t index) {
 
 } // namespace
 
-void finite(const float* values, uint64_t count) {
-  for (uint64_t i = 0; i < count; ++i) {
-    require(arithmetic::finite(arithmetic::word(values[i])), AIGPU_CCL_NON_FINITE,
-            "owner retrieval requires finite FP32 coordinates");
+void validate_matrix(const void* values, uint64_t bytes, uint64_t elements, Type type) {
+  // The admitted dimensions bound even a no-op query envelope below
+  // 2^58 bytes. Check the exact byte count before inspecting any data.
+  const wire::Scalar scalar(type);
+  auto width = scalar.width();
+  argument(width && bytes == elements * width, "wrong owner matrix byte count");
+  auto source = static_cast<const uint8_t*>(values);
+  span(source, bytes, "invalid owner matrix span");
+  if (type == Type::f32) {
+    for (uint64_t offset = 0; offset < bytes; offset += sizeof(float)) {
+      uint32_t bits;
+      __builtin_memcpy(&bits, source + offset, sizeof(bits));
+      require(arithmetic::finite(bits), AIGPU_CCL_NON_FINITE,
+              "owner retrieval requires finite FP32 coordinates");
+    }
+    return;
+  }
+  for (uint64_t offset = 0; offset < bytes; offset += width) {
+    float decoded;
+    require(scalar.read(source + offset, decoded), AIGPU_CCL_NON_FINITE,
+            "owner retrieval requires finite coordinates");
   }
 }
 
-Storage snapshot(const Shape& shape, const Plan& plan, const Input& input) {
-  validate_input(shape, input);
-  finite(input.queries, input.query_elements);
+Storage snapshot(const Shape& shape, const Plan& plan, const TypedInput& input, Layout layout) {
+  validate_input(shape, input, layout);
   Storage result;
   if (plan.pairs) {
-    result.queries.assign(input.queries, input.queries + input.query_elements);
+    auto source = static_cast<const uint8_t*>(input.queries);
+    result.queries.assign(source, source + input.query_bytes);
     if (shape.exclusions) {
       result.exclusions.assign(input.exclusions, input.exclusions + shape.exclusions);
     }

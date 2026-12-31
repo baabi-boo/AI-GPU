@@ -8,7 +8,8 @@ using namespace aigpu::ccl::owner::abi;
 static_assert(sizeof(uintptr_t) == 8);
 
 __kernel void aigpu_rank_owner_v1(const Job* __UNIFORM__ job) {
-  if (job->schema != version || !job->cursors || !job->values || !job->queries
+  Layout layout;
+  if (!layout.read(job->schema) || !job->cursors || !job->values || !job->queries
       || !job->output || (job->blocked && !job->exclusions)
       || gridDim.y != 1 || gridDim.z != 1 || blockDim.y != 1 || blockDim.z != 1) {
     return;

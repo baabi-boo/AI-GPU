@@ -111,6 +111,19 @@ Engines& engines() {
   return table;
 }
 
+Layout encoding(uint32_t queries, uint32_t table) {
+  require(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, AIGPU_CCL_UNSUPPORTED,
+          "typed scans require a little-endian host");
+  Layout result;
+  argument(result.assign(queries, table), "unknown owner scalar type");
+  return result;
+}
+
+uint64_t fp32_bytes(const float* data, uint64_t count) {
+  span(data, count, "invalid FP32 owner matrix");
+  return count * sizeof(float);
+}
+
 } // namespace
 } // namespace aigpu::ccl::owner
 
@@ -166,7 +179,7 @@ aigpuCclStatus aigpuCclOwnerEstimate(aigpuCclOwner engine, const Shape* shape, P
   return invoke([&] {
     span(shape, 1, "missing owner shape");
     output(plan, "missing estimate output");
-    *plan = engines().get(engine)->plan(*shape);
+    *plan = engines().get(engine)->plan(*shape, {});
   });
 }
 
@@ -176,7 +189,11 @@ aigpuCclStatus aigpuCclOwnerBegin(aigpuCclOwner engine, const Shape* shape,
     span(shape, 1, "missing owner shape");
     span(input, 1, "missing owner inputs");
     output(token, "missing token output");
-    *token = engines().get(engine)->begin(*shape, *input);
+    auto session = engines().get(engine);
+    auto bytes = fp32_bytes(input->queries, input->query_elements);
+    TypedInput source{input->queries, input->offsets, input->exclusions, bytes,
+                      input->offset_elements, input->excluded_elements};
+    *token = session->begin(*shape, source, {});
   });
 }
 
@@ -191,7 +208,10 @@ aigpuCclStatus aigpuCclOwnerInspect(aigpuCclOwner engine, aigpuCclOwnerToken tok
 aigpuCclStatus aigpuCclOwnerPush(aigpuCclOwner engine, aigpuCclOwnerToken token,
                                 uint32_t first, uint32_t rows, const float* values,
                                 uint64_t elements) {
-  return invoke([&] { engines().get(engine)->push(token, first, rows, values, elements); });
+  return invoke([&] {
+    engines().get(engine)->push(token, first, rows, AIGPU_CCL_F32, values,
+                                fp32_bytes(values, elements));
+  });
 }
 
 aigpuCclStatus aigpuCclOwnerFinish(aigpuCclOwner engine, aigpuCclOwnerToken token,
@@ -201,4 +221,33 @@ aigpuCclStatus aigpuCclOwnerFinish(aigpuCclOwner engine, aigpuCclOwnerToken toke
 
 aigpuCclStatus aigpuCclOwnerCancel(aigpuCclOwner engine, aigpuCclOwnerToken token) {
   return invoke([&] { engines().get(engine)->cancel(token); });
+}
+
+aigpuCclStatus aigpuCclOwnerEstimateTyped(aigpuCclOwner engine, const Shape* shape,
+                                         uint32_t query_type, uint32_t table_type, Plan* plan) {
+  return invoke([&] {
+    span(shape, 1, "missing owner shape");
+    output(plan, "missing estimate output");
+    *plan = engines().get(engine)->plan(*shape, encoding(query_type, table_type));
+  });
+}
+
+aigpuCclStatus aigpuCclOwnerBeginTyped(aigpuCclOwner engine, const Shape* shape,
+                                      uint32_t query_type, uint32_t table_type,
+                                      const TypedInput* input, aigpuCclOwnerToken* token) {
+  return invoke([&] {
+    span(shape, 1, "missing owner shape");
+    span(input, 1, "missing typed owner inputs");
+    output(token, "missing token output");
+    *token = engines().get(engine)->begin(*shape, *input, encoding(query_type, table_type));
+  });
+}
+
+aigpuCclStatus aigpuCclOwnerPushTyped(aigpuCclOwner engine, aigpuCclOwnerToken token,
+                                     uint32_t first, uint32_t rows, uint32_t table_type,
+                                     const void* values, uint64_t bytes) {
+  return invoke([&] {
+    encoding(AIGPU_CCL_F32, table_type);
+    engines().get(engine)->push(token, first, rows, table_type, values, bytes);
+  });
 }

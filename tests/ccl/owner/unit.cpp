@@ -33,6 +33,67 @@ void verify(bool valid, int line, const char* expression) {
 #define EXPECT(expr) verify((expr), __LINE__, #expr)
 #define SUCCESS(expr) EXPECT((expr) == AIGPU_CCL_OK)
 
+void columns() {
+  using aigpu::ccl::Type;
+  abi::Layout layout;
+  EXPECT(layout.schema() == abi::version);
+  for (unsigned q = 0; q < 8; ++q) {
+    for (unsigned t = 0; t < 8; ++t) {
+      bool valid = q < 6 && t < 6;
+      EXPECT(layout.assign(q, t) == valid);
+      unsigned fields = (q << 3) | t;
+      abi::Layout recovered;
+      EXPECT(recovered.read(abi::compact | fields) == (valid && fields != 0));
+      if (valid) {
+        EXPECT(recovered.read(layout.schema()));
+        EXPECT(recovered.queries == layout.queries && recovered.table == layout.table);
+      }
+    }
+  }
+  EXPECT(!layout.read(0));
+  EXPECT(!layout.read(abi::compact | 64));
+  EXPECT(!layout.assign(256, 0) && !layout.assign(0, UINT32_MAX));
+
+  struct Test {
+    Type type;
+    unsigned exponent;
+    unsigned fraction;
+    int bias;
+  };
+  const Test formats[] = {
+      {Type::f16, 5, 10, 15}, {Type::bf16, 8, 7, 127},
+      {Type::e4m3fn, 4, 3, 7}, {Type::e5m2, 5, 2, 15},
+  };
+  for (const auto& test : formats) {
+    unsigned sign = 1u << (test.exponent + test.fraction);
+    unsigned top = (1u << test.exponent) - 1;
+    unsigned implicit = 1u << test.fraction;
+    for (unsigned raw = 0; raw < sign * 2; ++raw) {
+      unsigned power = (raw & (sign - 1)) >> test.fraction;
+      unsigned field = raw & (implicit - 1);
+      bool invalid = power == top && (test.type != Type::e4m3fn || field == implicit - 1);
+      int exponent = static_cast<int>(std::max(power, 1u)) - test.bias;
+      double magnitude = std::ldexp(static_cast<double>(field + (power ? implicit : 0)),
+                                    exponent - static_cast<int>(test.fraction));
+      float expected = static_cast<float>((raw & sign) ? -magnitude : magnitude);
+      const uint8_t bytes[] = {0, static_cast<uint8_t>(raw), static_cast<uint8_t>(raw >> 8)};
+      bool failed = false;
+      abi::Row row(reinterpret_cast<uintptr_t>(bytes + 1), test.type, failed);
+      float actual = row[0];
+      EXPECT(failed == invalid);
+      if (!failed) {
+        EXPECT(arithmetic::word(actual) == arithmetic::word(expected));
+      }
+    }
+  }
+  for (unsigned raw = 0; raw < 256; ++raw) {
+    uint8_t value = raw;
+    bool failed = false;
+    abi::Row row(reinterpret_cast<uintptr_t>(&value), Type::i8, failed);
+    EXPECT(row[0] == (raw < 128 ? int(raw) : int(raw) - 256) && !failed);
+  }
+}
+
 void rounding() {
   using arithmetic::Magnitude;
   EXPECT(Magnitude{}.rounded(true) == 0.0);
@@ -117,6 +178,7 @@ void cursors() {
   uint32_t exclude[] = {1};
   Pair reply[2]{};
   Job job{};
+  job.schema = version;
   job.queries = job.values = reinterpret_cast<uintptr_t>(data);
   job.exclusions = reinterpret_cast<uintptr_t>(exclude);
   job.output = reinterpret_cast<uintptr_t>(reply);
@@ -354,6 +416,7 @@ void contention() {
 } // namespace
 
 int main() {
+  columns();
   rounding();
   selection_order();
   cursors();

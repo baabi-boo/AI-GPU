@@ -6,6 +6,8 @@ table, to stream a larger table from storage, or to check a partition's
 candidate list before a distributed merge. The caller owns the table.
 A scan copies the query vectors and exclusion lists once, then consumes
 row tiles in order. There is no dense matrix of pairwise scores.
+For reduced-precision inputs and workloads larger than one scan,
+see [typed storage and query scheduling](b2_distributed_owner_typed.md).
 
 The portable C++ backend and the optional RV64 SimX kernel share the
 same accumulator, filter cursor and selection algorithm. The simulator
@@ -101,7 +103,8 @@ provide both arrays. The offsets partition one flat array of global
 IDs, start at zero and end at the exact exclusion count. IDs for each
 query must be strictly increasing and omit the padding ID. They may
 refer to any other global row, including rows outside this shard.
-The query and tile matrices use finite FP32 values, even for padding.
+The query and tile matrices default to FP32. Every coordinate must
+be finite, even for padding.
 The caller must maintain a consistent table version across all tiles.
 
 The scan accepts shorter tiles than the maximum in its plan. When
@@ -115,8 +118,9 @@ The result is an independent query-major NumPy record array. Its
 ## C17 and lifetime
 
 Include [aigpu/ccl/owner.h](../../sw/ccl/include/aigpu/ccl/owner.h)
-and link `-laigpu_ccl_owner` from the chosen build. The twelve
-`aigpuCclOwner*` entry points use the status codes from
+and link `-laigpu_ccl_owner` from the chosen build. The twelve base
+entry points and three [typed calls](b2_distributed_owner_typed.md#c17)
+use the status codes from
 [aigpu/ccl.h](../../sw/ccl/include/aigpu/ccl.h) and have their own
 registry. Use neither a CCL communicator nor a runtime handle in
 place of an owner handle. See the [C17 client](../../tests/ccl/owner/client.c)

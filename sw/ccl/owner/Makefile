@@ -10,7 +10,7 @@ OUT := $(BASE)$(if $(filter 1,$(NATIVE)),-simx)
 LIB := $(OUT)/libaigpu_ccl_owner.so
 SOURCES := api.cpp budget.cpp context.cpp input.cpp output.cpp
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -ffp-contract=off \
-            -fPIC -I$(SRC)/include
+            -fPIC -I$(SRC)/include -I$(VORTEX_HOME)/sw/libs
 LDFLAGS += -pthread -shared -Wl,-z,defs,--version-script=$(SRC)/owner/exports.map
 ifneq ($(strip $(SANITIZE)),)
 CXXFLAGS += -g1 -O1 -fno-omit-frame-pointer -fsanitize=$(SANITIZE) -fno-sanitize-recover=all

@@ -14,6 +14,8 @@ namespace aigpu::ccl::owner {
 using Shape = aigpuCclOwnerShape;
 using Options = aigpuCclOwnerOptions;
 using Input = aigpuCclOwnerInput;
+using TypedInput = aigpuCclOwnerTypedInput;
+using Layout = abi::Layout;
 using Pair = aigpuCclOwnerPair;
 using Receipt = aigpuCclOwnerReceipt;
 using Plan = aigpuCclOwnerPlan;
@@ -55,7 +57,7 @@ struct Bounds {
 };
 
 struct Storage {
-  std::vector<float> queries;
+  std::vector<uint8_t> queries;
   std::vector<uint32_t> exclusions;
   std::vector<Bounds> bounds;
   std::vector<abi::Cursor> cursors;
@@ -63,9 +65,9 @@ struct Storage {
 };
 
 void validate(const Options& options);
-Plan estimate(const Options& options, const Shape& shape);
-void finite(const float* values, uint64_t count);
-Storage snapshot(const Shape& shape, const Plan& plan, const Input& input);
+Plan estimate(const Options& options, const Shape& shape, Layout layout);
+void validate_matrix(const void* values, uint64_t bytes, uint64_t elements, Type type);
+Storage snapshot(const Shape& shape, const Plan& plan, const TypedInput& input, Layout layout);
 void validate_result(const Shape& shape, const Plan& plan, const Storage& storage, Receipt& receipt);
 
 /// An executor owns at most one query batch. Setup either leaves
@@ -73,8 +75,8 @@ void validate_result(const Shape& shape, const Plan& plan, const Storage& storag
 class Executor {
 public:
   virtual ~Executor() = default;
-  virtual void prepare(const Storage& storage, const Plan& plan, Receipt& result) = 0;
-  virtual void push(abi::Job job, const float* tile, Storage& storage, Receipt& result) = 0;
+  virtual void prepare(const Storage& storage, const Plan& plan, Layout layout, Receipt& result) = 0;
+  virtual void push(abi::Job job, const void* tile, std::size_t bytes, Receipt& result) = 0;
   virtual void finish(Storage& storage, Receipt& result) = 0;
   virtual void clear() noexcept = 0;
 };
@@ -85,6 +87,7 @@ std::unique_ptr<Executor> simulator(const Options& options);
 
 struct Batch {
   Shape shape;
+  Layout layout;
   Plan plan;
   Storage storage;
   Receipt receipt;
@@ -97,9 +100,10 @@ class Engine {
 public:
   explicit Engine(const Options& options);
 
-  Plan plan(const Shape& shape) const;
-  uint64_t begin(const Shape& shape, const Input& input);
-  void push(uint64_t token, uint32_t first, uint32_t rows, const float* tile, uint64_t count);
+  Plan plan(const Shape& shape, Layout layout) const;
+  uint64_t begin(const Shape& shape, const TypedInput& input, Layout layout);
+  void push(uint64_t token, uint32_t first, uint32_t rows, uint32_t table_type,
+            const void* tile, uint64_t bytes);
   Progress inspect(uint64_t token) const;
   void cancel(uint64_t token);
   void finish(uint64_t token, Pair* result, uint64_t pairs, Receipt* receipt);

@@ -55,7 +55,7 @@ void validate(const Options& options) {
   argument(options.block_threads && options.block_threads <= 1024, "invalid SimX block size");
 }
 
-Plan estimate(const Options& options, const Shape& input) {
+Plan estimate(const Options& options, const Shape& input, Layout layout) {
   dimensions(input);
   Plan plan{};
   bool padded = input.first <= input.padding && input.padding < input.first + input.owned;
@@ -73,7 +73,7 @@ Plan estimate(const Options& options, const Shape& input) {
   plan.products = positions * input.width;
 
   // Every size below is bounded by the product and dimension limits.
-  auto values = uint64_t{input.queries} * input.width * sizeof(float);
+  auto values = uint64_t{input.queries} * input.width * layout.query_bytes();
   auto blocked = uint64_t{input.exclusions} * sizeof(uint32_t);
   auto cursors = uint64_t{input.queries} * sizeof(abi::Cursor);
   auto bounds = uint64_t{input.queries} * sizeof(Bounds);
@@ -82,9 +82,9 @@ Plan estimate(const Options& options, const Shape& input) {
   auto shared = values + blocked + cursors + output;
   auto staging = seen;
   if (options.backend == AIGPU_CCL_OWNER_SIMX) {
-    auto tile = uint64_t{plan.maximum_tile} * input.width * sizeof(float);
+    auto tile = uint64_t{plan.maximum_tile} * input.width * layout.table_bytes();
     plan.device_bytes = shared + tile;
-    plan.upload_bytes = values + blocked + cursors + uint64_t{rows} * input.width * sizeof(float);
+    plan.upload_bytes = values + blocked + cursors + uint64_t{rows} * input.width * layout.table_bytes();
     plan.download_bytes = cursors + output;
     // Each queue transfer completes before another staging vector
     // is acquired. Duplicate checks follow the final transfer.

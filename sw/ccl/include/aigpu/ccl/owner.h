@@ -41,7 +41,7 @@ typedef struct {
 } aigpuCclOwnerOptions;
 
 // Global row IDs are in [0, rows). This owner holds [first, first+owned).
-// Width is in FP32 coordinates, tile is the maximum rows per push.
+// Width counts coordinates, tile is the maximum rows per push.
 // k is the global requested depth and may exceed this owner's row count.
 // Exclusions are sorted global IDs, possibly belonging to other owners.
 typedef struct {
@@ -70,6 +70,18 @@ typedef struct {
   uint64_t offset_elements;
   uint64_t excluded_elements;
 } aigpuCclOwnerInput;
+
+// Typed extension. Both matrices are C-contiguous rows of unscaled
+// little-endian CCL scalars. The query matrix length is in BYTES,
+// the two filter lengths in elements. Query and table types may differ.
+typedef struct {
+  const void* queries;
+  const uint64_t* offsets;
+  const uint32_t* exclusions;
+  uint64_t query_bytes;
+  uint64_t offset_elements;
+  uint64_t excluded_elements;
+} aigpuCclOwnerTypedInput;
 
 // Exact width of one rank's reply is capacity = min(k, nonpadding
 // owner rows). Empty batches and zero capacity consume no tiles.
@@ -156,6 +168,23 @@ aigpuCclStatus aigpuCclOwnerFinish(aigpuCclOwner engine, aigpuCclOwnerToken toke
                                   aigpuCclOwnerPair* output, uint64_t pairs,
                                   aigpuCclOwnerReceipt* receipt);
 aigpuCclStatus aigpuCclOwnerCancel(aigpuCclOwner engine, aigpuCclOwnerToken token);
+
+// Optional AIGPU_CCL_OWNER_TYPED_1 symbols. The original FP32 calls
+// remain available on the same engine. All types in aigpuCclType are
+// supported, including signed two's-complement INT8 without zero points.
+// The type of every push must agree with the table type at Begin.
+// Any non-finite coordinate is rejected before starting a scan or
+// advancing the cursor, including coordinates in filtered rows.
+aigpuCclStatus aigpuCclOwnerEstimateTyped(aigpuCclOwner engine, const aigpuCclOwnerShape* shape,
+                                         aigpuCclType query_type, aigpuCclType table_type,
+                                         aigpuCclOwnerPlan* plan);
+aigpuCclStatus aigpuCclOwnerBeginTyped(aigpuCclOwner engine, const aigpuCclOwnerShape* shape,
+                                      aigpuCclType query_type, aigpuCclType table_type,
+                                      const aigpuCclOwnerTypedInput* input,
+                                      aigpuCclOwnerToken* token);
+aigpuCclStatus aigpuCclOwnerPushTyped(aigpuCclOwner engine, aigpuCclOwnerToken token,
+                                     uint32_t first, uint32_t rows, aigpuCclType table_type,
+                                     const void* values, uint64_t bytes);
 
 #ifdef __cplusplus
 }

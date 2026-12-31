@@ -36,6 +36,11 @@ class Input(ct.Structure):
                 + _fields(U64, "query_elements offset_elements excluded_elements"))
 
 
+class TypedInput(ct.Structure):
+    _fields_ = (_fields(Address, "queries offsets exclusions")
+                + _fields(U64, "query_bytes offset_elements excluded_elements"))
+
+
 class Plan(ct.Structure):
     _fields_ = (_fields(U32, "capacity scan_rows maximum_tile minimum_pushes")
                 + _fields(U64, "products pairs host_bytes device_bytes upload_bytes download_bytes"))
@@ -61,6 +66,12 @@ _SIGNATURES = {
     "Inspect": (Handle, U64, Pointer(Progress)),
     "Finish": (Handle, U64, Address, U64, Pointer(Receipt)),
     "Cancel": (Handle, U64),
+}
+
+_TYPED = {
+    "EstimateTyped": (Handle, Pointer(Shape), U32, U32, Pointer(Plan)),
+    "BeginTyped": (Handle, Pointer(Shape), U32, U32, Pointer(TypedInput), Pointer(U64)),
+    "PushTyped": (Handle, U64, U32, U32, U32, Address, U64),
 }
 
 
@@ -89,6 +100,10 @@ class Api:
             self._bind("LastError", (), ct.c_char_p)
             for name, signature in _SIGNATURES.items():
                 self._bind(name, signature, U32)
+            self.typed = all(hasattr(self.library, "aigpuCclOwner" + name) for name in _TYPED)
+            if self.typed:
+                for name, signature in _TYPED.items():
+                    self._bind(name, signature, U32)
         except AttributeError as exc:
             raise ImportError(f"missing owner API in {path}") from exc
         if self.query(Options, self.Defaults, HOST).struct_size != ct.sizeof(Options):

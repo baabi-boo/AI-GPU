@@ -1143,7 +1143,7 @@ numbers of queries, including zero. Use the optional
 selection in C++ or on RV64 SimX, to verify candidate bytes against
 Python or to negotiate a bounded working batch across all ranks.
 The [owner scan API](b2_distributed_owner.md) can also score one
-partition directly.
+partition directly, including [compact queries and tables](b2_distributed_owner_typed.md).
 
 ```python
 from concurrent.futures import ThreadPoolExecutor

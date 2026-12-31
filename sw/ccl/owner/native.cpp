@@ -45,12 +45,12 @@ public:
     kernel_ = device_.load(image).kernel("aigpu_rank_owner_v1");
   }
 
-  void prepare(const Storage& storage, const Plan& plan, Receipt& info) override {
+  void prepare(const Storage& storage, const Plan& plan, Layout layout, Receipt& info) override {
     checked(!resident_, "owner buffers still resident at begin");
     auto group = std::make_unique<Resident>();
     const auto count = static_cast<uint32_t>(storage.cursors.size());
-    auto width = storage.queries.size() / count;
-    auto tile_bytes = std::size_t{plan.maximum_tile} * width * sizeof(float);
+    auto width = storage.queries.size() / count / layout.query_bytes();
+    auto tile_bytes = std::size_t{plan.maximum_tile} * width * layout.table_bytes();
     group->geometry = native::Geometry::cover({count}, {block_});
     native::occupancy(device_.capabilities(), group->geometry);
     native::QueueOptions options;
@@ -75,9 +75,9 @@ public:
     resident_ = std::move(group);
   }
 
-  void push(abi::Job job, const float* tile, Storage&, Receipt& info) override {
+  void push(abi::Job job, const void* tile, std::size_t size, Receipt& info) override {
     auto& group = *resident_;
-    auto region = group.tile.slice(0, std::size_t{job.rows} * job.width * sizeof(float));
+    auto region = group.tile.slice(0, size);
     write(group, region, tile, info);
     auto params = native::Params::copy(job);
     params.bind(offsetof(abi::Job, queries), group.input, Mode::read)
@@ -98,6 +98,12 @@ public:
   void finish(Storage& storage, Receipt& info) override {
     auto& group = *resident_;
     read(group, group.cursors, storage.cursors, info);
+    // An older image can reject a typed schema before it writes any
+    // heap entries. Check progress before reading those buffers.
+    for (const auto& cursor : storage.cursors) {
+      require(cursor.issue == abi::Issue::success && cursor.pushes == info.launches,
+              AIGPU_CCL_CORRUPT_MESSAGE, "owner image did not complete every query");
+    }
     read(group, group.heap, storage.reply, info);
     group.queue.finish();
     auto recorded = group.queue.stats();

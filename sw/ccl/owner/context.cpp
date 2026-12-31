@@ -25,7 +25,7 @@ void rounding(const Options& options, const Shape& shape) {
 abi::Job describe(const Batch& batch, uint32_t rows) {
   const auto& shape = batch.shape;
   abi::Job job{};
-  job.schema = abi::version;
+  job.schema = batch.layout.schema();
   job.metric = shape.metric;
   job.width = shape.width;
   job.count = shape.queries;
@@ -40,7 +40,7 @@ abi::Job describe(const Batch& batch, uint32_t rows) {
   return job;
 }
 
-void local(abi::Job job, const float* tile, Storage& storage) {
+void local(abi::Job job, const void* tile, Storage& storage) {
   job.queries = reinterpret_cast<uintptr_t>(storage.queries.data());
   job.values = reinterpret_cast<uintptr_t>(tile);
   job.exclusions = reinterpret_cast<uintptr_t>(storage.exclusions.data());
@@ -79,24 +79,25 @@ Engine::Engine(const Options& options)
   limits_.image = nullptr;
 }
 
-Plan Engine::plan(const Shape& shape) const {
-  return estimate(limits_, shape);
+Plan Engine::plan(const Shape& shape, Layout layout) const {
+  return estimate(limits_, shape, layout);
 }
 
-uint64_t Engine::begin(const Shape& shape, const Input& input) {
+uint64_t Engine::begin(const Shape& shape, const TypedInput& input, Layout layout) {
   std::lock_guard<std::mutex> lock(mutex_);
   require(!batch_, AIGPU_CCL_INVALID_ORDER, "a scan is already active");
   require(serial_ != UINT64_MAX, AIGPU_CCL_RESOURCE_LIMIT, "owner token namespace exhausted");
   auto pending = std::make_unique<Batch>();
   pending->shape = shape;
-  pending->plan = plan(shape);
+  pending->layout = layout;
+  pending->plan = plan(shape, layout);
   rounding(limits_, shape);
-  pending->storage = snapshot(shape, pending->plan, input);
+  pending->storage = snapshot(shape, pending->plan, input, layout);
   pending->progress = {shape.first, pending->plan.scan_rows, 0, 0};
   pending->receipt.backend = limits_.backend;
   pending->receipt.block_threads = limits_.block_threads;
   if (executor_ && pending->plan.pairs) {
-    executor_->prepare(pending->storage, pending->plan, pending->receipt);
+    executor_->prepare(pending->storage, pending->plan, layout, pending->receipt);
   }
   batch_ = std::move(pending);
   return ++serial_;
@@ -107,8 +108,8 @@ Batch& Engine::lookup(uint64_t token) const {
   return *batch_;
 }
 
-void Engine::push(uint64_t token, uint32_t first, uint32_t rows, const float* values,
-                  uint64_t count) {
+void Engine::push(uint64_t token, uint32_t first, uint32_t rows, uint32_t table_type,
+                  const void* values, uint64_t bytes) {
   std::lock_guard<std::mutex> lock(mutex_);
   auto& batch = lookup(token);
   auto& state = batch.progress;
@@ -116,9 +117,8 @@ void Engine::push(uint64_t token, uint32_t first, uint32_t rows, const float* va
   require(first == state.next, AIGPU_CCL_INVALID_ORDER, "tile does not start at next owner row");
   require(rows && rows <= state.remaining && rows <= batch.plan.maximum_tile,
           AIGPU_CCL_INVALID_SHAPE, "invalid tile row count");
-  argument(count == uint64_t{rows} * batch.shape.width, "wrong tile element count");
-  span(values, count, "invalid tile buffer");
-  finite(values, count);
+  argument(table_type == static_cast<uint32_t>(batch.layout.table), "unexpected tile type");
+  validate_matrix(values, bytes, uint64_t{rows} * batch.shape.width, batch.layout.table);
   rounding(limits_, batch.shape);
 
   // Input errors leave a healthy prefix. Once execution starts, a
@@ -127,7 +127,7 @@ void Engine::push(uint64_t token, uint32_t first, uint32_t rows, const float* va
   auto job = describe(batch, rows);
   auto begin = Clock::now();
   if (executor_) {
-    executor_->push(job, values, batch.storage, batch.receipt);
+    executor_->push(job, values, static_cast<std::size_t>(bytes), batch.receipt);
   } else {
     local(job, values, batch.storage);
   }

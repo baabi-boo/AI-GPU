@@ -15,3 +15,10 @@ AIGPU_CCL_OWNER_1 {
   local:
     *;
 };
+
+AIGPU_CCL_OWNER_TYPED_1 {
+  global:
+    aigpuCclOwnerEstimateTyped;
+    aigpuCclOwnerBeginTyped;
+    aigpuCclOwnerPushTyped;
+} AIGPU_CCL_OWNER_1;

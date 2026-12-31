@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "columns.hpp"
 #include "heap.hpp"
 
 namespace aigpu::ccl::owner::abi {
-
-constexpr uint32_t version = 0x524e4b01u;
 
 enum class Issue : uint32_t {
   success,
   invalid_state,
   invalid_exclusion,
-  invalid_shape
+  invalid_shape,
+  invalid_scalar
 };
 
 struct Cursor {
@@ -54,7 +54,9 @@ static_assert(sizeof(Job) == 88);
 static_assert(sizeof(aigpuCclOwnerPair) == 16);
 
 inline Issue scan(const Job& job, uint32_t index, Cursor& state) {
-  if (job.first < job.start || job.first >= job.stop || !job.rows
+  Layout layout;
+  if (!layout.read(job.schema)
+      || job.first < job.start || job.first >= job.stop || !job.rows
       || job.rows > job.stop - job.first || !job.capacity || job.capacity > 65536
       || !job.width || index >= job.count
       || (job.metric != AIGPU_CCL_OWNER_DOT && job.metric != AIGPU_CCL_OWNER_COSINE)) {
@@ -66,16 +68,21 @@ inline Issue scan(const Job& job, uint32_t index, Cursor& state) {
       || state.replacements > state.offered - state.count) {
     return Issue::invalid_state;
   }
-  auto query = reinterpret_cast<const float*>(job.queries) + uint64_t{index} * job.width;
-  auto tile = reinterpret_cast<const float*>(job.values);
+  bool failed = false;
+  Row query(job.queries, layout.queries, failed);
+  query.advance(uint64_t{index} * job.width);
+  Row tile(job.values, layout.table, failed);
   auto denied = reinterpret_cast<const uint32_t*>(job.exclusions);
   auto output = reinterpret_cast<aigpuCclOwnerPair*>(job.output) + uint64_t{index} * job.capacity;
   selection::Heap retained(output, job.capacity, state.count);
   bool cosine = job.metric == AIGPU_CCL_OWNER_COSINE;
   if (cosine && job.iteration == 0) {
     state.norm = arithmetic::length(query, job.width);
+    if (failed) {
+      return Issue::invalid_scalar;
+    }
   }
-  for (uint32_t row = job.first; row < job.first + job.rows; ++row, tile += job.width) {
+  for (uint32_t row = job.first; row < job.first + job.rows; ++row, tile.advance(job.width)) {
     if (row == job.padding) {
       continue;
     }
@@ -90,6 +97,9 @@ inline Issue scan(const Job& job, uint32_t index, Cursor& state) {
     }
     double score = cosine ? arithmetic::cosine(query, tile, job.width, state.norm)
                           : arithmetic::dot(query, tile, job.width);
+    if (failed) {
+      return Issue::invalid_scalar;
+    }
     ++state.offered;
     state.replacements += retained.offer({row, score});
   }

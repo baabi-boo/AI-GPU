@@ -12,7 +12,7 @@ import weakref
 import numpy as np
 
 from .._abi import CollectiveError, Handle, Status
-from .._util import array, instance, integer
+from .._util import instance, integer
 from . import _native
 from .records import Limits, Plan, Progress, Receipt, Result, Shape
 
@@ -134,6 +134,14 @@ class Engine(_Unique):
         return self._limits
 
     @property
+    def typed(self):
+        """Whether the library exports the optional typed input API.
+
+        A SimX session also needs an image supporting these inputs.
+        """
+        return self._api.typed
+
+    @property
     def closed(self):
         return os.getpid() != self._pid or not self._finalizer.alive
 
@@ -157,7 +165,16 @@ class Engine(_Unique):
         """Check dimensions and limits before taking a query snapshot."""
         spec = instance(shape, Shape, "shape")._pack()
         with self._access() as (api, handle):
+            return self._estimate(api, handle, spec, shape.encoding)
+
+    @staticmethod
+    def _estimate(api, handle, spec, encoding):
+        if not encoding.compact:
             return Plan._read(api.query(_native.Plan, api.Estimate, handle, ct.byref(spec)))
+        if not api.typed:
+            raise CollectiveError(Status.UNSUPPORTED, "owner library lacks typed input support")
+        return Plan._read(api.query(_native.Plan, api.EstimateTyped, handle, ct.byref(spec),
+                                    *encoding.codes))
 
     def _cancel(self, token):
         if os.getpid() == self._pid:
@@ -167,14 +184,25 @@ class Engine(_Unique):
                     self._active = None
 
     def begin(self, shape, queries, *, offsets=None, exclusions=None):
-        """Snapshot a C-contiguous FP32 batch. Filter arrays use uint64 and uint32."""
+        """Snapshot a C-contiguous query matrix in the requested encoding.
+
+        Offsets and exclusions use uint64 and uint32 respectively.
+        """
         spec = instance(shape, Shape, "shape")._pack()
-        array(queries, "queries", shape=(shape.queries, shape.width), dtype=np.float32)
+        encoding = shape.encoding
+        encoding.check_queries(queries, (shape.queries, shape.width))
         bounds, rows, count = _filters(shape, offsets, exclusions)
-        data = _native.Input(queries.ctypes.data, bounds, rows, queries.size, count, shape.exclusions)
         with self._access() as (api, handle):
-            plan = Plan._read(api.query(_native.Plan, api.Estimate, handle, ct.byref(spec)))
-            token = api.query(Handle, api.Begin, handle, ct.byref(spec), ct.byref(data)).value
+            plan = self._estimate(api, handle, spec, encoding)
+            if encoding.compact:
+                data = _native.TypedInput(queries.ctypes.data, bounds, rows, queries.nbytes, count,
+                                          shape.exclusions)
+                token = api.query(Handle, api.BeginTyped, handle, ct.byref(spec), *encoding.codes,
+                                  ct.byref(data)).value
+            else:
+                data = _native.Input(queries.ctypes.data, bounds, rows, queries.size, count,
+                                     shape.exclusions)
+                token = api.query(Handle, api.Begin, handle, ct.byref(spec), ct.byref(data)).value
             try:
                 self._active = token
                 return Scan._adopt(self, shape, plan, token)
@@ -221,14 +249,19 @@ class Scan(_Unique):
             return Progress(info.next, info.remaining, info.pushes, bool(info.aborted))
 
     def push(self, first, tile):
-        """Submit one nonempty consecutive row-major FP32 tile."""
+        """Submit one nonempty consecutive row-major tile without conversion."""
         row = integer(first, "first", self._shape.rows - 1)
-        array(tile, "tile", dtype=np.float32)
+        encoding = self._shape.encoding
+        encoding.check_table(tile)
         if tile.ndim != 2 or tile.shape[1] != self._shape.width:
             raise ValueError("tile must be a matrix matching the query width")
         rows = integer(tile.shape[0], "tile rows", self._plan.maximum_tile, 1)
         with self._engine._access(self._token) as (api, handle):
-            api.check(api.Push(handle, self._token, row, rows, tile.ctypes.data, tile.size))
+            if encoding.compact:
+                api.check(api.PushTyped(handle, self._token, row, rows, encoding.codes[1],
+                                        tile.ctypes.data, tile.nbytes))
+            else:
+                api.check(api.Push(handle, self._token, row, rows, tile.ctypes.data, tile.size))
 
     def finish(self):
         """Validate all candidates, release scratch storage and return a private result."""
