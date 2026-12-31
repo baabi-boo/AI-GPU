@@ -3687,3 +3687,74 @@ each joint cell. A longer host case checks probability conservation
 and bitwise equality across replay schedules. The native cases include
 a constrained repeated target with all joint gradients, rejection of a
 blank target and direct projected log probabilities.
+
+## Short-time Fourier analysis and synthesis
+
+The [STFT interface](../../sw/libs/aigpu_dnn/stft/native.h) maps
+contiguous real signals to frame-major complex spectra. The last axis
+is the real and imaginary pair. INVERSE accepts this layout and emits
+a real signal with the requested sample count. The shape determines
+the frame count in both directions. Lengths, when present, restrict
+each record independently. A zero-length record has no active frames.
+Padding is zero on output and must be finite on input.
+
+CENTER extends each end by half the transform length rounded down.
+Complete frames start every hop from the extended origin. PAD_END
+rounds the last hop up and lets a nonempty short input use one frame.
+A shorter window is centered in each transform, with the extra zero
+on the right in the odd case. Generated tapers are periodic by
+default. SYMMETRIC includes both endpoints. A length-one generated
+window has value one. CUSTOM accepts an arbitrary shared FP32 window
+and supports a window derivative. The optional envelope reports
+the sum of squared taps over actual signal samples. It is diagnostic
+and has no upstream.
+
+Analysis first applies preemphasis, using zero for the predecessor
+of the first sample. ZERO, BORDER, CIRCULAR or REFLECT extends this
+filtered record to the frames. Reflection excludes duplicate boundary
+samples and repeats as often as needed. Synthesis crops before
+overlap-add, divides by the local window energy and finally applies
+the inverse preemphasis recurrence. Set the synthesis padding field
+to ZERO. Energy at or below the specified minimum rejects the whole
+operation unless ALLOW_GAPS is set. With this option an uncovered
+sample and its gradient are zero and the filter state resets.
+
+The Fourier implementation uses an in-place radix-two FFT and
+Bluestein convolution for other sizes. Its planning query accepts
+lengths up to 1,048,576. It reports the internal transform length,
+shared table bytes, work vectors and overlap storage separately.
+Both signs reuse the same chirp spectrum. One task owns the frames
+of each batch record, reusing one complex vector in frame order.
+The native path prepares tables, processes sequences and optionally
+reduces window partials in a final pass. The inverse window pullback
+recomputes each frame and includes the derivative of the denominator.
+
+By default the forward transform is unscaled and synthesis divides
+by the FFT length. UNITARY divides both by its square root. Full
+synthesis takes the real part of the inverse even for non-Hermitian
+inputs. ONE_SIDED synthesizes the negative frequencies by conjugation.
+The synthesis transpose doubles the interior bin gradients in this
+case. The analysis transpose treats the reported coordinates as
+independent real components. Imaginary DC and even-length imaginary
+Nyquist have zero effect. FFT arithmetic uses binary64 internally,
+so accuracy in near-canceling bins depends on the input norm. A
+small energy threshold or inverse filter near unity can amplify
+rounding error. Staged FP32 results publish together on success.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators stft-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_stft/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 checks cover single-frame values, pullbacks, filtered length masks
+and uncovered samples. C++ compares the transform against long-double
+DFTs, checks taper formulas and exercises schedule and capacity limits.
+Python uses direct sine and cosine matrices for analysis, overlap-add,
+window gradients and input transposes. The native cases exercise a
+prime-length frame with reflection, preemphasis, a trainable window,
+unitary one-sided synthesis and rollback on a missing denominator.
