@@ -3272,6 +3272,9 @@ python3 "$SRC/tests/compiler/test_routing_simx.py" --runtime "$SIM_BUILD"
 
 ## Incremental grouped-query attention
 
+For a layer that also projects hidden states and tracks each sequence
+across named adapter changes, see [adapter switching with sequence-owned KV history](b2_compiler_decode.md).
+
 `aigpu_cc.kv` lowers a streaming layer to a fixed-shape TensorIR graph.
 The caller supplies projected Q, K and V for each chunk and chooses
 how many tokens to accept from each lane. The same executable handles
