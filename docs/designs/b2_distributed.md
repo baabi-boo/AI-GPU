@@ -1138,7 +1138,8 @@ PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
 optimizer state. It stores a plan and no cached row values. Search
 and training are synchronous group operations. Each query is one row
 of a plain, contiguous, finite FP32 matrix. Ranks may issue different
-numbers of queries, including zero.
+numbers of queries, including zero. The separate [owner scan API](b2_distributed_owner.md)
+can also score one partition directly on a host or RV64 SimX.
 
 ```python
 from concurrent.futures import ThreadPoolExecutor

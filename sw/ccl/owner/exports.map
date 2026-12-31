@@ -1,0 +1,17 @@
+AIGPU_CCL_OWNER_1 {
+  global:
+    aigpuCclOwnerVersion;
+    aigpuCclOwnerBackends;
+    aigpuCclOwnerLastError;
+    aigpuCclOwnerDefaults;
+    aigpuCclOwnerOpen;
+    aigpuCclOwnerClose;
+    aigpuCclOwnerEstimate;
+    aigpuCclOwnerBegin;
+    aigpuCclOwnerInspect;
+    aigpuCclOwnerPush;
+    aigpuCclOwnerFinish;
+    aigpuCclOwnerCancel;
+  local:
+    *;
+};
