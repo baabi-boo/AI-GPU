@@ -213,25 +213,11 @@ class _Criterion(Job):
                            0 if context.native is None else sizes.device_bytes)
         return Schedule(memory, shape, protocol)
 
-    def _labels(self, source):
-        labels = source.to(torch.int64)
-        # This is a private staging copy, even for contiguous CPU tensors.
-        # Check the full signed range before narrowing to avoid truncating
-        # an invalid label to a valid class or the reserved ignored index.
-        if self.op.ignore_index is not None:
-            ignored = labels == self.op.ignore_index
-            labels.masked_fill_(ignored, 0)
-        check(int(labels.min()) >= 0 and int(labels.max()) < self.matrix[-1],
-              "class index is out of range")
-        if self.op.ignore_index is not None:
-            labels.masked_fill_(ignored, MAX_U32)
-        return labels.to(torch.uint32)
-
     def invoke(self, context, plan, data):
         summary = _Summary()
         arrays = _Arrays()
         if not self.dense:
-            data.inputs["labels"] = self._labels(data.inputs["labels"])
+            data.inputs["labels"] = _labels(data.inputs["labels"], self.matrix[-1], self.op.ignore_index)
         if self.probabilities and not data.derivatives:
             data.extra["probabilities"] = self.inputs["logits"].allocate()
         pointers(arrays, **data.inputs, **data.outputs, **data.extra,
@@ -240,6 +226,20 @@ class _Criterion(Job):
         arrays.summary = ct.pointer(summary)
         plan.protocol.run(plan.config, arrays)
         data.extra["summary"] = LossSummary._read(summary, plan.config.rows)
+
+
+def _labels(source, classes, ignore_index):
+    """Narrow an owned staging copy, mapping the ignore index to a sentinel."""
+    labels = source.to(torch.int64)
+    # Check the full signed range before narrowing to avoid truncating
+    # an invalid label to a valid class or the reserved ignored index.
+    if ignore_index is not None:
+        ignored = labels == ignore_index
+        labels.masked_fill_(ignored, 0)
+    check(int(labels.min()) >= 0 and int(labels.max()) < classes, "class index is out of range")
+    if ignore_index is not None:
+        labels.masked_fill_(ignored, MAX_U32)
+    return labels.to(torch.uint32)
 
 
 def cross_entropy(session, logits, target, class_weights=None, *, sample_weights=None,
