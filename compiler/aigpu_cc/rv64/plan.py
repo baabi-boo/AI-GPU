@@ -12,6 +12,7 @@ import struct
 from ..ir import Graph, InvalidIR, Node, TensorType, fingerprint
 from ..ir.codec import encode_json
 from ..ir.types import integer
+from ..mx import Problem as ScaledProduct, Program as ScaledProgram, lower as lower_mx
 from ..passes import CapacityError, Optimization, Optimized, Scheduled, StoragePolicy, optimize, schedule
 from ..reference import element_work
 from ..simt import Program as MatrixProgram, WarpPolicy, lower as lower_matrix
@@ -58,6 +59,7 @@ class Options:
     schedules: tuple[str, ...] = ("source", "depth_first", "greedy")
     tiling: TilePolicy | None = None
     wmma: WarpPolicy | None = None
+    mx: WarpPolicy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -84,6 +86,10 @@ class Options:
             if self.tiling is not None:
                 raise InvalidIR("select either cooperative scalar tiling or WMMA")
             self.wmma.rectangles(self.block)
+        if self.mx is not None:
+            if type(self.mx) is not WarpPolicy:
+                raise InvalidIR("expected a checked MX warp policy")
+            self.mx.rectangles(self.block)
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -98,7 +104,7 @@ class Options:
             return data
 
         if type(record) is dict:
-            record = {"tiling": None, "wmma": None, **record}
+            record = {"tiling": None, "wmma": None, "mx": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -109,6 +115,8 @@ class Options:
             data["tiling"] = TilePolicy.parse(data["tiling"])
         if data["wmma"] is not None:
             data["wmma"] = WarpPolicy.parse(data["wmma"])
+        if data["mx"] is not None:
+            data["mx"] = WarpPolicy.parse(data["mx"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -117,6 +125,8 @@ class Options:
             del record["tiling"]
         if self.wmma is None:
             del record["wmma"]
+        if self.mx is None:
+            del record["mx"]
         return record
 
 
@@ -161,6 +171,7 @@ class Stage:
     tile: TileProgram | None = None
     wmma: MatrixProgram | None = None
     dxa: Issue | None = None
+    mx: ScaledProgram | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -175,12 +186,20 @@ class Stage:
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
         if self.dxa is not None or self.operation.kind == "block_load":
-            if (type(self.dxa) is not Issue or self.tile is not None or self.wmma is not None
+            if (type(self.dxa) is not Issue or self.tile is not None or self.wmma is not None or self.mx is not None
                     or self.dxa.operation != self.operation):
                 raise InvalidIR("expected a single DXA load program")
             if (self.items != self.block * self.dxa.programs or self.grid > self.dxa.programs
                     or self.local_bytes != self.dxa.local_bytes or self.work != self.dxa.estimated_work):
                 raise InvalidIR("DXA load differs from its launch descriptor")
+        elif self.mx is not None:
+            if self.tile is not None or self.wmma is not None or type(self.mx) is not ScaledProgram:
+                raise InvalidIR("expected a single MX matrix program")
+            grid = self.mx.grid
+            if (self.operation != grid.product.operation or self.grid != grid.blocks
+                    or self.block != grid.block_size or self.items != grid.items
+                    or self.local_bytes != self.mx.storage.local_bytes or self.work != self.mx.cost.work):
+                raise InvalidIR("MX matrix program differs from its launch descriptor")
         elif self.wmma is not None:
             if self.tile is not None or type(self.wmma) is not MatrixProgram:
                 raise InvalidIR("expected a single WMMA program")
@@ -235,6 +254,8 @@ class Stage:
             record["pipeline"] = schedule_pipeline(self.tile).describe()
         if self.wmma is not None:
             record["simt_ir"] = self.wmma.describe()
+        if self.mx is not None:
+            record["mx_ir"] = self.mx.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -257,11 +278,18 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         args = tuple(graph.types[source] for source in node.inputs)
         tile = None
         wmma = None
+        mx = None
         local = 0
         dxa = issues.get(node.name)
         if dxa is not None:
             items, cost = options.block * dxa.programs, dxa.estimated_work
             grid, local = min(options.max_blocks, dxa.programs), dxa.local_bytes
+        elif options.mx is not None and node.kind == "dot_scaled":
+            product = ScaledProduct(node, args)
+            mx = lower_mx(product, options.block, options.mx, max_blocks=options.max_blocks,
+                          max_work=options.max_work - work)
+            items, cost = mx.grid.items, mx.cost.work
+            grid, local = mx.grid.blocks, mx.storage.local_bytes
         elif options.wmma is not None and node.kind == "matmul":
             product = Contraction(node, args)
             wmma = lower_matrix(product, options.block, options.wmma,
@@ -284,7 +312,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa))
+                            cursor, local, tile, wmma, dxa, mx))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -292,6 +320,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("cooperative tiling requires a live matrix product")
     if options.wmma and not any(stage.wmma for stage in stages):
         raise InvalidIR("WMMA requires a live matrix product")
+    if options.mx and not any(stage.mx for stage in stages):
+        raise InvalidIR("MX WMMA requires a live scaled product")
     return tuple(stages)
 
 
@@ -343,11 +373,13 @@ class Plan:
         return header + b"".join(stage.launch_record() for stage in self.stages) + extension
 
     def describe(self) -> dict:
-        backend = "shared-matmul" if self.options.tiling else "scalar"
+        backend = "shared-matmul" if self.options.tiling else "wmma" if self.options.wmma else "scalar"
+        if self.options.mx:
+            backend = "mx" if backend == "scalar" else backend + "+mx"
         return {
             "target": TARGET,
             "profile": PROFILE,
-            "backend": "wmma" if self.options.wmma else backend,
+            "backend": backend,
             "version": VERSION,
             "options": self.options.describe(),
             "source_sha256": fingerprint(self.source),

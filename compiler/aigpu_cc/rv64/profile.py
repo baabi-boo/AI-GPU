@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Iterator
 
 from ..ir import InvalidIR
+from ..mx import balance as mx_balance
 from ..simt.balance import balance
 from .artifact import Module
 from .metrics import Batch
@@ -48,6 +49,13 @@ class Profile:
                 records[-1]["static_wmma"] = {
                     "sites": [site.describe() for site in stats.matrix_sites],
                     "balance": balance(stage.wmma).describe(),
+                }
+            if stage.mx is not None:
+                records[-1]["static_mx"] = {
+                    "sites": [site.describe() for site in stats.matrix_sites],
+                    "scale_loads": [site.describe() for site in stats.scale_sites],
+                    "dynamic_warp_instructions_predicted": stage.mx.grid.issued,
+                    "balance": mx_balance(stage.mx).describe(),
                 }
             if stage.dxa is not None:
                 records[-1]["static_dxa"] = [

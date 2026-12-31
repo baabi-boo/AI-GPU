@@ -6,6 +6,7 @@ from .build import Environment
 from .cache import Cache, CacheMiss, Compilation, Family
 from .compare import Comparison, Mismatch, Tolerance, compare_graph, compare_tensor
 from .metrics import Fault, Metrics, Progress
+from .mx_verify import MatrixReplay, ScheduleReplay, VerifiedMX, compare_mx, mx_operands, replay_mx, verify_mx_run
 from .plan import Mode, Options, Plan, Stage, lower
 from .process import InvocationError
 from .profile import Profile
@@ -20,4 +21,5 @@ __all__ = (
     "Mismatch", "Mode", "Module", "Options", "Plan", "Profile", "Progress", "Result", "Session",
     "Stage", "Tolerance", "Verified", "compare_graph", "compare_tensor", "compile_native",
     "emit_source", "lower", "read_run", "verify_run",
+    "MatrixReplay", "ScheduleReplay", "VerifiedMX", "compare_mx", "mx_operands", "replay_mx", "verify_mx_run",
 )

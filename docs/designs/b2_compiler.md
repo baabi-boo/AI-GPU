@@ -1460,3 +1460,162 @@ The scalar suite compares packed bytes, scales, dequantization and
 mixed products bitwise, exercises six malformed invocations, and
 checks successful reuse after failure. The JIT suite covers an FP6
 pack and unpack and a three-program MXFP8 by MXFP4 projection.
+
+## Scaled tensor-core products
+
+On the eight-lane `aigpu-b2-tile` SimX build with TFR and MX enabled,
+`rv64.Options(mx=simt.WarpPolicy(...))` requests a tensor-core schedule
+for every live `dot_scaled`. The CLI spelling is `--mx`. A JIT tuning
+configuration uses `backend="mx"`. The compiler requires the same
+format on both sides of each product. It rejects unsupported choices
+during lowering. Choose the scalar backend explicitly for heterogeneous
+formats or FP6.
+
+| Packed format | Element | Scale | K per issue | Scales per row |
+|---|---|---|---:|---:|
+| `mxfp8` | E4M3 | E8M0 | 32 | 1 |
+| `mxbf8` | E5M2 | E8M0 | 32 | 1 |
+| `mxfp4` | E2M1 | E8M0 | 64 | 2 |
+| `nvfp4` | E2M1 | E4M3 | 64 | 4 |
+
+Each issue accumulates an 8×8 FP32 tile. The generated code packs both
+scale panels into local memory with one 32-byte region per unique warp
+row or column. Each lane supplies one word, including neutral filler
+where the format needs fewer entries. A consumer warp loads the two
+regions into the TCU with adjacent `TCU_LD` instructions before
+`WMMA_SYNC`. The binary audit checks their order, format, register
+selectors, independent address registers and matching matrix site.
+The register constraints reserve A, B and C in 24 floating-point
+registers per lane across that assembly sequence.
+
+`--staging direct` reads the value planes straight into input registers.
+Scale panels always use local memory. Specify `left`, `right` or `both`
+to reuse value panels along an axis, enable two rotating slots or
+allocate producer warps. The scheduler compares joint packing against
+splitting dedicated producers, charging separate issue counts for
+scale gathers, aligned or strided value reads, validation and local
+bank grants. The double-buffered loop packs the next tile into the
+other slot before the CTA fence. Every participating warp executes
+each fence, including boundary warps with no valid output cells.
+The planner verifies publication, use and release of all slots.
+Its occupancy, work, bank and memory estimates are static models.
+Use `tune` or the measured JIT tuner to choose with SimX observations.
+
+The hardware path accepts NVFP4 zero scales by clearing their value
+words and substituting a unit scale in the hardware metadata.
+NVFP4 scale codes 1 through 7 denote subnormal E4M3 magnitudes.
+They require a different significand rule from the implemented
+TFR scale multiply and report an invalid-scale fault. Reserved
+scales, reserved elements, nonzero padding and nonfinite casts
+also fail the launch. A failure record identifies the cooperative
+work item and the applicable producer or consumer work. Collected
+results are published only after successful completion.
+
+### Inspect packed inputs and register routing
+
+In a new directory under the configured application build, prepare two
+packed FP8 matrices whose rows are all ones. Each output is 32.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from aigpu_cc import Builder, Tensor, lowp
+from aigpu_cc.ir import dumps
+
+x = Tensor.from_array([[1.0]*32]*8, dtype="fp32")
+lhs = lowp.pack(x, "mxfp8")
+rhs = lowp.pack(x, "mxfp8")
+builder = Builder("unit_rows")
+feeds = Path("streams")
+feeds.mkdir()
+operands = []
+for side, planes in (("a", lhs), ("b", rhs)):
+    for key, tensor in ((side, planes.values), (side+"_scale", planes.scales)):
+        operands.append(builder.input(key, tensor.type))
+        (feeds / (key+".bin")).write_bytes(tensor.data)
+out = builder.op("dot_scaled", *operands, name="out", transpose_b=True,
+                 length=32, lhs_format="mxfp8", rhs_format="mxfp8")
+Path("unit.json").write_bytes(dumps(builder.finish(out)))
+PY
+python3 -m aigpu_cc.rv64 mx ir unit.json --warp-shape 1x1 --staging direct
+python3 -m aigpu_cc.rv64 mx preflight unit.json --inputs streams --require-valid
+python3 -m aigpu_cc.rv64 mx route unit.json --point 3,4 --k 20
+python3 -m aigpu_cc.rv64 mx dot unit.json --point 3,4 --inputs streams --terms
+python3 -m aigpu_cc.rv64 mx registers unit.json --lane 6 --inputs streams
+python3 -m aigpu_cc.rv64 mx balance unit.json
+```
+
+`mx preflight` reports raw magnitude and scale histograms and the first
+physical byte and logical coordinate of each class of malformed input.
+Its scan uses windows of at most 65,536 logical samples per operand,
+counting broadcast sources once per role. The default report includes
+invalid streams. Add `--require-valid` for an error on the first reported
+defect. Preflight checks the source encodings only. A well-formed
+product can still overflow during the contraction.
+
+Use `--node` when inspecting one of several products. `mx route` links
+a logical term to the output owner, source and metadata addresses,
+producer assignments and physical registers. `mx window` describes
+the selected tile and pipeline step. `mx source` starts with a warp,
+lane and FPR. `mx local` starts with a local byte address. `mx pack`
+starts with a panel copy ordinal. `mx events` expands a bounded interval
+of the pipeline. `mx requests` streams predicted traffic and `mx locality`
+applies the cache and bank models. `mx balance` weights representative
+full and edge tiles to compute per-warp active and masked work across
+the complete grid without walking every batch or output element.
+
+`mx registers` replays one tile to the requested warp boundary.
+`mx decode --format mxfp8 --expand` shows all 32 micro-ops for a
+matrix instruction. `mx fedp` accepts hexadecimal source register
+pairs, two scale bytes and an optional prior FP32 word. It exposes
+the four 16-bit product lanes, accumulator alignment, sticky bits,
+round-to-nearest-even decision and final FP32 word.
+
+### Verify both arithmetic contracts
+
+```sh
+python3 -m aigpu_cc.rv64 compile unit.json --mx --warp-shape 1x1 --staging direct \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format mx-ir
+python3 -m aigpu_cc.rv64 run module --inputs streams --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" -o result
+python3 -m aigpu_cc.rv64 verify-mx module --inputs streams --run result
+python3 -m aigpu_cc.rv64 verify module --inputs streams --run result
+```
+
+`verify-mx` reopens the SimX run and requires byte-exact results from
+a host model of the scheduled scaled operations. Replay checks every
+local write, warp consumer, fence and modeled byte count. It propagates
+the modeled result through dependencies, using ordinary TensorIR CPU
+semantics for the other operations. It checks final outputs, with no
+claim that predicted traffic or intermediate FPRs were observed on
+the device. `mx simulate` performs this bounded replay independently
+of any built module or run. `--matrix-limit` and `--output-limit` bound
+aggregate work, including earlier scaled operators needed to compute
+the requested inputs.
+
+`verify` compares the same run with the original source graph. The
+scalar reference rounds products and additions in ascending K order.
+TFR instead aligns product lanes and rounds a fused sum four times per
+matrix issue for each output, flushing underflows to signed zero.
+These can differ even for well-scaled finite inputs. `mx replay`
+compares a scheduled product to the scalar reference using identical
+operands. `mx dot --terms` follows one result through each boundary,
+separating local arithmetic errors and comparing both answers against
+an exact rational dot. Its physical-register cross-check covers the
+requested warp output.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_mx_oracle.py"
+python3 "$SRC/tests/compiler/test_mx_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_mx_schedule_simx.py" --runtime "$SIM_BUILD"
+```
+
+The opt-in host test builds a temporary C++ shim against the shared
+`TfrFedp` implementation and compares raw reductions across all four
+formats. The native tests include batched, transposed and column
+layouts, partial tiles, producer specialization, exact rounding
+differences, dynamic packing, malformed input, recovery and measured
+variant selection. They cover the functional SimX tile configuration.
+RTL arithmetic and cycle parity remain separate verification work.

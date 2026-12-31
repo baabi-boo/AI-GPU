@@ -8,6 +8,7 @@ from enum import IntEnum
 from struct import Struct
 
 from ..ir import InvalidIR
+from ..mx.routes import Task as ScaledTask
 from ..simt import Task
 from ..tile.routes import ThreadItem
 from .elf import Image
@@ -46,13 +47,22 @@ class DeviceFault:
     def describe(self) -> dict:
         return {**asdict(self), "code": self.code.name}
 
-    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | None:
+    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | ScaledTask | None:
         """Identify possible stores, without attributing the fault to one register."""
         if not 1 <= self.stage <= len(plan.stages):
             raise InvalidIR("device fault stage outside the current module")
         stage = plan.stages[self.stage - 1]
         if stage.operation.name != self.name:
             raise InvalidIR("device fault names a different stage")
+        if stage.mx is not None:
+            item = ScaledTask.decode(stage.mx, self.item)
+            if item.grid_thread != self.thread:
+                raise InvalidIR("MX fault attributed to the wrong grid thread")
+            if self.code not in (Fault.INVALID_PACKING, Fault.INVALID_SCALE, Fault.NONFINITE_CAST):
+                raise InvalidIR("unexpected fault for a scaled product")
+            if self.code == Fault.INVALID_PACKING and not stage.mx.product.dot.lhs.padding:
+                raise InvalidIR("MX product does not contain partial bytes")
+            return item
         if stage.wmma is not None:
             item = stage.wmma.grid.task(self.item)
             product = stage.wmma.product
@@ -119,7 +129,7 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
-            if stage.tile is not None or stage.wmma is not None:
+            if stage.tile is not None or stage.wmma is not None or stage.mx is not None:
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:

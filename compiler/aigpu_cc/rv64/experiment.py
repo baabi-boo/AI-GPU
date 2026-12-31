@@ -25,6 +25,13 @@ MAX_MEASUREMENTS = 256
 MAX_COMPILE = 16
 
 
+def _backend(variant: Options) -> str:
+    selected = tuple(name for name in ("tiling", "wmma", "mx") if getattr(variant, name) is not None)
+    if len(selected) != 1:
+        raise InvalidIR("a tuning design must use one matrix backend")
+    return selected[0]
+
+
 @dataclass(frozen=True, slots=True)
 class Budget:
     """Separate limits on actual compiles, invocations, arena storage and estimated work."""
@@ -59,17 +66,18 @@ class Design:
         if type(self.tolerance) is not Tolerance or type(self.reference) is not Limits:
             raise InvalidIR("invalid tuning comparison contract")
         if (type(self.variants) is not tuple or not 1 <= len(self.variants) <= MAX_VARIANTS
-                or any(type(v) is not Options or (v.tiling is None and v.wmma is None)
+                or any(type(v) is not Options or (v.tiling is None and v.wmma is None and v.mx is None)
                        for v in self.variants)):
             raise InvalidIR(f"expected one to {MAX_VARIANTS} cooperative variants")
         if len(set(self.variants)) != len(self.variants):
             raise InvalidIR("repeated tuning variant")
         first = self.variants[0]
+        selected = _backend(first)
         for variant in self.variants[1:]:
-            if (variant.wmma is None) != (first.wmma is None):
+            if _backend(variant) != selected:
                 raise InvalidIR("a tuning design must use one matrix backend")
             common = replace(variant, block=first.block, max_blocks=first.max_blocks,
-                             tiling=first.tiling, wmma=first.wmma)
+                             tiling=first.tiling, wmma=first.wmma, mx=first.mx)
             if common != first:
                 raise InvalidIR("variants may change only block width, grid limit and tiling")
         self.reference.check(self.graph.slice(self.graph.outputs, keep_inputs=True))
@@ -105,20 +113,22 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
           staging: tuple[Staging, ...] | None = None,
           producers: tuple[int, ...] | None = None) -> tuple[Options, ...]:
     """Cartesian grid of explicit choices. Unspecified axes use the supplied base policy."""
-    if type(base) is not Options or (type(base.tiling) is not TilePolicy and type(base.wmma) is not WarpPolicy):
+    if type(base) is not Options or (type(base.tiling) is not TilePolicy and type(base.wmma or base.mx) is not WarpPolicy):
         raise InvalidIR("a tuning sweep requires a cooperative base policy")
-    if staging is not None and base.wmma is None:
+    backend = _backend(base)
+    matrix = base.wmma or base.mx
+    if staging is not None and matrix is None:
         raise InvalidIR("a staging sweep requires a WMMA policy")
-    if producers is not None and base.wmma is None:
+    if producers is not None and matrix is None:
         raise InvalidIR("a producer sweep requires a WMMA policy")
-    policy = base.wmma if base.wmma is not None else base.tiling
+    policy = matrix if matrix is not None else base.tiling
     choices = (
         _axis(widths, base.block, "width"),
         _axis(grids, base.max_blocks, "grid size"),
         _axis(slots, policy.slots, "pipeline"),
         _axis(orders, policy.traversal, "order"),
-        _axis(staging, base.wmma.staging if base.wmma else None, "staging"),
-        _axis(producers, base.wmma.producers if base.wmma else None, "producer warps"),
+        _axis(staging, matrix.staging if matrix else None, "staging"),
+        _axis(producers, matrix.producers if matrix else None, "producer warps"),
     )
     size = 1
     for axis in choices:
@@ -127,9 +137,9 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
         raise InvalidIR(f"tuning grid of size {size} exceeds limit {MAX_VARIANTS}")
     variants = []
     for width, grid, ring, order, mode, copies in product(*choices):
-        if base.wmma is not None:
+        if matrix is not None:
             candidate = replace(policy, slots=ring, traversal=order, staging=mode, producers=copies)
-            variants.append(replace(base, block=width, max_blocks=grid, wmma=candidate))
+            variants.append(replace(base, block=width, max_blocks=grid, **{backend: candidate}))
         else:
             candidate = replace(policy, slots=ring, traversal=order)
             variants.append(replace(base, block=width, max_blocks=grid, tiling=candidate))
@@ -154,10 +164,12 @@ class Prediction:
     def from_plan(cls, index: int, plan: Plan) -> Prediction:
         tiles = [s.tile for s in plan.stages if s.tile is not None]
         matrices = [s.wmma for s in plan.stages if s.wmma is not None]
-        if not tiles and not matrices:
+        scaled = [s.mx for s in plan.stages if s.mx is not None]
+        if not tiles and not matrices and not scaled:
             raise InvalidIR("launch has no cooperative stages")
         score = sum(t.candidate.cost.score for t in tiles)
         score += sum(m.selection.best.estimate.score for m in matrices)
+        score += sum(m.cost.score for m in scaled)
         # The front-end and memory passes are invariant across a design. Identical
         # emitted code and launch arrays need only be measured once.
         key = {
@@ -175,7 +187,7 @@ class Prediction:
             work=plan.work,
             score=score,
             kernels=len(plan.stages),
-            products=len(tiles) + len(matrices),
+            products=len(tiles) + len(matrices) + len(scaled),
         )
 
 

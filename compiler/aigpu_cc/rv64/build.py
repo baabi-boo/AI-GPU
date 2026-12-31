@@ -60,7 +60,7 @@ SUPPORT = {
     "validation/records.py": VALIDATE,
     "validation/profile.json": PROFILE_FILE,
     **{f"native/{name}": NATIVE / name for name in (
-        "abi.hpp", "dxa.hpp", "numeric.hpp", "device.hpp", "lowp.hpp", "program.mk", "runner.cpp",
+        "abi.hpp", "dxa.hpp", "numeric.hpp", "device.hpp", "lowp.hpp", "mx.hpp", "program.mk", "runner.cpp",
     )},
 }
 

@@ -84,7 +84,8 @@ class Module:
         image = inspect_image(files["kernel.elf"], self.vxbin, symbols)
         inventories = audit(image, self.vxbin, files["kernel.dump"])
         for stage, inventory in zip(self.plan.stages, inventories, strict=True):
-            inventory.check_matrix(stage.wmma.instruction if stage.wmma is not None else None)
+            matrix = stage.wmma or stage.mx
+            inventory.check_matrix(matrix.instruction if matrix is not None else None)
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
         object.__setattr__(self, "image", image)
         object.__setattr__(self, "inventories", inventories)

@@ -44,6 +44,9 @@ class Image:
             "dxa": sum(len(item.dxa_sites) for item in module.inventories),
             "wmma": sum(len(item.matrix_sites) for item in module.inventories),
         }
+        loads = sum(len(item.scale_sites) for item in module.inventories)
+        if loads:
+            sites["scale_load"] = loads
         return cls(index, digest, module.digest(), module.plan.digest(), module.image.vxbin_sha256,
                    len(module.vxbin), sum(len(raw) for raw in module.files.values()),
                    tuple(sorted(sites.items())))

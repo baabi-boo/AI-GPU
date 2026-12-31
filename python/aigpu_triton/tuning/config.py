@@ -83,11 +83,11 @@ class Config:
         integer(self.group_rows, "row grouping", 1, 256)
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
-        require(self.backend in ("scalar", "shared", "wmma"), "unknown matrix backend")
+        require(self.backend in ("scalar", "shared", "wmma", "mx"), "unknown matrix backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
             require(self.layout == "auto", "bank layout applies only to shared tiling")
-        if self.backend != "wmma":
+        if self.backend not in ("wmma", "mx"):
             require(self.staging == "auto" and self.producers == 0,
                     "operand staging and producer warps require WMMA")
         if self.backend == "scalar":
@@ -103,16 +103,17 @@ class Config:
 
     def _options(self, base: rv64.Options) -> rv64.Options:
         traversal = tile.Traversal(self.traversal, self.group_rows)
-        shared = wmma = None
+        shared = matrix = None
         if self.backend == "shared":
             shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
                                      min_resident=self.min_resident)
-        elif self.backend == "wmma":
-            wmma = simt.WarpPolicy(traversal=traversal, staging=self.staging, slots=self.num_stages,
-                                   producers=self.producers, min_resident=self.min_resident)
+        elif self.backend in ("wmma", "mx"):
+            matrix = simt.WarpPolicy(traversal=traversal, staging=self.staging, slots=self.num_stages,
+                                     producers=self.producers, min_resident=self.min_resident)
         schedules = base.schedules if self.schedule == "auto" else (self.schedule,)
         return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
-                       tiling=shared, wmma=wmma)
+                       tiling=shared, wmma=matrix if self.backend == "wmma" else None,
+                       mx=matrix if self.backend == "mx" else None)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")

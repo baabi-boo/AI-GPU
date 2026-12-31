@@ -12,6 +12,7 @@ from .emit import Kernel
 from .layers import layer
 from .lowp import packed
 from .movement import movement
+from .mx import emit as emit_mx
 from .plan import Plan
 from .reductions import reduction
 from .tiled import emit as emit_tile
@@ -46,12 +47,16 @@ def emit_source(plan: Plan) -> bytes:
     unit = bytearray(b'#include "device.hpp"\nusing namespace aigpu;\n')
     if any(stage.operation.kind in PACKED for stage in plan.stages):
         unit += b'#include "lowp.hpp"\n'
+    if any(stage.mx is not None for stage in plan.stages):
+        unit += b'#include "mx.hpp"\n'
     if any(stage.dxa is not None for stage in plan.stages):
         unit += DXA_PREAMBLE
     for stage in plan.stages:
         kernel = Kernel(plan, stage)
         if stage.dxa is not None:
             emit_dxa(kernel)
+        elif stage.mx is not None:
+            emit_mx(kernel)
         elif stage.wmma is not None:
             emit_matrix(kernel)
         elif stage.tile is not None:

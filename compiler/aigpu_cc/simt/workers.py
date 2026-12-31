@@ -220,17 +220,31 @@ def _choices(consumers: int, producers: int, jobs: tuple[Demand, ...]) -> Iterat
             yield Partition(all_warps, matrix, (Job(jobs[0], left), Job(jobs[1], right)))
 
 
-def partition(consumers: int, producers: int, jobs: tuple[Demand, ...]) -> Partition:
-    """Compare joint copies to distinct producer teams under a static load-group estimate."""
+def partitions(consumers: int, producers: int, jobs: tuple[Demand, ...]) -> tuple[Partition, ...]:
+    """Enumerate cooperative and split teams, excluding idle dedicated producer warps."""
     integer(consumers, "matrix consumers", 1, WARPS)
     integer(producers, "dedicated WMMA producers", 0, WARPS - consumers)
     if type(jobs) is not tuple or any(type(d) is not Demand for d in jobs):
         raise InvalidIR("expected staged matrix operand demands")
 
+    # A metadata-only panel can be shorter than the producer team.
+    # A split with idle producers is an invalid assignment even if
+    # its longest busy warp is as fast as a fully occupied split.
+    def occupied(choice):
+        return all(choice.warp(i).packed_words for i in range(consumers, consumers + producers))
+
+    choices = tuple(p for p in _choices(consumers, producers, jobs) if occupied(p))
+    if not choices:
+        raise InvalidIR("no WMMA producer assignment gives every warp work")
+    return choices
+
+
+def partition(consumers: int, producers: int, jobs: tuple[Demand, ...]) -> Partition:
+    """Compare joint copies to distinct producer teams under a static load-group estimate."""
     def priority(candidate: Partition) -> tuple:
         # Prefer distinct producers at equal maximum work to keep the
         # per-warp copy loops short and each warp's accesses contiguous.
         lengths = tuple(job.writers.count for job in candidate.copies)
         return candidate.critical_copy, sum(lengths), lengths
 
-    return min(_choices(consumers, producers, jobs), key=priority)
+    return min(partitions(consumers, producers, jobs), key=priority)

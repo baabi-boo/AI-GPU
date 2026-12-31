@@ -21,6 +21,10 @@ from .shared import LINE_BYTES, Side, read_groups
 class Operand(str, Enum):
     A = "a"
     B = "b"
+    SCALE_A = "scale_a"
+    SCALE_B = "scale_b"
+    VALIDATE_A = "validate_a"
+    VALIDATE_B = "validate_b"
     BIAS = "bias"
     RESULT = "result"
 

@@ -13,10 +13,13 @@ from ..ir import InvalidIR, format_ir
 from ..ir.codec import type_record
 from ..passes import Optimization, StoragePolicy
 from ..reference import Limits
+from ..simt.replay import ReplayLimits
 from .artifact import Module, compile_native
 from .build import Environment
 from .cache import Cache, CacheMiss
 from .compare import Mismatch, Tolerance
+from .mx_cli import add_diagnostics as add_mx, add_limits as mx_limits, assembly as mx_listing
+from .mx_verify import verify_mx_run
 from .plan import MAX_ARENA, PROFILE, TARGET, Mode, Options, lower
 from .process import InvocationError
 from .profile import Profile
@@ -42,6 +45,8 @@ def _summary(module: Module) -> dict:
         "stages": len(plan.stages),
         "cooperative_products": sum(s.tile is not None for s in plan.stages),
         "wmma_products": sum(s.wmma is not None for s in plan.stages),
+        "mx_products": sum(s.mx is not None for s in plan.stages),
+        "mx_load_sites": sum(len(i.scale_sites) for i in module.inventories),
         "wmma_instruction_sites": sum(len(i.matrix_sites) for i in module.inventories),
         "dxa_instruction_sites": sum(len(i.dxa_sites) for i in module.inventories),
         "dxa_register_writes": sum(len(s.dxa.words) for s in plan.stages if s.dxa is not None),
@@ -119,6 +124,8 @@ def _inspect(args):
         print(assembly(module.plan))
     elif args.format == "simt-ir":
         print(matrix_listing(module.plan))
+    elif args.format == "mx-ir":
+        print(mx_listing(module.plan))
     else:
         _print([entry.describe() for entry in module.inventories])
 
@@ -153,9 +160,15 @@ def _replay(args):
         profile = Profile(module, result)
         _print(profile.trace() if args.trace else profile.describe())
         return
-    tolerance = Tolerance(rtol=args.rtol, atol=args.atol, equal_nan=args.equal_nan)
     limits = Limits(max_elements=args.max_elements, max_work=args.max_work,
                     max_attention_scores=args.max_attention_scores)
+    if args.command == "verify-mx":
+        replay_limits = ReplayLimits(args.matrix_limit, args.output_limit)
+        verified = verify_mx_run(module, inputs, args.run, expected_sha256=args.run_sha256,
+                                 limits=limits, replay_limits=replay_limits)
+        _print(verified.describe())
+        return
+    tolerance = Tolerance(rtol=args.rtol, atol=args.atol, equal_nan=args.equal_nan)
     verification = verify_run(module, inputs, args.run, expected_sha256=args.run_sha256,
                               tolerance=tolerance, limits=limits)
     record = verification.describe()
@@ -219,6 +232,8 @@ def parser() -> argparse.ArgumentParser:
     add_diagnostics(tile, _source, _options)
     matrix = command("wmma", None, "inspect dense Vortex matrix programs and register routing")
     add_wmma(matrix, _source, _options)
+    scaled = command("mx", None, "inspect scaled TFR metadata, memory and arithmetic")
+    add_mx(scaled, _source, _options)
     add_tuning(command, _source, _options, _build, _output)
     emit = command("emit", _emit, "emit a Vortex C++ translation unit")
     _source(emit)
@@ -232,7 +247,7 @@ def parser() -> argparse.ArgumentParser:
     inspect = command("inspect", _inspect, "validate and display a module")
     _module(inspect)
     inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
-                                              "tile-ir", "simt-ir"),
+                                              "tile-ir", "simt-ir", "mx-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)
@@ -242,6 +257,7 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--build-timeout", type=int, default=120, help="host launcher build budget")
     for name, help_text in (
         ("verify", "check protocol records and compare with independent CPU evaluation"),
+        ("verify-mx", "check a run and compare exact outputs with a scheduled TFR replay"),
         ("export", "verify and export checked output tensors to safetensors"),
         ("profile", "correlate submission events with counters and static inventory"),
     ):
@@ -253,9 +269,12 @@ def parser() -> argparse.ArgumentParser:
         if name == "profile":
             replay.add_argument("--trace", action="store_true", help="Chrome trace on the host clock")
             continue
-        replay.add_argument("--rtol", type=float, default=0)
-        replay.add_argument("--atol", type=float, default=0)
-        replay.add_argument("--equal-nan", action="store_true")
+        if name == "verify-mx":
+            mx_limits(replay)
+        else:
+            replay.add_argument("--rtol", type=float, default=0)
+            replay.add_argument("--atol", type=float, default=0)
+            replay.add_argument("--equal-nan", action="store_true")
         replay.add_argument("--max-elements", type=int, default=Limits().max_elements)
         replay.add_argument("--max-work", type=int, default=Limits().max_work)
         replay.add_argument("--max-attention-scores", type=int, default=Limits().max_attention_scores)

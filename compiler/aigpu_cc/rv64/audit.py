@@ -10,6 +10,7 @@ from io import BytesIO
 import re
 
 from ..ir import InvalidIR
+from ..mx import Instruction, Load, Sequence
 from ..rv64x import MatrixInstruction
 from .dxa import instruction as dxa_instruction
 from .elf import Entry, Image
@@ -45,7 +46,7 @@ _CATEGORIES = {
 @dataclass(frozen=True, slots=True)
 class Site:
     pc: int
-    instruction: MatrixInstruction
+    instruction: MatrixInstruction | Instruction | Load
 
     def describe(self) -> dict:
         return {"pc": self.pc, **self.instruction.describe()}
@@ -64,6 +65,7 @@ class Inventory:
     longest_branch: int
     matrix_sites: tuple[Site, ...] = ()
     dxa_sites: tuple[tuple[int, int], ...] = ()
+    scale_sites: tuple[Site, ...] = ()
 
     @property
     def instructions(self) -> int:
@@ -77,6 +79,10 @@ class Inventory:
             del record["matrix_sites"]
         if not self.dxa_sites:
             del record["dxa_sites"]
+        if self.scale_sites:
+            record["scale_sites"] = [site.describe() for site in self.scale_sites]
+        else:
+            del record["scale_sites"]
         return record
 
     def check_dxa(self, rank: int | None):
@@ -88,15 +94,23 @@ class Inventory:
             if rank is None or word != dxa_instruction(rank):
                 raise InvalidIR(f"{self.name} at {pc:#x}: unexpected DXA encoding")
 
-    def check_matrix(self, required: MatrixInstruction | None):
+    def check_matrix(self, required: MatrixInstruction | Instruction | None):
         """Match the expected collective to the bytes in this entry, independent of labels."""
         if required is not None and not self.matrix_sites:
             raise InvalidIR(f"{self.name}: expected WMMA missing from linked entry")
         if len(self.matrix_sites) != dict(self.mix).get("wmma", 0):
             raise InvalidIR(f"{self.name}: inconsistent WMMA site count")
-        for site in self.matrix_sites:
+        count = 2*len(self.matrix_sites) if type(required) is Instruction else 0
+        if len(self.scale_sites) != count or dict(self.mix).get("scale_load", 0) != count:
+            raise InvalidIR(f"{self.name}: unexpected WMMA scale load count")
+        for i, site in enumerate(self.matrix_sites):
             if site.instruction != required:
                 raise InvalidIR(f"{self.name} at {site.pc:#x}: unexpected WMMA encoding")
+            if count:
+                a, b = self.scale_sites[2*i:2*i+2]
+                if (a.pc, b.pc) != (site.pc-8, site.pc-4):
+                    raise InvalidIR(f"{self.name} at {site.pc:#x}: nonadjacent MX load bundle")
+                Sequence(required, a.instruction, b.instruction)
 
 
 def category(word: int) -> str:
@@ -109,6 +123,8 @@ def category(word: int) -> str:
             return "dxa"
         if MatrixInstruction.matches(word):
             return "wmma"
+        if Load.matches(word):
+            return "scale_load"
         name = {2: "split", 3: "join", 4: "barrier", 5: "predicate"}
         return name.get(word >> 12 & 7, "custom0")
     if opcode in (0x2B, 0x5B, 0x7B):
@@ -139,6 +155,7 @@ class _Function:
         self.mix = Counter()
         self.matrix_sites = []
         self.dxa_sites = []
+        self.scale_sites = []
 
     def add(self, image: Image, pc: int, word: int, vxbin: bytes):
         offset = 16 + pc - image.entry_pc
@@ -148,7 +165,10 @@ class _Function:
         kind = category(word)
         self.mix[kind] += 1
         if kind == "wmma":
-            self.matrix_sites.append(Site(pc, MatrixInstruction.decode(word)))
+            decoder = Instruction if Instruction.matches(word) else MatrixInstruction
+            self.matrix_sites.append(Site(pc, decoder.decode(word)))
+        if kind == "scale_load":
+            self.scale_sites.append(Site(pc, Load.decode(word)))
         if kind == "dxa":
             self.dxa_sites.append((pc, word))
         if kind in ("load", "store", "float_load", "float_store") and (word >> 15 & 31) == 2:
@@ -173,7 +193,7 @@ class _Function:
             raise InvalidIR(f"{self.entry.name}: incomplete disassembly")
         return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
                          self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites),
-                         tuple(self.dxa_sites))
+                         tuple(self.dxa_sites), tuple(self.scale_sites))
 
 
 def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:
