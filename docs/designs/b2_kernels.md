@@ -993,3 +993,177 @@ original projections, physical page alias reductions, malformed reverse
 indices and exact scratch budgets. The Python test calls compressed and
 expanded attention on the same native session. Simulation exercises
 small fixtures and makes no large-model performance claim.
+
+## Grouped mixture-of-experts routing
+
+The [router](../../sw/libs/aigpu_moe/routing.hpp) takes a matrix of
+token logits, an optional enabled mask and an optional vector of expert
+ranking biases. It builds a bidirectional map between original tokens
+and aligned rows grouped by expert. The same code runs in explicit
+host mode or as a sequence of RV64 launches on a Vortex2 device.
+
+### Selection and capacity
+
+For T tokens, E experts and K requested experts per token, provide a
+[T, E] logit tensor. An absent mask enables every token. Otherwise
+supply one byte per row, 0 or 1. Disabled tokens do not participate
+in ranking, capacity or the router losses. Use any supported input
+format, including block-scaled tensors.
+
+[Spec](../../sw/libs/aigpu_moe/policy.hpp) selects softmax or sigmoid
+scores. The softmax subtracts the row maximum. The sigmoid uses an
+exponential of the negative absolute value. Ranking and normalization
+use double precision and the final mixing weights use FP32. Exact
+ties favor smaller indices.
+
+- With `Grouping::maximum`, the largest score determines the priority
+  of each contiguous group. Set both group counts to one for global
+  greedy selection.
+- With `Grouping::corrected_pair`, supply [1, E] biases. The group
+  priority sums its two strongest bias-corrected sigmoid scores. The
+  final top K uses the corrected ranking within the winning groups.
+  Mixing uses the original scores.
+- A nonzero capacity limits each expert independently. To derive an
+  integer capacity from a rational factor, use `capacity_factor` with
+  a minimum and a numerator and denominator. It uses the declared
+  token count, including any disabled rows.
+- `Priority::token` admits earlier tokens first. `Priority::probability`
+  selects the strongest original scores. `Priority::choice` gives first
+  choices precedence over second choices and so on. Token index breaks
+  admission ties. A selected zero score still reserves a slot.
+
+The accepted coefficient is the original score times the common scale,
+divided by the chosen normalization mass. `Normalize::off` uses one,
+`selected` uses all K selected scores and `accepted` uses only the scores
+remaining after capacity enforcement. Disabled and completely dropped
+tokens yield zero expert contribution. A required zero mass causes a
+failed operation, including a sigmoid row with every score rounded to
+zero.
+
+### Planning and execution
+
+The [plan](../../sw/libs/aigpu_moe/storage.hpp) computes three disjoint
+sections. The first stores the compact map and aggregate statistics.
+The next retains dense bids, per-token state and expert loads for
+training. The last holds temporary heaps and admission lists. All three
+are needed during construction. The map can be copied independently
+into an eight-byte-aligned buffer for inference.
+
+Rows are aligned by expert. Let A be the alignment, C the per-expert
+capacity or T for unlimited capacity, and F = min(E, T × K).
+The configured packed row bound is A times the smaller of the
+following tile counts.
+
+- E × ceil(C / A)
+- F + floor((T × K − F) / A)
+
+The first tile of a new expert needs only one row. Each additional
+tile requires another A assignments to that expert. The bound allows
+a fixed output allocation before any device counts are available.
+Each `Range` stores the first row, accepted count and padded stride.
+Every position beyond the actual admitted ranges is initialized as
+padding. `none` marks inactive IDs and missing rows.
+
+For a host run, after preparing a valid `Spec` and `Inputs`, check
+every status before using the produced views.
+
+```cpp
+namespace m = aigpu::moe;
+m::Plan plan;
+m::HostStorage owner;
+m::Host runner{16};
+auto status = m::Plan::build(spec, budget, plan);
+if (status == aigpu::kernels::Status::ok) {
+  status = owner.allocate(plan);
+}
+if (status == aigpu::kernels::Status::ok) {
+  auto route = m::Routing{inputs, owner.workspace()};
+  auto report = route.run(runner, true);
+  status = report.status;
+}
+```
+
+The final boolean enables an additional structural audit of both
+directions, all intervals and global counts. Normal routing needs five
+steps. A per-token heap selects groups and experts. An expert-owned
+admission pass orders requests. A prefix pass builds aligned ranges.
+A token pass assigns rows and coefficients. Finally a row-owned gather
+builds the inverse map. No phase scatters stores through user-supplied
+indices.
+
+For device execution, construct `Device` with a metrics-enabled
+`blas::device::Engine` and allocate
+[DeviceStorage](../../sw/libs/aigpu_moe/device_storage.hpp) with the
+plan, optional sequence count and byte budget. Supply device-resident
+inputs. `download` copies and verifies a compact map. `DeviceMap::upload`
+checks the host map and allocates only its compact prefix. The tables
+are borrowed views. Keep the owning allocations alive and unchanged
+through the last dependent operation. Advance the nonzero epoch on
+reuse. The epoch is a caller-controlled identity check. It does not
+detect arbitrary changes to inputs. Discard all incomplete outputs
+on failure.
+
+### Permutations and training
+
+[Scatter and Combine](../../sw/libs/aigpu_moe/transfer.hpp) accept
+different source and destination encodings and optional residuals.
+Scatter with identity weighting gathers [T, H] rows into the grouped
+matrix and clears padding. Combine with route weighting sums the
+grouped expert outputs per token. It may add a residual, including a
+separately computed shared-expert output. The two adjoints use weighted
+scatter and unweighted combine. Scatter also clears padding when a
+residual is present.
+
+`WeightGradient` reduces each accepted expert output against the
+corresponding upstream vector. The resulting [T, K] tensor drives
+[RouterGradient](../../sw/libs/aigpu_moe/gradient.hpp) to produce
+a row-major [T, E] logit gradient. Top-k, group membership and
+capacity decisions remain fixed. The gradient includes the effect of
+dropped scores on a pre-drop denominator. A centered reduction retains
+small softmax tail terms when the largest probability rounds to one.
+Encoding is treated as an identity in the derivative.
+
+For N active tokens, let p be the full row distribution before routing,
+normalizing independent sigmoid scores by their sum. Let r be the expert
+request counts before capacity. The balance objective is the following
+scalar.
+
+```text
+E × sum_e(r[e] × sum_t(p[t,e])) / (K × N²)
+```
+
+The z loss is the active-token mean squared log-sum-exp of the logits.
+The summary also reports mean entropy, load imbalance and drop fraction.
+Nonnegative balance and z multipliers add their gradients to the logit
+pullback. An auxiliary-only call may omit the incoming [T, K] tensor.
+
+For [sequence objectives](../../sw/libs/aigpu_moe/sequence_loss.hpp),
+provide an ordered array of sequence boundaries starting at zero and
+ending at T, and optional nonnegative FP32 sequence weights. Run
+`Measure` then `SequenceReduce` on a `Local` allocation. Each sequence
+uses its own active population and request frequencies. Empty sequences
+and zero weights are excluded from the weighted mean. Supply the same
+local records to `RouterGradient` for the corresponding pullback. The
+capacity limit still applies across the whole batch.
+
+[Feedback](../../sw/libs/aigpu_moe/feedback.hpp) updates ranking biases
+for the next batch using the signed or proportional deviation of
+pre-drop demand from uniform load. Optional momentum, a relative dead
+band and a magnitude limit control the response. An inactive batch
+leaves the supplied bias and history unchanged. This update is separate
+from differentiating the mixing weights.
+
+### Routing tests
+
+```sh
+make -j1 -C tests/libs/aigpu_moe moe-host
+make -j1 -C tests/libs/aigpu_moe all
+make -j1 -C tests/libs/aigpu_moe run-simx
+```
+
+The host suite uses independent sorted routes, padded and quantized
+permutations, adjoint identities, finite differences, malformed maps and
+exact storage limits. The device suite exercises all thirteen routing,
+transfer and training entries on small inputs, including compact map
+round trips and a deliberately stale epoch. These are single-device
+functional checks. They do not measure distributed expert throughput.
