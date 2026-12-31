@@ -144,6 +144,41 @@ class DispatcherTest(unittest.TestCase):
                 self.assertEqual(server.snapshot()["dispatch"]["counters"]["overflows"], 1)
                 self.assertFalse(server.snapshot()["active"])
 
+    def test_idle_includes_final_snapshot(self):
+        started = threading.Event()
+        publish = threading.Event()
+
+        class Observed(Engine):
+            cancelled = False
+
+            def cancel(self, name):
+                result = super().cancel(name)
+                self.cancelled = True
+                return result
+
+            def snapshot(self):
+                if self.cancelled:
+                    started.set()
+                    if not publish.wait(10):
+                        raise RuntimeError("test abandoned snapshot")
+                return super().snapshot()
+
+        limits = DispatchLimits(stream_events=1)
+        with Dispatcher(lambda: Observed(Toy(), pages=8), limits=limits) as server:
+            try:
+                slow = server.submit(request("one", [2], length=6))
+                self.assertTrue(started.wait(5))
+                self.assertTrue(slow.done)
+                self.assertFalse(server.wait_idle(0))
+            finally:
+                publish.set()
+            self.assertTrue(server.wait_idle(5))
+            with self.assertRaises(SlowReader):
+                slow.collect()
+            state = server.snapshot()
+            self.assertEqual(state["active"], 0)
+            self.assertEqual(state["dispatch"]["outstanding"], 0)
+
     def test_input_checks(self):
         with Dispatcher(factory(Toy(), pages=6, limits=Limits(max_waiting=1))) as server:
             with self.assertRaises(InvalidRequest):

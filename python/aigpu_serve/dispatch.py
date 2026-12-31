@@ -204,6 +204,7 @@ class Dispatcher:
         self._closing = False
         self._closed = False
         self._failure = None
+        self._publishing = False
         self._by_name = {}
         self._groups = {}
         self._prompt_used = 0
@@ -320,11 +321,12 @@ class Dispatcher:
         return {**deepcopy(result), "dispatch": dispatch}
 
     def wait_idle(self, timeout=None):
+        """Wait until no group or unpublished scheduling round remains."""
         if timeout is not None:
             timeout = number(timeout, "wait timeout", 0, threading.TIMEOUT_MAX)
         check(threading.current_thread() is not self._worker, "worker cannot await itself", Conflict)
         with self._condition:
-            return self._condition.wait_for(lambda: not self._groups, timeout)
+            return self._condition.wait_for(lambda: not self._groups and not self._publishing, timeout)
 
     def close(self, *, drain=False, wait=True, timeout=None):
         """Stop accepting. By default discard queued work as soon as the current step returns."""
@@ -355,6 +357,9 @@ class Dispatcher:
                         lambda: self._closing or len(self._by_name) >= self._max_batch or
                         any(group.error for group in self._groups),
                         timeout=self.limits.batch_delay)
+            # Controls can release the last cancelled group before the
+            # worker has sampled the engine's post-cancellation counters.
+            self._publishing = bool(self._groups)
             return tuple(self._groups)
 
     def _admit(self, engine, group):
@@ -429,6 +434,7 @@ class Dispatcher:
                     group.push(event, self.limits)
                     if not group.pending:
                         self._release(group)
+                self._publishing = False
                 self._condition.notify_all()
 
     def _entry(self, factory):
@@ -446,6 +452,7 @@ class Dispatcher:
                     failure = BackendFailure("engine exited with pending requests")
                 self._failure = failure
                 self._closing = self._closed = True
+                self._publishing = False
                 for group in tuple(self._groups):
                     group.fail(failure)
                     self._release(group)
