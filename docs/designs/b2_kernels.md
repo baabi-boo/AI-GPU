@@ -3462,3 +3462,80 @@ derivatives. The native route uses a projected bidirectional LSTM with
 peepholes, recomputed gates and both masks, followed by a reverse
 reset-after GRU with a terminal seed. These are software functional
 tests with one layer per request.
+
+## Connectionist temporal classification
+
+The [CTC ABI](../../sw/libs/aigpu_dnn/ctc/native.h) accepts finite
+FP32 class scores in batch, time, class order. Unsigned 32-bit input
+and transcript lengths select active prefixes independently. A target
+is an ordered list of nonblank labels, with repeats allowed. Collapse
+each maximal run of an identical emitted symbol to one symbol and
+then remove blanks. A path contributes to the objective exactly when
+its collapsed transcript matches the target. Optional target windows
+require every frame in each nonblank run to lie between its inclusive
+first and exclusive stop. Active windows satisfy
+`first <= stop <= input_length`. An empty window makes the transcript
+unreachable. Padded labels and window entries are ignored.
+
+LOGITS applies a positive multiplier, optional learned class bias and
+optional tanh soft cap followed by log softmax. LOG_PROBS takes supplied
+nonpositive active log probabilities and returns the negative posterior
+as the local derivative. PROJECTED uses the log-softmax input derivative
+`exp(score) - posterior` on that same input, for clients expecting the
+PyTorch convention. For either supplied mode the caller owns log
+probability normalization. The posterior itself is conditional on the
+transcript and independent of sample weights. Padded frames give zero.
+
+The loss is the negative log mass times a nonnegative sample weight,
+defaulting to one. ROWS returns each weighted item. SUM adds them.
+BATCH_MEAN divides the sum by the number of items. MEAN first divides
+each item by its target length clamped to at least one, then averages.
+The upstream matches the selected reduction. Weight gradients include
+the unweighted loss even for zero weights. Impossible transcripts fail
+the request unless ZERO_INFINITY is enabled. In that case the item
+contributes zero to all outputs and remains in the batch count. An
+empty transcript with zero active frames has mass one.
+
+Each task owns a sequence of alternating blank and label states.
+The forward scan combines incoming paths in log space. Adjacent
+identical transcript labels require a separating blank. Near unit
+acceptance the direct loss can erase rare competing paths. For logits
+the forward scan also accumulates the probability of first rejection
+at each frame and of unfinished states at termination. A legal prefix
+has at most three possible next classes. Separating the three largest
+scores from the tail keeps the excluded mass well conditioned without
+revisiting the entire vocabulary per state.
+
+The forward-only workspace uses two rolling state rows and one
+likelihood pair per sequence. Requesting a posterior or a score or
+bias derivative enables the reverse scan. A checkpoint stride of one
+retains all prefixes. For stride `k` the retained prefix storage is
+`ceil(T/k)` rows per sequence plus `max(2,k-1)` shared rolling and
+replay rows. Each row has `2*S+1` binary64 pairs. The reverse scan
+aggregates states by class while omitting the current emission, then
+uses the log ratio to evaluate small score differences. Replaying
+prefixes takes at most one extra forward step per active frame.
+The requirements query reports checkpoint rows per sequence, bytes
+by workspace purpose across the batch, publication bytes and total
+device bytes. Class bias reduction uses a fixed sequence order.
+Binary64 arithmetic remains finite precision. Unrepresentable outputs,
+invalid metadata and failed native calls abort publication.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators ctc-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_ctc/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 tests cover rare rejection, repeated labels and empty transcripts.
+The C++ tests check the state transitions, path arithmetic, bounded
+storage and selected passes. The Python oracle enumerates raw short
+paths and sums their masses independently. The host suite also compares
+full and checkpointed execution on a longer transcript. Native cases
+exercise constrained logits, score, bias and sample derivatives,
+projected log probabilities, padding and an invalid window. These
+functional checks use scalar arithmetic on the selected backend.
