@@ -9,6 +9,7 @@ import hashlib
 import math
 import struct
 
+from .. import scalar as pointwise
 from .. import conv as spatial
 from .. import flash as online
 from .. import moe as experts
@@ -72,6 +73,7 @@ class Options:
     moe: experts.Policy | None = None
     sparse: WarpPolicy | None = None
     conv: spatial.Policy | None = None
+    maps: pointwise.Policy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -126,6 +128,8 @@ class Options:
             if type(self.conv) is not spatial.Policy:
                 raise InvalidIR("expected an implicit convolution policy")
             self.conv.warp.rectangles(self.block)
+        if self.maps is not None and type(self.maps) is not pointwise.Policy:
+            raise InvalidIR("expected a checked scalar map policy")
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -141,7 +145,8 @@ class Options:
 
         if type(record) is dict:
             record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None,
-                      "flash": None, "norm": None, "moe": None, "sparse": None, "conv": None, **record}
+                      "flash": None, "norm": None, "moe": None, "sparse": None, "conv": None,
+                      "maps": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -166,6 +171,8 @@ class Options:
             data["sparse"] = WarpPolicy.parse(data["sparse"])
         if data["conv"] is not None:
             data["conv"] = spatial.Policy.parse(data["conv"])
+        if data["maps"] is not None:
+            data["maps"] = pointwise.Policy.parse(data["maps"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -188,6 +195,8 @@ class Options:
             del record["sparse"]
         if self.conv is None:
             del record["conv"]
+        if self.maps is None:
+            del record["maps"]
         return record
 
 
@@ -239,6 +248,7 @@ class Stage:
     moe: experts.Program | None = None
     sparse: structured.Program | None = None
     conv: spatial.Program | None = None
+    maps: pointwise.Program | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -253,7 +263,7 @@ class Stage:
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
         programs = (self.dxa, self.tile, self.wmma, self.mx, self.wgmma, self.flash,
-                    self.norm, self.moe, self.sparse, self.conv)
+                    self.norm, self.moe, self.sparse, self.conv, self.maps)
         if sum(p is not None for p in programs) > 1:
             raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
@@ -262,6 +272,13 @@ class Stage:
             if (self.items != self.block * self.dxa.programs or self.grid > self.dxa.programs
                     or self.local_bytes != self.dxa.local_bytes or self.work != self.dxa.estimated_work):
                 raise InvalidIR("DXA load differs from its launch descriptor")
+        elif self.maps is not None or self.operation.kind == "scalar_map":
+            if type(self.maps) is not pointwise.Program:
+                raise InvalidIR("expected a scalar register program")
+            if (self.maps.operation != self.operation or self.block != self.maps.block
+                    or self.items != self.maps.items or self.grid > (self.items+self.block-1)//self.block
+                    or self.local_bytes != self.maps.local_bytes or self.work != self.maps.work):
+                raise InvalidIR("scalar register program differs from its launch descriptor")
         elif self.sparse is not None or self.operation.kind == "dot_sparse":
             if type(self.sparse) is not structured.Program:
                 raise InvalidIR("expected a sparse matrix program")
@@ -387,6 +404,8 @@ class Stage:
             record["sparse_ir"] = self.sparse.describe()
         if self.conv is not None:
             record["conv_ir"] = self.conv.describe()
+        if self.maps is not None:
+            record["map_ir"] = self.maps.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -415,12 +434,18 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         moe = None
         sparse = None
         conv = None
+        maps = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
         if dxa is not None:
             items, cost = options.block * dxa.programs, dxa.estimated_work
             grid, local = min(options.max_blocks, dxa.programs), dxa.local_bytes
+        elif node.kind == "scalar_map":
+            maps = pointwise.Program(node, args, options.block, options.maps or pointwise.Policy())
+            items, cost = maps.items, maps.work
+            local = maps.local_bytes
+            grid = min(options.max_blocks, (items + options.block - 1) // options.block)
         elif node.kind == "dot_sparse":
             problem = structured.Problem(node, args)
             sparse = structured.lower(problem, options.block, options.sparse or WarpPolicy(),
@@ -488,7 +513,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv))
+                            cursor, local, tile, wmma, dxa, mx, wgmma, flash, norm, moe, sparse, conv, maps))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -510,6 +535,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("sparse WMMA requires a live structured product")
     if options.conv and not any(stage.conv for stage in stages):
         raise InvalidIR("implicit convolution requires a live convolution or adjoint")
+    if options.maps and not any(stage.maps for stage in stages):
+        raise InvalidIR("scalar map policy requires a live map or fusible FP32 region")
     return tuple(stages)
 
 
@@ -576,6 +603,8 @@ class Plan:
             backend = "sparse" if backend == "scalar" else backend + "+sparse"
         if self.options.conv:
             backend = "conv" if backend == "scalar" else backend + "+conv"
+        if any(stage.maps for stage in self.stages):
+            backend = "map" if backend == "scalar" else backend + "+map"
         return {
             "target": TARGET,
             "profile": PROFILE,
@@ -608,5 +637,7 @@ def lower(source: Graph, options: Options = Options()) -> Plan:
         optimized = rows.optimize(optimized, options.norm, options.storage.alignment)
     if options.moe:
         optimized = experts.optimize(optimized, options.moe)
+    if options.maps:
+        optimized = pointwise.optimize(optimized, options.maps)
     scheduled = schedule(optimized.graph, options.storage, strategies=options.schedules)
     return Plan(source, options, optimized, scheduled, _launches(scheduled, options))

@@ -52,6 +52,15 @@ class Profile:
                     "sites": [site.describe() for site in stats.matrix_sites],
                     "balance": balance(stage.wmma).describe(),
                 }
+            if stage.maps is not None:
+                offset = 16 + entry.pc - self.module.image.entry_pc
+                sites = stage.maps.verify(self.module.vxbin[offset:offset+entry.size], pc=entry.pc)
+                records[-1]["static_map"] = {
+                    "sites": [site.describe() for site in sites],
+                    "physical_registers": stage.maps.used_registers,
+                    "predicted_active_lane_instructions": stage.maps.work,
+                    "predicted_spill_bytes": stage.maps.local_traffic,
+                }
             if stage.mx is not None:
                 records[-1]["static_mx"] = {
                     "sites": [site.describe() for site in stats.matrix_sites],

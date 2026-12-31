@@ -64,6 +64,8 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
     kind = node.kind
     opts = node.options
     n = node.type.numel
+    if kind == "scalar_map":
+        return n * len(node.attrs)
     if kind == "expert_mlp":
         from ..moe import Problem
         return Problem(node, inputs).work
@@ -108,6 +110,11 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
 
 def _evaluate(node: Node, args: tuple[Tensor, ...]) -> Tensor:
     kind = node.kind
+    if kind == "scalar_map":
+        from ..ir.maps import Formula
+        from .maps import _execute, check_bindings
+        check_bindings(node, args)
+        return _execute(Formula.from_node(node), args)
     if kind in ELEMENTWISE:
         return elementwise(node, args)
     if kind in MOVEMENT:

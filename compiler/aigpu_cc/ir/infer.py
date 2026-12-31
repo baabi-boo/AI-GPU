@@ -27,7 +27,7 @@ KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | PACKED | {
     "matmul", "conv2d", "max_pool2d", "avg_pool2d", "layer_norm", "rms_norm",
     "softmax", "log_softmax", "swiglu", "geglu", "attention", "rope",
     "quantize", "dequantize", "requantize", "arange", "fill", "normalize_apply",
-    "expert_mlp", "dot_sparse", "conv2d_dx", "conv2d_dw",
+    "expert_mlp", "dot_sparse", "conv2d_dx", "conv2d_dw", "scalar_map",
 }
 
 
@@ -86,6 +86,9 @@ def _elementwise(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -
 
 
 def _infer(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> TensorType:
+    if kind == "scalar_map":
+        from .maps import infer as infer_map
+        return infer_map(inputs, attrs)
     if kind in ELEMENTWISE:
         return _elementwise(kind, inputs, attrs)
     if kind in MOVEMENT:

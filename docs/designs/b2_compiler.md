@@ -3362,3 +3362,15 @@ cd "$APP_BUILD"
 python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_kv*.py'
 python3 -u "$SRC/tests/compiler/test_kv_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Allocating pointwise FP32 kernels
+
+The [pointwise backend](b2_compiler_maps.md) fuses single-output TensorIR
+expressions and emits linked RV64F instruction streams. Use
+`rv64.Options(maps=scalar.Policy())` or `--scalar-map` to opt into automatic
+fusion. Explicit `scalar_map` operations also support reference evaluation
+and reverse mode. The `maps` subcommands expose live intervals, interference,
+instruction selection, physical register placement, local spills and
+per-element replay. The module checker inspects the linked words before
+execution. This backend leaves grid control and integer addressing to
+the configured Vortex C++ toolchain.

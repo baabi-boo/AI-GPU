@@ -96,6 +96,10 @@ class Module:
                 if dict(inventory.mix).get("barrier", 0) != 2:
                     raise InvalidIR(f"{stage.symbol}: a sparse CTA fence was duplicated")
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
+            if stage.maps is not None:
+                entry = image.entries[stage.ordinal-1]
+                offset = 16 + entry.pc - image.entry_pc
+                stage.maps.verify(self.vxbin[offset:offset+entry.size], pc=entry.pc)
             if stage.flash is not None:
                 inventory.check_attention()
             if stage.moe is not None:
