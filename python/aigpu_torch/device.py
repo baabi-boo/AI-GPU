@@ -119,6 +119,15 @@ def get_device_name(device=None):
     return get_device_properties(device).name
 
 
+def get_amp_supported_dtype():
+    return [torch.float16, torch.bfloat16]
+
+
+def reference_operators():
+    """The specific ATen overloads delegated to CPU kernels."""
+    return tuple(_api().reference_ops())
+
+
 def memory_stats(device=None):
     return dict(zip(_FIELDS, _api().memory_stats(_ordinal(device)), strict=True))
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "context.hpp"
+#include "write.hpp"
 
 #include <ATen/EmptyTensor.h>
 #include <ATen/MemoryOverlap.h>
@@ -232,7 +233,7 @@ Tensor& copy_data(Tensor& to, const Tensor& from, bool non_blocking) {
     return to;
   }
   at::assert_no_partial_overlap(to, from);
-  at::assert_no_internal_overlap(to);
+  check_distinct_elements(to);
   Tensor output = local_out ? host_view(to) : to;
   Tensor input = local_in ? host_view(from) : from;
   if (local_in && local_out && to.storage().is_alias_of(from.storage())) {

@@ -136,6 +136,76 @@ ordinal and a download to the source, using destination tensor bytes.
 Individual reads are synchronized, an entire snapshot can include
 concurrent updates. These counters describe requested work.
 
+## ATen operators and mixed precision
+
+For nonempty FP32, FP16 and BF16 matrix products the dispatcher binds
+the operands to [aigpuBLAS](b2_kernels.md) on the host. It can read
+transposed contiguous storage directly. Arbitrary strided inputs are
+packed for a product. It accumulates in FP32 and narrows the output
+using PyTorch conversion, including IEEE overflow to infinity. The
+implementations cover `mm`, `addmm`, `bmm`, `baddbmm`, `mv`, `addmv` and
+`dot`. The matrix epilogue handles scalar multipliers, column bias and
+broadcast residuals. A failed product does not publish an output to
+an existing destination. Empty products and other supported dtypes
+use ATen CPU matrix operations.
+
+The floating activation kernels bind ReLU, SiLU, Mish, hard swish,
+GELU (exact CDF or tanh) and nonnegative-slope leaky ReLU to
+`aigpuDNN`. They use FP32 for activation and derivative arithmetic.
+ReLU's pullback uses ATen threshold backward. Negative leaky slopes,
+result-based leaky gradients and double precision use ATen CPU.
+The B2 library requires finite inputs and reports FP32 overflow.
+A nonfinite value fed to a subsequent B2 kernel may therefore raise
+before the optimizer is reached. Treat this as a failed step.
+
+`torch.aigpu.reference_operators()` lists additional ATen overloads
+with explicit CPU bindings. These include arithmetic, comparison,
+masking, indexing, reductions, embedding, layer norm and loss functions.
+The bridge keeps storage views private, stages in-place results,
+preserves the identity of mutable destinations, rejects mixed
+ordinals and counts calls under the qualified operator name. Scalar
+CPU tensors and CPU index lists can accompany device operands.
+There is no catch-all CPU dispatch. A missing device kernel raises.
+PyTorch's composite scaled dot-product attention uses batched matrix
+products and safe softmax. The device dropout kernel uses the logical
+device generator and saves a boolean mask for backward.
+
+Matrix and linear operators use the autocast dtype. Sensitive operations
+such as layer norm and cross entropy promote to FP32. Other operations
+keep their ordinary dtype rules. Use `torch.amp.GradScaler("aigpu")`
+with FP32 master parameters. The unscale operation checks for invalid
+or overlapping gradient regions before updating the bucket. Nonfinite
+gradients at the scaler skip the optimizer step and back off the
+scale. The exercised optimizers use `foreach=False`.
+
+The following small classification loop continues the registration
+example. All operations execute on the host.
+
+```python
+import torch.nn.functional as F
+
+torch.manual_seed(718)
+features = torch.eye(6, device="aigpu").repeat(3, 1)
+target = torch.tensor([0, 1, 2] * 6, device="aigpu")
+model = torch.nn.Sequential(
+    torch.nn.Linear(6, 9), torch.nn.LayerNorm(9), torch.nn.SiLU(),
+    torch.nn.Linear(9, 3)
+).to("aigpu")
+optimizer = torch.optim.AdamW(model.parameters(), lr=0.07, foreach=False)
+scaler = torch.amp.GradScaler("aigpu", init_scale=8., growth_interval=2)
+losses = []
+for step in range(14):
+    optimizer.zero_grad(set_to_none=True)
+    with torch.autocast("aigpu", dtype=torch.bfloat16):
+        loss = F.cross_entropy(model(features), target)
+    losses.append(loss.item())
+    scaler.scale(loss).backward()
+    scaler.step(optimizer)
+    scaler.update()
+print(losses[0], losses[-1], scaler.get_scale())
+assert losses[-1] < 0.2 * losses[0]
+```
+
 ## Verification
 
 Run in the same environment and build directory as above.
@@ -143,6 +213,7 @@ Run in the same environment and build directory as above.
 ```sh
 export PYTHONPATH="$SRC/tests/python/aigpu_torch:$PYTHONPATH"
 python -X faulthandler -W error -m unittest -v test_build test_device test_random test_storage
+python -X faulthandler -W error -m unittest -v test_matrix test_activation test_reference test_amp
 ```
 
 The build suite compiles small isolated translation units to check
@@ -150,4 +221,9 @@ header changes, stale objects, interrupted builds and library integrity.
 Device checks include eight concurrent host threads, invalid ordinals,
 state restoration, generator replay, noncontiguous movement, failed
 resize with live aliases and remapped checkpoints. These tests exercise
-the actual C++ dispatch plugin and require no simulator.
+the actual C++ dispatch plugin and require no simulator. Operator
+checks compare against CPU PyTorch, including forward and backward
+grouped-query attention. The optimizer test compares every loss and
+the final parameters over 20 steps with SGD and AdamW. Each reduced
+precision run injects an infinite gradient and checks that every
+parameter stays unchanged for the rejected step.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "context.hpp"
+#include "write.hpp"
 
 #include <ATen/CPUGeneratorImpl.h>
 #include <ATen/ops/bernoulli.h>
@@ -83,6 +84,7 @@ Tensor& produce(Tensor& target, const Optional& source, const char* name, Fill f
   auto generator = source.has_value() ? *source : default_generator(ordinal);
   auto* impl = at::check_generator<Generator>(generator);
   TORCH_CHECK(generator.device() == target.device(), "generator ordinal differs from output");
+  check_distinct_elements(target);
   Tensor output = host_view(target);
   {
     std::lock_guard<std::mutex> lock(generator.mutex());
