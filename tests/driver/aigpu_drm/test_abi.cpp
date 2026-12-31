@@ -4,6 +4,7 @@
 #include <aigpu/vfio.h>
 #include <aigpu/queue.h>
 #include <aigpu/health.h>
+#include <aigpu/tier.h>
 
 #include <cassert>
 #include <cstddef>
@@ -60,6 +61,15 @@ static_assert(layout<drm_aigpu_health, DRM_IOCTL_AIGPU_HEALTH, 17>());
 static_assert(layout<drm_aigpu_health_log, DRM_IOCTL_AIGPU_HEALTH_LOG, 18>());
 static_assert(layout<drm_aigpu_recover, DRM_IOCTL_AIGPU_RECOVER, 19>());
 
+static_assert(layout<drm_aigpu_cache, DRM_IOCTL_AIGPU_CACHE, 22>());
+static_assert(layout<drm_aigpu_tier, DRM_IOCTL_AIGPU_TIER, 23>());
+static_assert(layout<drm_aigpu_trim, DRM_IOCTL_AIGPU_TRIM, 24>());
+static_assert(sizeof(drm_aigpu_cache) == 128);
+static_assert(sizeof(drm_aigpu_tier) == 1632);
+static_assert(sizeof(drm_aigpu_trim) == 1864);
+static_assert(offsetof(drm_aigpu_tier, pages) == 96);
+static_assert(offsetof(drm_aigpu_trim, victims) == 72);
+
 int main() {
   drm_aigpu_limits sensors{};
   sensors.sensors = DRM_AIGPU_SENSOR_FAN;
@@ -85,6 +95,9 @@ int main() {
   ag_ticket ticket{};
   assert(!ag_submit_batch(&endpoint, &submit, &batch, &ticket));
   assert(!ag_drive(&endpoint, &ticket, 1, nullptr));
+  drm_aigpu_cache cache{};
+  assert(!ag_cache_info(&endpoint, context.handle, &cache));
+  assert(cache.encoded_limit && !cache.saved_bytes && !cache.stamp);
   assert(!ag_release(&endpoint, context.handle));
   assert(!ag_mock_close(file));
   assert(!ag_mock_destroy(device));

@@ -4,6 +4,7 @@
 
 #include "../common/internal.h"
 #include <uapi/drm/aigpu_memory.h>
+#include <uapi/drm/aigpu_tier.h>
 
 #define AG_OBJECT_LIMIT (16ULL << 20)
 #define AG_RESIDENT_LIMIT (32ULL << 20)
@@ -40,8 +41,13 @@ struct ag_backing {
   void *owner;
 };
 
+struct ag_saved;
+
 struct ag_page {
   struct ag_backing storage;
+  struct ag_saved *saved;
+  __u64 stamp;
+  struct drm_aigpu_advice advice;
   __u32 domain;
   __u32 marks;
 };
@@ -94,7 +100,18 @@ struct ag_fault {
 
 struct ag_scheduler;
 
+struct ag_cache_state {
+  __u64 stamp;
+  __u64 saved_bytes;
+  __u64 encoded_bytes;
+  __u64 evicted_bytes;
+  __u64 restored_bytes;
+  __u64 discarded_bytes;
+  __u64 total_encoded;
+};
+
 struct ag_space {
+  struct ag_cache_state cache;
   struct ag_scheduler *scheduler;
   struct ag_file *file;
   struct ag_context *context;

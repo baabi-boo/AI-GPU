@@ -17,6 +17,7 @@ struct ag_path {
   size_t count;
   __u64 objects;
   __u64 version;
+  bool managed;
 };
 
 static bool ag_range_empty(const struct drm_aigpu_range *range) {
@@ -142,6 +143,7 @@ static int ag_resolve_path(struct ag_space *space, const struct drm_aigpu_range 
     if (rc) {
       return rc;
     }
+    path->managed |= piece->managed != NULL;
     path->objects |= 1ULL << piece->walk.object->slot;
     piece->bytes = end - start < left ? end - start : left;
     start += piece->bytes;
@@ -155,7 +157,7 @@ static void ag_clear_path(struct ag_path *path) {
   }
 }
 
-static void ag_collect(const struct ag_path *path, __u8 *bytes) {
+static void ag_collect(const struct ag_path *path, __u8 *bytes, __u64 stamp) {
   size_t i;
 
   for (i = 0; i < path->count; ++i) {
@@ -164,6 +166,7 @@ static void ag_collect(const struct ag_path *path, __u8 *bytes) {
 
     memcpy(bytes, piece->data, piece->bytes);
     if (piece->managed) {
+      piece->managed->stamp = stamp;
       piece->managed->marks |= DRM_AIGPU_MARK_ACCESSED;
     }
     if (walk->entry) {
@@ -207,6 +210,7 @@ static void ag_scatter(struct ag_space *space, const struct ag_path *path, const
       memcpy(destination, bytes + position, piece->bytes);
     }
     if (piece->managed) {
+      piece->managed->stamp = space->cache.stamp;
       piece->managed->marks |= DRM_AIGPU_MARK_ACCESSED | DRM_AIGPU_MARK_DIRTY;
     }
     if (walk->entry) {
@@ -233,8 +237,11 @@ static int ag_execute_transfer(struct ag_space *space, struct drm_aigpu_transfer
   } else if (request->operation == DRM_AIGPU_TRANSFER_DOWNLOAD) {
     memset(bytes, 0, sizeof(request->data));
   }
+  if (source->managed || destination->managed) {
+    space->cache.stamp = ag_saturate_add(space->cache.stamp, 1);
+  }
   if (source->count) {
-    ag_collect(source, bytes);
+    ag_collect(source, bytes, space->cache.stamp);
     space->read_bytes = ag_saturate_add(space->read_bytes, request->bytes);
     request->source.version = source->version;
   }

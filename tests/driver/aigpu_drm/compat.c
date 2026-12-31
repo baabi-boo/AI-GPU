@@ -47,3 +47,10 @@ _Static_assert(sizeof(struct drm_aigpu_attest_info) == 128, "discovery ABI");
 _Static_assert(sizeof(struct drm_aigpu_attest) == 904, "quote ABI");
 _Static_assert(DRM_IOCTL_AIGPU_ATTEST_INFO == 0xc0806454U, "discovery number");
 _Static_assert(DRM_IOCTL_AIGPU_ATTEST == 0xc3886455U, "quote number");
+
+#include <uapi/drm/aigpu_tier.h>
+_Static_assert(sizeof(struct drm_aigpu_page) == 24, "managed page ABI");
+_Static_assert(sizeof(struct drm_aigpu_victim) == 56, "trim record ABI");
+_Static_assert(DRM_IOCTL_AIGPU_CACHE == 0xc0806456U, "cache ABI");
+_Static_assert(DRM_IOCTL_AIGPU_TIER == 0xc6606457U, "managed tier ABI");
+_Static_assert(DRM_IOCTL_AIGPU_TRIM == 0xc7486458U, "trim ABI");

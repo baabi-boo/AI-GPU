@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "memory.h"
+#include "../tier/internal.h"
 
 struct ag_movement {
   __u64 local;
@@ -7,9 +7,10 @@ struct ag_movement {
   __u64 migrated;
   __u64 committed;
   __u64 discarded;
+  bool discarded_saved;
 };
 
-static void ag_remove_page(struct ag_space *space, struct ag_page *page) {
+void ag_release_resident(struct ag_space *space, struct ag_page *page) {
   if (!page->domain) {
     return;
   }
@@ -20,7 +21,8 @@ static void ag_remove_page(struct ag_space *space, struct ag_page *page) {
   }
   space->file->device->resident_bytes -= DRM_AIGPU_PAGE_BYTES;
   ag_storage_release(&page->storage);
-  memset(page, 0, sizeof(*page));
+  page->domain = 0;
+  page->marks = 0;
 }
 
 void ag_forget_managed(struct ag_space *space, struct ag_object *object) {
@@ -30,7 +32,13 @@ void ag_forget_managed(struct ag_space *space, struct ag_object *object) {
     ag_complete_fault(space, false);
   }
   for (i = 0; i < object->bytes / DRM_AIGPU_PAGE_BYTES; ++i) {
-    ag_remove_page(space, &object->pages[i]);
+    struct ag_page *page = &object->pages[i];
+
+    if (page->saved) {
+      ag_drop_saved(space, page, false);
+    } else {
+      ag_release_resident(space, page);
+    }
   }
   ag_delete(object->pages);
   space->managed -= object->bytes;
@@ -54,6 +62,9 @@ static int ag_check_movement(const struct ag_space *space, const struct ag_objec
     __u32 old = object->pages[first + i].domain;
 
     if (old == domain) {
+      if (!domain && object->pages[first + i].saved) {
+        after->discarded_saved = true;
+      }
       continue;
     }
     if (old == DRM_AIGPU_DOMAIN_LOCAL) {
@@ -74,7 +85,7 @@ static int ag_check_movement(const struct ag_space *space, const struct ag_objec
       after->discarded += DRM_AIGPU_PAGE_BYTES;
     }
   }
-  if (after->discarded && object->version == AG_MAX_U64) {
+  if ((after->discarded || after->discarded_saved) && object->version == AG_MAX_U64) {
     return -EOVERFLOW;
   }
   if (after->system > limit->system_bytes || after->local > limit->local_bytes) {
@@ -98,7 +109,11 @@ static int ag_prepare_pages(struct ag_space *space, struct ag_page *source,
       continue;
     }
     rc = ag_storage_create(space->file->device, domain, DRM_AIGPU_PAGE_BYTES, &targets[i]);
+    if (!rc && source[i].saved) {
+      rc = ag_snapshot_decode(source[i].saved, targets[i].data);
+    }
     if (rc) {
+      ++i;
       while (i) {
         --i;
         if (targets[i].owner) {
@@ -114,11 +129,17 @@ static int ag_prepare_pages(struct ag_space *space, struct ag_page *source,
   return 0;
 }
 
-static void ag_install_pages(struct ag_page *source, struct ag_backing *targets,
-                             __u32 count, __u32 domain) {
+static void ag_install_pages(struct ag_space *space, struct ag_page *source,
+                             struct ag_backing *targets, __u32 count, __u32 domain) {
   __u32 i;
 
   for (i = 0; i < count; ++i) {
+    if (source[i].saved) {
+      ag_drop_saved(space, &source[i], domain != 0);
+    }
+    if (!domain) {
+      source[i].stamp = 0;
+    }
     if (source[i].domain == domain) {
       continue;
     }
@@ -169,14 +190,14 @@ int ag_set_residency(struct ag_space *space, struct ag_object *object, __u64 off
       return rc;
     }
   }
-  ag_install_pages(source, targets, count, domain);
+  ag_install_pages(space, source, targets, count, domain);
   ag_delete(targets);
   space->local = movement.local;
   space->system = movement.system;
   space->file->device->resident_bytes += movement.committed;
   space->file->device->resident_bytes -= movement.discarded;
   space->migrated_bytes = ag_saturate_add(space->migrated_bytes, movement.migrated);
-  if (movement.discarded) {
+  if (movement.discarded || movement.discarded_saved) {
     ++object->version;
   }
   if (space->fault.object == object->handle && space->fault.offset >= offset

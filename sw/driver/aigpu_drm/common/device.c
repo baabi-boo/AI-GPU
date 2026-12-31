@@ -2,6 +2,7 @@
 #include "../queue/internal.h"
 #include "../health/internal.h"
 #include "../attest/internal.h"
+#include "../tier/internal.h"
 
 int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
              __u64 capabilities, __u16 vectors) {
@@ -12,6 +13,9 @@ int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
   device->inventory = *inventory;
   device->inventory.link.active_vectors = vectors;
   device->capabilities = capabilities | DRM_AIGPU_CAP_EVENTS | DRM_AIGPU_CAP_SLICES;
+  if (capabilities & DRM_AIGPU_CAP_MANAGED) {
+    device->capabilities |= DRM_AIGPU_CAP_TIER;
+  }
   device->revision = 1;
   device->next_context = 1;
   device->next_object = 1;
@@ -96,6 +100,9 @@ int ag_command_size(unsigned int command) {
   case DRM_IOCTL_AIGPU_RECOVER:
   case DRM_IOCTL_AIGPU_ATTEST_INFO:
   case DRM_IOCTL_AIGPU_ATTEST:
+  case DRM_IOCTL_AIGPU_CACHE:
+  case DRM_IOCTL_AIGPU_TIER:
+  case DRM_IOCTL_AIGPU_TRIM:
     return _IOC_SIZE(command);
   default:
     return -ENOTTY;
@@ -180,6 +187,12 @@ int ag_ioctl(struct ag_file *file, unsigned int command, void *payload, size_t b
     return ag_attestation_info(file, payload);
   case DRM_IOCTL_AIGPU_ATTEST:
     return ag_attestation_quote(file, payload);
+  case DRM_IOCTL_AIGPU_CACHE:
+    return ag_cache_command(file, payload);
+  case DRM_IOCTL_AIGPU_TIER:
+    return ag_tier_command(file, payload);
+  case DRM_IOCTL_AIGPU_TRIM:
+    return ag_trim_command(file, payload);
   default:
     return -ENOTTY;
   }
@@ -201,6 +214,9 @@ bool ag_notifies(unsigned int command, const void *payload, int status) {
   case DRM_IOCTL_AIGPU_HEALTH_LOG:
   case DRM_IOCTL_AIGPU_ATTEST_INFO:
   case DRM_IOCTL_AIGPU_ATTEST:
+  case DRM_IOCTL_AIGPU_CACHE:
+  case DRM_IOCTL_AIGPU_TIER:
+  case DRM_IOCTL_AIGPU_TRIM:
     return false;
   case DRM_IOCTL_AIGPU_SLICE:
     return ((const struct drm_aigpu_slice *)payload)->operation != DRM_AIGPU_SLICE_GET;

@@ -75,6 +75,8 @@ struct ag_device {
   __u64 next_object;
   __u64 next_queue;
   __u64 resident_bytes;
+  __u64 saved_bytes;
+  __u64 encoded_bytes;
   __u32 table_pages;
   __u32 slice_count;
   __u32 file_count;

@@ -2,6 +2,7 @@
 #include "internal.h"
 #include <aigpu/control.h>
 #include <uapi/drm/aigpu_attest.h>
+#include <uapi/drm/aigpu_tier.h>
 #include <uapi/drm/aigpu_queue.h>
 
 #include <time.h>
@@ -29,6 +30,9 @@ union ag_request {
   struct drm_aigpu_recover recover;
   struct drm_aigpu_attest_info attest_info;
   struct drm_aigpu_attest attest;
+  struct drm_aigpu_cache cache;
+  struct drm_aigpu_tier tier;
+  struct drm_aigpu_trim trim;
 };
 
 int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload, size_t bytes) {

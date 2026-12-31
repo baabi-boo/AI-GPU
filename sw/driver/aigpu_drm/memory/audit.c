@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
 #include "../queue/internal.h"
+#include "../tier/internal.h"
 
 struct ag_totals {
   __u64 resident;
+  __u64 saved;
+  __u64 encoded;
   __u32 pages;
 };
 
@@ -184,12 +187,15 @@ static bool ag_valid_space(const struct ag_file *file, const struct ag_context *
   }
   if (!context->handle || !space->revision || space->context != context || space->file != file
       || !ag_valid_charges(space) || !ag_valid_view(space) || !ag_valid_fault(space)
-      || ag_queue_verify(space)) {
+      || !ag_cache_valid(space) || ag_queue_verify(space)) {
     return false;
   }
+  totals->saved += space->cache.saved_bytes;
+  totals->encoded += space->cache.encoded_bytes;
   totals->resident += space->local + space->system;
   totals->pages += space->table ? space->table->count : 0;
-  return totals->resident <= AG_DEVICE_LIMIT && totals->pages <= AG_TABLE_DEVICE_LIMIT;
+  return totals->resident <= AG_DEVICE_LIMIT && totals->pages <= AG_TABLE_DEVICE_LIMIT
+      && totals->saved <= AG_SAVED_DEVICE_LIMIT && totals->encoded <= AG_ENCODED_DEVICE_LIMIT;
 }
 
 int ag_memory_verify(const struct ag_device *device) {
@@ -205,7 +211,8 @@ int ag_memory_verify(const struct ag_device *device) {
       }
     }
   }
-  if (totals.resident != device->resident_bytes || totals.pages != device->table_pages) {
+  if (totals.resident != device->resident_bytes || totals.pages != device->table_pages
+      || totals.saved != device->saved_bytes || totals.encoded != device->encoded_bytes) {
     return -EUCLEAN;
   }
   return 0;

@@ -255,7 +255,7 @@ limits, usage, transfer byte totals, residency faults and migration
 traffic. Read and write totals count completed request bytes. A copy
 counts once on each side. Byte counters saturate. Slice reset makes the
 context lost. Subsequent memory commands return `-EIO`. Destruction or
-file close releases the table, resident pages and objects even when
+file close releases the table, resident pages, saved data and objects even when
 mappings, a missed page or a reset are outstanding.
 
 | Resource | Limit |
@@ -272,6 +272,9 @@ mappings, a missed page or a reset are outstanding.
 | Bytes per copy or fill | 16 MiB |
 | Bytes per upload or download ioctl | 1024 |
 | Pages per residency ioctl | 256 |
+| Pages per TIER or TRIM ioctl | 64 or 32 |
+| Saved logical bytes per context / device | 32 / 64 MiB |
+| Encoded payload bytes per context / device | 8 / 32 MiB |
 
 These are software admission limits. Metadata, staged mappings, copy
 snapshots and temporary migration storage consume additional host
@@ -365,11 +368,12 @@ events. These software faults do not involve Linux HMM or hardware
 page requests.
 
 RESIDENCY can query, clear marks, prefetch or discard a page-aligned
-managed range. Prefetch allocates zeroed missing pages, migrates
-resident pages while retaining data, marks and versions, and leaves
-matching pages in place. The migration counter includes only actual
-moves. Discard explicitly drops contents, clears managed page marks
-and advances the data version once if any resident pages were dropped.
+managed range. Prefetch zeroes new pages, restores saved contents,
+migrates resident pages while retaining data, marks and versions,
+and leaves matching pages in place. The migration counter includes
+only moves between resident domains. Discard explicitly drops
+contents, clears managed page marks and advances the data version
+once per ioctl if any resident or saved pages were dropped.
 It requires a writable object. Direct and virtual accesses both update
 the managed marks. They are independent of alias-specific translation
 bits. CLEAR_MARKS returns previous managed marks and clears only those.
@@ -1063,6 +1067,164 @@ int main(void) {
   assert(ag_verifier_finish(verifier, pending.ticket, &evidence, &claims) == -ENOENT);
   ag_verifier_destroy(verifier);
   assert(!ag_release(&endpoint, context.handle));
+  assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+}
+```
+
+## Evicting managed pages with lossless backing
+
+The optional [managed tier](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_tier.h)
+extends a context's private storage. Check `DRM_AIGPU_CAP_TIER`.
+An evicted page loses its resident domain and keeps its data version.
+Like any absent page, it raises a software fault on access. The existing
+RESOLVE and PREFETCH commands restore saved contents under the same
+domain reservation checks. Queue replay, aliases and direct object
+operations all observe the same state. An evicted object cannot be
+measured by ATTEST until all its pages are resident again.
+
+The software model holds its encoded backing in host memory. No disk
+I/O, OS reclaim hooks, device-side compression, hardware fault handling
+or automatic eviction on allocation failure is involved. A page stays
+resident until an explicit migration, discard, eviction, trim or
+destruction. RETAIN prevents eviction and trim. Explicit discard of
+a writable page always remains possible. Sealed objects may be evicted
+and restored. A read-only page cannot be discarded.
+
+### Placement and accounting
+
+TIER accepts an aligned object range, a page count of 1 through 64 and
+an optional data version guard. GET returns page records. ADVISE sets
+a priority from zero through seven, an optional preferred residence
+domain, and a RETAIN flag on every selected page, including holes.
+Zeroes clear all advice. The preferred domain records the client's
+placement preference. PREFETCH and RESOLVE always use the domain named
+by their caller. A kernel without the local model rejects a preference
+for LOCAL. Advice survives discard. EVICT saves only resident pages
+and fails with `-EBUSY` if any of them carry RETAIN. Existing saved
+pages and holes need no additional backing.
+
+All three operations return the resulting page records. The `evicted`
+bit mask identifies newly saved pages, and byte totals describe only
+those pages. A page is in exactly one state.
+
+| State | Domain | Saved | Marks | Encoded bytes |
+| --- | --- | --- | --- | ---: |
+| Hole | zero | 0 | zero | 0 |
+| Resident | SYSTEM or LOCAL | 0 | current | 0 |
+| Saved | zero | 1 | zero | 0 through 4096 |
+
+A successful TRANSFER touching managed memory advances the context's
+stamp once. All managed pages read or written by that transfer receive
+that stamp. A client upload or download can require several transfers.
+Failed transfers, ordinary buffer operations touching no managed pages,
+query, prefetch and eviction leave the clock unchanged. The stamp
+survives clearing marks, migration and eviction. Discard clears it.
+Restored pages start with cleared managed marks. Eviction leaves the
+independent alias translation bits unchanged.
+
+The private codec considers each 64-byte line. It omits all-zero lines,
+records a repeated four-byte word once, and otherwise copies the
+literal bytes. Two 64-bit masks identify the representations. Payloads
+preserve all bit patterns, including floating-point NaNs and signed
+zeros. A zero page still has a backing record. The saved logical budget
+bounds that metadata even with no encoded payloads.
+
+CACHE reports managed resident bytes by domain and the number protected
+by RETAIN. Current saved and encoded totals are separate from resident
+usage. It returns per-context backing limits. Device-wide budgets can
+cause earlier failure. On a new eviction the implementation stages
+every selected page before releasing any resident backing. Allocation
+failure, `-ENOSPC` or a stale version leaves the entire ioctl
+uncommitted. The same principle applies to restore. Failed fault
+resolution preserves the original ticket and saved contents.
+
+Cumulative counters saturate at the largest unsigned 64-bit value.
+Until saturation, evicted logical bytes minus restored bytes minus
+discarded saved bytes equals current saved logical bytes. Deleting
+a buffer counts its remaining saved pages as discarded. The cumulative
+encoded counter includes only committed backing payloads. Allocator
+overhead, metadata and transient workspace are outside the byte limits.
+
+### Pressure policy
+
+TRIM inspects this context's managed resident pages. Filter by maximum
+priority, optional domain, optional inclusive stamp cutoff and optionally
+require a clear dirty bit. Stamp cutoff zero disables that filter.
+RETAIN always excludes a page. The ordering is increasing priority,
+oldest stamp, clean before dirty, then lower object handle and offset.
+An untouched page has stamp zero. A saturated clock can leave ties.
+
+Set `limit` between 1 and 32 and `minimum` from zero through that limit.
+The result reports the total eligible pages and the ordered prefix
+up to the limit. Each record includes the pre-eviction placement,
+version, marks and encoded payload cost. Fewer than `minimum` eligible
+pages, or insufficient backing space for that entire prefix, returns
+`-ENOSPC`. There is no unreported substitution of a cheaper victim.
+DRY_RUN stages the same payloads and checks the same limits, then frees
+them without changing state or counters. It reserves nothing for a
+later commit.
+
+The [C17 client](../../sw/driver/aigpu_drm/include/aigpu/tier.h)
+checks reply structure, guards, ordering and reported arithmetic.
+A malformed reply returns `-EPROTO`. A transport failure or a damaged
+receipt can leave the actual operation committed. Read back the state
+before retrying. Large object ranges use batches with one data version
+guard. `ag_tier_progress` includes the confirmed prefix in bytes and the
+number of newly evicted and encoded bytes. It cannot guarantee a
+consistent placement snapshot across calls. Another client sharing
+the context may change placement without changing the data version.
+
+### Protected working set example
+
+This client retains a small working set, frees the remaining resident
+budget and checks the restored contents.
+
+```c
+#include <aigpu/tier.h>
+#include <assert.h>
+
+int main(void) {
+  struct drm_aigpu_resources caps = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct ag_pci_image image;
+  struct ag_mock_device *device;
+  struct ag_mock_file *file;
+  struct ag_endpoint endpoint;
+  struct ag_placement request = {
+    .system_bytes = 12288, .queue_count = 1, .slice = AG_ANY_SLICE,
+  };
+  struct drm_aigpu_context context;
+  struct drm_aigpu_bo object;
+  struct drm_aigpu_range all = {0};
+  struct drm_aigpu_advice keep = { .flags = DRM_AIGPU_RETAIN };
+  struct drm_aigpu_pressure policy = { .limit = 2, .minimum = 2 };
+  struct drm_aigpu_trim trimmed;
+  struct drm_aigpu_cache cache;
+  struct ag_tier_progress result;
+  struct ag_progress io;
+  __u32 word = 0x1a2b3c4d, actual = 0;
+  __u64 ctx;
+
+  assert(!ag_mock_image(&caps, &image));
+  assert(!ag_mock_probe(&image, 4, &device));
+  assert(!ag_mock_open(device, 100, 0, &file));
+  assert(!ag_mock_endpoint(file, &endpoint));
+  assert(!ag_acquire(&endpoint, &request, &context));
+  ctx = context.handle;
+  assert(!ag_buffer_new(&endpoint, ctx, DRM_AIGPU_DOMAIN_MANAGED, 12288, &object));
+  all.object = object.handle;
+  assert(!ag_prefetch(&endpoint, ctx, all, 12288, DRM_AIGPU_DOMAIN_SYSTEM, &io));
+  assert(!ag_fill(&endpoint, ctx, all, &word, 4, 12288, &all.version));
+  assert(!ag_advise(&endpoint, ctx, all, 4096, keep, &result));
+  assert(!ag_trim(&endpoint, ctx, policy, &trimmed));
+  assert(trimmed.count == 2 && trimmed.encoded_bytes == 512);
+  assert(!ag_cache_info(&endpoint, ctx, &cache));
+  assert(cache.retained_bytes == 4096 && cache.saved_bytes == 8192);
+  assert(!ag_prefetch(&endpoint, ctx, all, 12288, DRM_AIGPU_DOMAIN_SYSTEM, &io));
+  all.offset = 12284;
+  assert(!ag_download(&endpoint, ctx, all, &actual, sizeof(actual), &io));
+  assert(actual == word);
+  assert(!ag_release(&endpoint, ctx));
   assert(!ag_mock_close(file));
   assert(!ag_mock_destroy(device));
 }
