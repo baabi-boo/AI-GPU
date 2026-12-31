@@ -1219,3 +1219,154 @@ usable on another group.
 PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
   python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/retrieval" -v
 ```
+
+## Distributed ranking evaluation
+
+`aigpu_ccl.evaluation.Evaluator` runs batched exhaustive retrieval
+on one table generation and collects ranking quality and catalog
+exposure. Every participant receives the global report, including
+ranks with no queries or no owned rows. There is no coordinator
+that needs a complete table or the whole dataset.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+
+import aigpu_ccl as c
+import aigpu_ccl.embedding as e
+import aigpu_ccl.evaluation as ev
+import aigpu_ccl.retrieval as r
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+table = e.Table.balanced(4, 2, 2)
+data = np.array([[0, 0], [2, 1], [1, 1], [0, 2]], dtype="f4")
+index = r.Index(table, k=2, padding=0)
+policy = ev.Policy((1, 2), ("old", "new"))
+evaluate = ev.Evaluator(index, policy, capacity=1)
+
+
+def worker(session):
+    with session, c.Group(session) as group:
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            local = table.local(group.rank)
+            rows = local.extract({table.name: data})
+            with local.upload(lease, rows) as shard:
+                queries = np.array([[1, 0]], dtype="f4")
+                labels = ev.Judgments.single(np.array([group.rank + 1]),
+                                             cohorts=np.array([group.rank]))
+                return evaluate.run(group, shard, queries, labels, context=b"epoch 1")
+
+
+with ThreadPoolExecutor(2) as workers:
+    left, right = workers.map(worker, c.Session.local(2, epoch=62))
+    assert left.report.json() == right.report.json()
+    assert left.report[1].hit_rate == .5
+    assert left.report[2].reciprocal_rank == .75
+    assert right.report.cohort("new")[2].recall == 1
+    assert right.report[2].catalog.coverage == 2 / 3
+    assert len(left.rounds) == 2
+```
+
+### Query batches and sources
+
+Each rank supplies a contiguous FP32 matrix of local queries,
+`Judgments` and optional retrieval exclusions. Keep the query and
+exclusion buffers stable until the call returns. A managed shard is
+frozen once across every batch on that rank. Live versions guard
+local capture. Agree on a common generation through the optional
+context if concurrent writers can replace the model. This requires
+application coordination across workers. For a sealed sparse state
+the call instead checks its complete identity and refuses context
+or versions overrides. A failed participant aborts the session.
+
+After the settings exchange the ranks gather the three local
+record counts. The schedule visits ranks in round-robin order,
+skipping exhausted sources. A window contains at most `capacity`
+global queries. Every worker enters every window, including those
+with zero local queries. Local slices remain contiguous and in
+original order. A globally empty dataset returns an empty report
+with zero scores, after agreement and a snapshot on every rank.
+The default discards rankings after each batch. With `keep=True`
+the result includes immutable local matches at the full index depth.
+
+### Judgments, cutoffs and quality
+
+Pass the offsets vector including a terminal sentinel and a flat
+row ID vector to `Judgments`. Integer vectors use plain contiguous
+32- or 64-bit NumPy arrays. Duplicate judgments within one query
+are ambiguous and rejected, as are judgments for padding. Grades
+default to one, with zero treated as irrelevant. Optional weights
+default to one per query. Use plain contiguous FP32 or FP64 vectors
+for grades in [0, 50] and weights in [0, 10¹²]. The smallest admitted
+positive value is 10⁻³⁰. Judgments copy, sort and seal their arrays.
+For named cohorts, supply a zero-based cohort ID per query. Every
+query belongs to exactly one named cohort as well as the aggregate
+`all`. The aggregate is also available without cohort IDs.
+
+Choose up to 32 strictly increasing cutoffs through the depth of
+the index. The default evaluates the deepest rank. By default a
+positive judgment excluded from retrieval raises an error.
+`filtered="drop"` removes these rows before scoring and reports
+their number. `filtered="retain"` keeps them as unreachable
+positives. Queries with no remaining positive labels can be
+skipped, included with all scores zero or rejected, using
+`empty="skip"`, `"zero"` or `"error"` respectively.
+
+For cutoff k and R positive labels, measure these scores per
+contributing query and report their query-weighted means.
+
+* Hit rate is the fraction with a positive in the first k. Reciprocal
+  rank uses the first positive position, counting from one. Misses
+  contribute zero.
+* Average precision sums the precision at each hit and divides by
+  min(k, R). NDCG uses linear grades or gains of 2^grade − 1 and
+  divides by the ideal discounted gain at the same depth. Discount
+  position j by 1 / log₂(j + 1).
+* Precision divides hits by k and available precision divides by
+  actual returned count. Recall divides hits by R. F1 divides twice
+  the hits by k + R.
+
+Zero-weight queries never enter quality counts or means. Micro
+precision, recall and F1 pool unweighted hits, available slots and
+positives from contributing queries. Zero denominators give zero.
+A final native all-gather combines sufficient statistics in fixed
+rank order. The JSON export includes policy, primary counts and
+derived scores, omitting rank-local query vectors and identifiers.
+
+### Catalog exposure and limits
+
+Exposure includes every returned position up to the requested
+cutoff, even for skipped or zero-weight queries. For each batch,
+sources coalesce impressions by item, cohort and first applicable
+cutoff. A 16-byte record carries those three indices and a count.
+An all-to-all delivers these records to the corresponding table
+owners. An item belongs to exactly one owner. Prefix sums over
+owner-local histograms yield distinct item counts without adding
+overlapping cohort counts or replicating an entire catalog.
+
+With nᵢ impressions of item i and N total positions, report catalog
+coverage against all nonpadding rows, top share max(nᵢ)/N,
+concentration Σ(nᵢ/N)², natural-log entropy and effective item count
+exp(entropy). These are zero for no exposure. Counts are exact and
+the nonlinear moments are binary64 approximations. The aggregate
+checks owner totals against the independently counted returned
+positions at every cutoff.
+
+`Resources` limits the full dataset, number of rounds, positions,
+per-owner coordinate products and sparse histogram entries. Each
+distinct item in the aggregate and in each observed cohort costs
+one such entry. Per-batch retrieval limits still apply. The managed
+array budget covers logical inputs, retained matches, query scratch,
+histogram estimates and traffic staging. It is separate from the
+process memory limit and the native transfer and snapshot budgets.
+Each result carries the actual CCL receipt alongside per-window
+logical work and payload sizes. This is host scoring over managed
+software-board snapshots and local AF_UNIX sessions.
+
+```sh
+PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
+  python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/evaluation" -v
+```
