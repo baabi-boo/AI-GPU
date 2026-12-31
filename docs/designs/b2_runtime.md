@@ -2457,3 +2457,166 @@ worker diagnostic. Only call `Stream.reset()` after handling the
 failed chain. Graph plans and journal records are snapshots. A
 successful executable update changes the generation seen by new
 launches. Prior runs and forks retain the commands they captured.
+
+### NumPy views on software board storage
+
+The optional `aigpu_drm.tensor` package uses the Python client above.
+It requires NumPy. Install `ml_dtypes` for numeric BF16, E4M3FN and
+E5M2 arrays. Unsigned raw element transfers and archive inspection
+also work without that package. Every transfer uses a software lease.
+No Python array aliases driver memory.
+
+From the configured build root with the source directory in
+`VORTEX_HOME`, run the tensor checks with the same DSO as above.
+
+```sh
+export AIGPU_DRM_LIB="$PWD/sw/runtime_b2/drm_api/obj/release/libaigpu_drm.so"
+export PYTHONPATH="$VORTEX_HOME/sw/runtime_b2/python"
+python3 -B -W error -m unittest discover -s "$VORTEX_HOME/tests/runtime_b2/drm_tensor" -v
+```
+
+Set `AIGPU_TEST_ML_DTYPES=1` when the optional numeric types are
+installed. The following example sends two independent arrays through
+one graph and reads the first snapshot back from a cold restoration.
+
+```python
+from contextlib import ExitStack
+import os
+import numpy as np
+import aigpu_drm as d
+from aigpu_drm.tensor import Bundle, CopyPlan, History, Pipeline, Tensor
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+with ExitStack() as stack:
+    own = stack.enter_context
+    board = own(runtime.mock())
+    file = own(board.open(uid=25))
+    lease = own(file.reserve(policy=d.FaultPolicy.PREFER_SYSTEM))
+    source = own(Tensor.empty(lease, (6, 4), "float32"))
+    transposed = own(source.transpose())
+    target = own(Tensor.empty(lease, (4, 6), "float32", domain=d.Domain.MANAGED))
+    bundle = own(Bundle(lease, {"target": target}))
+    log = own(History(runtime, bundle.schema))
+    host = own(runtime.host(workers=2))
+    stream = own(host.stream())
+    bridge = own(stream.bridge(lease))
+    copy = own(CopyPlan(lease, target, transposed))
+    capture = own(log.command(bridge, bundle))
+    flow = own(Pipeline(runtime, host, lease, [copy, capture],
+                        inputs={"x": source}, outputs={"y": target}))
+    data = np.arange(24, dtype=np.float32).reshape(6, 4)
+    first = own(flow.submit({"x": data}))
+    second = own(flow.submit({"x": data + 1}))
+    np.testing.assert_array_equal(second.arrays()["y"], (data + 1).T)
+    np.testing.assert_array_equal(first.arrays()["y"], data.T)
+    saved = own(log.read(1))
+    restored = own(saved.restore(file, storage=d.Storage.COLD))
+    cold = own(restored.at("target"))
+    np.testing.assert_array_equal(cold.inspect(), data.T)
+    board.audit()
+```
+
+`Layout` uses positive dimensions, signed byte strides and a byte
+offset within a region. A scalar has no dimensions. Each element is
+naturally aligned. The half-open bounding range must stay inside the
+supplied region. Up to 16 axes are supported. Slices reject empty
+results. Transpose, axis moves, diagonals, broadcast, reversed axes
+and sliding windows retain storage. Reshape requires row-major
+contiguity. The inexpensive `unique` check is sufficient for writes
+but conservative for interleaved views. `Footprint` computes the
+exact union of occupied intervals within a configured expansion
+budget. All writes require distinct element locations.
+
+`Tensor.read()` follows the fault policy. `inspect()` reads the
+backing data and leaves page residency alone. `bits=True` selects
+unsigned raw elements of the corresponding width, with 16-byte
+opaque records for complex128. Array transfers check shape and
+dtype without implicit casts. Synchronous transfers visit occupied
+runs in physical address order. They guard the backing version across
+runs. A write splits an unaligned leading fragment at the 1024-byte
+inline boundary. Each subsequent successful native packet advances
+the version once under either paging policy. A failed upload can
+leave a prefix in storage. `TransferError.completed` gives the number
+of confirmed bytes across runs. `offset` identifies the first missing
+byte relative to the tensor's storage. A failed `read_into` leaves the
+host destination intact.
+
+`Tensor.survey` snapshots touched managed pages. A subregion starting
+or ending within a selected page can require a containing `backing`
+region to authorize the whole page. Use `page_regions()` as a context
+manager to borrow the selected ranges for cache advice. One page can
+also contain elements of other views.
+
+### Tensor queues and staged graphs
+
+`CopyPlan` uses the page packet planner. It factors signed offsets
+into contiguous spans and at most two pitched dimensions per box,
+choosing a pair with the largest legal row count. A linear overlap
+uses the driver's memmove order. Disjoint elements with overlapping
+envelopes use separate linear copies. Other in-place transforms
+require an explicit disjoint contiguous scratch tensor. Both legs
+consume the same command and program budgets. All operands must be
+mapped in the same lease. Programs own their references. A failed
+run stops before the next box, and `CopyError.receipt` includes
+retirements within the failed box. Each box dispatch has its own
+lease lock. Synchronize external writers for the entire transfer.
+
+`Pipeline` places named host inputs and outputs in separate packed
+scheduler buffers around a sequence of queue plans or host commands.
+Port names are sorted, and upload views must occupy disjoint bytes.
+A private FIFO stream orders all pushes, body nodes and pulls. The
+same graph may be submitted concurrently through retained pipeline
+owners. Each submission snapshots the input bytes before admission,
+and a completed invocation owns its independent readback. Keep the
+host context open while scheduling. Explicit `after` tickets gate
+graph work. They do not delay the private staging copy. External
+streams and direct accesses need their own synchronization.
+
+A rejected graph can leave private input staging enqueued. If final
+readback admission fails after the graph launches, `ReadbackError.graph`
+retains the admitted invocation for inspection. Its output mapping
+is empty. An asynchronous fault is sticky on the pipeline stream.
+Inspect the invocation, drain the failed chain, resolve the cause
+and call `reset()` before resuming. No failed schedule is silently
+replayed. `Invocation.profile()` reports graph nodes on the host
+scheduler clock and excludes staging injection and the final readback.
+
+### Typed state and optimistic updates
+
+A `Bundle` owns named tensors in one lease. Each exported field binds
+its complete storage region to the corresponding layout. A native
+checkpoint needs at least one full allocation view of each object.
+Capture includes all bytes of those allocations, including elements
+outside the selected views. Use dedicated storage for data that
+will be exported. `PackingPlan` places many arrays in shared slabs
+in ASCII name order, respecting both element alignment and requested
+padding. Gaps are initialized to zero. `Packing(seal=True)` seals the
+slabs before publication. A storage version is shared across aliases,
+including packed fields in the same slab.
+
+`Bundle.snapshot` captures all fields under one lease lock.
+`Snapshot.restore` uses a fresh reservation, with optional relocation
+or cold placement. Aliases and mapping permissions survive. A typed
+`Change` requires the same schema, compatible native layout and an
+exact base checksum. `History` wraps the bounded native journal.
+`export` returns a full or delta record with native revision metadata.
+The journal counts native bytes. The outer envelope belongs to the
+caller. `edit` restores an isolated revision. `commit` publishes its
+snapshot only while the original revision is still current. A stale
+or abandoned edit leaves history intact. A caller retaining a tensor
+from the checkout can keep using that independent allocation.
+
+The envelope begins with a 24-byte little-endian header. The magic
+is `AGTENSOR`, followed by version 1 and kind 1 for an image or 2 for
+a delta, each one byte. A 16-bit field count and 32-bit table length,
+native archive length and zero reserved word complete the header.
+Fields follow in strict ASCII name order. Each starts with one byte
+each for name length, scalar tag, rank and zero flags, then an
+unsigned 64-bit byte offset. The name has no terminator. Each axis
+pairs an unsigned 32-bit extent with a signed 64-bit byte stride.
+The scalar tags in `tensor/wire.py` are independent of Python enum
+ordering. Exactly one native archive follows the table. A trailing
+little-endian CRC-32 covers every preceding byte. Both checksums
+detect accidental corruption and provide no authentication. Parsing
+bounds counts and lengths before variable-sized reads. Materializing
+all arrays has a separate aggregate byte limit to account for aliases.
