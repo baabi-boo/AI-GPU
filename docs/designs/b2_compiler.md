@@ -2777,3 +2777,195 @@ cd "$APP_BUILD"
 python3 -m unittest discover -s "$SRC/tests/compiler" -p 'test_autodiff*.py'
 python3 "$SRC/tests/compiler/test_autodiff_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Execute a resumable optimizer step
+
+Training here uses an ordinary scalar FP32 loss in TensorIR. The
+training compiler differentiates that loss and adds the slot updates,
+optional accumulation, global clipping and commit selection to **one
+TensorIR graph**. The host binds step counters, scalar schedules and
+the loss scale. Every model, master, moment and unfinished gradient
+tensor is explicit in the graph interface. Each returned state is
+validated before it becomes the next input. Choose the interpreter or
+RV64 SimX explicitly. The reference path has no device claim.
+
+### Train a small classifier
+
+Run the following in a fresh directory with the SDK and compiler on
+`PYTHONPATH`. The class indices omit the final axis. Each of the
+three inputs is a different basis vector. The recipe fits a single
+weight matrix without bias or synthetic data generation at runtime.
+
+```sh
+export PYTHONPATH="$SRC/compiler:$SRC/python"
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor, training as tr
+from aigpu_cc.ir import dumps
+from aigpu_cc.frontend import write_checkpoint
+
+b = Builder("classify")
+x = b.input("x", (3, 3))
+w = b.input("w", (3, 3))
+y = b.input("y", (3,), "i32")
+logits = b.op("matmul", x, w, name="logits")
+loss = tr.cross_entropy(b, logits, y, name="loss")
+source = b.finish(loss, logits)
+method = tr.Adafactor(power=.75, scale_parameter=False)
+recipe = tr.Recipe(loss, [tr.Group(w, tr.Schedule(.125), method)])
+Path("model.json").write_bytes(dumps(source))
+Path("recipe.json").write_bytes(recipe.dumps(pretty=True))
+write_checkpoint("weights", {w: Tensor.splat(b.type(w), 0.)})
+write_checkpoint("batch", {x: Tensor.from_array(np.eye(3), b.type(x)),
+                           y: Tensor.from_array(np.arange(3), b.type(y))})
+PY
+
+training() {
+    python3 -m aigpu_cc.training "$1" model.json --recipe recipe.json "${@:2}"
+}
+training emit -o joint.json > plan.json
+training init --checkpoint weights -o initial
+training run --state initial --target reference --batch batch --count 2 \
+    --min-updates 2 --max-skips 0 --min-loss-drop .05 --windows -o trial > report.json
+digest=$(python3 -c 'import json; print(json.load(open("report.json"))["training_sha256"])')
+training verify --state initial --target reference --batch batch --count 2 \
+    --run trial --sha256 "$digest"
+training changes --state initial --other trial/final --optimizer
+training freeze --state trial/final --result logits -o inference.json
+training export --state trial/final -o learned
+```
+
+For this example the state uses 60 bytes. The nine weights take
+36 bytes. The three row and three column second moments take
+24 bytes. A two-update check measures the pre-update batch losses
+at each step. A positive drop on this repeated batch does not
+establish held-out accuracy or general convergence.
+
+For a live native run, keep the configured RV64 environment from
+the earlier examples. Use a separate completion directory. The
+module must have been compiled from the exact joint graph.
+
+```sh
+python3 -m aigpu_cc.rv64 compile joint.json --build "$APP_BUILD" \
+    --runtime "$SIM_BUILD" --block 8 --max-blocks 1 --timeout 420 -o train-module
+training run --state initial --target simx-rv64 --module train-module \
+    --build "$APP_BUILD" --runtime "$SIM_BUILD" --timeout 300 \
+    --batch batch --count 2 --compare --atol 2e-6 --rtol 1e-5 \
+    --min-updates 2 --max-skips 0 --min-loss-drop .05 -o live > live.json
+digest=$(python3 -c 'import json; print(json.load(open("live.json"))["training_sha256"])')
+training verify --state initial --target simx-rv64 --module train-module \
+    --timeout 300 --batch batch --count 2 --compare --atol 2e-6 --rtol 1e-5 \
+    --run live --sha256 "$digest"
+```
+
+`--compare` explicitly evaluates the original joint graph on the
+host for each returned device result. It checks every public output,
+persistent value and control flag. Zero tolerances request exact
+storage bytes. Verification reopens the checked module, reconstructs
+each initial arena, checks the device transcript and reapplies the
+original comparison policy. It also verifies the complete final
+optimizer checkpoint. Reference verification recomputes the segment.
+Both need the same initial state, input stream and a separately
+retained manifest digest. An artifact's own digest alone cannot
+attest its origin. A failed operation can leave diagnostics without
+a completion manifest. Use a new destination to retry.
+
+### Objective and optimizer semantics
+
+`cross_entropy` accepts hard I32 labels, optional ignored labels and
+class weights, or supplied floating distributions. With a weighted
+hard-label mean, the denominator is the sum of the nonignored target
+weights even with label smoothing. Use `empty="zero"` to choose zero
+for empty mass. The default division gives NaN on an empty batch,
+so the finite-loss check skips the update. Log probabilities collect
+the exponential tail separately and use `log1p`, preserving small
+nonzero loss and adjoints for a dominant class. The logistic loss
+supports per-positive weighting and integer focal modulation.
+Regression offers MSE, L1, Huber and smooth L1. Cosine distance and
+paired contrastive objectives scale each embedding before computing
+its length. Supply finite activations and valid, normalized targets.
+The compiler checks tensor shapes and dtypes but does not renormalize
+user distributions.
+
+A `Group` selects disjoint trainable inputs. Other graph inputs
+remain explicit microbatch arguments. SGD supports momentum with
+first-step initialization, dampening or Nesterov, and optional
+decoupled decay. AdamW includes bias correction and optional AMSGrad.
+Lion uses the sign of a short momentum blend and keeps a separate
+running blend. Adafactor uses a row and column moment per innermost
+matrix when that saves space and the configured minimum dimension
+is met. Otherwise it keeps the full second moment. Update `t`,
+starting at one, contributes `t**(-power)`. It clips the conditioned
+update by RMS and can scale the rate by parameter RMS. Its optional
+momentum tracks the scaled, clipped update. Relative steps cap the
+explicit learning rate at `1/sqrt(t)`. Model-dependent RMS scaling
+comes after that cap. Reported rates exclude the RMS factor.
+
+The recipe supports fixed or dynamic power-of-two loss scaling.
+Reverse seeds use the current scale. FP32 master values retain small
+updates to FP16 or BF16 weights. For an accumulation window of `N`,
+each gradient is unscaled and divided by `N` before summation.
+Global clipping uses the window's mean gradient across all groups,
+prior to decay and the method's own conditioning. A peak and a
+normalized vector length avoid the overflow of a raw sum of squares.
+The global norm is reported before clipping. All device arithmetic
+still obeys the selected TensorIR precisions. Overflow of a projected
+slot, narrowed model, loss or accumulated gradient can discard a
+window. A discarded window halves a dynamic scale down to its lower
+bound and consumes the failing microbatch. It does not advance
+optimizer time, decay or warmup. Successful windows grow the scale
+at the configured interval. No numerical check substitutes host
+updates after a device fault.
+
+### Resume, data order and measurement
+
+`Program.initial` can take explicit FP32 masters whose narrowing agrees
+with the supplied model. `State.write` and `Program.read` use sharded
+safetensors with the program fingerprint and clock. Resume includes
+partial accumulators. `Trainer.train` uses an explicit `Reference` or
+`Native` executor. For custom launch orchestration, call `Trainer.begin`,
+execute the joint graph with `attempt.feed` and return its complete
+results to `Trainer.commit`. The trainer checks that the input state
+is still current before publishing. A competing update raises
+`StaleState`. This check guards publication within that trainer.
+External computations and filesystem side effects remain separate.
+
+`train` and `replay` accept a finite list of microbatch dictionaries
+or `Dataset.batches`. The CLI accepts repeated `--batch` checkpoints
+or `--raw-batch` directories, or one `--dataset` checkpoint. Sampled
+arguments must share a dataset size and a static leading batch
+width. Mark fixed per-call arguments with `--shared NAME`. `--seed`
+enables independent epoch permutations. `--tail drop` discards the
+last incomplete batch in each epoch. `--tail wrap` continues filling
+from the next epoch. The consumed-attempt counter selects the cursor
+even after a discarded update. An exact restart requires the same
+dataset and sampling policy.
+
+`RunBudget` charges attempts, aggregate logical batch bytes, logical
+graph work, native launches and the upper bound on native evidence
+bytes. This last bound includes the per-call caps for logs and
+manifests. Dataset storage, final checkpoint bytes, record metadata
+and per-call reference limits have separate controls. The aggregate
+work score uses the unscheduled graph and its result elements.
+It does not estimate native instructions or simulation time.
+
+Progress includes one norm per accepted update. Mean losses cover
+only completed windows observed from their start. A partial prefix
+loaded from a checkpoint has no retained loss history. `Criteria`
+rejects unavailable measurements when a bound needs them. CLI gate
+failure returns status 3 after retaining valid evidence. Runtime
+errors return status 1. `freeze` slices the model to selected public
+source results and binds only the needed accepted weights. `export`
+emits parameter tensors only, optionally the FP32 masters. `average`
+combines checkpoints and initializes fresh optimizer time and slots.
+`warm_start` supports explicit renaming and new parameters when
+changing recipes. `changes` distinguishes different storage words
+from numerical differences, including the two signs of zero.
+
+```sh
+cd "$APP_BUILD"
+python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_training*.py'
+python3 "$SRC/tests/compiler/test_training_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/compiler/test_training_factor_simx.py" --runtime "$SIM_BUILD"
+```
