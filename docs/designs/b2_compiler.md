@@ -3119,3 +3119,153 @@ cd "$APP_BUILD"
 python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_adapters*.py'
 python3 "$SRC/tests/compiler/test_adapters_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Route live batches across adapter slots
+
+`aigpu_cc.routing` lowers labeled adapter choices to ordinary gather,
+matrix and convolution operations. It targets inference on a fixed
+model and fixed batch geometry. The same compiled graph takes different
+tables and control tensors at each invocation. A serving process can
+replace a slot between invocations without changing the graph.
+
+### Create a deployment
+
+Run in a new directory with `compiler` and `python` on `PYTHONPATH`.
+This example uses different factor ranks and a third choice that runs
+the original projection.
+
+```sh
+python3 - <<'PY'
+import json
+import numpy as np
+from aigpu_cc import Builder, Tensor, adapters as a
+from aigpu_cc.frontend import write_checkpoint
+
+b = Builder("customer_projection")
+x = b.input("x", (3, 4), "fp16")
+w = b.constant("w", Tensor.from_array(np.eye(4), dtype="fp16"))
+g = b.finish(b.op("matmul", x, w, transpose_b=True, name="result"))
+for label, rank in (("alpha", 1), ("beta", 2)):
+    plan = a.Plan(g, a.Recipe([a.Target(w, rank, precision="base")]))
+    bank = plan.bind({key: Tensor.splat(t, .25) for key, t in plan.parameters.items()})
+    a.Package(bank).write(label)
+data = Tensor.from_array(np.arange(12).reshape(3, 4), dtype="fp16")
+write_checkpoint("samples", {"x": data})
+with open("routes.json", "x") as out:
+    json.dump({"client": ["alpha", "base", "beta"]}, out)
+PY
+python3 -m aigpu_cc.routing create --package alpha=alpha --package beta=beta \
+    --group result=client --reserve w=3 -o deployment
+python3 -m aigpu_cc.routing check deployment --source samples --routes routes.json \
+    --results verified
+python3 -m aigpu_cc.routing export deployment --member graph -o routed.json
+python3 -m aigpu_cc.routing bind deployment --source samples --routes routes.json \
+    -o launch
+python3 -m aigpu_cc.routing replace deployment --package alpha=beta -o updated
+```
+
+The external labels are sorted, with `base` fixed at index zero.
+Each control takes a uniform label or a flat list in logical row
+order. Python also accepts a checked INT32 tensor of exactly the
+declared shape. `--label` selects one slot for every projection.
+In `row` mode dense sites index all dimensions except the output
+feature. Convolution selects one filter bank per example. `batch`
+uses the first output dimension of each projection and `global`
+uses scalar controls. Sharing a control requires matching index
+shapes. Tied projections can share gathers or choose different
+slots at successive uses of the same base weight.
+
+For parallel adapters the table stores A, B and one FP32 scale
+per slot. A and B are padded with zero factors up to the reserved
+rank. Base selections bypass the update. The factor dtype must match
+across slots of a weight. The convolution lowering folds selected
+examples into the group dimension and restores the original output
+layout after projection. The compiler also supports complete
+materialized tables, including direction-normalized updates. Supply
+`--materialize` to convert parallel branches to merged weights during
+host packing. This changes rounding. The selection checker compares
+against the chosen form, so use the adapter merge audit separately
+when qualifying that conversion.
+
+The shared archive stores one unfrozen source graph, one frozen base
+payload and the recipes and factors of all slots. Reading rebuilds
+the tables and complete graph. `status` reports their identities and
+the static gather volume before optimizer reuse. A digest pins a known
+artifact, and the producer must be trusted. `--pin LABEL=SHA256` pins
+all input packages. `--sha256` pins an existing deployment.
+`export --member specialized` embeds the tables and pairs with
+`bind --without-tables`. `bind --fixed-indices` instead freezes the
+request's decisions and leaves table arguments available.
+
+### Schedule independent clients
+
+`Batcher` first checks independence of logical leading rows. It rejects
+reductions over the batch, position-specific bias or scaling, indices
+that can access other clients, scalar losses, global route controls
+and any other dependence it cannot prove. A shared bias vector can
+be declared with `shared=["bias"]`. All remaining arguments carry
+the same leading extent. This is a shape and dependence check for
+tensor operations. It provides no resource, timing or fault isolation
+between clients. A fault can invalidate the entire launch.
+
+The following example uses the deployment above. Client tensors may
+have shorter first axes. Each item stays intact within one launch.
+
+```python
+from aigpu_cc import Tensor, TensorType, routing as r
+
+model = r.Archive.read("deployment").model
+queue = r.Batcher(model.plan)
+items = [
+    queue.item(f"c{i}", {"x": Tensor.splat(TensorType((1, 4), "fp16"), i)}, slot)
+    for i, slot in enumerate(("alpha", "base", "beta", "alpha"))
+]
+schedule = queue.schedule(items, strategy="exact")
+outcome = schedule.verify(model)
+assert len(outcome.checks) == 2 and schedule.padding == 2
+assert tuple(outcome.outputs) == ("c0", "c1", "c2", "c3")
+assert outcome.outputs["c3"]["result"].array()[0, 0] == 3.75
+registry = r.Registry(model)
+prior = registry.read()
+next_revision = registry.replace(prior, {"alpha": model.banks["beta"]})
+assert prior.model.plan is next_revision.model.plan
+```
+
+The ordered strategy preserves submission order. Compact packing uses
+first fit in descending row count, accelerated by subtree free-space
+maxima. Exact packing accepts the greedy answer if a lower bound proves
+it optimal. Otherwise it uses bounded subset search for a minimum
+number of launches. Exhausting the state limit fails. The batcher
+duplicates the final valid row and its route into spare positions.
+Demultiplexing strips those rows and preserves column layouts and BF16
+storage bits. The result mapping follows original client order. The
+registry publishes a fully prepared model only if the caller's revision
+is still current. Earlier requests retain their original model.
+
+### Verify device execution
+
+`check` interprets the packed graph and independently evaluates
+the original bank programs one site at a time. Earlier routed outputs
+become inputs at later sites. Each selected slot is evaluated over
+the complete site before selecting rows, with that additional work
+charged against a separate budget. Checks require finite results and
+default to exact storage equality. Set explicit `--rtol` and `--atol`
+for rounding changes from rank padding, contraction order or device
+arithmetic.
+
+The `run` and `verify` commands take a trusted, pinned generic RV64
+module compiled from the exported graph, the deployment and the
+original request. `Schedule.run` additionally checks all clients,
+records individual launches and writes `response.json` last. Supply
+the returned `digest` to `Schedule.replay` with the same inputs,
+policy and tolerances. Replay checks the original ordering, split
+points, input identities, verification results and delivered output
+digests. The following opt-in test uses dense WMMA and grouped implicit
+convolution on SimX, changes rank without recompiling and checks both
+native index faults and complete client delivery.
+
+```sh
+cd "$APP_BUILD"
+python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_routing*.py'
+python3 "$SRC/tests/compiler/test_routing_simx.py" --runtime "$SIM_BUILD"
+```
