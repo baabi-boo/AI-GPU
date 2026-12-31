@@ -63,6 +63,10 @@ for newer checks and [project status](status.md) for open gates.
 - [Incremental grouped-query attention](../designs/b2_compiler.md#incremental-grouped-query-attention)
 - [Multi-adapter inference](../designs/b2_compiler.md#route-live-batches-across-adapter-slots)
 - [Sequence-owned attention histories](../designs/b2_compiler_decode.md)
+- [Scalar maps and register budgets](../designs/b2_compiler_maps.md)
+- [Device helpers, segmented scans and derivatives](../designs/b2_compiler_inline.md)
+- [Session ranker](../designs/b2_distributed_ranker.md)
+- [Local restart benchmark](../designs/b2_distributed_rankbench.md)
 - [Live training migration](../designs/b2_distributed_elastic.md)
 - [Direct restore to new owners](../designs/b2_distributed_checkpoint.md)
 - [Sparse optimizer recovery](../designs/b2_distributed.md#sparse-training-on-table-owners)
@@ -87,6 +91,9 @@ for newer checks and [project status](status.md) for open gates.
 - [Loading and composing PEFT adapters](../designs/b2_serving_adapters.md)
 - [Serving mixed adapters](../designs/b2_serving_live.md)
 - [Model aliases and live reload](../designs/b2_serving_manifest.md)
+- [Token and regular expression constraints](../designs/b2_serving_guided.md)
+- [Structured JSON generation](../designs/b2_serving_json.md)
+- [Shared-prompt beam search](../designs/b2_serving_beam.md)
 
 ## Kernel libraries, runtime and tools
 
@@ -104,3 +111,5 @@ for newer checks and [project status](status.md) for open gates.
 - [Trace debugger](../designs/b2_debugger.md)
 - [HBM timing and trace replay](../designs/b2_simx_hbm.md)
 - [Guarded transfers and background scrubbing](../designs/b2_simx_guard.md)
+- [AXI traffic through guarded HBM](../designs/b2_simx_axi.md)
+- [Network interfaces and open RTL issues](../designs/b2_simx_niu.md)

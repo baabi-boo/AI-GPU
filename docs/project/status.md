@@ -2,14 +2,15 @@
 
 ## B2 integration
 
-The [current integration](b2-integration.md) at `f741fea75` has
-402,875 verified production lines and 453,062 separate verification
+The [current integration](b2-integration.md) at `7915aa691` has
+415,450 verified production lines and 459,448 separate verification
 lines. The [README](../../README.md#b2-progress) lists each production
-area. The local decoder supports PEFT adapters and isolated prefix
-reuse. The compiler handles per-sequence adapter selection. Local
-workers can restore training state into different owner counts.
-An opt-in SimX experiment compares HBM command timing, transfers and
-scrubbing to the existing RTL.
+area. The local decoder supports PEFT adapters, JSON constraints and
+paged beam search. The compiler handles device helpers and segmented
+scans. Local workers can restore training state into different owner
+counts. Opt-in SimX comparisons exercise HBM timing and network interfaces.
+Two [interconnect problems](../designs/b2_simx_niu.md) remain open in
+the existing RTL, involving reply overlap and escape packet assembly.
 
 The developer tools now live outside the hosted compiler cache
 after [PR #28](https://github.com/baabi-boo/AI-GPU/pull/28) exposed a

@@ -2,8 +2,8 @@
 
 ## Measured scope
 
-The [tracker](../../ci/project/b2_program_tracker.py) at `f741fea75` counted
-402,875 production and 453,062 verification lines against `96424fa`.
+The [tracker](../../ci/project/b2_program_tracker.py) at `7915aa691` counted
+415,450 production and 459,448 verification lines against `96424fa`.
 The baseline for this integration is the [PR #28 merge](https://github.com/baabi-boo/AI-GPU/commit/1d246c8515b532a24ac6df6e2364f22095eef2ff)
 with 392,043 production and 446,932 verification lines. See the
 [earlier handoff](b2-software-handoff.md) for the individual component
@@ -14,6 +14,11 @@ linked explicitly. They leave [wave acceptance](b2_program_ledger.json)
 and [phase statuses](roadmap.json) unchanged.
 
 ## Hosted toolchain preparation
+
+At `1d246c851` the [hosted governance invocation](https://github.com/baabi-boo/AI-GPU/actions/runs/53030698170/job/164206106173)
+passed all 5,978 tests in 2,794 seconds. It covers the merged PR #28
+source. The [cache fix](https://github.com/baabi-boo/AI-GPU/pull/29)
+and later integration checks use different revisions.
 
 On `1d246c851` the [P04 workflow](https://github.com/baabi-boo/AI-GPU/actions/runs/53030698175)
 and [P06 dependency workflow](https://github.com/baabi-boo/AI-GPU/actions/runs/53030698371)
@@ -87,6 +92,13 @@ launches covered two, four and three owners in sequence and restored
 unfinished gradient accumulation from three to two owners. The
 workers ran on one Linux host.
 
+The [session ranker](../designs/b2_distributed_ranker.md) passed 38
+tests at `6ffc81284`. At `32a8c806c`, the
+[restart benchmark](../designs/b2_distributed_rankbench.md) passed 30
+tests. A run across two, three and then one worker preserved model,
+optimizer and holdout results exactly. It exercised 471 local collective
+calls, 2,511 socket frames and 19 checkpoint frames.
+
 ## Adapter selection and attention
 
 - `8fa882923` reads and composes [PEFT factors](../designs/b2_serving_adapters.md).
@@ -111,9 +123,39 @@ workers ran on one Linux host.
   The optional tokenizer checks and OpenAI client examples exercised
   byte splits, text, chat and ten simultaneous chat streams.
 
-## SimX memory experiments
+## Constrained generation and ranking
 
-Both experiments are opt-in and leave the processor's timing path
+- `68cef4a0d` and `ddf1f55bb` add [token constraints and full-match patterns](../designs/b2_serving_guided.md).
+  The optional tokenizer suite passed eight checks. `8ffa40877` adds a
+  [JSON Schema subset](../designs/b2_serving_json.md). An independent
+  validator checked 768 generated documents across 24 schemas. A local
+  OpenAI client parsed a typed Pydantic response and ten chat streams.
+- `7c0c8b08c` shares the prompt and partial pages in
+  [beam search](../designs/b2_serving_beam.md). All 104 returned token
+  sequences matched Transformers 4.57.6 across the local, parallel and
+  compressed-cache comparisons. Maximum absolute score error was below
+  7.40 × 10⁻⁷. An RV64 SimX run matched six host paths, parent ranks and
+  scores exactly. Llama and DeepSeek V2 each used 11 native attention
+  launches across eight decoder calls.
+- `b34cd6244` adds [ranked generation on the command line](../designs/b2_serving_cli.md#ranked-generation).
+  The host suite passed 300 tests and the collective suite passed 22,
+  including a comparison with a logical eight-rank mesh. The seven
+  command tests passed again after rejecting unsupported streaming
+  options in JSON Lines input.
+
+## Compiled maps and scans
+
+`9ad936ac4` adds [FP32 map compilation](../designs/b2_compiler_maps.md).
+Five linked RV64F runs matched, including one reverse-mode calculation
+with four gradient outputs.
+`7915aa691` adds [device functions and segmented scans](../designs/b2_compiler_inline.md).
+All 123 Triton frontend tests passed. SimX checked the forward,
+directional and reverse calculations through 56, 67 and 84 stages.
+The comparison covered 192 paired products with zero residual.
+
+## SimX memory and interconnect experiments
+
+The experiments are opt-in and leave the processor's timing path
 unchanged. Run `make -j1 -C tests/unittest/simx_b2 run` in the configured
 RV64 tile build with Verilator available.
 
@@ -124,6 +166,17 @@ RV64 tile build with Verilator available.
   passed 199,834 native checks. Across four Verilated configurations,
   1,382,837 checks covered 105,113 edges. Both native suites and eight
   replay tests also passed with address and undefined behavior sanitizers.
+- `b4491f1a9` connects [AXI traffic](../designs/b2_simx_axi.md) to the
+  guarded memory. Five RTL tops covered 152,938 edges and 3,325,477
+  comparisons. The native run passed 402,478 checks.
+- `288951c57` adds [direct network interfaces](../designs/b2_simx_niu.md).
+  The native model passed 383,741 checks and six RTL tops passed
+  4,036,024 comparisons. Agreement includes two **open RTL faults**.
+  One accepted ACK crosses the link twice when it overlaps a data tail.
+  A native request between escape beats can replace the write payload.
+  The optional serialized source schedule avoids the first trigger.
+  Neither RTL fault has been repaired. Requalify the evidence tied to
+  the original RTL hashes before transferring any hardware conclusion.
 
 ## Remaining checks
 
