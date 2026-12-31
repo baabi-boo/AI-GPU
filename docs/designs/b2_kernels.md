@@ -2885,3 +2885,86 @@ The size reports distinguish spatial index tables, FP64 scratch,
 staged outputs and total array payload. These operators use scalar
 RV64 kernels and share the same limits on precision, launch overhead
 and per-session memory as the other synchronous native calls.
+
+## Unpool and separable resize
+
+[Unpool](../../sw/libs/aigpu_dnn/unpool/native.h) and
+[resize](../../sw/libs/aigpu_dnn/resize/native.h) use a shared
+[image pair](../../sw/libs/aigpu_dnn/spatial/sampling.h). Active
+dimensions are positive, outermost first, followed by zeros up to
+three dimensions. Use contiguous FP32 images [B,C,\*S] or [B,\*S,C]
+with CHANNEL_LAST. Use one bit per operand in optional and gradients,
+and null pointers for absent fields. Only X is mandatory. Provide
+an output-shaped upstream exactly when requesting derivatives.
+All FP32 inputs must be finite, even at masked sites. Output arrays
+must be disjoint from all other arrays. The host and device calls
+stage all selected results before publishing any of them.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators unpool-host resize-host native
+for operation in unpool resize
+do
+  LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+    python3 -B "$VORTEX_HOME/tests/libs/aigpu_$operation/test_native.py" \
+    "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+    "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+done
+```
+
+### Scatter from pooling indices
+
+Supply signed 64-bit indices matching X, optionally using those
+returned by the pooling API. Each names a flattened output pixel
+within the same batch and channel, or −1 to skip the sample. The
+adapter validates even disabled indices and packs each as two
+exact FP32 digits. This needs `indices_bytes` on the host as well
+as its share of the total device payload. Each output plane has
+at most UINT32_MAX sites. Each input plane has at most 2^53 sites
+so insertion counts and source indices remain exact in FP64.
+
+ENABLED supplies [B,\*input] binary bytes. Each disabled source
+contributes nothing. A
+[plane owner](../../sw/libs/aigpu_dnn/unpool/scatter.hpp)
+processes sources in increasing spatial order. SUM accumulates
+all samples with compensation. It is the transpose of max or min
+pooling for a fixed selection. MEAN divides by the number of
+contributors. FIRST and LAST pick one source, MAX selects the
+earliest occurrence of the maximum, and REJECT fails the entire
+call on a duplicate. Output sites without a contributor get the
+learned FILL value for the channel or zero. The input gradient
+uses the same assignments and collision policy. FILL gradients
+reduce the upstream on empty sites only.
+
+### Separable interpolation
+
+NEAREST selects floor(jL/R) from L input samples for output j of
+R. NEAREST_EXACT uses floor((j+0.5)L/R). The other methods sample
+at (j+0.5)L/R − 0.5. ALIGN_CORNERS changes the latter coordinate
+to j(L−1)/(R−1), using zero if R is one. The
+[coordinate helpers](../../sw/libs/aigpu_dnn/spatial/interpolation.hpp)
+retain the integer part and rational remainder through the tap
+selection. LINEAR uses a triangle kernel, CUBIC uses Keys cubic
+with a = −0.75, and LANCZOS3 uses a normalized windowed sinc.
+All three replicate edges by default and normalize filter rows.
+ANTIALIAS clips to the input before normalization, widens the
+support for each shrinking dimension by L/R and uses a = −0.5 for
+CUBIC. ALIGN_CORNERS and ANTIALIAS exclude each other. Neither
+control is available with the nearest modes.
+
+The [planner](../../sw/libs/aigpu_dnn/resize/geometry.hpp) orders
+axes by increasing R/L, which minimizes the number of intermediate
+pixels after every step. Equal ratios retain axis order. A
+[table pass](../../sw/libs/aigpu_dnn/resize/table.hpp) constructs
+the compact support and weights for each axis. For X gradients a
+second pass finds the first and last intersecting filter rows by
+binary search. Forward and transpose gathers share coefficients
+and reuse the same FP64 intermediate storage. The size query reports
+both table costs, the intermediate cost, and the total workspace
+including a pre-affine FP64 image when differentiating GAIN.
+
+The final value is the interpolated pixel times an optional [C]
+GAIN plus an optional [C] BIAS, defaulting to one and zero. ENABLED
+masks [B,\*output] sites across all channels. Disabled samples give
+zero output and gradient. The native kernels use scalar arithmetic
+and ordered launches on the shared RV64 session. These are functional
+simulation checks with no hardware throughput claim.
