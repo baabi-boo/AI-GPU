@@ -300,8 +300,9 @@ class ModelConfig:
         check(mixture is None or sum(mixture.layers) * mixture.experts <= 250000,
               "expert inventory exceeds tensor limit")
         tied = _flag(data, "tie_word_embeddings")
+        # The inventory requires gate, up and down biases together for
+        # every dense, routed and shared feed-forward projection.
         mlp_bias = _flag(data, "mlp_bias")
-        check(not mlp_bias or mixture is None, "expert MLP bias unsupported", InvalidModel)
         caps = []
         for name in ("final_logit_softcapping", "attn_logit_softcapping"):
             cap = data.get(name)

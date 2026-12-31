@@ -81,6 +81,15 @@ class CliTests(unittest.TestCase):
         self.invoke("plan", "--byte-offset", 3, "--verify-ccl", code=2)
         self.invoke("plan", "--byte-offset", 3, "--stage-lengths", "2", code=2)
 
+    def test_expert_options(self):
+        path = self.target / "config.json"
+        for flags in (("--native-experts",), ("--expert-cache", "1KiB"), ("--expert-workers", 3),
+                      ("--host-experts", path), ("--host-experts", path, "--pipeline-parallel", 2),
+                      ("--native-experts", "--native-library", path, "--native-module", path,
+                       "--expert-workers", 2)):
+            with self.subTest(flags=flags):
+                self.invoke("plan", "--byte-offset", 3, *flags, code=2)
+
     def test_raw_generate(self):
         options = ["--ids", "1,5,8", "--max-tokens", 10, "--logprobs", 2, "--audit"]
         raw, = self.invoke("generate", *options)

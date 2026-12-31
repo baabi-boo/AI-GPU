@@ -151,6 +151,8 @@ def _raw_generate(args, app):
                     part["usage"] = asdict(event.usage)
                     if app.parallel is not None:
                         part["parallel"] = engine.model.counters()
+                    if app.checkpoint.experts is not None:
+                        part["experts"] = engine.model.counters()
                 emit(part)
         else:
             result, = engine.generate([job])
@@ -160,6 +162,8 @@ def _raw_generate(args, app):
                 data["scores"] = [score.as_record() for score in result.choices]
             if app.parallel is not None:
                 data["parallel"] = engine.model.counters()
+            if app.checkpoint.experts is not None:
+                data["experts"] = engine.model.counters()
             emit(data)
 
 

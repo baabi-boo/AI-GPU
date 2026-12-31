@@ -217,6 +217,13 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(sum(counts), sum(experts["owner_counts"]))
             self.assertEqual(sum(counts), 2 * experts["tokens"])
 
+    def test_biased_experts(self):
+        for family in ("deepseek_v3", "qwen2_moe"):
+            model, ref = self.create(family, mlp_bias=True)
+            ids = (1, 7, 2, 4, 9)
+            np.testing.assert_allclose(model.logits(ids), ref.logits(ids), atol=2.e-6, rtol=3.e-5)
+            self.assertGreater(model.counters()["communication"]["operations"]["all_to_all"], 0)
+
     def test_shared_ranking(self):
         model, ref = self.create("qwen2_moe")
         prefix = (5, 3, 9)

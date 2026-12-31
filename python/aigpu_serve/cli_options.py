@@ -15,6 +15,7 @@ from .errors import check
 from .evaluation import Evaluation
 from .geometry import CACHE_DTYPES
 from .model import ModelOptions
+from .moe import ExpertOptions
 from .parallel import Mesh, ParallelOptions, Transport
 from .parameters import Storage
 from .protocol import ApiLimits
@@ -65,6 +66,14 @@ def add_model(parser, *, inference=True, codec_only=False):
     native.add_argument("--native-partitions", type=int, help="parallel key partitions")
     native.add_argument("--host-staging", type=size, help="host packing limit per call")
     native.add_argument("--device-staging", type=size, help="device allocation limit per call")
+    experts = parser.add_argument_group("routed experts")
+    mode = experts.add_mutually_exclusive_group()
+    mode.add_argument("--native-experts", action="store_true", help="use the native attention session")
+    mode.add_argument("--host-experts", type=Path, help="trusted local host gated expert library")
+    experts.add_argument("--expert-alignment", type=int, help="packed rows per expert tile")
+    experts.add_argument("--expert-cache", type=size, help="retained FP32 expert stacks")
+    experts.add_argument("--expert-staging", type=size, help="expert host byte limit per call")
+    experts.add_argument("--expert-workers", type=int, help="host expert workers")
 
 
 def add_text(parser, *, chat=False):
@@ -193,7 +202,15 @@ def checkpoint(args):
         check(args.query_tile is None and args.attention_splits is None,
               "use --native-partitions with native attention instead of host tiling options")
     device = NativeDevice(**native) if native else None
-    return LocalCheckpoint(args.checkpoint, opts, storage, args.micro_context, device)
+    settings = _given(args, {"host_experts": "library", "expert_alignment": "alignment",
+                             "expert_cache": "cache_bytes", "expert_staging": "host_bytes",
+                             "expert_workers": "workers"})
+    if getattr(args, "native_experts", False) or "library" in settings:
+        experts = ExpertOptions(**settings)
+    else:
+        check(not settings, "expert settings require --native-experts or --host-experts")
+        experts = None
+    return LocalCheckpoint(args.checkpoint, opts, storage, args.micro_context, device, experts)
 
 
 def text_options(args):

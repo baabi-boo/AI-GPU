@@ -55,7 +55,7 @@ def _trusted_file(path):
         result = Path(path).resolve(strict=True)
         check(result.is_file(), "expected a regular native artifact", InvalidModel)
         return result
-    except (ValueError, OSError, RuntimeError) as exc:
+    except (TypeError, ValueError, OSError, RuntimeError) as exc:
         raise InvalidModel(f"cannot resolve native artifact: {exc}") from exc
 
 
