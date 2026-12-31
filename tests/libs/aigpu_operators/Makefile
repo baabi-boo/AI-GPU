@@ -15,6 +15,8 @@ LATENT := $(FLASH)/latent
 MOE := $(LIB_ROOT)/aigpu_moe
 EXPERTS := $(MOE)/experts
 OPERATORS := $(BLAS)/operators
+PACKED := $(BLAS)/packed
+PACK_TEST := $(TEST_ROOT)/aigpu_packed
 ATTENTION := $(FLASH)/attention
 ATTN_TEST := $(TEST_ROOT)/aigpu_attention
 DELAYED := $(QUANT)/delayed
@@ -29,7 +31,8 @@ VX_SRCS := $(FLASH)/forward_device.cpp $(FLASH)/backward_device.cpp \
            $(PAGED)/paged_device.cpp $(LATENT)/latent_device.cpp \
            $(DNN)/map_device.cpp $(MOE)/routing_device.cpp $(EXPERTS)/experts_device.cpp \
            $(DNN)/rows_device.cpp $(DNN)/classification_device.cpp $(BLAS)/linear_device.cpp \
-           $(OBJECTIVES)/objective_device.cpp $(OPTIM)/optimizer_device.cpp $(DELAYED)/delayed_device.cpp
+           $(OBJECTIVES)/objective_device.cpp $(OPTIM)/optimizer_device.cpp $(DELAYED)/delayed_device.cpp \
+           $(PACKED)/packed_device.cpp
 VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.hpp) \
            $(FLASH)/attention/broadcast.hpp \
            $(wildcard $(MOE)/*.hpp) $(addprefix $(EXPERTS)/,contract.hpp expand.hpp down.hpp \
@@ -38,11 +41,11 @@ VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.h
            $(addprefix $(OBJECTIVES)/,adjoint.hpp mass_gradient.hpp reduction.hpp samples.hpp) \
            $(addprefix $(OPTIM)/,native.h algorithm.hpp contract.hpp precision.hpp scan.hpp update.hpp) \
            $(addprefix $(DELAYED)/,native.h recipe.hpp history.hpp observe.hpp cast.hpp codec.hpp) \
-           $(FLASH)/native.h
+           $(FLASH)/native.h $(PACKED)/reduction.hpp
 HDRS := $(VX_HDRS) $(TEST_ROOT)/tensor_fixture.hpp $(TEST_ROOT)/check.hpp $(TEST_ROOT)/vx_fixture.hpp \
         $(wildcard $(BLAS)/*.hpp $(EXPERTS)/*.hpp $(OPERATORS)/*.hpp $(MOE)/training/*.hpp) \
         $(wildcard $(OBJECTIVES)/*.hpp $(BLAS)/ports/*.hpp $(ATTENTION)/*.hpp $(OPTIM)/*.hpp) \
-        $(wildcard $(DELAYED)/*.hpp)
+        $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp)
 VX_CFLAGS += -std=c++17 -I$(LIB_ROOT)
 CXXFLAGS += -I$(LIB_ROOT) -I$(TEST_ROOT)
 KERNEL_LIB := vortex2
@@ -51,23 +54,24 @@ include ../../regression/common.mk
 
 NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTION)/launch.cpp \
-               $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp
+               $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp
 NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
                   $(MOE)/training/native.h $(OPERATORS)/native.h $(OBJECTIVES)/native.h \
-                  $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h
+                  $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h $(PACKED)/native.h
 NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE -DAIGPU_FLASH_ENABLE_OPERATORS \
                 -DAIGPU_FLASH_ENABLE_CE -DAIGPU_FLASH_ENABLE_ATTENTION -DAIGPU_FLASH_ENABLE_OPTIM \
-                -DAIGPU_FLASH_ENABLE_DELAYED
+                -DAIGPU_FLASH_ENABLE_DELAYED -DAIGPU_FLASH_ENABLE_PACKED
 
-.PHONY: operators-host objectives-host attention-host optimizer-host delayed-host native python-simx clean-operators
+.PHONY: operators-host objectives-host attention-host optimizer-host delayed-host packed-host
+.PHONY: native python-simx clean-operators
 all: $(NATIVE)
 
 # A newly listed translation unit can be older than an existing image.
 # Rebuild both entry tables when configure refreshes the source lists.
 vx_start.o $(NATIVE): Makefile
 
-operators-host: native-c objectives-host attention-host optimizer-host delayed-host
+operators-host: native-c objectives-host attention-host optimizer-host delayed-host packed-host
 	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./native-c
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(SRC_DIR)/test_native.py ./$(NATIVE)
 
@@ -127,11 +131,24 @@ delayed-host: delayed-c delayed-math
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./delayed-math
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(DELAY_TEST)/test_native.py ./$(NATIVE)
 
+packed-c: $(PACK_TEST)/test_native.c $(NATIVE) $(NATIVE_HEADERS)
+	$(CC) -std=c17 -Wall -Wextra -Werror -pedantic -I$(LIB_ROOT) $< ./$(NATIVE) \
+	  -Wl,-rpath-link=$(RT_LIB_DIR) -lm -o $@
+
+packed-plan: $(PACK_TEST)/test_plan.cpp $(NATIVE_SRCS) $(HDRS) $(NATIVE_HEADERS) \
+             $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
+	$(CXX) $(CXXFLAGS) $< $(COMMON) $(PACKED)/launch.cpp $(LDFLAGS) -o $@
+
+packed-host: packed-c packed-plan
+	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./packed-c
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./packed-plan
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(PACK_TEST)/test_native.py ./$(NATIVE)
+
 clean-host: clean-operators
 
 clean-operators:
 	rm -f native-c objective-c objective-math attention-c attention-plan optimizer-c optimizer-math \
-	  delayed-c delayed-math $(NATIVE)
+	  delayed-c delayed-math packed-c packed-plan $(NATIVE)
 
 native: $(NATIVE) kernel.vxbin
 
@@ -149,3 +166,5 @@ python-simx: native runtime-simx
 	  python3 -B $(OPT_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
 	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
 	  python3 -B $(DELAY_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
+	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
+	  python3 -B $(PACK_TEST)/test_native.py ./$(NATIVE) kernel.vxbin

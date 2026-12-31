@@ -1821,3 +1821,95 @@ mixed pitches and both orientations. Independent Python checks cover
 all twelve recipes and multistep scale histories. The RV64 subset
 runs delayed E4M3FN with peers, current NVFP4 with both orientations
 and fixed MXFP4 through the shared module.
+
+## Packed linear maps and broadcast gradients
+
+[packed/native.h](../../sw/libs/aigpu_blas/packed/native.h) accepts
+the row or column bytes from the delayed encoder directly. Use
+`aigpu_mm_requirements` to plan a request. Select `aigpu_mm_host`
+for an explicit host call or `aigpu_mm_run` for the live combined
+module. Each invocation owns its working storage. Caller-owned
+outputs change only after the entire batch succeeds.
+
+Run from a configured RV64 build with `VORTEX_HOME` set to the
+source tree.
+
+```sh
+make -C tests/libs/aigpu_operators packed-host native
+cd tests/libs/aigpu_operators
+VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank LD_LIBRARY_PATH=../../../sw/runtime \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_packed/test_native.py" \
+  ./libaigpu_flash_native.so ./kernel.vxbin
+```
+
+### Specifying a request
+
+Set `op` to an `AIGPU_OP_LINEAR` configuration as described under
+[Linear and row operators](#linear-and-row-operators-from-c17).
+Use one or more batches. Per batch the base map multiplies
+`X[M,K]` by the transpose of `weight[N,K]`. The adapter, affine
+maps, residual, activation and gate retain the same order and
+derivative masks. Set `alpha=1` for an unscaled product.
+
+Each entry of `types` corresponds to an operand index, with an extra
+entry `AIGPU_MM_UPSTREAM` for the incoming derivative. A zero record
+selects contiguous row-major FP32. To use packed storage, set
+`flags=AIGPU_MM_PACKED` and `format` to the delayed encoder's format
+number. Include `AIGPU_MM_COLUMNS` to use the column representation.
+Select each operand separately. The input, weight, both adapter
+matrices, gate, residual and upstream can be packed. Biases and
+gains use FP32.
+
+For example, to share one encoded weight matrix across all batches,
+set the weight bit in `shared`, then supply the following entries at
+`AIGPU_ARG_WEIGHT`.
+
+| Field | Row representation | Column representation |
+| --- | --- | --- |
+| `data` | Encoder rows | Encoder columns |
+| `scales` | Row block factors or NULL | Column block factors or NULL |
+| `multipliers` | Address of `used_scale` | Address of `used_scale` |
+
+Physical orientation never changes the logical shape. A column
+matrix uses its own block scales. Unshared operands have one complete
+slice per batch, concatenated without gaps in each array. For packed
+values this includes one tensor multiplier per slice. Leave every
+unused pointer null and every absent type record zero. Input buffers
+may be shared between arguments. Keep all reads immutable for the
+entire call and every write disjoint from every other array.
+
+### Execution and derivatives
+
+The host validates complete packed slices, including unused tail
+bits, reserved codes and representable tensor multipliers. The
+device receives the original encoded data and block factors. It
+reuses the same uploaded slice for every batch of a shared operand.
+The scalar mixed-format linear kernels decode directly during the
+forward and transposed contractions. The operator returns contiguous
+FP32 results and requested derivatives of the reconstructed values.
+The caller chooses any surrogate derivative for quantization.
+
+An unshared argument receives one gradient slice per batch.
+For shared operands, one reduction kernel processes all requested
+shared gradients together after each pullback. Each cell accumulates
+FP32 contributions in batch order with a compensated FP64 sum and
+rounds to FP32 after the last contribution. The records carry both
+position and next batch to reject missing or exchanged contributions.
+
+`device_bytes` covers one set of source planes and writable tensors,
+including all FP32 scratch and reduction records. The `scratch_bytes`
+field counts the internal FP32 temporaries. `reduction_bytes` counts
+32 bytes per requested broadcast gradient element when there are
+multiple batches. Tensor multipliers travel in launch arguments.
+`staging_bytes` counts all private FP32 results and derivatives on
+the host. Session state, per-launch arguments and the loaded image
+are separate.
+
+The host tests cover all twelve encodings, row and column storage,
+mixed per-batch scales, partial publication failures, layout
+overflow, compensated cancellation and finite-difference derivatives
+of a fused low-rank layer. The live RV64 cases exercise NVFP4 inputs,
+column-oriented MX E2M3 weights, E5M2 upstream, broadcast weight and
+bias gradients, and a second projection with INT4 weights and an MXFP4
+adapter factor. These are correctness runs of scalar mixed-precision
+kernels.
