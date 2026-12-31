@@ -17,6 +17,7 @@ from .errors import (Closed, InvalidModel, NumericalError, ResourceLimit,
                      array, boolean, check, integer, readonly, state)
 from .geometry import ceil_div
 from .inventory import BlockScale, Inventory
+from .lowbit import Packing, decode, resolve
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,13 +260,15 @@ class ArrayWeights(ParameterSource):
 
 
 class SafeWeights(ParameterSource):
-    """Local safetensors, including ordered HF shards and block-scaled E4M3FN."""
+    """Local safetensors with ordered HF shards, E4M3FN or packed affine projections."""
 
-    def __init__(self, store, config, storage, scaling):
+    def __init__(self, store, config, storage, scaling, packing=None):
         super().__init__(config, storage)
         self._store = store
         self.scaling = scaling
-        self.manifest = self.inventory.verify(store, scaling=scaling, strict=storage.strict)
+        self.packing = packing
+        self._packed = resolve(self.inventory, store, packing)
+        self.manifest = self.inventory.verify(store, scaling=scaling, strict=storage.strict, packed=self._packed)
         self._scaled = frozenset(self.manifest.scaled)
         for name, tied in self.inventory.aliases.items():
             if name in store:
@@ -295,16 +298,19 @@ class SafeWeights(ParameterSource):
             raise InvalidModel(f"cannot open checkpoint: {exc}") from exc
         try:
             scaling = None
+            packing = None
             if config is None:
                 if micro_context is not None:
                     config = ModelConfig.micro(store.metadata, context=micro_context)
                 else:
                     config = read_object(directory / "config.json")
             if isinstance(config, dict):
-                scaling = BlockScale.parse(config)
+                packing = Packing.parse(config)
+                if packing is None:
+                    scaling = BlockScale.parse(config)
                 config = ModelConfig.from_dict(config)
             check(isinstance(config, ModelConfig), "invalid model configuration", InvalidModel)
-            return cls(store, config, storage, scaling)
+            return cls(store, config, storage, scaling, packing)
         except (SafetensorsError, OSError) as exc:
             store.close()
             raise InvalidModel(f"checkpoint validation failed: {exc}") from exc
@@ -319,6 +325,22 @@ class SafeWeights(ParameterSource):
     @property
     def metadata(self):
         return self._store.metadata
+
+    @property
+    def packed_names(self):
+        return tuple(self._packed)
+
+    def _columns(self, name, start, stop):
+        window = start, stop
+        info = self._store.matrix_region(name, columns=window)
+        value = self._store.matrix_array(name, columns=window)
+        self._encoded += info.nbytes
+        return value
+
+    def _index_vector(self, name):
+        value = self._store.array(name)
+        self._encoded += self._store.info(name).nbytes
+        return value
 
     def _decode(self, name, start, stop):
         try:
@@ -346,6 +368,12 @@ class SafeWeights(ParameterSource):
         return data
 
     def _load(self, spec, start, stop):
+        if spec.name in self._packed:
+            try:
+                return decode(self._packed[spec.name], start, stop,
+                              matrix=self._columns, vector=self._index_vector)
+            except (SafetensorsError, OSError) as exc:
+                raise InvalidModel(f"reading packed tensor {spec.name}: {exc}") from exc
         data = self._decode(spec.name, start, stop)
         if spec.name in self._scaled:
             data = self._scale(spec, data, start, stop)

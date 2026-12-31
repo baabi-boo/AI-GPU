@@ -154,6 +154,10 @@ class LocalCheckpoint:
                 sizes = LatentStorage.measure(config, context, page_size=geometry.page_size,
                                               dtype=geometry.dtype)
                 result["latent_comparison"] = sizes.as_record()
+            if store.packing is not None:
+                result["packing"] = {**store.packing.describe(), "projections": len(store.packed_names)}
+                if inventory:
+                    result["packing"]["names"] = store.packed_names
             if inventory:
                 result["weights"] = [asdict(item) for item in store.inventory]
             return result
