@@ -2786,3 +2786,102 @@ bias gradients, and activation values for gain gradients. Independent
 workers gather the reverse relation at each input or reduce the terms
 for a filter or channel. The scalar implementation uses compensated
 sums and writes FP32 results. It makes no tensor-core throughput claim.
+
+## Window extraction, overlap-add and pooling
+
+The [patch](../../sw/libs/aigpu_dnn/patch/native.h) and
+[pool](../../sw/libs/aigpu_dnn/pool/native.h) APIs share the
+convolution window convention. Use finite contiguous FP32 arrays,
+one binary byte per enabled location, null pointers for absent
+operands and disjoint destinations. Optional and derivative bits
+use the operand index. Supply an upstream matching the primary
+result exactly when requesting derivatives. The requirements calls
+validate geometry without reading any inputs. The host and device
+entry points stage all outputs until every pass has succeeded.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators patch-host pool-host native
+for operation in patch pool
+do
+  LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+    python3 -B "$VORTEX_HOME/tests/libs/aigpu_$operation/test_native.py" \
+    "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+    "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+done
+```
+
+### Weighted extraction and synthesis
+
+For both directions the input extents in `window` name the image.
+The returned extents in `sizes.output` name the patch grid. Flatten
+the grid to R sites, and the kernel to K taps in row-major order.
+Use [B,C,K,R] patch storage or [B,C,R,K] with TAP_LAST. Images are
+[B,C,\*L] or [B,\*L,C] with CHANNEL_LAST. ENABLED masks entire patch
+sites [B,R]. INDEX selects precomputed tables using the convolution
+indexing rules. All output padding fields are zero.
+
+Extraction copies weighted image samples to their patch slots,
+writing zeros for gaps and disabled patches. Omitted weights are
+one. Use a shared [K] window or PER_CHANNEL weights [C,K]. FOLD
+performs overlap-add synthesis. Each pixel accumulates every mapped
+patch value times its window coefficient. The default SUM is the
+linear transpose for fixed weights. MEAN divides by the number of
+active contributions. ENERGY divides by epsilon plus the sum of the
+squared weights at the pixel. Epsilon must be nonnegative for ENERGY
+and zero otherwise. A zero divisor gives zero output and derivative.
+
+Using the same window and mask for extraction and ENERGY synthesis
+with zero epsilon reconstructs covered pixels up to FP32 rounding.
+When a window gradient is requested, synthesis differentiates both
+numerator and denominator. The [gradient pass](../../sw/libs/aigpu_dnn/patch/analysis.hpp)
+retains the corrections to each sum through the quotient rule.
+This matters when epsilon is the only surviving term after cancellation.
+The window gradient combines all batches and any channels sharing
+the same coefficients.
+
+### Fixed and adaptive reductions
+
+Pool output uses the input channel layout with the computed spatial
+extents. ENABLED masks one output site in every channel. Disabled
+or empty windows produce zero and contribute no gradient.
+
+* In fixed mode each window visits the same samples as the direct
+  convolution. CEIL permits a partial final window under ZERO padding
+  and excludes windows starting in trailing padding. Explicit zero
+  pads and the partial extension contribute no samples. INCLUDE_PAD
+  counts only the explicit padding in MEAN or RMS divisors. A positive
+  divisor overrides either count. Nonzero boundary extensions supply
+  real samples. Each repeated occurrence contributes separately.
+* In ADAPTIVE mode set only `window.rank`, `window.input` and
+  `target` for the spatial geometry. For source extent L and target
+  extent R, target site j covers the half-open interval
+  [floor(jL/R),ceil((j+1)L/R)). The
+  [inverse traversal](../../sw/libs/aigpu_dnn/spatial/bins.hpp)
+  swaps the extents. This supports both expansion and contraction
+  without materializing the incidence matrix. In adaptive mode
+  leave CEIL, INDEX and INCLUDE_PAD clear.
+* MAX and MIN select the first row-major tap among ties.
+  RETURN_INDICES writes signed 64-bit positions flattened within the
+  spatial image, or −1 for a missing selection. This option limits
+  a channel to UINT32_MAX pixels. The checked adapter transports a
+  pair of exact 16-bit digits in the common FP32 staging format.
+  The host also reserves `indices_bytes` for conversion. Winner
+  gradients use the selected tap, so repeated edges do not duplicate
+  a gradient.
+* SUM, MEAN and RMS use compensated sums. LP computes the p-norm
+  for p in [1,128] after scaling by the largest absolute sample.
+  Both RMS and LP use a zero derivative for an all-zero window.
+  At p = 1 the zero subgradient is selected at zero.
+* LOGMEANEXP computes `T * log(mean(exp(x/T)))`. SOFTMAX computes
+  the expectation of x under probabilities proportional to
+  `exp(x/T)`. Use positive scalar T or a positive learned [C] vector
+  in its place. The latter supports a gradient accumulated across
+  sites and batches. The
+  [thermal reduction](../../sw/libs/aigpu_dnn/pool/thermal.hpp)
+  shifts by the peak for broad distributions and uses small-argument
+  exponential and logarithm remainders near uniformity.
+
+The size reports distinguish spatial index tables, FP64 scratch,
+staged outputs and total array payload. These operators use scalar
+RV64 kernels and share the same limits on precision, launch overhead
+and per-session memory as the other synchronous native calls.
