@@ -292,3 +292,146 @@ returned array bytes and individual gathered array bytes with
 4,096, 1 GiB and 128 MiB. Local decoding, sorting, FP64 work arrays and
 native schedule memory are separate. The transport reports identify
 each chunk's candidate and statistics rounds.
+
+## Tensor-parallel feed-forward layers
+
+The C++17 [MLP interface](../../sw/ccl/include/aigpu/ccl/mlp.hpp) splits
+the hidden channels of a [feed-forward block](../../sw/libs/aigpu_dnn/ffn/native.h)
+across ranks. Each rank runs its complete projection and pullback on
+its own shard. One FP32 sum all-reduce communicates the result and the
+requested derivatives of shared inputs. `Model::host` runs the local
+arithmetic on the CPU. The [resident interface](../../sw/ccl/include/aigpu/ccl/resident_mlp.hpp)
+runs the FFN sequence and collective arithmetic on a live RV64 device
+per process. Both paths use the same Unix socket protocol. Transport and
+replica checks use host memory. This tests software tensor parallelism
+across independent SimX processes. It gives no physical interconnect
+measurements.
+
+### Shape and placement
+
+Compile `mlp::Model` with a CCL topology, a full `aigpu_ffn_shape` and
+an optional `mlp::Strategy`. The topology's rank count determines the
+number of shards. Each rank gets at least one hidden channel. By default
+the first ranks take any remainder. Explicit widths must sum exactly
+to the full hidden dimension. `strategy()` returns the resolved widths.
+Choose the owner rank independently of the channel split.
+
+| Operand | Local input | Local derivative |
+| --- | --- | --- |
+| X, normalization gain and offset, output channel scale | Full replica | Sum of partials on every rank |
+| Gate and up matrices | Consecutive rows | Same rows |
+| Gate and up biases | Consecutive entries | Same entries |
+| Down matrix | Consecutive columns, packed without gaps | Same columns |
+| Down bias and residual | Owner only | Owner only |
+| Upstream | Replicated if any non-owner-only gradient is requested, otherwise owner only for a pullback | None |
+| Hidden keep mask | Consecutive columns | None |
+| Output keep and enable masks | Full replica | None |
+| Result | None | The result itself is replicated |
+
+Each `Field` describes an operand rectangle in the full row-major array.
+Absent operands have zero size. Non-owning ranks retain the global shape
+of an owner-only operand with zero local elements. Inputs use owned
+contiguous vectors. An omitted array is empty. Every float must be finite
+and mask bytes must be zero or one. The ABI requires little-endian FP32.
+`split` packs a dense input for one or all ranks. `assemble` and `combine`
+are offline input and result reconstruction utilities for callers already
+holding every shard. They verify replicas byte-for-byte. They do not
+communicate. `reference` executes a dense host block with an independent
+frame budget.
+
+The first reduction segment is the token output, followed by replicated
+derivatives in operand order. The bias term in the down projection and
+the residual are included exactly once. Local hidden arithmetic follows
+the checked FFN sequence, including clipping, normalization, checkpoint
+replay and mask placement. Each local result is rounded to FP32 before
+the widened reduction. Overflow at either publication fails the call.
+This rounding can affect cancellation substantially. For example, a
+partial of 16,777,216 plus an owner bias of 1 rounds to 16,777,216. A
+second partial of −16,777,216 then leaves zero. The dense reference
+can preserve the unit difference.
+
+### Layer protocol
+
+Use trusted participants, one dedicated communicator and the same rank
+order throughout. Keep inputs stable and order operations externally.
+A layer call uses one tag and consumes several communicator sequences.
+
+1. Validate the local arrays and gather the exact configuration, backend,
+   widths, owner and comparison geometry.
+2. Compare each replicated input in bounded chunks with a metadata
+   all-gather. This includes each byte of X and any shared upstream.
+   Gate, up and down weights stay local. The comparison is intended for
+   correctness and can dominate communication for large inputs.
+3. Run the local FFN and pack the contiguous partial result vector.
+4. Execute the CCL program with its canonical manifest and group decision.
+   Successful returns include the agreement bytes, rounds and traffic,
+   the reduction report and global work, and elapsed host nanoseconds.
+
+The default comparison chunk is 16 KiB. Choose 1 through 65,536 bytes.
+The largest chunk and the manifest must fit the communicator's per-rank
+metadata limit and their directories must fit the aggregate limit. The
+directory overhead is four bytes times the rank count plus four bytes.
+One steady-clock deadline covers the layer, checked at transaction
+boundaries and before device passes. Local arithmetic and running DMA
+cannot be preempted. Transport waits round the remaining interval up to
+milliseconds. After layer entry a failure aborts the session. Concurrent
+use of the same resident binding is rejected before entry. A lost final
+decision has the same partial-commit caveat as the C++ transport. Use a
+fresh communicator to resume.
+
+### Resident execution
+
+Use one process per SimX rank, individual working directories and one
+externally ordered native queue. Load a trusted image containing
+`aigpu_ccl_resident_v1` and the required FFN entries. The implementation
+expects RV64 with F and D and eight lanes per warp. Prepare with
+`Resident::prepare(model, rank, module, pool, queue, limits)`. The call
+resolves the required kernels, constructs the argument blocks, checks
+device budgets and uploads the resident mapping tables. CCL plans,
+native launch descriptors and private scratch remain reusable. Each
+invocation uploads all local inputs, including weights.
+
+`workspace()` reports requested bytes before page rounding. It includes
+the local frame, lane reports, outgoing partials, the CCL workspace and
+one output set. Additional live results require additional pool storage.
+Native kernel arguments, host-side copies and queue staging have their
+own limits. One queue submission must fit a complete launch descriptor.
+The transfer path can split a data array or a report across submissions.
+The per-rank FFN frame budget is independent of the total device budget.
+
+Every launch clears completion words and poisons its metric records.
+Before the next launch, the host checks all worker statuses, conversion
+metrics and the number of output stores. `Dispatch` counts physical
+queue uploads of FFN arrays, report downloads and copies from staging
+into the partials and private results. It excludes the collective's
+separately reported transfers and application readback. After a successful
+decision each result owns its device slices. A later execution cannot
+reuse those slices until the last copy of the corresponding buffer is
+released. `ResidentResult::read` performs an explicit synchronous host
+copy. No device failure invokes the host FFN implementation.
+
+### Checks
+
+Run from a configured RV64 `aigpu-b2-tile` build tree. The host tests
+use the checked kernel headers and a C++17 compiler. They do not need an
+open device. The resident test also requires built Vortex2 kernel and
+SimX runtime libraries. Set `VORTEX_RT_LIB` and `VORTEX_KN_PATH` only
+when using matching libraries in another build tree.
+
+```sh
+make -j1 -C tests/ccl/parallel check-host
+make -j1 -C tests/ccl/parallel check-host SANITIZE=address,undefined
+make -j1 -C tests/ccl/parallel check-host SANITIZE=thread
+VORTEX_DRAM_MODEL=bank make -j1 -C tests/ccl/parallel check-native
+```
+
+The [host numerical checks](../../tests/ccl/parallel/test_numeric.cpp)
+use a separate scalar formula and central differences. The
+[protocol tests](../../tests/ccl/parallel/test_protocol.cpp) cover
+mismatched plans and bytes, overflow, cancellation, budget exhaustion
+and concurrent independent sessions. The [native workload](../../tests/ccl/parallel/test_native.cpp)
+launches two real workers with uneven projection widths, compares all
+outputs and requested derivatives against host results, keeps the first
+result live over replay, checks queue accounting and requires both ranks
+to reject an overflowing projection. Reported hardware counters are
+samples from individual simulator instances.
