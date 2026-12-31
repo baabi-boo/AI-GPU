@@ -11,6 +11,7 @@ import numpy as np
 from .._util import integer
 from ..embedding.inputs import numeric
 from ..request import Request
+from .activity import Execution
 from .request import Blocked
 
 
@@ -31,6 +32,7 @@ class Work:
     candidates_sent: int
     candidates_received: int
     arrays: int
+    execution: Execution | None = None
 
     @property
     def products(self):
@@ -111,14 +113,24 @@ class Exchange:
             raise ValueError("local retrieval counts differ from agreement")
         integer(sum(counts), "total queries", limits.queries)
         integer(sum(excluded), "total exclusions", limits.exclusions)
-        caps = tuple(min(index.k, _active(index, rank)) for rank in range(tx.size))
-        return cls(counts, excluded, caps, tx.rank)
+        return cls.prepare(index, counts, excluded, tx.rank)
 
-    def work(self, index):
+    @classmethod
+    def prepare(cls, index, counts, excluded, rank):
+        if len(counts) != index.table.size or len(excluded) != index.table.size:
+            raise ValueError("one source count and exclusion count per owner are required")
+        active = index.table.rows - (index.padding is not None)
+        if any(n > active * q for q, n in zip(counts, excluded)):
+            raise ValueError("exclusion count exceeds active catalog entries")
+        caps = tuple(min(index.k, _active(index, i)) for i in range(index.table.size))
+        return cls(counts, excluded, caps, rank)
+
+    def work(self, index, *, tile=None):
         first, end = index.table.interval(self.rank)
         rows = end - first
         width = index.table.width
-        tile = min(rows, index.block_rows) if self.total and self.cap else 0
+        if tile is None:
+            tile = min(rows, index.block_rows) if self.total and self.cap else 0
         blocks = (rows + tile - 1) // tile if tile else 0
         # Gathered + local queries, filters and boundaries, decoded
         # tile, optional norms, owner heaps, packed replies, source

@@ -12,7 +12,7 @@ from .._util import instance, integer
 from ..embedding.inputs import immutable
 from ..group import Group
 from ..managed import Budget, Receipt, Shard
-from ..retrieval import Index, Matches, Work
+from ..retrieval import Index, Matches, Profile, Work
 from ..retrieval.request import Batch
 from ..sparse import State
 from ..transport import Call
@@ -42,6 +42,10 @@ class Result:
     receipt: Receipt
     matches: Matches | None
     context: bytes
+
+    def profile(self, *, group=False):
+        """Summarize owner engine activity across every round of a scored evaluation."""
+        return Profile.summarize((item.search for item in self.rounds), group=group)
 
     @property
     def products(self):

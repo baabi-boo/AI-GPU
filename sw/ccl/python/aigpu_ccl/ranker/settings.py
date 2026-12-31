@@ -11,6 +11,7 @@ import struct
 from .._util import instance, integer
 from ..embedding import Limits as Routing
 from ..retrieval import Limits as Search
+from ..retrieval import Scorer
 from ..sparse.layout import LIMIT
 from ..training.rules import real
 from .dataset import Context
@@ -59,10 +60,13 @@ class Resources:
     search: Search = Search()
     block_rows: int = 512
     explanations: int = 1 << 20
+    scorer: Scorer | None = None
 
     def __post_init__(self):
         instance(self.routing, Routing, "routing limits")
         instance(self.search, Search, "retrieval limits")
+        if self.scorer is not None:
+            instance(self.scorer, Scorer, "scorer")
         block = integer(self.block_rows, "block rows", 1 << 20, 1)
         maximum = integer(self.explanations, "contribution limit", 1 << 28)
         object.__setattr__(self, "block_rows", block)

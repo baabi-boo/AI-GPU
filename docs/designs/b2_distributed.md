@@ -1138,8 +1138,12 @@ PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
 optimizer state. It stores a plan and no cached row values. Search
 and training are synchronous group operations. Each query is one row
 of a plain, contiguous, finite FP32 matrix. Ranks may issue different
-numbers of queries, including zero. The separate [owner scan API](b2_distributed_owner.md)
-can also score one partition directly on a host or RV64 SimX.
+numbers of queries, including zero. Use the optional
+[distributed scorer](b2_distributed_scorer.md) to run the owner
+selection in C++ or on RV64 SimX, to verify candidate bytes against
+Python or to negotiate a bounded working batch across all ranks.
+The [owner scan API](b2_distributed_owner.md) can also score one
+partition directly.
 
 ```python
 from concurrent.futures import ThreadPoolExecutor
@@ -1220,7 +1224,7 @@ targets. The managed host budget covers query arrays, exclusion
 buffers, the decoded tile, candidate storage and replies. Tensor
 transfer, snapshot and transport limits apply separately. Work
 counts include self transfers. The receipt records actual transport
-statistics. This implementation uses exhaustive host scoring over
+statistics. The default uses exhaustive Python scoring over
 managed snapshots and real local CCL sessions.
 
 ### Hard-negative training
@@ -1407,8 +1411,8 @@ array budget covers logical inputs, retained matches, query scratch,
 histogram estimates and traffic staging. It is separate from the
 process memory limit and the native transfer and snapshot budgets.
 Each result carries the actual CCL receipt alongside per-window
-logical work and payload sizes. This is host scoring over managed
-software-board snapshots and local AF_UNIX sessions.
+logical work and payload sizes. Evaluation uses the index's selected
+scorer over managed software-board snapshots and local AF_UNIX sessions.
 
 ```sh
 PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \

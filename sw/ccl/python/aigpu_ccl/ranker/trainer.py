@@ -15,6 +15,7 @@ from ..checkpoint import Encoding, Schema, Vault
 from ..elastic import Limits as Recovery
 from ..group import Group
 from ..managed import Budget
+from ..retrieval.scorer import signature
 from ..transport import Call
 from . import initial, prediction, settings
 from .dataset import Sessions
@@ -101,10 +102,11 @@ class Trainer:
             tx = self.optimizer._begin(group, comm, call, budget, b"RINI")
             return initial.initialize(self, tx, lease, seed, radius)
 
-    def _enter(self, group, comm, call, budget, kind, state):
+    def _enter(self, group, comm, call, budget, kind, state, resources=Resources()):
+        instance(resources, Resources, "resources")
         tx = self.optimizer._begin(group, comm, call, budget, kind,
                                    instance(state, sparse.State, "sparse state"))
-        tx.agree(b"RSEQ", self.identity)
+        tx.agree(b"RSEQ", self.identity + signature(resources.scorer))
         return tx
 
     def _encoder(self):
@@ -113,7 +115,7 @@ class Trainer:
 
     def _index(self, depth, resources):
         return retrieval.Index(self.table, depth, padding=self.optimizer.layout.padding,
-                               block_rows=resources.block_rows)
+                               block_rows=resources.block_rows, scorer=resources.scorer)
 
     def _encode(self, tx, state, examples, resources):
         return self._encoder()._lookup(tx, state._weights, examples.ids, examples.offsets,
@@ -154,8 +156,7 @@ class Trainer:
         this method on every rank even if its source interval is empty.
         """
         with instance(group, Group, "group")._transaction() as comm:
-            tx = self._enter(group, comm, call, budget, b"RNXT", state)
-            instance(resources, Resources, "resources")
+            tx = self._enter(group, comm, call, budget, b"RNXT", state, resources)
             window = self.schedule.window(state.updates, tx.rank, tx.size)
             budget.admit(8 * window.local_size)
             ids = self.schedule.ordinals(state.updates, tx.rank, tx.size)
@@ -174,8 +175,7 @@ class Trainer:
         denominator. Their answers cannot be returned by the ranker.
         """
         with instance(group, Group, "group")._transaction() as comm:
-            tx = self._enter(group, comm, call, budget, b"RHLD", state)
-            instance(resources, Resources, "resources")
+            tx = self._enter(group, comm, call, budget, b"RHLD", state, resources)
             instance(evaluation_limits, evaluation.Resources, "evaluation limits")
             evaluation_limits = _evaluation_limits(evaluation_limits, resources)
             if type(keep) is not bool:
@@ -212,7 +212,7 @@ class Trainer:
         every rank. A rank with no sessions passes empty ids and [0].
         """
         with instance(group, Group, "group")._transaction() as comm:
-            tx = self._enter(group, comm, call, budget, b"RPRE", state)
+            tx = self._enter(group, comm, call, budget, b"RPRE", state, resources)
             return prediction.recommend(tx, self, state, ids, offsets, k, exclude, explain, resources)
 
     def save(self, group, state, vault, *, expected, generation=None, leader=0, encoding=Encoding(),

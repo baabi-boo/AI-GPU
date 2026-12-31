@@ -17,9 +17,10 @@ from ..managed.protocol import Transaction
 from ..sparse import State
 from ..training.rules import real
 from ..transport import Call
-from . import loss, ranking
+from . import dispatch, loss, ranking, scorer
 from .exchange import Exchange, Work
 from .request import Batch, Limits
+from .scorer import Scorer
 
 
 _METRICS = ("dot", "cosine", "l2")
@@ -103,6 +104,7 @@ class Index:
     metric: str = "dot"
     padding: int | None = None
     block_rows: int = 512
+    scorer: Scorer | None = None
 
     def __post_init__(self):
         instance(self.table, Table, "retrieval table")
@@ -110,11 +112,25 @@ class Index:
         if type(self.metric) is not str:
             raise TypeError("metric must be a string")
         choice(self.metric, _METRICS, "retrieval metric")
+        if self.scorer is not None:
+            instance(self.scorer, Scorer, "scorer")
+            if self.metric == "l2":
+                raise ValueError("owner engines support dot and cosine scoring only")
         if self.padding is not None:
             pad = integer(self.padding, "padding", self.table.rows - 1)
             object.__setattr__(self, "padding", pad)
         tile = integer(self.block_rows, "block rows", 1 << 20, 1)
         object.__setattr__(self, "block_rows", tile)
+
+    def forecast(self, rank, counts, *, exclusions=None, layout=None,
+                 limits=Limits(), budget=Budget()):
+        """Plan one owner scan for a global batch, without reading a shard.
+
+        Specify rank-ordered query counts and numbers of canonical
+        exclusions after deduplication, target insertion and padding
+        removal. Use a shard's actual layout for strided storage.
+        """
+        return scorer.forecast(self, rank, counts, exclusions, layout, limits, budget)
 
     def _state(self, state, rank):
         instance(state, State, "sparse optimizer state")
@@ -128,16 +144,20 @@ class Index:
         tx = Transaction(group, comm, call, budget, self.table.size)
         padding = self.padding if self.padding is not None else -1
         settings = struct.pack("<4sIBi", b"RET1", self.k, _METRICS.index(self.metric), padding)
-        tx.agree(kind, self.table.placement.encode(), settings, context, *extra)
+        tx.agree(kind, self.table.placement.encode(), settings + scorer.signature(self.scorer),
+                 context, *extra)
         return tx
 
     def _search(self, tx, source, batch, limits, versions):
         plan = Exchange.negotiate(self, tx, batch, limits)
-        work = plan.work(self)
-        tx.budget.admit(work.arrays)
-        integer(work.products, "owner coordinate products", limits.products)
-        queries, blocked = plan.gather(self, tx, batch)
-        outgoing = ranking.scan(self, tx, plan, source, queries, blocked, versions)
+        if self.scorer is None:
+            work = plan.work(self)
+            tx.budget.admit(work.arrays)
+            integer(work.products, "owner coordinate products", limits.products)
+            queries, blocked = plan.gather(self, tx, batch)
+            outgoing = ranking.scan(self, tx, plan, source, queries, blocked, versions)
+        else:
+            outgoing, blocked, work = dispatch.execute(self, tx, plan, source, batch, limits, versions)
         incoming = plan.replies(tx, outgoing)
         ids, scores, counts = ranking.merge(self, plan, incoming, blocked)
         matches = Matches(immutable(ids), immutable(scores), immutable(counts), self.metric,

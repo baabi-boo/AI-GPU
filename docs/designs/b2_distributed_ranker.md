@@ -7,8 +7,10 @@ the same weights. Workers exchange row requests, query vectors,
 candidates and sparse adjoints over local CCL sockets. Each worker
 owns a slice of the item table and corresponding optimizer history.
 
-This is a Linux host workload. The model uses NumPy arithmetic,
-the managed software-board runtime and real AF_UNIX collectives. The
+The default Linux host workload uses NumPy arithmetic, the managed
+software-board runtime and real AF_UNIX collectives. The optional
+[owner scorer](b2_distributed_scorer.md) supports C++ and RV64 SimX
+selection for hard negatives, holdout evaluation and new queries. The
 corpus and optional shuffle index must fit on every participating host
 process. The model and optimizer history stay sharded. Neither host
 timings nor socket traffic estimate native accelerator performance.
