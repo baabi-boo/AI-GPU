@@ -20,6 +20,8 @@ remain unassigned until an actual owner is identified.
   Repeat affected parity and guarded SoC checks before updating RTL evidence.
   Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.
+  Measure the effects of layer selection on held-out trained models.
+  Compare tensor memory addressing and transform timing with RTL.
   Integrate gated recurrent layers with dense attention and decoding.
   Measure recovery time when the original owners are unavailable.
   Check that waveform and precomputed inputs produce the same encoder updates.

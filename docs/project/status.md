@@ -2,16 +2,19 @@
 
 ## B2 integration
 
-The [current integration](b2-integration.md) at `01ec49320` has
-436,622 verified production lines and 471,594 separate verification
+The [current integration](b2-integration.md) at `38aec31ed` has
+441,447 verified production lines and 474,649 separate verification
 lines. The [README](../../README.md#b2-progress) lists each production
 area. The local decoder supports PEFT adapters, JSON constraints and
 paged beam search. Separate workers can [share prompt state](../designs/b2_serving_prefill.md).
 The [host converter](../designs/b2_serving_quantize.md) prepares and
-verifies GPTQ and AWQ weight layouts from dense checkpoints.
-The compiler handles device helpers, segmented scans and cooperative
-reductions. Local workers can restore training state into different owner
-counts. Opt-in SimX comparisons exercise HBM timing and network interfaces.
+verifies GPTQ and AWQ weight layouts from dense checkpoints. It can
+[choose a subset under a byte limit](../designs/b2_quantize_budget.md)
+and [compare predictions](../designs/b2_decoder_comparison.md).
+The compiler handles device helpers, segmented scans and variable-length
+reductions. Local workers can restore training state while changing
+the owner count and [scoring backend](../designs/b2_distributed_nativebench.md).
+Opt-in SimX comparisons exercise HBM timing and network interfaces.
 Four RTL problems remain open. They involve [reply overlap and escape
 packet assembly](../designs/b2_simx_niu.md), [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard)
 and [repeated contributions](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)

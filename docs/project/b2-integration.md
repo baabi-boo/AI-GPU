@@ -2,8 +2,8 @@
 
 ## Measured scope
 
-The [tracker](../../ci/project/b2_program_tracker.py) at `01ec49320` counted
-436,622 production and 471,594 verification lines against `96424fa`.
+The [tracker](../../ci/project/b2_program_tracker.py) at `38aec31ed` counted
+441,447 production and 474,649 verification lines against `96424fa`.
 The baseline for this integration is the [PR #28 merge](https://github.com/baabi-boo/AI-GPU/commit/1d246c8515b532a24ac6df6e2364f22095eef2ff)
 with 392,043 production and 446,932 verification lines. See the
 [earlier handoff](b2-software-handoff.md) for the individual component
@@ -60,6 +60,16 @@ At `52ed75804` GitHub completed [fresh dependency provenance](https://github.com
 and [warm workspace](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325595).
 These runs passed after moving the tracked packages. The fresh build
 reached native lifetime execution on GitHub.
+
+The [branch governance run](https://github.com/baabi-boo/AI-GPU/actions/runs/53033039828/job/164213909154)
+at `52ed75804` passed 5,980 tests in 2,466 seconds. The hosted
+[Python](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325571),
+[PyTorch](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325578)
+and [native counter lifetime](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325601)
+jobs passed on the same source. Separately, a local P06 retry with
+the dependency sources available passed preparation and built SoftFloat.
+Ramulator exceeded the 1,800-second build limit. This local retry did
+not reach native execution.
 
 In an out-of-tree RV64 `aigpu-b2-tile` build with LLVM available, run
 the [profiler](../designs/b2_profiler.md) and [debugger](../designs/b2_debugger.md)
@@ -131,6 +141,18 @@ the thread sanitizer. C17 and numerical tests exercised 15 RV64
 SimX launches. The comparison covered 3,580 dot products. The Python
 tests included four more launches. Both backends returned identical
 candidate bytes in the example.
+
+At `69c90084b` all 41 [distributed scoring](../designs/b2_distributed_scorer.md)
+tests passed. Two SimX processes used eight kernel launches to check
+61 candidate pairs. A regression covers peak memory on an idle owner
+with 4,096 input coordinates. The standalone C17 and C++ tests also
+passed 162 and 421 checks in 15 RV64 launches with sanitized host code.
+
+At `869e20ccb`, 27 [backend and placement tests](../designs/b2_distributed_nativebench.md)
+and 68 default benchmark, placement and comparison tests passed. The
+simulated cases used 27 launches. A checkpoint passed from a host
+process to two simulated owners and then to three Python workers.
+Training state and predictions matched a separate one-worker replay.
 
 ## Adapter selection and attention
 
@@ -219,6 +241,22 @@ candidate bytes in the example.
   combinations compared with whole-matrix conversion. Tensor digests
   and decoded FP32 bytes matched. All three Transformers comparisons
   also passed at a 4,096-byte weight read limit.
+- `ac8076474` and `dc4d812cb` add [reusable activation profiles](../designs/b2_activation_archive.md)
+  and [conversion commands](../designs/b2_serving_cli.md#calibrate-and-pack-a-local-checkpoint).
+  The example combined two batches with 11 tokens in three documents,
+  wrote an 8,496-byte tensor payload and generated two tokens.
+- At `155edceef` and `3bb2aceed` the [paired comparison](../designs/b2_decoder_comparison.md)
+  used a held-out set of 18 targets each for seeded Llama, Qwen2 and
+  Qwen2 MoE fixtures. Nine metrics agreed with independent GPTQ v2
+  unpacking and eager PyTorch within 2.99 × 10⁻⁸ on the host and with
+  36 SimX attention launches for the candidates. These fixtures check
+  the calculations. They do not measure trained model quality.
+- At `38aec31ed` the [projection planner](../designs/b2_quantize_budget.md)
+  matched exhaustive searches over 100 small option sets. In the example
+  it selected six projections for a 14,136-byte cap. Both the plan and
+  published checkpoint contained 14,104 tensor bytes and 17,896 total
+  safetensors bytes. Seven of eight greedy choices matched the dense
+  reference. All 448 serving tests and 29 SDK tests passed.
 
 ## Compiled maps, scans and reductions
 
@@ -241,6 +279,13 @@ SimX checked 37 bit-exact output tensors over 38 linked networks and six exact
 prefix outputs across three reverse windows. The broader RV64 run
 matched all 143 expected outputs, 129 of them bit-exact, and verified
 six device faults and subsequent recovery.
+
+At `59b949184` the [variable-length row programs](../designs/b2_compiler_ragged.md)
+passed 31 host tests and six SimX comparisons over 22 cooperative stages. Four
+operations matched exactly. Softmax and its derivative met the
+floating-point limits. A measured schedule was reused on changed
+input while all three application tiles ran again. The complete
+Triton suite passed 157 tests.
 
 ## SimX memory and interconnect experiments
 
