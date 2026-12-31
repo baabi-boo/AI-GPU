@@ -2227,3 +2227,95 @@ completion from projection through classification and batch reduction,
 then differentiation and both requested transposes for each block.
 Coordinate checks on the tape diagnose stale block or token order.
 They cannot detect arbitrary mutations of valid input values.
+
+## Feed-forward training
+
+[The FFN interface](../../sw/libs/aigpu_dnn/ffn/native.h) runs a dense
+feed-forward branch and optional derivatives on the combined native
+session. The host and RV64 paths use the same sequence of synchronous
+passes. The explicit host path partitions work by the requested worker
+count. In a configured build with the runtime and kernel libraries ready,
+use the following commands.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators ffn-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_ffn/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### Equations and choices
+
+With T tokens and widths D, H and O, supply X[T,D], GATE[H,D] and
+DOWN[O,H]. Supplying UP[H,D] selects a gated MLP. Each weight matrix
+has an independently optional bias on its output channels. Use
+`1u << AIGPU_FFN_...` for each optional operand or derivative and
+the literal `AIGPU_FFN_...` masks for controls. For example, a
+SwiGLU branch can set the UP operand bit, select SILU and use alpha
+one with the other unused configuration fields zero.
+
+1. Normalize X by token using RMS, layer normalization or the identity.
+   Apply optional gain and offset to obtain Z. Unit-offset mode adds one
+   to each supplied gain.
+2. Compute the gate and optional up projections from Z. A positive
+   gate limit clips both signs, or just the upper end with
+   `AIGPU_FFN_GATE_MAX_ONLY`. The up limit clips both signs. Apply
+   the optional up shift after clipping. The derivative at a clipping
+   boundary is zero.
+3. Activate the gate with the identity, ReLU, squared ReLU, sigmoid,
+   SiLU, Gaussian GELU or tanh-approximated GELU. SiLU accepts a
+   positive coefficient k for `x * sigmoid(k*x)`. Zero selects k=1.
+   Multiply by the shifted up projection when supplied. For an asymmetric
+   gate with k=1.702, set both limits to 7, the up shift to 1 and
+   enable upper-only gate clipping.
+4. Apply the hidden keep mask and multiplier. Project through DOWN and
+   add its bias. Multiply by alpha and the optional learned O-element
+   channel scale. Apply the output keep mask and multiplier.
+5. Add the optional scaled residual. Disabled tokens have zero output
+   and make no gradient contribution to any branch.
+
+Each keep mask has one byte per element in row-major order. A value of
+one retains the element with the specified multiplier, usually the
+reciprocal keep probability. Zero drops it. The caller supplies masks,
+allowing exact replay under a framework's generator policy.
+Residual inputs may share storage with X at matching widths. In that
+case the API still returns the two separate derivatives for the caller
+to combine.
+
+### Schedules and memory
+
+The forward expansion fuses the two projection reads, activation,
+optional clipping and hidden dropout. The contraction combines the
+final projection, channel scaling, output dropout and residual.
+In reverse, the down-weight reduction consumes the hidden values
+before the local activation pullback can overwrite them. One task
+owns each output parameter across all tokens. Only the selected
+derivatives are returned. A zero channel scale preserves its own
+derivative. Normalization uses the same pivot-relative transpose as
+the QKV kernel.
+
+The [batch layout](../../sw/libs/aigpu_dnn/batch/layout.hpp) separates
+FP64 working storage, FP32 output staging, read-only FP32 inputs and
+byte masks. All sizes below exclude session objects, launch arguments,
+alignment rounding by the allocator and container overhead.
+
+- The hidden array costs 8 × T × H bytes. A reverse pass normally adds
+  one such array per differentiated hidden branch. Checkpoint mode
+  recomputes local slopes and reuses the hidden array, saving exactly
+  one such allocation. It requires at least one derivative through a
+  hidden branch.
+- Each transformed input, standardized gain operand and saved input
+  gradient costs 8 × T × D bytes when needed. Requesting the channel
+  gradient saves an additional 8 × T × O bytes.
+- Staging contains the output and selected gradients. Device capacity
+  also includes one copy of every enabled input and mask. Use
+  `aigpu_ffn_requirements` for the exact byte counts.
+
+Use finite FP32 values and canonical zero or one bytes. Leave unused
+pointers null. Writable arrays must be disjoint from every other array.
+Every C17 output is private until all passes, readback and validation
+succeed. Direct C++ users must also preserve source values and masks
+during replay and use the pass order in
+[runner.hpp](../../sw/libs/aigpu_dnn/ffn/runner.hpp).
+These are functional kernels for the specified simulator profile.

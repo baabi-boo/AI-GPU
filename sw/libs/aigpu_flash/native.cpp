@@ -41,8 +41,13 @@
 #ifdef AIGPU_FLASH_ENABLE_QKV
 #include "../aigpu_dnn/qkv/launch.hpp"
 #endif
+
 #ifdef AIGPU_FLASH_ENABLE_LM
 #include "../aigpu_dnn/lm/launch.hpp"
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_FFN
+#include "../aigpu_dnn/ffn/launch.hpp"
 #endif
 
 #include <cstdio>
@@ -120,6 +125,40 @@ int32_t with_session(void* handle, F action) {
     return fail(AIGPU_FLASH_INVALID, "expected the live native flash handle");
   }
   return action(*session);
+}
+
+template <typename Config, typename Sizes, typename Requirements>
+int32_t operator_sizes(const char* name, const Config* config, Sizes* sizes, Requirements calculate) {
+  return protect([&]() -> int32_t {
+    if (!config || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected operator shape and size destination");
+    }
+    return finish(name, calculate(*config, *sizes));
+  });
+}
+
+template <typename Config, typename Arrays, typename Host>
+int32_t operator_host(const char* name, const Config* config, const Arrays* arrays,
+                      uint32_t workers, Host execute) {
+  return protect([&]() -> int32_t {
+    if (!config || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing operator shape or arrays");
+    }
+    return finish(name, execute(*config, *arrays, workers));
+  });
+}
+
+template <typename Config, typename Arrays, typename Device>
+int32_t operator_run(const char* name, void* handle, const Config* config,
+                     const Arrays* arrays, Device execute) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!config || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing operator shape or arrays");
+      }
+      return finish(name, execute(current.engine(), current.capacity(), *config, *arrays));
+    });
+  });
 }
 
 int32_t prepare(const aigpu_flash_shape* shape, Request& request) {
@@ -710,6 +749,26 @@ extern "C" int32_t aigpu_lm_run(void* handle, const aigpu_lm_shape* shape,
       return finish("LM head", lm_api::run(current.engine(), current.capacity(), *shape, *arrays));
     });
   });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_FFN
+
+namespace ffn_api = aigpu::dnn::ffn::native;
+
+extern "C" int32_t aigpu_ffn_requirements(const aigpu_ffn_shape* shape, aigpu_ffn_sizes* sizes) {
+  return operator_sizes("feed-forward shape", shape, sizes, ffn_api::requirements);
+}
+
+extern "C" int32_t aigpu_ffn_host(const aigpu_ffn_shape* shape, const aigpu_ffn_arrays* arrays,
+                                  uint32_t workers) {
+  return operator_host("host feed-forward", shape, arrays, workers, ffn_api::host);
+}
+
+extern "C" int32_t aigpu_ffn_run(void* handle, const aigpu_ffn_shape* shape,
+                                 const aigpu_ffn_arrays* arrays) {
+  return operator_run("feed-forward", handle, shape, arrays, ffn_api::run);
 }
 
 #endif

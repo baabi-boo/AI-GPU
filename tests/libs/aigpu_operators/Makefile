@@ -23,6 +23,12 @@ QKV := $(DNN)/qkv
 QKV_TEST := $(TEST_ROOT)/aigpu_qkv
 LM := $(DNN)/lm
 LM_TEST := $(TEST_ROOT)/aigpu_lm
+BATCH := $(DNN)/batch
+DNN_BATCH := ffn
+BATCH_LIBS := $(addprefix $(DNN)/,$(DNN_BATCH))
+BATCH_HOST := $(addsuffix -host,$(DNN_BATCH))
+BATCH_C := $(addsuffix -c,$(DNN_BATCH))
+BATCH_PLANS := $(addsuffix -plan,$(DNN_BATCH))
 ATTENTION := $(FLASH)/attention
 ATTN_TEST := $(TEST_ROOT)/aigpu_attention
 DELAYED := $(QUANT)/delayed
@@ -39,7 +45,7 @@ VX_SRCS := $(FLASH)/forward_device.cpp $(FLASH)/backward_device.cpp \
            $(DNN)/rows_device.cpp $(DNN)/classification_device.cpp $(BLAS)/linear_device.cpp \
            $(OBJECTIVES)/objective_device.cpp $(OPTIM)/optimizer_device.cpp $(DELAYED)/delayed_device.cpp \
            $(PACKED)/packed_device.cpp $(EMBED)/embedding_device.cpp $(QKV)/qkv_device.cpp \
-           $(LM)/lm_device.cpp
+           $(LM)/lm_device.cpp $(foreach op,$(DNN_BATCH),$(DNN)/$(op)/$(op)_device.cpp)
 VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.hpp) \
            $(FLASH)/attention/broadcast.hpp \
            $(wildcard $(MOE)/*.hpp) $(addprefix $(EXPERTS)/,contract.hpp expand.hpp down.hpp \
@@ -53,11 +59,15 @@ VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.h
              projection.hpp operations.hpp) \
            $(addprefix $(LM)/,native.h shape.hpp distribution.hpp derivative.hpp layout.hpp \
              storage.hpp forward.hpp backward.hpp) $(OBJECTIVES)/native.h \
+           $(BATCH)/layout.hpp $(BATCH)/frame.hpp \
+           $(foreach dir,$(BATCH_LIBS),$(filter-out $(dir)/runner.hpp $(dir)/launch.hpp,$(wildcard $(dir)/*.hpp))) \
+           $(addsuffix /native.h,$(BATCH_LIBS)) \
            $(FLASH)/native.h $(FLASH)/attention/native.h $(PACKED)/reduction.hpp
 HDRS := $(VX_HDRS) $(TEST_ROOT)/tensor_fixture.hpp $(TEST_ROOT)/check.hpp $(TEST_ROOT)/vx_fixture.hpp \
         $(wildcard $(BLAS)/*.hpp $(EXPERTS)/*.hpp $(OPERATORS)/*.hpp $(MOE)/training/*.hpp) \
         $(wildcard $(OBJECTIVES)/*.hpp $(BLAS)/ports/*.hpp $(ATTENTION)/*.hpp $(OPTIM)/*.hpp) \
-        $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp $(EMBED)/*.hpp $(QKV)/*.hpp $(LM)/*.hpp)
+        $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp $(EMBED)/*.hpp $(QKV)/*.hpp $(LM)/*.hpp) \
+        $(wildcard $(BATCH)/*.hpp) $(foreach dir,$(BATCH_LIBS),$(wildcard $(dir)/*.hpp))
 VX_CFLAGS += -std=c++17 -I$(LIB_ROOT)
 CXXFLAGS += -I$(LIB_ROOT) -I$(TEST_ROOT)
 KERNEL_LIB := vortex2
@@ -67,26 +77,27 @@ include ../../regression/common.mk
 NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTION)/launch.cpp \
                $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp $(EMBED)/launch.cpp \
-               $(QKV)/launch.cpp $(LM)/launch.cpp
+               $(QKV)/launch.cpp $(LM)/launch.cpp $(addsuffix /launch.cpp,$(BATCH_LIBS))
 NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
                   $(MOE)/training/native.h $(OPERATORS)/native.h $(OBJECTIVES)/native.h \
                   $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h $(PACKED)/native.h \
-                  $(EMBED)/native.h $(QKV)/native.h $(LM)/native.h
+                  $(EMBED)/native.h $(QKV)/native.h $(LM)/native.h $(addsuffix /native.h,$(BATCH_LIBS))
 NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE -DAIGPU_FLASH_ENABLE_OPERATORS \
                 -DAIGPU_FLASH_ENABLE_CE -DAIGPU_FLASH_ENABLE_ATTENTION -DAIGPU_FLASH_ENABLE_OPTIM \
                 -DAIGPU_FLASH_ENABLE_DELAYED -DAIGPU_FLASH_ENABLE_PACKED -DAIGPU_FLASH_ENABLE_EMBEDDING \
-                -DAIGPU_FLASH_ENABLE_QKV -DAIGPU_FLASH_ENABLE_LM
+                -DAIGPU_FLASH_ENABLE_QKV -DAIGPU_FLASH_ENABLE_LM -DAIGPU_FLASH_ENABLE_FFN
 
 .PHONY: operators-host objectives-host attention-host optimizer-host delayed-host packed-host
-.PHONY: embedding-host qkv-host lm-host native python-simx clean-operators
+.PHONY: embedding-host qkv-host lm-host $(BATCH_HOST) native python-simx clean-operators
 all: $(NATIVE)
 
 # A newly listed translation unit can be older than an existing image.
 # Rebuild both entry tables when configure refreshes the source lists.
 vx_start.o $(NATIVE): Makefile
 
-operators-host: native-c objectives-host attention-host optimizer-host delayed-host packed-host embedding-host qkv-host lm-host
+operators-host: native-c objectives-host attention-host optimizer-host delayed-host packed-host embedding-host \
+                qkv-host lm-host $(BATCH_HOST)
 	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./native-c
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(SRC_DIR)/test_native.py ./$(NATIVE)
 
@@ -198,11 +209,25 @@ lm-host: lm-c lm-plan
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./lm-plan
 	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(LM_TEST)/test_native.py ./$(NATIVE)
 
+$(BATCH_C): %-c: $(TEST_ROOT)/aigpu_%/test_native.c $(NATIVE) $(NATIVE_HEADERS)
+	$(CC) -std=c17 -Wall -Wextra -Werror -pedantic -I$(LIB_ROOT) $< ./$(NATIVE) \
+	  -Wl,-rpath-link=$(RT_LIB_DIR) -lm -o $@
+
+$(BATCH_PLANS): %-plan: $(TEST_ROOT)/aigpu_%/test_plan.cpp $(COMMON) $(DNN)/%/launch.cpp \
+                       $(HDRS) $(NATIVE_HEADERS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
+	$(CXX) $(CXXFLAGS) $< $(COMMON) $(DNN)/$*/launch.cpp $(LDFLAGS) -o $@
+
+$(BATCH_HOST): %-host: %-c %-plan
+	LD_LIBRARY_PATH=.:$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./$*-c
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) ./$*-plan
+	LD_LIBRARY_PATH=$(RT_LIB_DIR):$(LD_LIBRARY_PATH) python3 -B $(TEST_ROOT)/aigpu_$*/test_native.py ./$(NATIVE)
+
 clean-host: clean-operators
 
 clean-operators:
 	rm -f native-c objective-c objective-math attention-c attention-plan optimizer-c optimizer-math \
-	  delayed-c delayed-math packed-c packed-plan embedding-c embedding-plan qkv-c qkv-plan lm-c lm-plan $(NATIVE)
+	  delayed-c delayed-math packed-c packed-plan embedding-c embedding-plan qkv-c qkv-plan lm-c lm-plan \
+	  $(BATCH_C) $(BATCH_PLANS) $(NATIVE)
 
 native: $(NATIVE) kernel.vxbin
 
@@ -232,3 +257,7 @@ python-simx: native runtime-simx
 	  python3 -B $(QKV_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
 	LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
 	  python3 -B $(LM_TEST)/test_native.py ./$(NATIVE) kernel.vxbin
+	@set -e; for op in $(DNN_BATCH); do \
+	  LD_LIBRARY_PATH=$(VORTEX_RT_LIB):$(LD_LIBRARY_PATH) VORTEX_DRIVER=simx \
+	    python3 -B $(TEST_ROOT)/aigpu_$$op/test_native.py ./$(NATIVE) kernel.vxbin; \
+	done
