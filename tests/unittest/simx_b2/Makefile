@@ -236,7 +236,41 @@ obj/latch/VLatch__ALL.a: NAME := VLatch
 obj/latch/VLatch__ALL.a: TOP := VX_noc_flit_latch
 obj/latch/VLatch__ALL.a: $(NOC_ROUTER)_flit_latch.sv
 
-B2_ARCHIVES := $(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES) $(CROSS_ARCHIVES)
+NOC_CONTROL := $(RTL)/noc/qos_coll/VX_noc
+MONITOR_ARCHIVES := obj/watch/VWatch__ALL.a obj/metric/VMetric__ALL.a obj/age/VAge__ALL.a \
+                    obj/advisor/VAdvisor__ALL.a obj/congestion/VCongestion__ALL.a \
+                    obj/shaper/VShaper__ALL.a obj/capture/VCapture__ALL.a
+$(MONITOR_ARCHIVES): EXTRA_VFLAGS := $(NOC_VFLAGS)
+$(MONITOR_ARCHIVES): $(NOC_PACKAGES) $(NOC_HEADERS)
+obj/watch/VWatch__ALL.a: NAME := VWatch
+obj/watch/VWatch__ALL.a: TOP := VX_noc_deadlock_wdt
+obj/watch/VWatch__ALL.a: $(NOC_FABRIC)_deadlock_wdt.sv
+obj/metric/VMetric__ALL.a: NAME := VMetric
+obj/metric/VMetric__ALL.a: TOP := VX_noc_perf_mon
+obj/metric/VMetric__ALL.a: $(NOC_FABRIC)_perf_mon.sv
+obj/age/VAge__ALL.a: NAME := VAge
+obj/age/VAge__ALL.a: TOP := VX_noc_age_matrix
+obj/age/VAge__ALL.a: PARAMS := -GNUM_REQS=25
+obj/age/VAge__ALL.a: $(NOC_CONTROL)_age_matrix.sv
+obj/advisor/VAdvisor__ALL.a: NAME := VAdvisor
+obj/advisor/VAdvisor__ALL.a: TOP := VX_noc_adaptive_advisor
+obj/advisor/VAdvisor__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2 -GVC_DEPTH=8
+obj/advisor/VAdvisor__ALL.a: $(NOC_CONTROL)_adaptive_advisor.sv
+obj/congestion/VCongestion__ALL.a: NAME := VCongestion
+obj/congestion/VCongestion__ALL.a: TOP := VX_noc_congestion_ctrl
+obj/congestion/VCongestion__ALL.a: PARAMS := -GNUM_NODES=4
+obj/congestion/VCongestion__ALL.a: $(NOC_CONTROL)_congestion_ctrl.sv
+obj/shaper/VShaper__ALL.a: NAME := VShaper
+obj/shaper/VShaper__ALL.a: TOP := VX_noc_token_bucket
+obj/shaper/VShaper__ALL.a: PARAMS := -GNUM_NODES=4
+obj/shaper/VShaper__ALL.a: $(NOC_CONTROL)_token_bucket.sv
+obj/capture/VCapture__ALL.a: NAME := VCapture
+obj/capture/VCapture__ALL.a: TOP := VX_noc_trace_capture
+obj/capture/VCapture__ALL.a: PARAMS := -GMESH_X=2 -GMESH_Y=2
+obj/capture/VCapture__ALL.a: $(NOC_CONTROL)_trace_capture.sv
+
+B2_ARCHIVES := $(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES) \
+               $(CROSS_ARCHIVES) $(MONITOR_ARCHIVES)
 $(B2_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --assert -DASSERTIONS $(EXTRA_VFLAGS) --top-module $(TOP) --prefix $(NAME) \
@@ -359,9 +393,39 @@ run-router: obj/router_native obj/router_rtl obj/router_replay
 	./obj/router_rtl
 	python3 $(TEST)/router/replay.py ./obj/router_replay
 
+MONITOR_MODEL := obj/common/monitor/sample.o obj/monitor/watch.o obj/monitor/age.o \
+                 obj/monitor/advisor.o obj/monitor/congestion.o obj/monitor/shaper.o \
+                 obj/monitor/capture.o obj/common/router/counters.o obj/common/router/routing.o \
+                 obj/common/noc/flit.o obj/common/noc/protection.o
+MONITOR_CHECK := obj/tests/monitor/watch.o obj/tests/monitor/decision.o obj/tests/monitor/pressure.o \
+                 obj/tests/monitor/capture.o
+MONITOR_INCLUDES := $(foreach d,watch metric age advisor congestion shaper capture,-isystem obj/$(d))
+
+obj/watch/verilated.o obj/watch/verilated_threads.o: obj/watch/VWatch__ALL.a
+	$(MAKE) -C $(@D) -f VWatch.mk OBJCACHE= $(@F)
+
+$(MONITOR_CHECK): obj/tests/monitor/%.o: $(TEST)/monitor/%.cpp $(MONITOR_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(MONITOR_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/monitor_rtl: $(MONITOR_CHECK) $(MONITOR_MODEL) $(MONITOR_ARCHIVES) \
+                 obj/watch/verilated.o obj/watch/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/monitor_native: obj/tests/monitor/native.o $(MONITOR_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+.PHONY: run-monitor
+all: obj/monitor_native obj/monitor_rtl
+run: run-monitor
+run-monitor: obj/monitor_native obj/monitor_rtl
+	./obj/monitor_native
+	./obj/monitor_rtl
+
 clean:
 	rm -rf obj
 
 -include $(wildcard obj/common/*.d obj/common/noc/*.d obj/tests/*/*.d obj/*/check.d)
 -include $(wildcard obj/hbm/*.d obj/guard/*.d obj/axi/*.d obj/noc/*.d)
 -include $(wildcard obj/common/router/*.d obj/router/*.d)
+-include $(wildcard obj/common/monitor/*.d obj/monitor/*.d)
