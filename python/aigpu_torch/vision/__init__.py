@@ -7,10 +7,14 @@ from .layer import ConvNd, FrozenConv, fold_batch_norm
 from .patches import Patches
 from .pool_layer import PoolNd
 from .pooling import Extrema, Pooling
+from .pyramid import Bands, FeaturePyramid, Pyramid
+from .resize import Resize, ResizeNd, Scale
 from .tiles import TileCost, TilePlan, Tiles
+from .unpool import MaxUnpoolNd, Unpool
 from .window import Window
 
 __all__ = [
-    "ConvNd", "Convolution", "Extrema", "FrozenConv", "PatchCodec", "PatchCodes", "Patches",
-    "PoolNd", "Pooling", "TileCost", "TilePlan", "Tiles", "Window", "fold_batch_norm", "taper",
+    "Bands", "ConvNd", "Convolution", "Extrema", "FeaturePyramid", "FrozenConv", "MaxUnpoolNd",
+    "PatchCodec", "PatchCodes", "Patches", "PoolNd", "Pooling", "Pyramid", "Resize", "ResizeNd",
+    "Scale", "TileCost", "TilePlan", "Tiles", "Unpool", "Window", "fold_batch_norm", "taper",
 ]
