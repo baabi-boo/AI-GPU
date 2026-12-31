@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Shared argument handling for static pruning, measured tuning and evidence replay."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
+from ..ir import InvalidIR
+from ..reference import Limits
+from ..tile import Traversal
+from .build import Environment
+from .cache import Cache
+from .compare import Tolerance
+from .experiment import Budget, Design, select, sweep
+from .runtime import Session
+from .tune import tune, verify_measurement
+
+
+def _traversal(code: str) -> Traversal:
+    order, sep, size = code.partition("/")
+    if not sep:
+        return Traversal(order)
+    if order != "grouped" or not size.isascii() or not size.isdecimal():
+        raise InvalidIR("use row, column, snake or grouped/N in --traversals")
+    return Traversal(order, int(size))
+
+
+def _design(args) -> Design:
+    options = args.make_options(args)
+    selections = (
+        ("widths", "block"), ("widths", "tile"), ("grids", "max_blocks"),
+        ("ring_sizes", "slots"), ("traversals", "tile_order"),
+    )
+    for axis, option in selections:
+        if getattr(args, axis) is not None and getattr(args, option) is not None:
+            raise InvalidIR(f"--{axis.replace('_', '-')} conflicts with --{option.replace('_', '-')}")
+    orders = None if args.traversals is None else tuple(map(_traversal, args.traversals))
+    variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes, orders=orders)
+    budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
+    accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
+    reference = Limits(max_elements=args.reference_elements, max_work=args.reference_work,
+                       max_attention_scores=args.reference_attention_scores)
+    return Design(_load_graph(args), variants, budget, accuracy, reference)
+
+
+def _run(args):
+    design = _design(args)
+    if args.command == "prune":
+        _print(select(design).describe())
+        return
+    inputs = _read_arguments(design.graph, args)
+    if args.command == "measure":
+        env = Environment.open(args.build, args.runtime)
+        cache = Cache(args.cache, env)
+        with Session(env, build_timeout_s=args.timeout) as session:
+            report = tune(design, inputs, cache, session, args.output,
+                          require_cached=args.require_cached, timeout_s=args.timeout)
+    else:
+        report = verify_measurement(design, inputs, args.measurement,
+                                    expected_sha256=args.sha256, timeout_s=args.timeout)
+    _print(report.summary())
+
+
+def _axes(parser):
+    axes = parser.add_argument_group("launch sweep")
+    axes.add_argument("--widths", type=int, nargs="+", action=_Once, help="CTA widths")
+    axes.add_argument("--grids", type=int, nargs="+", action=_Once, help="maximum CTA counts")
+    axes.add_argument("--ring-sizes", type=int, nargs="+", action=_Once, help="panel slot counts")
+    axes.add_argument("--traversals", nargs="+", action=_Once, help="row, column, snake or grouped/N")
+    axes.add_argument("--compile-count", type=int, default=Budget().compile_count,
+                      help="maximum selected native variants, including cache hits")
+    axes.add_argument("--repetitions", type=int, default=Budget().repetitions)
+    axes.add_argument("--total-work", type=int, default=Budget().work,
+                      help="aggregate estimated device work for all selected invocations")
+    axes.add_argument("--total-arena-bytes", type=int, default=Budget().arena_bytes,
+                      help="aggregate input and returned arena byte budget")
+
+
+def _comparison(parser):
+    policy = parser.add_argument_group("reference contract")
+    policy.add_argument("--rtol", type=float, default=0)
+    policy.add_argument("--atol", type=float, default=0)
+    policy.add_argument("--equal-nan", action="store_true")
+    policy.add_argument("--reference-elements", type=int, default=Limits().max_elements)
+    policy.add_argument("--reference-work", type=int, default=Limits().max_work)
+    policy.add_argument("--reference-attention-scores", type=int, default=Limits().max_attention_scores)
+
+
+def add_commands(command, source_options, options, build, output):
+    for name, help_text in (
+        ("prune", "select a bounded cooperative tuning experiment without executing any program"),
+        ("measure", "build, run, verify and rank selected matrix variants on SimX"),
+        ("verify-measurement", "repeat the comparisons and rank validated SimX evidence"),
+    ):
+        parser = command(name, _run, help_text)
+        source_options(parser)
+        parser.set_defaults(shared=True, make_options=options)
+        _axes(parser)
+        _comparison(parser)
+        if name == "prune":
+            continue
+        _input_options(parser, bundle=False)
+        if name == "measure":
+            build(parser)
+            output(parser)
+            parser.add_argument("--cache", type=Path, required=True, action=_Once,
+                                help="private native module cache")
+            parser.add_argument("--require-cached", action="store_true")
+        else:
+            parser.add_argument("--measurement", type=Path, required=True, action=_Once)
+            parser.add_argument("--sha256", action=_Once, help="require this measurement digest")
+            parser.add_argument("--timeout", type=int, default=30, help="per-module verifier budget")

@@ -492,3 +492,180 @@ and BF16 words using a local C++17 compiler.
 cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_rv64_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Cooperative matrix products
+
+The optional `--shared` lowering replaces every surviving matrix product
+with cooperative Vortex CTA loops. Other operators keep their scalar
+kernels. Compilation fails if there is no live product or if a product
+has no admissible schedule. Integer multiplication uses widened INT8 or
+UINT8 operands, an INT32-bounded dot product and checked bias addition.
+Floating multiplication widens FP16 and BF16 to FP32 and accumulates
+separate products in increasing K order. Output activation applies
+after bias. The selected instructions are scalar arithmetic, shared
+loads and stores, barriers and SIMT control. This path does not require
+a tensor-core instruction or a DMA engine.
+
+The [tile package](../../compiler/aigpu_cc/tile/) recovers affine operand
+and result maps from the planned graph. It carries transpose flags,
+column layouts and broadcast batch dimensions through blocking and
+checks the result ownership mapping. A typed region program clears a
+distributed register tile, stages the operands, publishes both panels,
+accumulates outer products, retires the local reads and applies the
+epilogue. Its verifier checks SSA use order, types, panel provenance,
+result flow and barrier tokens. The textual assembly is for inspection.
+Native compilation always starts from the checked graph.
+
+### Block shape, storage and ordering
+
+An explicit `--tile WYxWXxRYxRXxK` assigns a rectangle of WY by WX
+eight-lane warps and RY by RX accumulators per thread. It implies a
+block width of `8 * WY * WX`. Each output tile covers `WY * RY` rows
+and `8 * WX * RX` columns, with one reduction panel up to K elements
+deep. There are at most eight warps and 16 accumulators per thread.
+Without `--tile`, the planner searches shapes for the requested block
+width. It checks the work, logical item, local-memory and residency
+budgets before detailed layout scoring. Its dimensionless ranking
+uses predicted warp requests, bank passes, arithmetic and
+synchronization costs. `--shortlist` bounds the number of candidates
+selected for detailed layout analysis, default 12.
+
+The default placement stages both panels in aligned 32-bit scalars
+inside 16 KiB of CTA-local memory. The search considers transpose,
+word interleaving and XOR bank permutations. The model uses eight
+8-byte banks. Simultaneous scalar reads of the same word can share
+service. Separate writes each need a grant. `--layout-policy linear`
+uses unswizzled row order. `--layout-policy conflict_free` rejects
+any placement with modeled replays. `--shared-limit` caps workspace
+per block and `--min-resident` sets a lower bound on block capacity
+predicted from warps and local bytes. This bound omits register and
+scheduler effects.
+
+Each logical CTA owns a complete output tile. `--tile-order` chooses
+row, column, snake or grouped traversal. Use `--group-rows` with
+grouped traversal to advance across columns after a short row group.
+If the logical grid exceeds the block budget, each launched block
+continues at a stride of the physical grid size. The last M and N
+tiles predicate global transfers and stores. Masked fills initialize
+the whole local panel. K tails stop at the last real reduction term.
+
+With `--slots 1`, each pair of copies is followed by a publication
+barrier, then computation and a retirement barrier. With `--slots 2`,
+the first publication is a prologue and the loop copies the next pair
+into a distinct slot before consuming the current pair. A common
+barrier both publishes the new pair and releases the previous slot.
+The schedule verifier checks ownership through periodic steady state
+and the tail. The copies are ordinary instructions with explicit
+fences. Two slots alone do not establish asynchronous execution or a
+speedup.
+
+### Inspection and replay
+
+Use the same projection inputs and configured builds as the scalar
+example. All `tiles` commands imply cooperative lowering. Use
+`--node NAME` when more than one product survives scheduling. The
+region listing includes every surviving product.
+
+```sh
+python3 -m aigpu_cc.rv64 tiles ir projection.json --weights weights --bind w=proj.weight \
+  --tile 2x1x2x1x3 --slots 2
+python3 -m aigpu_cc.rv64 tiles search projection.json --weights weights --bind w=proj.weight > trials.json
+python3 -m aigpu_cc.rv64 tiles window projection.json --weights weights --bind w=proj.weight \
+  --ordinal 0 --tile 2x1x2x1x3 --step 1
+python3 -m aigpu_cc.rv64 tiles route projection.json --weights weights --bind w=proj.weight \
+  --point 2,3 --tile 2x1x2x1x3 --slots 2
+python3 -m aigpu_cc.rv64 tiles requests projection.json --weights weights --bind w=proj.weight \
+  --count 1 > requests.jsonl
+python3 -m aigpu_cc.rv64 tiles locality projection.json --weights weights --bind w=proj.weight > locality.json
+python3 -m aigpu_cc.rv64 tiles orders projection.json --weights weights --bind w=proj.weight > orders.json
+python3 -m aigpu_cc.rv64 tiles replay projection.json --weights weights --bind w=proj.weight \
+  --checkpoint example --tile 2x1x2x1x3 --slots 2
+python3 -m aigpu_cc.rv64 compile projection.json --weights weights --bind w=proj.weight \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" --shared --tile 2x1x2x1x3 --slots 2 -o tiled-module
+python3 -m aigpu_cc.rv64 inspect tiled-module --format tile-ir
+python3 -m aigpu_cc.rv64 run tiled-module --build "$APP_BUILD" --runtime "$SIM_BUILD" \
+  --checkpoint example -o tiled-run
+python3 -m aigpu_cc.rv64 verify tiled-module --checkpoint example --run tiled-run
+```
+
+`route` traces one output coordinate through its writer, register slots,
+cooperative copies and local addresses. Its global byte offsets are
+relative to each tensor. Use `--k-start` and `--k-count` for a bounded
+segment of a long dot product. Each completion item represents one
+thread of one logical tile. `tiles item --index I` lists every valid
+store for that item. A cooperative arithmetic failure record includes
+these possible stores for the first reported fault. The device does
+not identify a particular accumulator within that fragment.
+
+`requests` streams semantic memory operations in JSON Lines format.
+Global addresses in these requests are offsets into the planned arena.
+They include masking and local zero fills. `locality` estimates cache
+transactions and bank arbitration in logical tile order. The cache is
+initially empty, set-associative and LRU. Modify the example with
+`--sets`, `--ways`, `--line-bytes` and `--write-allocate`. Use
+`--first`, `--count`, `--global-only` or `--request-limit` to bound an
+inspection. `orders` ranks complete traversal alternatives under the
+same analytic cache model. These traces precede native instruction
+selection. They do not model register spills, prefetching, actual warp
+issue order or concurrent requests from different CTAs.
+
+`tiles replay` explicitly runs the required operand slice on the CPU,
+then interprets physical local storage, per-thread registers, fences
+and output ownership for the selected product. It checks the traffic
+totals against compilation estimates and compares the result with
+TensorIR. The CPU replay is bounded separately from the device and
+reference budgets. It is never invoked by a device launch.
+
+## Measured schedule selection
+
+The [experiment API](../../compiler/aigpu_cc/rv64/experiment.py)
+compares up to 64 choices of CTA width, grid cap and tiling policy
+against a single graph. It keeps optimization, memory planning,
+launch mode and numerical acceptance fixed. The pruning stage rejects
+infeasible schedules, suppresses duplicate code and launch descriptors,
+then admits candidates under the compile count, aggregate work and
+aggregate arena limits. A limit of four selected variants is the
+default, including cache hits. Use `--widths`, `--grids`,
+`--ring-sizes` and `--traversals` to vary launch parameters. An axis
+replaces its individual option. For grouped traversal use
+`--traversals row column snake grouped/2`.
+
+```sh
+python3 -m aigpu_cc.rv64 prune projection.json --weights weights --bind w=proj.weight \
+  --widths 8 16 --compile-count 2 --repetitions 2 > selection.json
+python3 -m aigpu_cc.rv64 measure projection.json --weights weights --bind w=proj.weight \
+  --widths 8 16 --compile-count 2 --repetitions 2 --checkpoint example \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" --cache tuning-cache -o measurements
+python3 -m aigpu_cc.rv64 verify-measurement projection.json --weights weights --bind w=proj.weight \
+  --widths 8 16 --compile-count 2 --repetitions 2 --checkpoint example --measurement measurements
+```
+
+`prune` executes no device code. `measure` builds or reads the selected
+native modules, launches them on the requested SimX build and checks
+every sample independently against the original graph. All repetitions
+of one variant must return identical bytes. The command ranks variants
+by median maximum final per-core MCYCLE, then worst such MCYCLE,
+median summed MINSTRET and finally input order. These are whole-graph
+simulator counters. They do not establish throughput on physical
+hardware. The selected module is an ordinary RV64 module.
+
+Each measured variant has its own module and one complete transcript
+per repetition. A failed build, launch, comparison or reproducibility
+check aborts the experiment without publishing `measurement.json`.
+The aggregate arena limit covers initial and returned arena payloads.
+Allow additional disk space for binaries, cached modules, outputs,
+manifests and logs. The measurement directory can contain inputs and
+weights. `verify-measurement` rebuilds the design, validates each
+record, recomputes the numerical comparisons and repeats the ranking.
+Supply `--sha256` to pin the measurement manifest.
+
+The optional device suites exercise masked and transposed operands,
+all input formats, both pipeline depths, serial and grouped submissions,
+checked bias overflow, recovery and replay of a two-variant experiment.
+Run them from the configured application root.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_tile_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/compiler/test_tune_simx.py" --runtime "$SIM_BUILD"
+```

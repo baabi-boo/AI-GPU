@@ -23,6 +23,8 @@ from .profile import Profile
 from .result import read_run, verify_run
 from .runtime import DeviceError, Session
 from .source import emit_source
+from .tile_cli import add_diagnostics, add_policy, assembly, policy_options
+from .tune_cli import add_commands as add_tuning
 
 
 def _summary(module: Module) -> dict:
@@ -37,6 +39,8 @@ def _summary(module: Module) -> dict:
         "profile": PROFILE,
         "mode": plan.options.mode.value,
         "stages": len(plan.stages),
+        "cooperative_products": sum(s.tile is not None for s in plan.stages),
+        "maximum_local_bytes": max(s.local_bytes for s in plan.stages),
         "batches": len(plan.batches),
         "arena_bytes": plan.scheduled.plan.nbytes,
         "entry_instructions": sum(s.instructions for s in module.inventories),
@@ -58,6 +62,7 @@ def _options(args) -> Options:
              if getattr(args, k) is not None}
     if args.order:
         extra["schedules"] = (args.order,)
+    extra.update(policy_options(args))
     storage = StoragePolicy(
         max_bytes=args.max_bytes if args.max_bytes is not None else MAX_ARENA,
         alias_views=not args.no_views,
@@ -105,6 +110,8 @@ def _inspect(args):
         _print(module.describe())
     elif args.format == "plan":
         _print(module.plan.describe())
+    elif args.format == "tile-ir":
+        print(assembly(module.plan))
     else:
         _print([entry.describe() for entry in module.inventories])
 
@@ -187,6 +194,7 @@ def _source(parser):
     parser.add_argument("--no-constant-folding", action="store_true")
     parser.add_argument("--no-epilogue-fusion", action="store_true")
     parser.add_argument("--preserve-inputs", action="store_true")
+    add_policy(parser)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -198,8 +206,11 @@ def parser() -> argparse.ArgumentParser:
         parser.set_defaults(func=function)
         return parser
 
-    plan = command("plan", _plan, "show scalar launch plan for JSON TensorIR")
+    plan = command("plan", _plan, "show the launch plan for JSON TensorIR")
     _source(plan)
+    tile = command("tiles", None, "inspect cooperative tile programs before native code generation")
+    add_diagnostics(tile, _source, _options)
+    add_tuning(command, _source, _options, _build, _output)
     emit = command("emit", _emit, "emit a Vortex C++ translation unit")
     _source(emit)
     _output(emit)
@@ -211,7 +222,7 @@ def parser() -> argparse.ArgumentParser:
     build.add_argument("--require-cached", action="store_true", help="accept only a cached module")
     inspect = command("inspect", _inspect, "validate and display a module")
     _module(inspect)
-    inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory"),
+    inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory", "tile-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)

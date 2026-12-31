@@ -12,6 +12,7 @@ from .layers import layer
 from .movement import movement
 from .plan import Plan
 from .reductions import reduction
+from .tiled import emit as emit_tile
 
 
 MAX_SOURCE = 8 << 20
@@ -40,8 +41,11 @@ def emit_source(plan: Plan) -> bytes:
     unit = bytearray(b'#include "device.hpp"\nusing namespace aigpu;\n')
     for stage in plan.stages:
         kernel = Kernel(plan, stage)
-        with kernel.entry():
-            _body(kernel)
+        if stage.tile is not None:
+            emit_tile(kernel)
+        else:
+            with kernel.entry():
+                _body(kernel)
         unit += b"\n" + kernel.source().encode("ascii")
         if len(unit) > MAX_SOURCE:
             raise InvalidIR(f"kernel source budget exceeded at {stage.operation.name}")

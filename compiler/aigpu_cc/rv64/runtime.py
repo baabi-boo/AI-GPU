@@ -88,6 +88,10 @@ def _diagnose(job: Path, destination: Path | None, module: Module, runner: _Runn
             "reason": failure.reason,
             "progress": progress.describe() if progress else None,
         }
+        if progress and progress.first_fault:
+            item = progress.first_fault.cooperative_item(module.plan)
+            if item is not None:
+                details["first_fault_item"] = item.describe()
         for name, payload in files.items():
             publish_new(destination / name, payload)
         publish_new(destination / "failure.json", encode_json(details))

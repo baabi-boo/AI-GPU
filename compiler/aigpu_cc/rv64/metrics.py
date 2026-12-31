@@ -8,6 +8,7 @@ from enum import IntEnum
 from struct import Struct
 
 from ..ir import InvalidIR
+from ..tile.routes import ThreadItem
 from .elf import Image
 from .plan import CORES, ISSUE_WIDTH, LANES, LOCAL_BYTES, MAGIC, VERSION, WARPS, Plan
 
@@ -42,6 +43,28 @@ class DeviceFault:
 
     def describe(self) -> dict:
         return {**asdict(self), "code": self.code.name}
+
+    def cooperative_item(self, plan: Plan) -> ThreadItem | None:
+        """Identify possible stores, without attributing the fault to one register."""
+        if not 1 <= self.stage <= len(plan.stages):
+            raise InvalidIR("device fault stage outside the current module")
+        stage = plan.stages[self.stage - 1]
+        if stage.operation.name != self.name:
+            raise InvalidIR("device fault names a different stage")
+        if stage.tile is None:
+            return None
+        item = ThreadItem.decode(stage.tile, self.item)
+        if item.grid_thread != self.thread:
+            raise InvalidIR("cooperative fault attributed to the wrong grid thread")
+        if not item.destinations:
+            raise InvalidIR("fully masked cooperative thread reported a fault")
+        # TensorIR bounds every integer reduction before tiling. Only
+        # adding the optional i32 bias can overflow the declared result.
+        product = stage.tile.product
+        if (self.code != Fault.INTEGER_OVERFLOW or not product.accumulator.integral
+                or product.bias is None):
+            raise InvalidIR("unexpected fault for the cooperative product signature")
+        return item
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,9 +110,12 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
                 raise InvalidIR(f"{stage.symbol}: unknown device fault {number}") from exc
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
+            fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
+            if stage.tile is not None:
+                fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:
-                first_fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
+                first_fault = fault
     return Progress(plan.completions, active, items, failures, first_fault)
 
 

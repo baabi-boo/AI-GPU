@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Command-line policy construction and diagnostics for checked CTA matrix programs."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict
+import re
+import sys
+
+from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
+from ..ir import InvalidIR
+from ..ir.codec import encode_json
+from ..reference import evaluate, evaluate_node
+from ..tile import Order, Policy, Shape, TilePolicy, Traversal
+from ..tile.interpreter import ReplayLimits, replay
+from ..tile.locality import CacheModel, analyze, compare_orders
+from ..tile.routes import ThreadItem, TileRoutes, explain
+from ..tile.trace import Addresses, Range, requests
+from .compare import Tolerance, compare_tensor
+from .plan import Plan, Stage, lower
+
+
+def add_policy(parser):
+    group = parser.add_argument_group("cooperative matrix products")
+    group.add_argument("--shared", action="store_true", help="lower live products to cooperative CTA loops")
+    group.add_argument("--tile", action=_Once, metavar="WYxWXxRYxRXxK",
+                       help="warp rows, warp columns, register rows, register columns, reduction depth")
+    group.add_argument("--tile-order", choices=[o.value for o in Order], action=_Once)
+    group.add_argument("--group-rows", type=int, action=_Once, help="rows per group for grouped traversal")
+    group.add_argument("--layout-policy", choices=[p.value for p in Policy], action=_Once)
+    group.add_argument("--slots", type=int, choices=(1, 2), action=_Once, help="panel ring slots")
+    group.add_argument("--shared-limit", type=int, action=_Once, help="maximum CTA-local bytes")
+    group.add_argument("--min-resident", type=int, action=_Once, help="minimum CTA resource bound per core")
+    group.add_argument("--shortlist", type=int, action=_Once, help="maximum layouts to cost in detail")
+
+
+def policy_options(args) -> dict:
+    options = {
+        key: getattr(args, key) for key in ("slots", "shared_limit", "min_resident", "shortlist")
+        if getattr(args, key) is not None
+    }
+    if args.tile_order is not None or args.group_rows is not None:
+        rows = 1 if args.group_rows is None else args.group_rows
+        if args.group_rows is not None and args.tile_order != "grouped":
+            raise InvalidIR("--group-rows requires --tile-order grouped")
+        options["traversal"] = Traversal(args.tile_order, rows)
+    if args.layout_policy is not None:
+        options["layout"] = Policy(args.layout_policy)
+    launch = {}
+    if args.tile is not None:
+        if not re.fullmatch("[0-9]{1,3}(x[0-9]{1,3}){4}", args.tile):
+            raise InvalidIR("expected --tile WYxWXxRYxRXxK")
+        shape = Shape(*(int(i) for i in args.tile.split("x")))
+        options["shape"] = shape
+        if args.block is None:
+            launch["block"] = shape.threads
+        if args.shortlist is not None:
+            raise InvalidIR("an explicit --tile disables search, omit --shortlist")
+    if args.shared:
+        launch["tiling"] = TilePolicy(**options)
+    elif options:
+        raise InvalidIR("cooperative matrix options require --shared")
+    return launch
+
+
+def _select(plan: Plan, node: str | None) -> Stage:
+    products = [stage for stage in plan.stages if stage.tile is not None]
+    if node is None:
+        if len(products) == 1:
+            return products[0]
+        names = ", ".join(s.operation.name for s in products)
+        raise InvalidIR(f"choose a scheduled --node from {names}")
+    for stage in products:
+        if stage.operation.name == node:
+            return stage
+    raise InvalidIR(f"{node!r} is not a scheduled matrix kernel")
+
+
+def assembly(plan: Plan) -> str:
+    text = [stage.tile.assembly() for stage in plan.stages if stage.tile is not None]
+    if not text:
+        raise InvalidIR("module contains no cooperative matrix kernels")
+    return "\n\n".join(text)
+
+
+def _bases(plan: Plan, stage: Stage) -> Addresses:
+    slots = plan.scheduled.plan.storage
+    names = (*stage.operation.inputs, stage.operation.name)
+    return Addresses.bind(stage.tile, {name: slots[name].offset for name in names})
+
+
+def _cache(args) -> CacheModel:
+    return CacheModel(sets=args.sets, ways=args.ways, line_bytes=args.line_bytes,
+                      write_allocate=args.write_allocate)
+
+
+def _route(stage: Stage, args):
+    variables = stage.tile.product.domain.variables[:-1]
+    fields = args.point.split(",")
+    if len(fields) != len(variables) or any(not t.isascii() or not t.isdecimal() for t in fields):
+        raise InvalidIR("expected comma-separated output coordinates for " + ", ".join(variables))
+    point = dict(zip(variables, map(int, fields)))
+    route = explain(stage.tile, point, start=args.k_start, count=args.k_count)
+    _print({"node": stage.operation.name, "point": point, **route.describe()})
+
+
+def _orders(plan: Plan, stage: Stage, args):
+    choices = [Traversal(order) for order in (Order.ROW, Order.COLUMN, Order.SNAKE)]
+    for size in args.groups if args.groups is not None else (2, 4, 8):
+        choices.append(Traversal(Order.GROUPED, size))
+    reports = compare_orders(stage.tile, tuple(choices), model=_cache(args),
+                             bases=_bases(plan, stage), max_requests=args.request_limit)
+    _print({
+        "node": stage.operation.name,
+        "ranked_by": ["estimated_read_misses", "line_requests"],
+        "candidates": [r.describe() for r in reports],
+    })
+
+
+def _traffic(plan: Plan, stage: Stage, args):
+    scope = Range(first=args.first, count=args.count, limit=args.request_limit)
+    addresses = _bases(plan, stage)
+    if args.analysis == "locality":
+        report = analyze(stage.tile, bases=addresses, scope=scope, model=_cache(args),
+                         local=not args.global_only)
+        _print({"node": stage.operation.name, **report.describe()})
+    else:
+        stream = requests(stage.tile, bases=addresses, scope=scope, local=not args.global_only)
+        for request in stream:
+            sys.stdout.buffer.write(encode_json(request.describe()).rstrip(b"\n") + b"\n")
+
+
+def _replay(plan: Plan, stage: Stage, args):
+    """Execute the scheduled operand slice and tile program explicitly on the host."""
+    values = _read_arguments(plan.source, args)
+    sources = tuple(dict.fromkeys(stage.operation.inputs))
+    program = plan.graph.slice(sources)
+    operands = evaluate(program, {v.name: values[v.name] for v in program.inputs})
+    limits = ReplayLimits(max_work=args.replay_work, max_steps=args.replay_steps,
+                          max_outputs=args.replay_outputs)
+    actual = replay(stage.tile, operands, limits=limits)
+    reference = evaluate_node(stage.operation, tuple(operands[n] for n in stage.operation.inputs))
+    comparison = compare_tensor(stage.operation.name, reference, actual.values,
+                                Tolerance(args.rtol, args.atol, args.equal_nan))
+    result = comparison.describe()
+    result["replay_sha256"] = result.pop("device_sha256")
+    _print({"execution": "cpu-tile-replay", "traffic": asdict(actual.stats), "comparison": result})
+    if not comparison.passed:
+        raise ArithmeticError("TileIR CPU replay differs from TensorIR")
+
+
+def _run(args):
+    plan = lower(_load_graph(args), args.make_options(args))
+    if args.analysis == "ir":
+        print(assembly(plan))
+        return
+    stage = _select(plan, args.node)
+    if args.analysis == "search":
+        _print(stage.tile.selection.describe(detailed=True))
+    elif args.analysis == "window":
+        _print(TileRoutes(stage.tile, args.ordinal).describe(args.step))
+    elif args.analysis == "route":
+        _route(stage, args)
+    elif args.analysis == "item":
+        _print(ThreadItem.decode(stage.tile, args.index).describe())
+    elif args.analysis == "orders":
+        _orders(plan, stage, args)
+    elif args.analysis in ("requests", "locality"):
+        _traffic(plan, stage, args)
+    elif args.analysis == "replay":
+        _replay(plan, stage, args)
+    else:
+        raise InvalidIR("unknown tile diagnostic")
+
+
+def _memory_options(parser):
+    parser.add_argument("--sets", type=int, default=CacheModel().sets)
+    parser.add_argument("--ways", type=int, default=CacheModel().ways)
+    parser.add_argument("--line-bytes", type=int, default=CacheModel().line_bytes)
+    parser.add_argument("--write-allocate", action="store_true")
+
+
+def add_diagnostics(parser, source_options, options):
+    commands = parser.add_subparsers(dest="analysis", required=True)
+
+    def add(name, description):
+        cmd = commands.add_parser(name, help=description, allow_abbrev=False)
+        source_options(cmd)
+        cmd.set_defaults(shared=True, func=_run, make_options=options)
+        if name != "ir":
+            cmd.add_argument("--node", action=_Once, help="scheduled matrix operation name")
+        return cmd
+
+    add("ir", "print checked tile regions for every live matrix product")
+    add("search", "show all considered fragments, estimates and rejection reasons")
+    window = add("window", "display the clipped iteration domain and byte intervals")
+    window.add_argument("--ordinal", type=int, required=True, action=_Once)
+    window.add_argument("--step", type=int, default=0)
+    route = add("route", "trace an output coordinate to its author and both operand writers")
+    route.add_argument("--point", required=True, action=_Once, metavar="BATCH,...,M,N")
+    route.add_argument("--k-start", type=int, default=0)
+    route.add_argument("--k-count", type=int, action=_Once)
+    item = add("item", "list the stores owned by one logical completion item")
+    item.add_argument("--index", type=int, required=True, action=_Once)
+    for mode, description in (
+        ("requests", "stream logical warp requests in JSON Lines format"),
+        ("locality", "estimate global line reuse and local bank conflicts"),
+        ("orders", "rank traversals with an initially empty analytic cache"),
+    ):
+        cmd = add(mode, description)
+        cmd.add_argument("--request-limit", type=int, default=Range().limit)
+        if mode != "requests":
+            _memory_options(cmd)
+        if mode == "orders":
+            cmd.add_argument("--groups", type=int, nargs="+", action=_Once,
+                             help="group sizes compared with row, column and snake")
+        else:
+            cmd.add_argument("--global-only", action="store_true")
+            cmd.add_argument("--first", type=int, default=0)
+            cmd.add_argument("--count", type=int, action=_Once)
+    host = add("replay", "execute a scheduled matrix product on the CPU and compare with TensorIR")
+    _input_options(host, bundle=False)
+    host.add_argument("--replay-work", type=int, default=ReplayLimits().max_work)
+    host.add_argument("--replay-steps", type=int, default=ReplayLimits().max_steps)
+    host.add_argument("--replay-outputs", type=int, default=ReplayLimits().max_outputs)
+    host.add_argument("--rtol", type=float, default=0.0)
+    host.add_argument("--atol", type=float, default=0.0)
+    host.add_argument("--equal-nan", action="store_true")

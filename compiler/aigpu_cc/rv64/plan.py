@@ -14,6 +14,10 @@ from ..ir.codec import encode_json
 from ..ir.types import integer
 from ..passes import CapacityError, Optimization, Optimized, Scheduled, StoragePolicy, optimize, schedule
 from ..reference import element_work
+from ..tile.contraction import Contraction
+from ..tile.ir import Program as TileProgram, lower as lower_tiles
+from ..tile.pipeline import schedule as schedule_pipeline
+from ..tile.planner import TilePolicy
 
 
 TARGET = "simx-rv64"
@@ -49,6 +53,7 @@ class Options:
     max_blocks: int = 32
     max_work: int = 100_000_000
     schedules: tuple[str, ...] = ("source", "depth_first", "greedy")
+    tiling: TilePolicy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -64,6 +69,11 @@ class Options:
             raise InvalidIR("CTA width must be a whole number of warps")
         integer(self.max_blocks, "grid limit", 1, MAX_GRID)
         integer(self.max_work, "scalar work budget", 1, MAX_WORK)
+        if self.tiling is not None:
+            if type(self.tiling) is not TilePolicy:
+                raise InvalidIR("expected a checked cooperative tile policy")
+            if self.tiling.shape is not None and self.tiling.shape.threads != self.block:
+                raise InvalidIR("cooperative tile shape does not match CTA width")
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -77,13 +87,23 @@ class Options:
                 raise InvalidIR(f"invalid {kind.__name__} record")
             return data
 
+        if type(record) is dict:
+            record = {"tiling": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
         data["schedules"] = tuple(data["schedules"])
         for key, kind in (("optimization", Optimization), ("storage", StoragePolicy)):
             data[key] = kind(**checked(kind, data[key]))
+        if data["tiling"] is not None:
+            data["tiling"] = TilePolicy.parse(data["tiling"])
         return cls(**data)
+
+    def describe(self) -> dict:
+        record = asdict(self)
+        if self.tiling is None:
+            del record["tiling"]
+        return record
 
 
 def _tasks(node: Node, inputs: tuple[TensorType, ...]) -> tuple[int, int]:
@@ -124,6 +144,7 @@ class Stage:
     work: int
     first_completion: int
     local_bytes: int = 0
+    tile: TileProgram | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -137,6 +158,17 @@ class Stage:
         integer(self.work, "kernel element work", 1, MAX_WORK)
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
+        if self.tile is not None:
+            if type(self.tile) is not TileProgram or self.tile.product.operation != self.operation:
+                raise InvalidIR("tiled kernel differs from the scheduled operation")
+            candidate = self.tile.candidate
+            geometry = candidate.geometry
+            if (self.items != candidate.grid.thread_items or self.block != self.tile.shape.threads
+                    or self.grid != geometry.grid_size or self.work != geometry.estimated_work
+                    or self.local_bytes != candidate.shared.bytes):
+                raise InvalidIR("cooperative tile differs from the launch descriptor")
+        elif self.local_bytes:
+            raise InvalidIR("scalar stage requested local memory")
 
     @property
     def symbol(self) -> str:
@@ -154,7 +186,7 @@ class Stage:
         return struct.pack("<5I", self.ordinal, self.grid, self.block, self.items, self.local_bytes)
 
     def describe(self) -> dict:
-        return {
+        record = {
             "symbol": self.symbol,
             "ordinal": self.ordinal,
             "node": self.operation.name,
@@ -166,6 +198,10 @@ class Stage:
             "estimated_work": self.work,
             "completion_offset": self.first_completion,
         }
+        if self.tile is not None:
+            record["tile_ir"] = self.tile.describe()
+            record["pipeline"] = schedule_pipeline(self.tile).describe()
+        return record
 
 
 def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
@@ -182,17 +218,29 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if len(node.inputs) > MAX_OPERANDS:
             raise CapacityError(f"{node.name}: exceeds the {MAX_OPERANDS}-operand kernel limit")
         args = tuple(graph.types[source] for source in node.inputs)
-        items, cost = _tasks(node, args)
-        grid = min(options.max_blocks, (items + options.block - 1) // options.block)
+        tile = None
+        local = 0
+        if options.tiling is not None and node.kind == "matmul":
+            product = Contraction(node, args)
+            tile = lower_tiles(product, options.block, options.tiling,
+                               max_blocks=options.max_blocks, max_work=options.max_work - work)
+            geometry = tile.candidate.geometry
+            items, cost = tile.candidate.grid.thread_items, geometry.estimated_work
+            grid, local = geometry.grid_size, geometry.local_bytes
+        else:
+            items, cost = _tasks(node, args)
+            grid = min(options.max_blocks, (items + options.block - 1) // options.block)
         work += cost
         if work > options.max_work:
             raise CapacityError(f"{node.name}: estimated scalar work {work} exceeds budget")
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
-        stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost, cursor))
+        stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost, cursor, local, tile))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
+    if options.tiling and not any(stage.tile for stage in stages):
+        raise InvalidIR("cooperative tiling requires a live matrix product")
     return tuple(stages)
 
 
@@ -231,9 +279,9 @@ class Plan:
         return {
             "target": TARGET,
             "profile": PROFILE,
-            "backend": "scalar",
+            "backend": "shared-matmul" if self.options.tiling else "scalar",
             "version": VERSION,
-            "options": asdict(self.options),
+            "options": self.options.describe(),
             "source_sha256": fingerprint(self.source),
             "scheduled_sha256": fingerprint(self.graph),
             "launch_sha256": hashlib.sha256(self.descriptor()).hexdigest(),
