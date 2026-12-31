@@ -151,6 +151,7 @@ def add_sampling(parser):
     sampling.add_argument("--stop", action="append", help="decoded stop string, repeatable")
     sampling.add_argument("--guided-choice", action="append", help="allowed completion string, repeatable")
     sampling.add_argument("--guided-regex", help="full-match pattern constraining the generated text")
+    sampling.add_argument("--json-schema", type=Path, help="local JSON schema for structured output")
     sampling.add_argument("--stream", action="store_true", help="flush each generated JSON record")
 
 

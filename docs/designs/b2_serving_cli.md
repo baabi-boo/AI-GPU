@@ -132,6 +132,8 @@ record excluding its line ending.
 For a constrained continuation use the
 [guided regex option](b2_serving_guided.md#guided-regular-expressions)
 in text or chat generation.
+For [structured JSON](b2_serving_json.md) pass `--json-schema` with a
+local schema file.
 
 The optional [adapter manifest](b2_serving_manifest.md) applies to
 `plan`, `generate`, `batch` and `serve`. Use `--variant` in `generate`

@@ -103,6 +103,20 @@ class CliTests(unittest.TestCase):
         self.invoke("generate", *args, "--guided-choice", "ID:22", code=2)
         self.invoke("generate", "--ids", "1,4", "--guided-regex", "", code=2)
 
+    def test_generate_json_schema(self):
+        schema = self.dir / "schema.json"
+        schema.write_text(json.dumps({"type": "object", "properties": {"ready": {"type": "boolean"}},
+                                      "required": ["ready"]}))
+        args = ["--json-schema", schema, "--byte-offset", 3, "--max-tokens", 16, "--prompt", "Ready?"]
+        output, = self.invoke("generate", *args)
+        value = json.loads(output["choices"][0]["text"])
+        self.assertEqual(list(value), ["ready"])
+        self.assertIs(type(value["ready"]), bool)
+        self.invoke("generate", *args, "--guided-regex", "x", code=2)
+        self.invoke("generate", "--ids", "1", "--json-schema", schema, code=2)
+        schema.write_text("invalid schema")
+        self.invoke("generate", *args, code=2)
+
     def test_raw_generate(self):
         options = ["--ids", "1,5,8", "--max-tokens", 10, "--logprobs", 2, "--audit"]
         raw, = self.invoke("generate", *options)

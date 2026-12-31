@@ -12,6 +12,7 @@ from ..tokenizer import Tokenizer, text
 from .automaton import CompileLimits
 from .guide import _constraints, compile_guide
 from .pattern import pattern
+from .schema import compile_source, schema_source
 from .vocabulary import Vocabulary
 
 
@@ -98,6 +99,10 @@ class GuideCache:
     def regex(self, source, options):
         source = text(source, "guided_regex", maximum=8192, empty=True)
         return self._compile("regex", source, options, lambda: pattern(source))
+
+    def json(self, value, options):
+        source = schema_source(value)
+        return self._compile("json", source, options, lambda: compile_source(source))
 
     def clear(self):
         """Discard retained graphs and the vocabulary, preserving live requests."""

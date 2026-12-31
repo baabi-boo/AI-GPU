@@ -158,10 +158,26 @@ class Completion:
 _STANDARD = {"model", "temperature", "top_p", "seed", "n", "max_tokens", "logit_bias",
              "stream", "stream_options", "presence_penalty", "frequency_penalty", "stop",
              "user", "logprobs"}
-_EXTENSION = {"top_k", "min_p", "min_tokens", "repetition_penalty", "no_repeat_ngram_size",
+_EXTENSION = {"top_k", "min_p", "min_tokens", "repetition_penalty", "no_repeat_ngram_size", "guided_json",
               "stop_token_ids", "allowed_token_ids", "guided_choice", "guided_regex", "priority", "timeout"}
 _CHAT = _STANDARD | _EXTENSION | {"messages", "max_completion_tokens", "top_logprobs", "response_format"}
 _TEXT = _STANDARD | _EXTENSION | {"prompt", "echo"}
+
+
+def _response_schema(raw):
+    if "response_format" not in raw or raw["response_format"] == {"type": "text"}:
+        return None
+    response = _object(raw["response_format"], {"type", "json_schema"}, "response_format")
+    check(response.get("type") == "json_schema", "unsupported response format")
+    descriptor = response.get("json_schema")
+    spec = _object(descriptor, {"name", "description", "schema", "strict"}, "json_schema")
+    name = spec.get("name")
+    check(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name), "invalid JSON schema name")
+    if "description" in spec:
+        text(spec["description"], "schema description", maximum=8192, empty=True)
+    check(descriptor.get("strict", True) is True, "only strict JSON schema output is supported")
+    check(isinstance(spec.get("schema"), dict), "missing JSON schema")
+    return spec["schema"]
 
 
 class Endpoint:
@@ -270,8 +286,12 @@ class Endpoint:
         )
 
     def _grammar(self, raw, sampling, stops):
+        constraints = {"guided_choice", "guided_regex", "guided_json"} & raw.keys()
+        check(len(constraints) <= 1, "choose just one output constraint")
+        if "guided_json" in raw:
+            check(not stops and not raw.get("echo"), "JSON guidance excludes stop strings and prompt echo")
+            return self.guides.json(raw["guided_json"], sampling)
         if "guided_regex" in raw:
-            check("guided_choice" not in raw, "choose just one output constraint")
             check(not stops, "guided_regex cannot be combined with stop strings")
             return self.guides.regex(raw["guided_regex"], sampling)
         if "guided_choice" not in raw:
@@ -300,8 +320,10 @@ class Endpoint:
         adapter = self.require_model(raw.get("model"))
         if "user" in raw:
             text(raw["user"], "user", maximum=256)
-        if "response_format" in raw:
-            check(raw["response_format"] == {"type": "text"}, "unsupported response format")
+        schema = _response_schema(raw)
+        if schema is not None:
+            check("guided_json" not in raw, "specify just one JSON schema")
+            raw["guided_json"] = schema
         stream, include = _streaming(raw)
         scores, alternatives = _logprobs(raw, chat)
         check("max_tokens" not in raw or "max_completion_tokens" not in raw,

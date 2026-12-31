@@ -105,6 +105,9 @@ For a regular language use [guided regular expressions](b2_serving_guided.md#gui
 with a byte-level tokenizer. Token transitions reserve space to complete
 the match even when a character spans multiple tokens.
 
+For [structured JSON](b2_serving_json.md) supply `guided_json` in either
+route, or the chat `response_format` with a supported JSON schema.
+
 ## Responses and cancellation
 
 A streaming response uses server-sent events with UTF-8 JSON in
@@ -140,6 +143,6 @@ python3 -W error "$SRC/tests/python/aigpu_serve/openai_reference.py"
 The second command uses optional `openai==2.9.0` and its HTTP client
 against the local listener only. It writes a two-layer checkpoint in a
 temporary directory, compares four unconstrained greedy completions
-between modes and exercises byte-level guided chat, including ten
+between modes and exercises typed JSON and guided chat, including ten
 concurrent asynchronous streams. It makes no hosted model calls.
 This check establishes the tested client interactions only.

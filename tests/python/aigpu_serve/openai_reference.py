@@ -5,9 +5,11 @@ import asyncio
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal
 
 import httpx
 from openai import AsyncOpenAI, OpenAI
+from pydantic import BaseModel, Field
 
 from aigpu_serve import Decoder, Limits, ModelOptions
 from aigpu_serve.chat import ChatTemplate
@@ -17,6 +19,12 @@ from aigpu_serve.http_server import HttpOptions, LocalServer
 from aigpu_serve.protocol import Endpoint
 from aigpu_serve.tokenizer import ByteTokenizer
 from model_fixture import base, export
+
+
+class Response(BaseModel):
+    answer: Literal["ok", "later"]
+    priority: int = Field(ge=1, le=5)
+    ready: bool
 
 
 async def concurrent(url, name, key):
@@ -77,6 +85,13 @@ def check(url, name, key):
         if b"".join(bytes(x.bytes) for x in choice.logprobs.content) != expected.encode():
             raise AssertionError("wrong Unicode byte alignment")
         print("matched chat bytes and finish", choice.finish_reason)
+        parsed = client.chat.completions.parse(
+            model=name, messages=prompt, max_completion_tokens=64,
+            temperature=0, response_format=Response)
+        item = parsed.choices[0].message
+        if not isinstance(item.parsed, Response) or item.parsed != Response.model_validate_json(item.content):
+            raise AssertionError("typed response and JSON disagree")
+        print("validated typed JSON", item.content)
     asyncio.run(concurrent(url, name, key))
 
 
