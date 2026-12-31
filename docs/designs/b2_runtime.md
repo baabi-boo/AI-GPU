@@ -65,8 +65,10 @@ multiple readers can run concurrently. This extra ordering protects memory
 only. To propagate a producer failure to a consumer, use a common stream,
 an explicit wait, or a dependency in `Stream::submit`. For example, a
 download on another stream without an explicit wait can see the previous
-committed bytes after a failed upload. Conflicting arguments in one command
-are rejected. Describe an in-place operation with one `Mode::read_write` use.
+committed bytes after a failed upload. `Command::host` rejects conflicting
+arguments in one command. Describe an in-place callback with one
+`Mode::read_write` use. Some built-in operations explicitly snapshot
+overlapping inputs, as described below.
 
 Ready commands of equal priority dispatch in admission order. Each 32
 subsequent dispatches raises the effective priority of a waiting command by
@@ -798,3 +800,170 @@ make -j1 -C tests/runtime_b2/codec SANITIZE=address,undefined check
 make -j1 -C tests/runtime_b2/codec SANITIZE=thread check
 make -j1 -C tests/runtime_b2/codec check-port
 ```
+
+## Topology-aware host collectives
+
+[The collective library](../../sw/ccl/include/aigpu/ccl/host.hpp) builds
+immutable communication schedules and executes them over host buffers.
+The standalone archive needs a C++17 compiler and the repository's scalar
+format definitions. The optional [runtime adapter](../../sw/runtime_b2/include/aigpu/collective.hpp)
+binds a schedule to B2 streams and graphs. These paths perform arithmetic
+on the host. The link profiles describe a topology supplied by the caller.
+The cost model does not measure hardware, transfer data over that fabric,
+or represent a SimX memory timing result.
+
+Run the numerical, topology, schedule, participant, tensor and stream
+tests in a configured build directory.
+
+```sh
+make -j1 -C tests/ccl check
+make -j1 -C tests/ccl check SANITIZE=address,undefined
+make -j1 -C tests/ccl check SANITIZE=thread
+```
+
+The standalone release archive is
+`sw/ccl/obj/release/libaigpu_ccl.a`. For the stream adapter, link
+`sw/runtime_b2/ccl/obj/release/libaigpu_b2_ccl.a`, the collective archive
+and `sw/runtime_b2/obj/release/libaigpu_b2.a` in that order, with
+`-pthread`. Add the `sw/ccl/include` and `sw/runtime_b2/include` source
+directories to the include path.
+
+### Tensor-parallel example
+
+The following three ranks hold hidden-axis shards for two tokens. The
+shards have widths 2, 1 and 2. The returned arrays each contain the two
+reassembled rows.
+
+```cpp
+#include <aigpu/ccl/tensor.hpp>
+#include <vector>
+
+std::vector<float> join_shards() {
+  using namespace aigpu::ccl;
+  auto topology = Topology::grouped({2, 1}, {Fabric::d2d, 20, 100000},
+                                    {Fabric::pcie, 500, 16000});
+  auto operation = TensorRequest::all_gather(Type::bf16, {2, 5}, 1, {2, 1, 2});
+  auto plan = TensorPlan::compile(topology, operation);
+  std::vector<Bytes> data{
+    encode(Type::bf16, {1, 2, 6, 7}),
+    encode(Type::bf16, {3, 8}),
+    encode(Type::bf16, {4, 5, 9, 10})
+  };
+  auto results = execute(plan, data);
+  return decode(Type::bf16, results.front().bytes);
+}
+```
+
+A [TensorPlan](../../sw/ccl/include/aigpu/ccl/tensor.hpp) uses C-order
+tensors of rank one through eight. Axis lengths describe gather inputs
+or scatter outputs in rank order. Their sum must equal the extent of
+the full tensor. Omitting lengths selects equal partitions. For
+`all_to_all_v`, set the exchange axis to zero in the shape and supply a
+source-major matrix of lengths. Input rows at each source are ordered by
+destination and output rows at each destination by source. For instance,
+a two-rank exchange of hidden vectors of width H with lengths
+`{2, 3, 1, 0}` uses shape `{0, H}` and axis 0. Input heights are 5 and 1.
+Output heights are 3 and 3. Empty shards retain their dimensions.
+An entirely unused rank operand, such as the input of a non-root
+broadcast participant, has empty shape.
+
+The mapping decomposes each rank tensor into contiguous runs of the
+rank-major packed array. A single segment may cross multiple runs. Host
+execution reads and writes those runs directly from rank workspaces.
+`TensorLayout::pack` and `unpack` also expose explicit conversions.
+Use the lower-level `Plan` with `Request` for flat buffers. Counts there
+are in elements, and layout offsets and lengths are in bytes.
+
+### Planning and traffic accounting
+
+`Topology::create` accepts one through 128 distinct host, device, die and
+partition tuples. The graph is directed and must be strongly connected.
+Multiple ports can connect the same endpoints. A nonzero contention ID
+groups links sharing a serialization budget. Profiles specify latency
+in nanoseconds and payload bandwidth in bytes per microsecond.
+`Topology::subset` uses an induced graph in the requested rank order.
+
+The planner computes shortest paths for a representative packet and
+chooses a deterministic cycle with bounded reversals. An explicit
+algorithm selects one construction. Automatic selection compares all
+four schedules that fit the supplied bounds.
+
+- The ring splits an all-reduce into reduce-scatter and all-gather.
+  The owner of each segment rotates in cycle order. Rooted transfers
+  stop when their directed path reaches its destination.
+- Double tree alternates two binary heaps on opposite rank orders.
+  Each stripe reorients its tree for its owner. A reduction flows from
+  leaves to root before any required fanout.
+- Hierarchical scheduling connects the ranks of each device to a
+  representative, rotating that choice by stripe. A tree connects the
+  representatives across devices.
+- Pairwise scheduling uses direct rank transfers staggered by distance
+  on the chosen cycle.
+
+Round estimates take the maximum of the longest individual
+store-and-forward path and the busiest link or shared group. The score
+sums those round estimates. It excludes computation, software overhead
+and any additional queueing. The tie breakers are routed bytes, total
+workspace, transfers and rounds. `Plan::candidates()` retains the
+individual estimates or rejection reasons. `Plan::links()` counts every
+modeled hop. `Statistics::payload_bytes` counts actual endpoint payloads
+including explicit relays in the schedule.
+
+Packets and workspaces have caller-configurable limits. The hard bounds
+are 262,144 segments, 2,097,152 transfers and 8,388,608 modeled hops.
+Staging limits cover the per-rank packet arena and output array. They
+exclude planner metadata, external transport queues, user buffers and
+the optional runtime adapter's argument snapshots. The compiler checks
+input/output coverage and propagates symbolic contributors along every
+path to catch missing inputs, duplicate reductions and premature reads.
+
+### Numerical and publication contract
+
+The scalar formats are FP32, FP16, BF16, E4M3FN, E5M2 and signed INT8.
+Storage is little endian. Copy operations preserve every bit pattern.
+Reductions reject nonfinite inputs. Sum and mean use a compensated pair
+of binary64 values per element. Product uses a normalized significand
+and exponent pair. Minimum and maximum retain the negative and positive
+zero respectively on a signed-zero tie. All arithmetic packets use 16
+bytes per element. The reduction order follows the chosen schedule.
+Different trees can produce different rounding errors. Mean divides by
+the communicator size before final narrowing. Conversion rounds ties
+to even. Results exceeding the finite destination range saturate and
+increment the saturation count per output element, or fail the whole
+operation with `Overflow::reject`.
+
+For `execute`, supply every rank together. Buffers must have exactly the
+declared lengths and remain valid for the call. Separate outputs must
+be disjoint. Inputs may overlap each other or any output. All reduction
+results are checked before publishing any output bytes. A failure leaves
+the user destinations unchanged.
+
+`Participant::begin` snapshots just one rank for transport integrations.
+Process only the event returned by `next()`, using `send` on the source
+and `receive` on the destination. Consume or copy the returned bytes before
+the next operation on that participant. Invalid event order or extent
+leaves the cursor unchanged. A corrupt accumulator aborts the rank.
+`finish` consumes a completed result once. The caller is responsible for
+agreement on the exact plan, matching events and all-rank publication or
+abort. The packet checks do not authenticate peers.
+
+### B2 commands
+
+`b2::collective` accepts a plan and one pair of buffers per rank. Use
+default buffers for zero bytes. `collective_views` accepts tensor plans
+and optional affine B2 views. It packs strided inputs and scatters to
+strided outputs while preserving padding. A missing view denotes zero
+bytes. These commands snapshot inputs, support in-place execution, and
+require disjoint writable storage including padding. Non-contiguous
+views each need an additional temporary of their logical size.
+An optional 32-byte record stores transfer count, payload bytes, combined
+elements and saturated elements as four little-endian unsigned 64-bit
+values. Publication of the record and all rank outputs shares the same
+host-command transaction. Use `CollectiveStats::read` on its download.
+
+Normal queue and graph ordering applies. A collective occupies one host
+worker. An independent compute stream may run concurrently on a second
+worker. Submit an explicit dependency to require another stream's
+success. The runtime test holds independent work active through a
+completed collective, replays and updates graph-bound reductions and
+checks that failed arithmetic leaves all prior destinations intact.
