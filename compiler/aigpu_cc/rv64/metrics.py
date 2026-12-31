@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Decode and check SimX counters, command processor events and device completions."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from enum import IntEnum
+from struct import Struct
+
+from ..ir import InvalidIR
+from .elf import Image
+from .plan import CORES, ISSUE_WIDTH, LANES, LOCAL_BYTES, MAGIC, VERSION, WARPS, Plan
+
+
+_HEADER = Struct("<8I3Q")
+_PC = Struct("<Q")
+_BATCH = Struct("<II4Q")
+_COUNTERS = Struct("<QQ")
+_COMPLETION = Struct("<4I")
+# RV64IMAFD, L2, LMEM, TCU, DXA and MUFU. See the public vx_device_query ABI.
+_REQUIRED = sum(1 << i for i in (0, 3, 5, 8, 12, 34, 36, 41, 42, 44))
+_GRAPHICS = sum(1 << i for i in (38, 39, 40, 43))
+
+
+class Fault(IntEnum):
+    NONE = 0
+    INTEGER_OVERFLOW = 1
+    DIVISION_BY_ZERO = 2
+    INDEX_BOUNDS = 3
+    INVALID_SCALE = 4
+    NONFINITE_CAST = 5
+    UNORDERED = 6
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceFault:
+    stage: int
+    name: str
+    item: int
+    thread: int
+    code: Fault
+
+    def describe(self) -> dict:
+        return {**asdict(self), "code": self.code.name}
+
+
+@dataclass(frozen=True, slots=True)
+class Progress:
+    threads: int
+    active: int
+    items: int
+    failures: int
+    first_fault: DeviceFault | None
+
+    def describe(self) -> dict:
+        record = asdict(self)
+        if self.first_fault:
+            record["first_fault"] = self.first_fault.describe()
+        return record
+
+
+def completion_bytes(plan: Plan) -> int:
+    return _COMPLETION.size * plan.completions
+
+
+def decode_progress(plan: Plan, raw: bytes) -> Progress:
+    if type(raw) is not bytes or len(raw) != completion_bytes(plan):
+        raise InvalidIR("unexpected completion buffer length")
+    records = _COMPLETION.iter_unpack(raw)
+    active = items = failures = 0
+    first_fault = None
+    for stage in plan.stages:
+        for thread in range(stage.threads):
+            ordinal, number, position, work = next(records)
+            if ordinal != stage.ordinal or work != stage.thread_work(thread):
+                raise InvalidIR(f"incomplete {stage.symbol} at logical thread {thread}")
+            if work:
+                active += 1
+                items += work
+            if number == Fault.NONE:
+                if position:
+                    raise InvalidIR(f"{stage.symbol}: success contains an error location")
+                continue
+            try:
+                code = Fault(number)
+            except ValueError as exc:
+                raise InvalidIR(f"{stage.symbol}: unknown device fault {number}") from exc
+            if position >= stage.items or position % stage.threads != thread:
+                raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
+            failures += 1
+            if first_fault is None:
+                first_fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
+    return Progress(plan.completions, active, items, failures, first_fault)
+
+
+@dataclass(frozen=True, slots=True)
+class Capabilities:
+    cores: int
+    warps: int
+    lanes: int
+    issue_width: int
+    local_bytes: int
+    global_bytes: int
+    isa: int
+
+    def check(self, plan: Plan):
+        if (self.cores, self.warps, self.lanes, self.issue_width) != (CORES, WARPS, LANES, ISSUE_WIDTH):
+            raise InvalidIR("unexpected SimX topology")
+        if self.local_bytes != LOCAL_BYTES:
+            raise InvalidIR("unexpected local memory capacity")
+        minimum = plan.scheduled.plan.nbytes + completion_bytes(plan)
+        if self.global_bytes < minimum:
+            raise InvalidIR("insufficient global memory capacity")
+        xlen = 1 << (((self.isa >> 30) & 3) + 4)
+        if xlen != 64 or self.isa & _REQUIRED != _REQUIRED or self.isa & _GRAPHICS:
+            raise InvalidIR("unexpected RV64 ISA capabilities")
+
+
+@dataclass(frozen=True, slots=True)
+class Counters:
+    mcycle: int
+    minstret: int
+
+    def difference(self, earlier: Counters) -> Counters:
+        if self.mcycle < earlier.mcycle or self.minstret < earlier.minstret:
+            raise InvalidIR("SimX base counters decreased across a submission fence")
+        return Counters(self.mcycle - earlier.mcycle, self.minstret - earlier.minstret)
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    queued_ns: int
+    submit_ns: int
+    start_ns: int
+    end_ns: int
+
+    def __post_init__(self):
+        if not 0 < self.queued_ns <= self.submit_ns <= self.start_ns <= self.end_ns:
+            raise InvalidIR("invalid queue event timestamps")
+
+
+@dataclass(frozen=True, slots=True)
+class Batch:
+    first: int
+    count: int
+    event: Event
+    cumulative: tuple[Counters, ...]
+    delta: tuple[Counters, ...]
+
+    @property
+    def instructions(self) -> int:
+        return sum(c.minstret for c in self.delta)
+
+    @property
+    def max_cycles(self) -> int:
+        return max(c.mcycle for c in self.delta)
+
+    def describe(self) -> dict:
+        return {**asdict(self), "sum_minstret_delta": self.instructions,
+                "max_mcycle_delta": self.max_cycles}
+
+
+@dataclass(frozen=True, slots=True)
+class Metrics:
+    capabilities: Capabilities
+    pcs: tuple[int, ...]
+    batches: tuple[Batch, ...]
+
+    def describe(self) -> dict:
+        return {
+            "counter_source": "simx.base",
+            "timestamp_source": "vx_event_get_profiling",
+            "capabilities": asdict(self.capabilities),
+            "pcs": list(self.pcs),
+            "batches": [batch.describe() for batch in self.batches],
+            "sum_minstret": sum(batch.instructions for batch in self.batches),
+            "max_core_mcycle": max(c.mcycle for c in self.batches[-1].cumulative),
+        }
+
+
+def metrics_bytes(plan: Plan) -> int:
+    batches = len(plan.batches) * (_BATCH.size + CORES * _COUNTERS.size)
+    return _HEADER.size + _PC.size * len(plan.stages) + batches
+
+
+def decode_metrics(plan: Plan, image: Image, raw: bytes) -> Metrics:
+    """Read cumulative counters at successive fences, retaining raw event clock units."""
+    if type(raw) is not bytes or len(raw) != metrics_bytes(plan):
+        raise InvalidIR("unexpected SimX metrics length")
+    offset = 0
+
+    def take(record: Struct):
+        nonlocal offset
+        values = record.unpack_from(raw, offset)
+        offset += record.size
+        return values
+
+    magic, version, launches, groups, *caps = take(_HEADER)
+    if (magic, version, launches, groups) != (MAGIC, VERSION, len(plan.stages), len(plan.batches)):
+        raise InvalidIR("unexpected SimX metrics header")
+    capabilities = Capabilities(*caps)
+    capabilities.check(plan)
+    pcs = tuple(take(_PC)[0] for _ in plan.stages)
+    if pcs != image.entry_points:
+        raise InvalidIR("launch PC differs from checked module entry point")
+    previous = (Counters(0, 0),) * CORES
+    end_ns = 0
+    batches = []
+    for stages in plan.batches:
+        start, count, *timestamps = take(_BATCH)
+        if start != stages[0].ordinal or count != len(stages):
+            raise InvalidIR("submission spans unexpected stages")
+        event = Event(*timestamps)
+        if end_ns > event.queued_ns:
+            raise InvalidIR("overlapping submissions despite serial fences")
+        end_ns = event.end_ns
+        counters = tuple(Counters(*take(_COUNTERS)) for _ in range(CORES))
+        delta = tuple(now.difference(last) for now, last in zip(counters, previous))
+        batch = Batch(start, count, event, counters, delta)
+        if not batch.instructions or not batch.max_cycles:
+            raise InvalidIR("no simulator work in a submitted batch")
+        previous = counters
+        batches.append(batch)
+    return Metrics(capabilities, pcs, tuple(batches))

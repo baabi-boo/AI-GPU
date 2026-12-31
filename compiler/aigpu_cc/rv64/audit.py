@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Instruction inventory directly from kernel words, cross-checked against llvm-objdump."""
+
+from __future__ import annotations
+
+from bisect import bisect_right
+from collections import Counter
+from dataclasses import asdict, dataclass
+from io import BytesIO
+import re
+
+from ..ir import InvalidIR
+from .elf import Entry, Image
+
+
+MAX_DUMP = 64 << 20
+_INSTRUCTION = re.compile(rb"^[ \t]*([0-9a-f]{1,16}):[ \t]+([0-9a-f]{8})[ \t]+\S+")
+_CATEGORIES = {
+    0x03: "load",
+    0x07: "float_load",
+    0x0F: "fence",
+    0x13: "integer",
+    0x17: "address",
+    0x1B: "integer",
+    0x23: "store",
+    0x27: "float_store",
+    0x2F: "atomic",
+    0x33: "integer",
+    0x37: "integer",
+    0x3B: "integer",
+    0x43: "fma",
+    0x47: "fma",
+    0x4B: "fma",
+    0x4F: "fma",
+    0x53: "float",
+    0x63: "branch",
+    0x67: "indirect",
+    0x6F: "direct",
+    0x73: "system",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Inventory:
+    """Static counts in the entry body. Out-of-line calls are counted once at each call site."""
+
+    name: str
+    mix: tuple[tuple[str, int], ...]
+    stack_accesses: int
+    direct_calls: int
+    back_edges: int
+    external_jumps: int
+    longest_branch: int
+
+    @property
+    def instructions(self) -> int:
+        return sum(number for _, number in self.mix)
+
+    def describe(self) -> dict:
+        return {**asdict(self), "mix": dict(self.mix), "instructions": self.instructions}
+
+
+def category(word: int) -> str:
+    """Decode the major opcode, including multiply/divide and Vortex split/join."""
+    opcode = word & 127
+    if opcode in (0x33, 0x3B) and word >> 25 == 1:
+        return "division" if word & (1 << 14) else "multiply"
+    if opcode == 0x0B:
+        name = {2: "split", 3: "join", 4: "barrier", 5: "predicate"}
+        return name.get(word >> 12 & 7, "custom0")
+    if opcode in (0x2B, 0x5B, 0x7B):
+        return {0x2B: "custom1", 0x5B: "custom2", 0x7B: "custom3"}[opcode]
+    if opcode not in _CATEGORIES:
+        raise InvalidIR(f"unsupported instruction encoding {word:#010x}")
+    return _CATEGORIES[opcode]
+
+
+def relative_jump(word: int) -> int:
+    """Reconstruct a signed B- or J-immediate in byte units."""
+    opcode = word & 127
+    sign = -(word >> 31)
+    if opcode == 0x63:
+        return ((sign << 12) | ((word >> 7 & 1) << 11) | ((word >> 25 & 63) << 5)
+                | ((word >> 8 & 15) << 1))
+    if opcode == 0x6F:
+        return ((sign << 20) | (word & 0xFF000) | ((word >> 20 & 1) << 11)
+                | ((word >> 21 & 1023) << 1))
+    raise InvalidIR("expected a direct jump or branch")
+
+
+class _Function:
+    def __init__(self, entry: Entry):
+        self.entry = entry
+        self.next = entry.pc
+        self.stack = self.calls = self.back = self.external = self.longest = 0
+        self.mix = Counter()
+
+    def add(self, image: Image, pc: int, word: int, vxbin: bytes):
+        offset = 16 + pc - image.entry_pc
+        if self.next != pc or int.from_bytes(vxbin[offset:offset + 4], "little") != word:
+            raise InvalidIR(f"{self.entry.name} at {pc:#x}: disassembly instruction mismatch")
+        self.next += 4
+        kind = category(word)
+        self.mix[kind] += 1
+        if kind in ("load", "store", "float_load", "float_store") and (word >> 15 & 31) == 2:
+            self.stack += 1
+        if kind not in ("direct", "branch"):
+            return
+        delta = relative_jump(word)
+        target = pc + delta
+        if target % 4 or not any(seg.flags & 1 and seg.address <= target < seg.address + seg.file_bytes
+                                 for seg in image.segments):
+            raise InvalidIR(f"{self.entry.name} at {pc:#x}: jump outside executable storage")
+        self.longest = max(self.longest, abs(delta))
+        if kind == "direct" and word >> 7 & 31 in (1, 5):
+            self.calls += 1
+        elif not self.entry.pc <= target < self.entry.pc + self.entry.size:
+            self.external += 1
+        elif delta <= 0:
+            self.back += 1
+
+    def finish(self) -> Inventory:
+        if self.next != self.entry.pc + self.entry.size:
+            raise InvalidIR(f"{self.entry.name}: incomplete disassembly")
+        return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
+                         self.calls, self.back, self.external, self.longest)
+
+
+def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:
+    """Require every four-byte instruction in every launch entry exactly once."""
+    if type(dump) is not bytes or not 0 < len(dump) <= MAX_DUMP:
+        raise InvalidIR("bad disassembly size")
+    functions = {entry.pc: _Function(entry) for entry in image.entries}
+    starts = sorted(functions)
+    for line in BytesIO(dump):
+        if len(line) > 8192:
+            raise InvalidIR("overlong disassembly record")
+        match = _INSTRUCTION.match(line)
+        if not match:
+            continue
+        pc = int(match[1], 16)
+        index = bisect_right(starts, pc) - 1
+        if index < 0:
+            continue
+        fn = functions[starts[index]]
+        if pc < fn.entry.pc + fn.entry.size:
+            fn.add(image, pc, int(match[2], 16), vxbin)
+    return tuple(functions[pc].finish() for pc in image.entry_points)

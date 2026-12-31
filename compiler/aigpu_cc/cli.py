@@ -56,7 +56,7 @@ def _options(args):
                    storage=storage, optimization=optimization, schedules=schedules)
 
 
-def _compile(args):
+def _load_graph(args):
     raw = read_file(args.graph, limit=MAX_DOCUMENT)
     if args.dim:
         dimensions = {}
@@ -80,6 +80,11 @@ def _compile(args):
                 raise InvalidIR(f"duplicate binding for {name!r}")
             bindings[name] = key if separator else name
         graph = bind_weights(graph, args.weights, bindings)
+    return graph
+
+
+def _compile(args):
+    graph = _load_graph(args)
     options = _options(args)
     bundle = Bundle.build(graph, options)
     bundle.write(args.output)
@@ -158,17 +163,17 @@ def _inspect(args):
         _print(_summary(bundle))
 
 
-def _read_arguments(bundle, args):
+def _read_arguments(graph, args):
     if args.checkpoint is not None:
         from .frontend import read_checkpoint
 
-        return read_checkpoint(bundle.source, args.checkpoint, max_bytes=args.arena_limit)
-    return read_inputs(bundle.source, args.inputs, limit=args.arena_limit)
+        return read_checkpoint(graph, args.checkpoint, max_bytes=args.arena_limit)
+    return read_inputs(graph, args.inputs, limit=args.arena_limit)
 
 
 def _run(args):
     bundle = Bundle.read(args.bundle, expected_sha256=args.sha256)
-    inputs = _read_arguments(bundle, args)
+    inputs = _read_arguments(bundle.source, args)
     client = _pairs(args)
     if (bundle.program.options.target == Target.DXA) != (client is not None):
         raise InvalidIR("only DXA bundles require --client and --model")
@@ -189,7 +194,7 @@ def _run(args):
 
 def _verify(args):
     bundle = Bundle.read(args.bundle, expected_sha256=args.sha256)
-    inputs = _read_arguments(bundle, args)
+    inputs = _read_arguments(bundle.source, args)
     _print(asdict(verify_run(bundle, inputs, args.run, max_arena_bytes=args.arena_limit)))
 
 
@@ -197,7 +202,7 @@ def _export(args):
     from .frontend import write_checkpoint
 
     bundle = Bundle.read(args.bundle, expected_sha256=args.sha256)
-    inputs = _read_arguments(bundle, args)
+    inputs = _read_arguments(bundle.source, args)
     result, outputs = verify_and_load(bundle, inputs, args.run, max_arena_bytes=args.arena_limit)
     meta = {"bundle_sha256": result.bundle_sha256, "report_sha256": result.report_sha256}
     receipt = write_checkpoint(args.output, outputs, metadata=meta, max_shard_bytes=args.shard_bytes)
@@ -225,8 +230,9 @@ def _command_options(parser):
     parser.add_argument("--sha256", action=_Once, help="require this canonical bundle digest")
 
 
-def _input_options(parser):
-    _command_options(parser)
+def _input_options(parser, *, bundle=True):
+    if bundle:
+        _command_options(parser)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--inputs", type=Path, action=_Once,
                         help="directory with one NAME.bin file per graph input")
@@ -234,6 +240,15 @@ def _input_options(parser):
                         help="safetensors checkpoint with exactly the graph inputs")
     parser.add_argument("--arena-limit", type=int, default=256 << 20,
                         help="host arena and aggregate input byte limit")
+
+
+def _source_options(compile_cmd):
+    compile_cmd.add_argument("graph", type=Path)
+    compile_cmd.add_argument("--weights", type=Path, action=_Once, help="parameter checkpoint")
+    compile_cmd.add_argument("--bind", action="append", default=[], metavar="INPUT[=KEY]",
+                             help="embed this parameter as a constant, repeat per input")
+    compile_cmd.add_argument("--dim", action="append", default=[], metavar="NAME=VALUE",
+                             help="compile a shape template at this dimension, repeat per symbol")
 
 
 def _target_options(compile_cmd):
@@ -260,13 +275,8 @@ def parser():
     commands = root.add_subparsers(dest="command", required=True)
     compile_cmd = commands.add_parser("compile", allow_abbrev=False, help="compile JSON TensorIR")
     compile_cmd.set_defaults(func=_compile)
-    compile_cmd.add_argument("graph", type=Path)
+    _source_options(compile_cmd)
     compile_cmd.add_argument("--output", "-o", type=Path, required=True, action=_Once)
-    compile_cmd.add_argument("--weights", type=Path, action=_Once, help="parameter checkpoint")
-    compile_cmd.add_argument("--bind", action="append", default=[], metavar="INPUT[=KEY]",
-                             help="embed this parameter as a constant, repeat per input")
-    compile_cmd.add_argument("--dim", action="append", default=[], metavar="NAME=VALUE",
-                             help="compile a shape template at this dimension, repeat per symbol")
     _target_options(compile_cmd)
 
     audit = commands.add_parser("audit-shapes", allow_abbrev=False,

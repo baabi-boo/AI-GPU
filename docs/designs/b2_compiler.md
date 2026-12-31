@@ -348,3 +348,147 @@ archive only if all requested assignments fit. The Python
 uses checkpoint headers alone, then verifies the chosen bundle against
 the specialized source and exact compilation options. Pin a trusted
 archive digest with `--sha256` for selection or full verification.
+
+## Scalar RV64 tile backend
+
+The separate `aigpu_cc.rv64` target takes the same TensorIR graph,
+optimizes it, selects a serial arena schedule and emits a multi-entry
+Vortex C++ program. Each materialized operation has a kernel symbol.
+The device reads and writes the planned physical storage directly.
+Each grid-stride loop distributes independent elements or groups.
+Reductions walk the reduction domain inside one logical task.
+Convolution handles grouped filters and padding. Attention streams dot
+products in several passes without a score matrix. Top-k rescans the
+axis with stable index tie breaking. FP16 and BF16 values use explicit
+storage conversions, with FP32 working arithmetic. Integer computation
+uses wider intermediates and checked result narrowing.
+
+This baseline uses scalar RV64IMAFD code and Vortex SIMT control. The
+cross compiler emits the instructions and allocates registers. The
+backend has no implicit operator fallback. It rejects programs with no
+materialized operations after optimization. A successful run is SimX
+evidence for this four-core profile. It establishes neither RTL parity
+nor measured hardware performance.
+
+### Build and run
+
+Use the configured, out-of-tree application build from above. The
+application and the prebuilt SimX tree must use the same source root,
+toolchain directory, generated headers and effective B2 tile
+configuration, including `WGMMA_RS`. Use a matching host compiler in
+`PATH`. The default runtime root is the application build. To build
+both from scratch in one root, start in that root and run
+
+```sh
+APP_BUILD=$(pwd -P)
+SIM_BUILD="$APP_BUILD"
+make -j1 -C hw
+make -j1 -C sw/kernel CONFIGS=-DWGMMA_RS
+make -j1 -C sw/runtime stub simx CONFIGS=-DWGMMA_RS
+```
+
+For a separate matching prebuilt runtime, build only the headers with
+`make -j1 -C hw`, set `APP_BUILD` to the configured application build
+root, and set `SIM_BUILD` to the separate runtime build root. Application
+compilation uses private job directories and reads the prebuilt kernel
+archive and runtime libraries in place. Run the following in the
+directory containing `projection.json`, `weights` and `example`.
+
+```sh
+python3 -m aigpu_cc.rv64 plan projection.json --weights weights --bind w=proj.weight > plan.json
+python3 -m aigpu_cc.rv64 compile projection.json --weights weights --bind w=proj.weight \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" --mode serial --cache native-cache -o native-module
+python3 -m aigpu_cc.rv64 inspect native-module --format inventory
+python3 -m aigpu_cc.rv64 run native-module --build "$APP_BUILD" --runtime "$SIM_BUILD" \
+  --checkpoint example -o native-run
+python3 -m aigpu_cc.rv64 verify native-module --checkpoint example --run native-run
+python3 -m aigpu_cc.rv64 profile native-module --checkpoint example --run native-run --trace > trace.json
+python3 -m aigpu_cc.rv64 export native-module --checkpoint example --run native-run -o native-output
+```
+
+The example uses a separate fence per launch. The default grouped mode
+submits a single command list. `--block` chooses a whole number of
+eight-lane warps, from 8 to 64 threads. `--max-blocks` caps the grid
+for each stage at up to 1,024 CTAs. A module can contain at most 256
+kernels with at most 64 operands each, 256 MiB of arena storage and
+1,048,576 logical thread completion records. The default estimated
+scalar work budget is 100 million. `--max-work` adjusts this admission
+limit. The estimate does not predict simulator run time. `--timeout`
+bounds external tool execution in seconds. Define larger budgets
+explicitly for long applications.
+
+`--cache` enables a cooperative, owner-controlled native module cache.
+Its keys include the lowered graph and options, generated source, tool
+and dependency identities, configuration, runtime stamps, native source
+and validator snapshots. A writer holds an advisory directory lock
+across compilation and publication. Entries are immutable. A bad hit
+raises an error. A full cache requires another directory or a larger
+explicit budget via the Python API. By default the cache admits 256
+entries totaling up to 1 GiB in declared manifest and member sizes.
+`--require-cached` rejects cold variants. The Python `rv64.Family`
+can warm a bounded shape grid and select by exact runtime tensor types.
+A running family requires a warm cache by default.
+
+### Inspection, protocol checks and numerical evidence
+
+Compile and run only trusted programs with known builds. Content checks
+and optional digest pins provide integrity. They cannot establish
+producer identity or prove that arbitrary machine code implements a
+graph safely. Use `--sha256` to pin a module and `--run-sha256` to pin
+an archived run. The native module directory contains the source graph,
+launch descriptor, generated C++, ELF, packed image, disassembly,
+compiler records, source snapshots and a canonical `module.json`.
+Reading checks records with the current local validator, reconstructs
+the plan and emitted source, rebuilds initialized bytes from ELF
+sections, resolves all launch aliases and verifies the packed footer.
+For the Vortex2 loader, the host aligns the footer by padding its name
+blob and adjusting every name offset. The loadable bytes stay identical.
+Instruction counts refer to the static entry bodies. Called library
+functions are outside those counts.
+
+`Session` compiles a local host launcher once and runs each invocation
+in a fresh process with `VORTEX_DRIVER=simx`. The launcher resolves
+every entry PC through the dispatcher and submits using Vortex2 queues.
+Every logical thread, including inactive tail lanes, records a stage
+ordinal, error status and completed work count. The launcher checks the
+completion buffer before reading back the data arena. An arithmetic or
+index fault leaves diagnostic files and no result set. A fault can occur
+in a command list whose later kernels have already executed. Device
+writes cannot be rolled back.
+
+A complete transcript has `run.json`, named output binaries, initial
+and returned arena images, launch and completion buffers, native event
+timestamps, sampled per-core counters, and build and simulation logs.
+The run directory contains input data and can contain sensitive weights.
+The host checks that launch descriptors, entry addresses, capabilities,
+counter progression, event ordering and per-thread records agree with
+the plan and that bytes outside all writable intervals are unchanged.
+Only a final manifest marks a complete result. `profile` correlates
+these records with static code size and grid geometry. Its trace uses
+the host event clock. SimX MCYCLE and MINSTRET are simulator counters
+sampled at command fences. A grouped submission has a single set of
+counter deltas for the complete list.
+
+`verify` additionally reconstructs the input arena and evaluates the
+original graph on the CPU. Integer, boolean and movement-only paths
+require byte equality. Floating comparison defaults to byte equality.
+To allow a numerical tolerance for floating computations, specify
+`--rtol` and/or `--atol`. Finite acceptance uses the absolute error
+bound `atol + rtol * abs(reference)`. `--equal-nan` permits different NaN
+payloads at matching NaN locations. Infinities must have matching signs.
+A mismatch returns status 3, an external process or device fault returns
+status 2, and a rejected input returns status 1. Export requires the
+same independent check.
+
+The live integration is invoked explicitly from the application build.
+It exercises the full operation inventory, grouped and serial modes,
+a shape cache, all six fault codes, tampered artifacts and offline replay.
+One fixture uses relative tolerance `2e-5` and absolute tolerance
+`1e-6` for floating computations. It also reports the bit-exact count.
+The regular host suite tests pure conversion routines across all FP16
+and BF16 words using a local C++17 compiler.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_rv64_simx.py" --runtime "$SIM_BUILD"
+```

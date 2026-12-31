@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compile and supervise RV64 compute tile modules using Vortex and SimX."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+
+from ..bundle import publish_new
+from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments, _source_options
+from ..ir import InvalidIR, format_ir
+from ..ir.codec import type_record
+from ..passes import Optimization, StoragePolicy
+from ..reference import Limits
+from .artifact import Module, compile_native
+from .build import Environment
+from .cache import Cache, CacheMiss
+from .compare import Mismatch, Tolerance
+from .plan import MAX_ARENA, PROFILE, TARGET, Mode, Options, lower
+from .process import InvocationError
+from .profile import Profile
+from .result import read_run, verify_run
+from .runtime import DeviceError, Session
+from .source import emit_source
+
+
+def _summary(module: Module) -> dict:
+    plan = module.plan
+    graph = plan.source
+    return {
+        "module_sha256": module.digest(),
+        "identity_sha256": module.identity.digest(),
+        "image_sha256": module.image.vxbin_sha256,
+        "name": graph.name,
+        "target": TARGET,
+        "profile": PROFILE,
+        "mode": plan.options.mode.value,
+        "stages": len(plan.stages),
+        "batches": len(plan.batches),
+        "arena_bytes": plan.scheduled.plan.nbytes,
+        "entry_instructions": sum(s.instructions for s in module.inventories),
+        "inputs": {arg.name: type_record(arg.type) for arg in graph.inputs},
+        "outputs": {name: type_record(graph.types[name]) for name in graph.outputs},
+    }
+
+
+def _select(args) -> Module:
+    return Module.read(args.module, expected_sha256=args.sha256)
+
+
+def _environment(args) -> Environment:
+    return Environment.open(args.build, args.runtime)
+
+
+def _options(args) -> Options:
+    extra = {k: getattr(args, k) for k in ("mode", "block", "max_blocks", "max_work")
+             if getattr(args, k) is not None}
+    if args.order:
+        extra["schedules"] = (args.order,)
+    storage = StoragePolicy(
+        max_bytes=args.max_bytes if args.max_bytes is not None else MAX_ARENA,
+        alias_views=not args.no_views,
+        reuse_inputs=not args.preserve_inputs,
+    )
+    optimization = Optimization(fold_constants=not args.no_constant_folding,
+                                fuse_matmul=not args.no_epilogue_fusion)
+    return Options(optimization=optimization, storage=storage, **extra)
+
+
+def _compile(args):
+    graph = _load_graph(args)
+    environment = _environment(args)
+    options = _options(args)
+    details = {}
+    if args.cache is not None:
+        cache = Cache(args.cache, environment)
+        built = cache.compile(graph, options, timeout_s=args.timeout, require_cached=args.require_cached)
+        module = built.module
+        details = {"cache_key": built.entry.key, "cache_hit": built.hit}
+    else:
+        if args.require_cached:
+            raise InvalidIR("--require-cached needs --cache")
+        module = compile_native(graph, environment, options, timeout_s=args.timeout)
+    module.write(args.output)
+    _print({**_summary(module), **details})
+
+
+def _plan(args):
+    _print(lower(_load_graph(args), _options(args)).describe())
+
+
+def _emit(args):
+    source = emit_source(lower(_load_graph(args), _options(args)))
+    publish_new(args.output, source)
+
+
+def _inspect(args):
+    module = _select(args)
+    if args.format == "summary":
+        _print(_summary(module))
+    elif args.format == "scheduled":
+        print(format_ir(module.plan.graph))
+    elif args.format == "manifest":
+        _print(module.describe())
+    elif args.format == "plan":
+        _print(module.plan.describe())
+    else:
+        _print([entry.describe() for entry in module.inventories])
+
+
+def _run(args):
+    module = _select(args)
+    inputs = _read_arguments(module.plan.source, args)
+    if module.plan.scheduled.plan.nbytes > args.arena_limit:
+        raise InvalidIR("compiled arena exceeds the requested host limit")
+    with Session(_environment(args), build_timeout_s=args.build_timeout) as session:
+        result = session.run(module, inputs, args.output, timeout_s=args.timeout)
+    content = result.describe()["content"]
+    _print({
+        "target": content["target"],
+        "outcome": content["outcome"],
+        "run_sha256": result.digest(),
+        "module_sha256": module.digest(),
+        "progress": content["progress"],
+        "outputs": content["outputs"],
+        "simx_sum_minstret": content["metrics"]["sum_minstret"],
+        "simx_max_core_mcycle": content["metrics"]["max_core_mcycle"],
+    })
+
+
+def _replay(args):
+    module = _select(args)
+    if module.plan.scheduled.plan.nbytes > args.arena_limit:
+        raise InvalidIR("compiled arena exceeds the requested host limit")
+    inputs = _read_arguments(module.plan.source, args)
+    if args.command == "profile":
+        result = read_run(module, inputs, args.run, expected_sha256=args.run_sha256)
+        profile = Profile(module, result)
+        _print(profile.trace() if args.trace else profile.describe())
+        return
+    tolerance = Tolerance(rtol=args.rtol, atol=args.atol, equal_nan=args.equal_nan)
+    limits = Limits(max_elements=args.max_elements, max_work=args.max_work,
+                    max_attention_scores=args.max_attention_scores)
+    verification = verify_run(module, inputs, args.run, expected_sha256=args.run_sha256,
+                              tolerance=tolerance, limits=limits)
+    record = verification.describe()
+    if args.command == "export":
+        from ..frontend import write_checkpoint
+
+        receipt = write_checkpoint(args.output, verification.result.outputs,
+                                   metadata={"module_sha256": module.digest(),
+                                             "run_sha256": verification.result.digest()},
+                                   max_shard_bytes=args.shard_bytes)
+        record["payload_sha256"] = dict(receipt.digests)
+        record["shards"] = [s.filename for s in receipt.shards]
+    _print(record)
+
+
+def _build(parser):
+    parser.add_argument("--build", type=Path, required=True, action=_Once,
+                        help="configured application build root")
+    parser.add_argument("--runtime", type=Path, action=_Once,
+                        help="matching read-only SimX runtime build root (default --build)")
+    parser.add_argument("--timeout", type=int, default=120, help="external process budget in seconds")
+
+
+def _output(parser):
+    parser.add_argument("-o", "--output", type=Path, required=True, action=_Once,
+                        help="new output path")
+
+
+def _module(parser):
+    parser.add_argument("module", type=Path)
+    parser.add_argument("--sha256", action=_Once, help="require this module digest")
+
+
+def _source(parser):
+    _source_options(parser)
+    parser.add_argument("--mode", action=_Once, choices=[m.value for m in Mode])
+    parser.add_argument("--block", type=int, action=_Once, help="threads per CTA")
+    parser.add_argument("--max-blocks", type=int, action=_Once, help="grid cap per launch")
+    parser.add_argument("--max-work", type=int, action=_Once, help="estimated scalar work cap")
+    parser.add_argument("--max-bytes", type=int, action=_Once, help="arena byte cap")
+    parser.add_argument("--order", action=_Once, choices=("source", "greedy", "depth_first"))
+    parser.add_argument("--no-views", action="store_true")
+    parser.add_argument("--no-constant-folding", action="store_true")
+    parser.add_argument("--no-epilogue-fusion", action="store_true")
+    parser.add_argument("--preserve-inputs", action="store_true")
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="aigpu-cc-rv64", description=__doc__, allow_abbrev=False)
+    commands = root.add_subparsers(dest="command", required=True)
+
+    def command(name, function, help_text):
+        parser = commands.add_parser(name, allow_abbrev=False, help=help_text)
+        parser.set_defaults(func=function)
+        return parser
+
+    plan = command("plan", _plan, "show scalar launch plan for JSON TensorIR")
+    _source(plan)
+    emit = command("emit", _emit, "emit a Vortex C++ translation unit")
+    _source(emit)
+    _output(emit)
+    build = command("compile", _compile, "compile and archive a native module")
+    _source(build)
+    _build(build)
+    _output(build)
+    build.add_argument("--cache", type=Path, action=_Once, help="private native module cache directory")
+    build.add_argument("--require-cached", action="store_true", help="accept only a cached module")
+    inspect = command("inspect", _inspect, "validate and display a module")
+    _module(inspect)
+    inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory"),
+                         default="summary")
+    run = command("run", _run, "run trusted code against a matching SimX runtime")
+    _module(run)
+    _input_options(run, bundle=False)
+    _build(run)
+    _output(run)
+    run.add_argument("--build-timeout", type=int, default=120, help="host launcher build budget")
+    for name, help_text in (
+        ("verify", "check protocol records and compare with independent CPU evaluation"),
+        ("export", "verify and export checked output tensors to safetensors"),
+        ("profile", "correlate submission events with counters and static inventory"),
+    ):
+        replay = command(name, _replay, help_text)
+        _module(replay)
+        _input_options(replay, bundle=False)
+        replay.add_argument("--run", required=True, type=Path, action=_Once)
+        replay.add_argument("--run-sha256", action=_Once, help="require this run digest")
+        if name == "profile":
+            replay.add_argument("--trace", action="store_true", help="Chrome trace on the host clock")
+            continue
+        replay.add_argument("--rtol", type=float, default=0)
+        replay.add_argument("--atol", type=float, default=0)
+        replay.add_argument("--equal-nan", action="store_true")
+        replay.add_argument("--max-elements", type=int, default=Limits().max_elements)
+        replay.add_argument("--max-work", type=int, default=Limits().max_work)
+        replay.add_argument("--max-attention-scores", type=int, default=Limits().max_attention_scores)
+        if name == "export":
+            _output(replay)
+            replay.add_argument("--shard-bytes", type=int, default=2 << 30)
+    return root
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        args.func(args)
+    except (DeviceError, InvocationError) as exc:
+        print(f"aigpu-cc-rv64: {exc}", file=sys.stderr)
+        return 2
+    except Mismatch as exc:
+        _print({"outcome": "mismatch", "comparisons": [c.describe() for c in exc.comparisons]})
+        return 3
+    except (ArithmeticError, CacheMiss, ImportError, OSError, ValueError) as exc:
+        print(f"aigpu-cc-rv64: {exc}", file=sys.stderr)
+        return 1
+    return 0

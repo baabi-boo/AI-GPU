@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Emit a Vortex multi-entry source translation unit from typed operations."""
+
+from __future__ import annotations
+
+from ..ir import InvalidIR
+from ..ir.infer import ELEMENTWISE
+from ..ir.shape import MOVEMENT, REDUCTIONS
+from .elementwise import elementwise, generator, quantized
+from .emit import Kernel
+from .layers import layer
+from .movement import movement
+from .plan import Plan
+from .reductions import reduction
+
+
+MAX_SOURCE = 8 << 20
+
+
+def _body(kernel: Kernel):
+    kind = kernel.kind
+    if kind in ELEMENTWISE or kind in ("swiglu", "geglu"):
+        elementwise(kernel)
+    elif kind in MOVEMENT:
+        movement(kernel)
+    elif kind in REDUCTIONS:
+        reduction(kernel)
+    elif kind in ("requantize", "quantize", "dequantize"):
+        quantized(kernel)
+    elif kind in ("fill", "arange"):
+        generator(kernel)
+    else:
+        layer(kernel)
+
+
+def emit_source(plan: Plan) -> bytes:
+    """No user-defined label, path, or operation name is interpolated into C++."""
+    if type(plan) is not Plan:
+        raise InvalidIR("expected an RV64 plan")
+    unit = bytearray(b'#include "device.hpp"\nusing namespace aigpu;\n')
+    for stage in plan.stages:
+        kernel = Kernel(plan, stage)
+        with kernel.entry():
+            _body(kernel)
+        unit += b"\n" + kernel.source().encode("ascii")
+        if len(unit) > MAX_SOURCE:
+            raise InvalidIR(f"kernel source budget exceeded at {stage.operation.name}")
+    return bytes(unit)

@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Static RV64 tile launch planning and simulator resource admission."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, fields
+from enum import Enum
+import hashlib
+import math
+import struct
+
+from ..ir import Graph, InvalidIR, Node, TensorType, fingerprint
+from ..ir.codec import encode_json
+from ..ir.types import integer
+from ..passes import CapacityError, Optimization, Optimized, Scheduled, StoragePolicy, optimize, schedule
+from ..reference import element_work
+
+
+TARGET = "simx-rv64"
+PROFILE = "aigpu-b2-tile"
+MAGIC = 0x32434341
+VERSION = 1
+MAX_ARENA = 256 << 20
+MAX_COMPLETIONS = 1 << 20
+MAX_STAGES = 256
+MAX_OPERANDS = 64
+MAX_GRID = 1024
+MAX_WORK = (1 << 63) - 1
+LANES = 8
+WARPS = 8
+CORES = 4
+ISSUE_WIDTH = 2
+LOCAL_BYTES = 16 << 10
+
+
+class Mode(str, Enum):
+    """Submit one command list, or fence and query the counters after each launch."""
+
+    GROUPED = "grouped"
+    SERIAL = "serial"
+
+
+@dataclass(frozen=True, slots=True)
+class Options:
+    optimization: Optimization = Optimization()
+    storage: StoragePolicy = StoragePolicy(max_bytes=MAX_ARENA)
+    mode: Mode = Mode.GROUPED
+    block: int = 16
+    max_blocks: int = 32
+    max_work: int = 100_000_000
+    schedules: tuple[str, ...] = ("source", "depth_first", "greedy")
+
+    def __post_init__(self):
+        if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
+            raise InvalidIR("expected optimization and storage options")
+        if self.storage.max_bytes > MAX_ARENA:
+            raise InvalidIR(f"{TARGET} supports at most {MAX_ARENA} arena bytes")
+        try:
+            object.__setattr__(self, "mode", Mode(self.mode))
+        except (ValueError, TypeError) as exc:
+            raise InvalidIR("select grouped or serial launch mode") from exc
+        integer(self.block, "CTA width", LANES, LANES * WARPS)
+        if self.block % LANES:
+            raise InvalidIR("CTA width must be a whole number of warps")
+        integer(self.max_blocks, "grid limit", 1, MAX_GRID)
+        integer(self.max_work, "scalar work budget", 1, MAX_WORK)
+        if (type(self.schedules) is not tuple or not self.schedules
+                or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
+                       for s in self.schedules)
+                or len(set(self.schedules)) != len(self.schedules)):
+            raise InvalidIR("expected nonempty distinct schedule choices")
+
+    @classmethod
+    def parse(cls, record: dict) -> Options:
+        def checked(kind, data):
+            if type(data) is not dict or set(data) != {f.name for f in fields(kind)}:
+                raise InvalidIR(f"invalid {kind.__name__} record")
+            return data
+
+        data = dict(checked(cls, record))
+        if type(data["schedules"]) is not list:
+            raise InvalidIR("expected a schedule array")
+        data["schedules"] = tuple(data["schedules"])
+        for key, kind in (("optimization", Optimization), ("storage", StoragePolicy)):
+            data[key] = kind(**checked(kind, data[key]))
+        return cls(**data)
+
+
+def _tasks(node: Node, inputs: tuple[TensorType, ...]) -> tuple[int, int]:
+    """Count independent serial fragments and estimate work of the emitted loops."""
+    size = node.type.numel
+    kind = node.kind
+    opts = node.options
+    if kind in ("layer_norm", "rms_norm"):
+        groups = math.prod(node.type.shape[:opts["axis"]])
+        return groups, size * (9 if kind == "layer_norm" else 7)
+    if kind in ("softmax", "log_softmax", "cumsum", "topk_indices"):
+        width = node.type.shape[opts["axis"]]
+        if kind == "topk_indices":
+            return size // width, size * inputs[0].shape[opts["axis"]] * 3
+        if kind == "cumsum":
+            return size // width, size
+        return size // width, size * 8
+    if kind == "attention":
+        # The scalar baseline streams the dot products three times, requiring
+        # no score matrix and no per-head register array.
+        return size, size * inputs[1].shape[2] * (6 * inputs[0].shape[3] + 14)
+    if kind == "scatter_add":
+        return size, size * (inputs[1].shape[opts["axis"]] + 1)
+    if kind in ("concat", "stack"):
+        return size, size * len(inputs)
+    if kind in ("variance", "logsumexp"):
+        return size, inputs[0].numel * 5
+    return size, element_work(node, inputs)
+
+
+@dataclass(frozen=True, slots=True)
+class Stage:
+    ordinal: int
+    operation: Node
+    block: int
+    grid: int
+    items: int
+    work: int
+    first_completion: int
+    local_bytes: int = 0
+
+    def __post_init__(self):
+        integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
+        if type(self.operation) is not Node:
+            raise InvalidIR("expected a kernel operation")
+        integer(self.grid, "blocks", 1, MAX_GRID)
+        integer(self.block, "threads", LANES, LANES * WARPS)
+        if self.block % LANES != 0:
+            raise InvalidIR("launching a partial warp is not supported")
+        integer(self.items, "logical items", 1, MAX_ARENA)
+        integer(self.work, "kernel element work", 1, MAX_WORK)
+        integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
+        integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
+
+    @property
+    def symbol(self) -> str:
+        return f"aigpu_stage_{self.ordinal}"
+
+    @property
+    def threads(self) -> int:
+        return self.block * self.grid
+
+    def thread_work(self, thread: int) -> int:
+        integer(thread, "logical thread", 0, self.threads - 1)
+        return 1 + (self.items - thread - 1) // self.threads
+
+    def launch_record(self) -> bytes:
+        return struct.pack("<5I", self.ordinal, self.grid, self.block, self.items, self.local_bytes)
+
+    def describe(self) -> dict:
+        return {
+            "symbol": self.symbol,
+            "ordinal": self.ordinal,
+            "node": self.operation.name,
+            "op": self.operation.kind,
+            "grid": self.grid,
+            "block": self.block,
+            "local_bytes": self.local_bytes,
+            "items": self.items,
+            "estimated_work": self.work,
+            "completion_offset": self.first_completion,
+        }
+
+
+def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
+    plan = scheduled.plan
+    graph = plan.graph
+    cursor = work = 0
+    stages = []
+    for node in graph.nodes:
+        slot = plan.storage[node.name]
+        if not slot.lifetime.owns_storage:
+            continue
+        if len(stages) == MAX_STAGES:
+            raise CapacityError(f"{node.name}: exceeds the {MAX_STAGES}-kernel module limit")
+        if len(node.inputs) > MAX_OPERANDS:
+            raise CapacityError(f"{node.name}: exceeds the {MAX_OPERANDS}-operand kernel limit")
+        args = tuple(graph.types[source] for source in node.inputs)
+        items, cost = _tasks(node, args)
+        grid = min(options.max_blocks, (items + options.block - 1) // options.block)
+        work += cost
+        if work > options.max_work:
+            raise CapacityError(f"{node.name}: estimated scalar work {work} exceeds budget")
+        if cursor + grid * options.block > MAX_COMPLETIONS:
+            raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
+        stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost, cursor))
+        cursor += stages[-1].threads
+    if not stages:
+        raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
+    return tuple(stages)
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    source: Graph
+    options: Options
+    optimized: Optimized
+    scheduled: Scheduled
+    stages: tuple[Stage, ...]
+
+    @property
+    def graph(self) -> Graph:
+        return self.scheduled.plan.graph
+
+    @property
+    def completions(self) -> int:
+        return sum(stage.threads for stage in self.stages)
+
+    @property
+    def work(self) -> int:
+        return sum(stage.work for stage in self.stages)
+
+    @property
+    def batches(self) -> tuple[tuple[Stage, ...], ...]:
+        if self.options.mode is Mode.SERIAL:
+            return tuple((stage,) for stage in self.stages)
+        return (self.stages,)
+
+    def descriptor(self) -> bytes:
+        header = struct.pack("<6I", MAGIC, VERSION, self.scheduled.plan.nbytes, self.completions,
+                             len(self.stages), int(self.options.mode is Mode.SERIAL))
+        return header + b"".join(stage.launch_record() for stage in self.stages)
+
+    def describe(self) -> dict:
+        return {
+            "target": TARGET,
+            "profile": PROFILE,
+            "backend": "scalar",
+            "version": VERSION,
+            "options": asdict(self.options),
+            "source_sha256": fingerprint(self.source),
+            "scheduled_sha256": fingerprint(self.graph),
+            "launch_sha256": hashlib.sha256(self.descriptor()).hexdigest(),
+            "changes": [asdict(change) for change in self.optimized.changes],
+            "selected": self.scheduled.strategy,
+            "candidates": [asdict(t) for t in self.scheduled.trials],
+            "arena": self.scheduled.plan.describe(),
+            "estimated_work": self.work,
+            "completions": self.completions,
+            "stages": [stage.describe() for stage in self.stages],
+        }
+
+    def digest(self) -> str:
+        return hashlib.sha256(encode_json(self.describe())).hexdigest()
+
+
+def lower(source: Graph, options: Options = Options()) -> Plan:
+    if type(source) is not Graph or type(options) is not Options:
+        raise InvalidIR("lower expects a checked TensorIR graph and RV64 options")
+    optimized = optimize(source, options.optimization)
+    scheduled = schedule(optimized.graph, options.storage, strategies=options.schedules)
+    return Plan(source, options, optimized, scheduled, _launches(scheduled, options))
