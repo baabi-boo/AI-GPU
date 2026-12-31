@@ -90,7 +90,7 @@ class PackDescriptorOwnershipTests(unittest.TestCase):
     def test_repeated_output_rejections_do_not_exhaust_descriptors(self):
         self.probe("write", "RuntimeError", repeated=True)
 
-    def cleanup_case(self, direction, target, primary, failure_type=OSError):
+    def cleanup_case(self, direction, target, primary, failure_type=OSError, *, nested=False):
         real_fdopen, real_close, real_directory = os.fdopen, os.close, pack._directory
         owned, reused, streams = {}, [], []
         cleanup_error = failure_type("owned close failed")
@@ -137,13 +137,29 @@ class PackDescriptorOwnershipTests(unittest.TestCase):
             real_close(descriptor)
             if target != "stream" and descriptor == owned.get(target) and not injected:
                 injected = True
-                witness = os.open(os.devnull, os.O_RDONLY)
-                reused.append(witness)
-                self.assertEqual(witness, descriptor)
+                # Ancestor traversal alternates descriptors. Depending
+                # on directory depth the data file can own a lower
+                # number than its parent and is already closed here.
+                # Occupy any holes temporarily to reuse the exact
+                # target, without replacing another live descriptor.
+                lower = []
+                try:
+                    witness = os.open(os.devnull, os.O_RDONLY)
+                    while witness < descriptor:
+                        lower.append(witness)
+                        witness = os.open(os.devnull, os.O_RDONLY)
+                    reused.append(witness)
+                    self.assertEqual(witness, descriptor)
+                finally:
+                    for reserve in lower:
+                        real_close(reserve)
                 raise cleanup_error
 
         with tempfile.TemporaryDirectory(prefix="pack-cleanup-") as temporary:
             root = Path(temporary)
+            if nested:
+                root = root / "nested"
+                root.mkdir()
             source = root / "input"
             source.write_bytes(b"retained original")
             try:
@@ -198,12 +214,16 @@ class PackDescriptorOwnershipTests(unittest.TestCase):
             for failure in (OSError, KeyboardInterrupt):
                 with self.subTest(target=target, failure=failure.__name__):
                     self.cleanup_case("read", target, None, failure)
+                    if target == "parent":
+                        self.cleanup_case("read", target, None, failure, nested=True)
 
     def test_successful_output_still_reports_cleanup_failure(self):
         for target in ("stream", "descriptor", "parent"):
             for failure in (OSError, KeyboardInterrupt):
                 with self.subTest(target=target, failure=failure.__name__):
                     self.cleanup_case("write", target, None, failure)
+                    if target == "parent":
+                        self.cleanup_case("write", target, None, failure, nested=True)
 
     def test_normal_read_and_write_preserve_borrowed_directory(self):
         with tempfile.TemporaryDirectory(prefix="pack-borrowed-") as temporary:
