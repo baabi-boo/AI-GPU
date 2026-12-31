@@ -123,6 +123,17 @@ class StageCost:
             synchronize = 8*estimates.barriers*warps
             productive = stage.items-estimates.wasted_workers
             imbalance = _up(compute*estimates.wasted_workers, productive)
+        elif stage.sparse:
+            execution = "sparse"
+            estimates = stage.sparse.cost
+            grid = stage.sparse.grid
+            input_bytes = estimates.global_bytes-estimates.stores
+            compute = _up(estimates.reductions+6*estimates.selectors, LANES)
+            memory = 6*_up(estimates.scalar_reads, LANES)+4*_up(output_bytes, 32)
+            memory += 2*_up(estimates.local_bytes, 4*LANES)
+            synchronize = 8*estimates.barriers*warps
+            idle = grid.tiles*grid.rectangle.warps-grid.active_warps
+            imbalance = _up(idle*compute, grid.active_warps)
         elif stage.mx:
             execution = "mx"
             estimates = stage.mx.cost
@@ -254,7 +265,7 @@ class Breakdown:
             oracle_work=oracle_work(variant),
             dxa_issues=sum(c.execution == "dxa" for c in costs),
             descriptor_writes=sum(c.dcr_writes for c in costs),
-            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "wgmma", "flash") for c in costs),
+            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "sparse", "wgmma", "flash") for c in costs),
             longest_rounds=max(c.max_rounds for c in costs),
             input_bytes=sum(c.input_bytes for c in costs),
             output_bytes=sum(c.output_bytes for c in costs),

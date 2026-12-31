@@ -19,6 +19,7 @@ from .profile import Profile
 from .result import Result, Verified, read_run, verify_run
 from .runtime import DeviceError, Session
 from .source import emit_source
+from .sparse_select import SparseExample, SparsePolicy, SparseSelection, assess_sparse, select_sparse, verify_sparse
 
 
 __all__ = (
@@ -33,4 +34,5 @@ __all__ = (
     "NormalizationReplay", "VerifiedSchedule", "replay_scheduled", "verify_scheduled_run",
     "Selection", "SelectionPolicy", "select_norm", "verify_selection",
     "ExpertReplay", "ExpertPolicy", "ExpertSelection", "select_experts", "verify_experts",
+    "SparseExample", "SparsePolicy", "SparseSelection", "assess_sparse", "select_sparse", "verify_sparse",
 )

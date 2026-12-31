@@ -18,6 +18,7 @@ from .mx import emit as emit_mx
 from .norm import emit as emit_norm
 from .plan import Plan
 from .reductions import reduction
+from .sparse import emit as emit_sparse
 from .tiled import emit as emit_tile
 from .wgmma import emit as emit_group
 from .wmma import emit as emit_matrix
@@ -64,6 +65,8 @@ def emit_source(plan: Plan) -> bytes:
             emit_norm(kernel)
         elif stage.moe is not None:
             emit_moe(kernel)
+        elif stage.sparse is not None:
+            emit_sparse(kernel)
         elif stage.flash is not None:
             emit_attention(kernel)
         elif stage.mx is not None:

@@ -12,6 +12,7 @@ import re
 from ..ir import InvalidIR
 from ..mx import Instruction, Load, Sequence
 from ..rv64x import MatrixInstruction
+from ..sparse import Instruction as SparseInstruction, Load as SparseLoad
 from ..wgmma import Instruction as GroupInstruction
 from .dxa import instruction as dxa_instruction
 from .elf import Entry, Image
@@ -47,7 +48,7 @@ _CATEGORIES = {
 @dataclass(frozen=True, slots=True)
 class Site:
     pc: int
-    instruction: MatrixInstruction | Instruction | GroupInstruction | Load
+    instruction: MatrixInstruction | Instruction | GroupInstruction | SparseInstruction | Load | SparseLoad
 
     def describe(self) -> dict:
         return {"pc": self.pc, **self.instruction.describe()}
@@ -68,6 +69,7 @@ class Inventory:
     dxa_sites: tuple[tuple[int, int], ...] = ()
     scale_sites: tuple[Site, ...] = ()
     butterfly_sites: tuple[tuple[int, int], ...] = ()
+    selector_sites: tuple[Site, ...] = ()
 
     @property
     def instructions(self) -> int:
@@ -87,6 +89,10 @@ class Inventory:
             record["scale_sites"] = [site.describe() for site in self.scale_sites]
         else:
             del record["scale_sites"]
+        if self.selector_sites:
+            record["selector_sites"] = [site.describe() for site in self.selector_sites]
+        else:
+            del record["selector_sites"]
         return record
 
     def check_attention(self):
@@ -112,7 +118,7 @@ class Inventory:
             if rank is None or word != dxa_instruction(rank):
                 raise InvalidIR(f"{self.name} at {pc:#x}: unexpected DXA encoding")
 
-    def check_matrix(self, required: MatrixInstruction | Instruction | GroupInstruction | None):
+    def check_matrix(self, required: MatrixInstruction | Instruction | GroupInstruction | SparseInstruction | None):
         """Match the expected collective to the bytes in this entry, independent of labels."""
         if required is not None and not self.matrix_sites:
             raise InvalidIR(f"{self.name}: expected WMMA missing from linked entry")
@@ -124,9 +130,17 @@ class Inventory:
         count = 2*len(self.matrix_sites) if type(required) is Instruction else 0
         if len(self.scale_sites) != count or dict(self.mix).get("scale_load", 0) != count:
             raise InvalidIR(f"{self.name}: unexpected WMMA scale load count")
+        selectors = len(self.matrix_sites) if type(required) is SparseInstruction else 0
+        if len(self.selector_sites) != selectors or dict(self.mix).get("selector_load", 0) != selectors:
+            raise InvalidIR(f"{self.name}: unexpected sparse selector load count")
         for i, site in enumerate(self.matrix_sites):
             if site.instruction != required:
                 raise InvalidIR(f"{self.name} at {site.pc:#x}: unexpected WMMA encoding")
+            if selectors:
+                load = self.selector_sites[i]
+                if (load.pc != site.pc-4 or type(load.instruction) is not SparseLoad
+                        or load.instruction.matrix != required):
+                    raise InvalidIR(f"{self.name} at {site.pc:#x}: invalid sparse metadata bundle")
             if count:
                 a, b = self.scale_sites[2*i:2*i+2]
                 if (a.pc, b.pc) != (site.pc-8, site.pc-4):
@@ -150,6 +164,8 @@ def category(word: int) -> str:
             return "wgmma"
         if Load.matches(word):
             return "scale_load"
+        if SparseLoad.matches(word):
+            return "selector_load"
         name = {2: "split", 3: "join", 4: "barrier", 5: "predicate"}
         return name.get(word >> 12 & 7, "custom0")
     if opcode in (0x2B, 0x5B, 0x7B):
@@ -181,6 +197,7 @@ class _Function:
         self.matrix_sites = []
         self.dxa_sites = []
         self.scale_sites = []
+        self.selector_sites = []
         self.butterfly_sites = []
 
     def add(self, image: Image, pc: int, word: int, vxbin: bytes):
@@ -192,11 +209,15 @@ class _Function:
         self.mix[kind] += 1
         if kind == "wmma":
             decoder = Instruction if Instruction.matches(word) else MatrixInstruction
+            if SparseInstruction.matches(word):
+                decoder = SparseInstruction
             self.matrix_sites.append(Site(pc, decoder.decode(word)))
         if kind == "wgmma":
             self.matrix_sites.append(Site(pc, GroupInstruction.decode(word)))
         if kind == "scale_load":
             self.scale_sites.append(Site(pc, Load.decode(word)))
+        if kind == "selector_load":
+            self.selector_sites.append(Site(pc, SparseLoad.decode(word)))
         if kind == "dxa":
             self.dxa_sites.append((pc, word))
         if kind == "butterfly":
@@ -223,7 +244,8 @@ class _Function:
             raise InvalidIR(f"{self.entry.name}: incomplete disassembly")
         return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
                          self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites),
-                         tuple(self.dxa_sites), tuple(self.scale_sites), tuple(self.butterfly_sites))
+                         tuple(self.dxa_sites), tuple(self.scale_sites), tuple(self.butterfly_sites),
+                         tuple(self.selector_sites))
 
 
 def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:

@@ -53,6 +53,17 @@ def scale_count(length: int, format: str) -> int:
     return cdiv(positive(length, "logical length"), precision(format).group)
 
 
+def sparse_width(length: int) -> int:
+    """Number of stored 2:4 coefficients per row, excluding implicit tail zeros."""
+    from aigpu_cc.sparse import compressed_length
+    return compressed_length(positive(length, "sparse length"))
+
+
+def sparse_groups(length: int) -> int:
+    """Number of one-byte selectors per sparse row."""
+    return cdiv(positive(length, "sparse length"), 4)
+
+
 @dataclass(frozen=True, slots=True)
 class Primitive:
     name: str

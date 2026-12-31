@@ -59,6 +59,7 @@ def add_policy(parser):
                        help="WGMMA B descriptor layout")
     group.add_argument("--fixed-fprs", type=int, action=_Once, help="maximum FPRs bound at WGMMA")
     group.add_argument("--mx", action="store_true", help="use TFR WMMA with two metadata loads per dot_scaled")
+    group.add_argument("--sparse", action="store_true", help="schedule two-of-four WMMA for dot_sparse")
     group.add_argument("--warp-shape", action=_Once, metavar="WYxWX", help="CTA dimensions in WMMA warps")
     group.add_argument("--producer-warps", type=int, action=_Once, help="dedicated panel copy warps")
     group.add_argument("--staging", action=_Once, choices=[s.value for s in Staging],
@@ -76,8 +77,8 @@ def add_policy(parser):
 
 
 def policy_options(args) -> dict:
-    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm, args.moe)) > 1:
-        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash, --norm or --moe")
+    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm, args.moe, args.sparse)) > 1:
+        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash, --norm, --moe or --sparse")
     expert = {"hidden_tile": args.hidden_tile, "columns": args.expert_columns}
     if args.token_cache is not None:
         expert["cache_tokens"] = args.token_cache == "local"
@@ -91,10 +92,11 @@ def policy_options(args) -> dict:
     attention = {"keys": args.kv_tile, "registers": args.value_registers, "heads": args.query_heads}
     if not args.flash and (args.no_flash_fusion or any(x is not None for x in attention.values())):
         raise InvalidIR("attention options require --flash")
-    if not args.wmma and not args.mx and any(x is not None for x in (args.warp_shape, args.staging)):
-        raise InvalidIR("warp shape and staging require --wmma or --mx")
-    if args.producer_warps is not None and not (args.wmma or args.mx or args.wgmma or args.flash):
-        raise InvalidIR("producer warps require --wmma, --mx, --wgmma or --flash")
+    uses_warp = args.wmma or args.mx or args.sparse
+    if not uses_warp and any(x is not None for x in (args.warp_shape, args.staging)):
+        raise InvalidIR("warp shape and staging require --wmma or --mx or --sparse")
+    if args.producer_warps is not None and not (uses_warp or args.wgmma or args.flash):
+        raise InvalidIR("producer warps require --wmma, --mx, --wgmma, --sparse or --flash")
     group = {
         "left": args.a_source,
         "right": args.b_layout,
@@ -127,7 +129,7 @@ def policy_options(args) -> dict:
         return {"norm": RowPolicy(**options, residual=not args.no_residual_fusion,
                                   quantization=not args.no_quant_fusion)}
     launch = {}
-    if args.wmma or args.mx or args.wgmma or args.flash:
+    if uses_warp or args.wgmma or args.flash:
         if args.producer_warps is not None:
             options["producers"] = args.producer_warps
         if args.tile is not None or args.shortlist is not None or args.layout_policy is not None:
@@ -145,10 +147,12 @@ def policy_options(args) -> dict:
             if args.block is None:
                 launch["block"] = rectangle.threads + 8 * options.get("producers", 0)
         if args.staging is not None:
-            if args.staging == "direct" and (args.slots is not None or args.shared_limit is not None):
+            if (args.staging == "direct" and not args.sparse
+                    and (args.slots is not None or args.shared_limit is not None)):
                 raise InvalidIR("direct WMMA does not use --slots or --shared-limit")
             options["staging"] = args.staging
-        return {**launch, ("mx" if args.mx else "wmma"): WarpPolicy(**options)}
+        backend = "mx" if args.mx else "sparse" if args.sparse else "wmma"
+        return {**launch, backend: WarpPolicy(**options)}
     if args.tile is not None:
         if not re.fullmatch("[0-9]{1,3}(x[0-9]{1,3}){4}", args.tile):
             raise InvalidIR("expected --tile WYxWXxRYxRXxK")
@@ -161,7 +165,7 @@ def policy_options(args) -> dict:
     if args.shared or getattr(args, "cooperative_default", False):
         launch["tiling"] = TilePolicy(**options)
     elif options:
-        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma, --flash or --norm")
+        raise InvalidIR("cooperative options require --shared, --wmma, --mx, --wgmma, --flash, --sparse or --norm")
     return launch
 
 

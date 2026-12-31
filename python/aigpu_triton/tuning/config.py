@@ -100,7 +100,7 @@ class Config:
         integer(self.group_rows, "row grouping", 1, 256)
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
-        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma", "flash", "norm", "moe"),
+        require(self.backend in ("scalar", "shared", "wmma", "mx", "sparse", "wgmma", "flash", "norm", "moe"),
                 "unknown scheduling backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
@@ -131,7 +131,7 @@ class Config:
         else:
             controls = self.norm_order, self.row_warps, self.norm_cache, self.residual_fusion, self.quant_fusion
             require(all(v is None for v in controls), "row controls require the norm backend")
-        if self.backend not in ("wmma", "mx", "wgmma", "flash"):
+        if self.backend not in ("wmma", "mx", "sparse", "wgmma", "flash"):
             require(self.staging == "auto" and self.producers == 0,
                     "operand staging and producer warps require WMMA")
         if self.backend == "scalar":
@@ -151,7 +151,7 @@ class Config:
         if self.backend == "shared":
             shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
                                      min_resident=self.min_resident)
-        elif self.backend in ("wmma", "mx"):
+        elif self.backend in ("wmma", "mx", "sparse"):
             matrix = simt.WarpPolicy(traversal=traversal, staging=self.staging, slots=self.num_stages,
                                      producers=self.producers, min_resident=self.min_resident)
         elif self.backend == "wgmma":
@@ -186,7 +186,7 @@ class Config:
         return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
                        tiling=shared, wmma=matrix if self.backend == "wmma" else None,
                        mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention,
-                       norm=rows, moe=experts)
+                       norm=rows, moe=experts, sparse=matrix if self.backend == "sparse" else None)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")

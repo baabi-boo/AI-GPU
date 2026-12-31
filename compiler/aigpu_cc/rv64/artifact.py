@@ -84,8 +84,12 @@ class Module:
         image = inspect_image(files["kernel.elf"], self.vxbin, symbols)
         inventories = audit(image, self.vxbin, files["kernel.dump"])
         for stage, inventory in zip(self.plan.stages, inventories, strict=True):
-            matrix = stage.wmma or stage.mx or stage.wgmma
+            matrix = stage.wmma or stage.mx or stage.wgmma or stage.sparse
             inventory.check_matrix(matrix.instruction if matrix is not None else None)
+            if stage.sparse:
+                inventory.check_collectives("sparse matrix", 0, 2)
+                if dict(inventory.mix).get("barrier", 0) != 2:
+                    raise InvalidIR(f"{stage.symbol}: a sparse CTA fence was duplicated")
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
             if stage.flash is not None:
                 inventory.check_attention()

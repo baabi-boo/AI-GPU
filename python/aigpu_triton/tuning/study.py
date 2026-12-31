@@ -53,6 +53,9 @@ class Image:
         loads = sum(len(item.scale_sites) for item in module.inventories)
         if loads:
             sites["scale_load"] = loads
+        selectors = sum(len(item.selector_sites) for item in module.inventories)
+        if selectors:
+            sites["selector_load"] = selectors
         return cls(index, digest, module.digest(), module.plan.digest(), module.image.vxbin_sha256,
                    len(module.vxbin), sum(len(raw) for raw in module.files.values()),
                    tuple(sorted(sites.items())))

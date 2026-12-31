@@ -32,6 +32,7 @@ from .profile import Profile
 from .result import read_run, verify_run
 from .runtime import DeviceError, Session
 from .source import emit_source
+from .sparse_cli import add_diagnostics as add_sparse, assembly as sparse_listing
 from .tile_cli import add_diagnostics, add_policy, assembly, policy_options
 from .tune_cli import add_commands as add_tuning
 from .wgmma_cli import add_diagnostics as add_group, assembly as group_listing
@@ -59,6 +60,8 @@ def _summary(module: Module) -> dict:
         "wgmma_products": sum(s.wgmma is not None for s in plan.stages),
         "mx_products": sum(s.mx is not None for s in plan.stages),
         "mx_load_sites": sum(len(i.scale_sites) for i in module.inventories),
+        "sparse_products": sum(s.sparse is not None for s in plan.stages),
+        "selector_load_sites": sum(len(i.selector_sites) for i in module.inventories),
         "wmma_instruction_sites": sum(dict(i.mix).get("wmma", 0) for i in module.inventories),
         "wgmma_instruction_sites": sum(dict(i.mix).get("wgmma", 0) for i in module.inventories),
         "dxa_instruction_sites": sum(len(i.dxa_sites) for i in module.inventories),
@@ -139,6 +142,8 @@ def _inspect(args):
         print(matrix_listing(module.plan))
     elif args.format == "mx-ir":
         print(mx_listing(module.plan))
+    elif args.format == "sparse-ir":
+        print(sparse_listing(module.plan))
     elif args.format == "wgmma-ir":
         print(group_listing(module.plan))
     elif args.format == "flash-ir":
@@ -269,6 +274,8 @@ def parser() -> argparse.ArgumentParser:
     add_wmma(matrix, _source, _options)
     scaled = command("mx", None, "inspect scaled TFR metadata, memory and arithmetic")
     add_mx(scaled, _source, _options)
+    sparse = command("sparse", None, "convert, trace and replay native two-of-four matrix programs")
+    add_sparse(sparse, _source, _options)
     group = command("wgmma", None, "inspect descriptor-driven WGMMA products")
     add_group(group, _source, _options)
     online = command("flash", None, "inspect grouped-query online attention")
@@ -291,7 +298,7 @@ def parser() -> argparse.ArgumentParser:
     _module(inspect)
     inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
                                               "tile-ir", "simt-ir", "mx-ir", "wgmma-ir", "flash-ir", "norm-ir",
-                                              "expert-ir"),
+                                              "expert-ir", "sparse-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)
@@ -302,7 +309,7 @@ def parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("verify", "check protocol records and compare with independent CPU evaluation"),
         ("verify-mx", "check a run and compare exact outputs with a scheduled TFR replay"),
-        ("verify-tfr", "compare a run with replayed dense WGMMA and scaled MX stages"),
+        ("verify-tfr", "compare a run with replayed dense WGMMA, sparse WMMA and scaled MX stages"),
         ("verify-flash", "compare a run with online attention and TFR projection replay"),
         ("verify-scheduled", "check expert, normalization, attention and TFR schedules against a run"),
         ("export", "verify and export checked output tensors to safetensors"),

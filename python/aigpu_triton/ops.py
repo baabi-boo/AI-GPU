@@ -177,6 +177,29 @@ class Operators:
         result = e.value(e.operation("matmul", *args))
         return result if out_dtype is None else e.cast(result, out_dtype)
 
+    def dot_sparse(self, values, masks, right, acc=None, *, transpose_b=False,
+                   transpose_out=False, out_dtype=None):
+        """Two-of-four contraction with a final optional accumulator add in output order."""
+        e = self.emit
+        a, tags, b = e.as_value(values), e.as_value(masks), e.as_value(right)
+        require(a.ndim == b.ndim == tags.ndim and a.ndim in (2, 3),
+                "dot_sparse expects matrices or three equal-rank batches")
+        require(a.dtype is b.dtype and tags.dtype is DType.U8,
+                "dot_sparse expects matching value types and U8 selectors")
+        args = [a.name, tags.name, b.name]
+        if acc is not None:
+            extra = e.as_value(acc)
+            require(extra.dtype is a.dtype.accumulator, "dot_sparse accumulator has the wrong dtype")
+            args.append(e.align(extra, a.ndim))
+        result = e.value(e.operation("dot_sparse", *args, transpose_b=flag(transpose_b, "transpose_b"),
+                                     transpose_out=flag(transpose_out, "transpose_out")))
+        if out_dtype is None:
+            return result
+        target = check_dtype(out_dtype, "dot_sparse result")
+        require(target is result.dtype or target.floating and a.dtype.floating,
+                "invalid dot_sparse result type")
+        return e.cast(result, target)
+
     def clamp(self, value, minimum, maximum):
         if type(minimum) in (int, float) and type(maximum) in (int, float):
             require(minimum <= maximum, "clamp minimum exceeds maximum")

@@ -10,6 +10,7 @@ from struct import Struct
 from ..ir import InvalidIR
 from ..moe import Router, Task as ExpertTask
 from ..norm import Output as NormOutput, Task as NormTask
+from ..sparse import Task as SparseTask
 from ..wgmma import Task as GroupTask
 from ..mx.routes import Task as ScaledTask
 from ..simt import Task
@@ -50,13 +51,26 @@ class DeviceFault:
     def describe(self) -> dict:
         return {**asdict(self), "code": self.code.name}
 
-    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | ScaledTask | GroupTask | NormTask | ExpertTask | None:
+    def cooperative_item(self, plan: Plan) -> (
+        ThreadItem | Task | ScaledTask | GroupTask | NormTask | ExpertTask | SparseTask | None
+    ):
         """Identify possible stores, without attributing the fault to one register."""
         if not 1 <= self.stage <= len(plan.stages):
             raise InvalidIR("device fault stage outside the current module")
         stage = plan.stages[self.stage - 1]
         if stage.operation.name != self.name:
             raise InvalidIR("device fault names a different stage")
+        if stage.sparse is not None:
+            program = stage.sparse
+            task = program.grid.task(self.item)
+            if task.thread != self.thread:
+                raise InvalidIR("sparse fault names a different worker")
+            if self.code == Fault.INVALID_PACKING and program.storage.check_fault(task):
+                return task
+            if (self.code == Fault.INTEGER_OVERFLOW and program.problem.kind.input.integral
+                    and program.problem.bias and task.destinations):
+                return task
+            raise InvalidIR("sparse fault does not correspond to this worker's tasks")
         if stage.moe is not None:
             task = stage.moe.grid.task(self.item)
             if not task.selects or self.item % stage.threads != self.thread:
@@ -164,14 +178,15 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
                 code = Fault(number)
             except ValueError as exc:
                 raise InvalidIR(f"{stage.symbol}: unknown device fault {number}") from exc
-            if code == Fault.INVALID_PACKING and stage.operation.kind not in ("block_dequantize", "dot_scaled"):
+            if code == Fault.INVALID_PACKING and stage.operation.kind not in (
+                    "block_dequantize", "dot_scaled", "dot_sparse"):
                 raise InvalidIR(f"{stage.symbol}: unexpected packed operand fault")
             if stage.flash is not None:
                 raise InvalidIR(f"{stage.symbol}: online attention cannot report a scalar conversion fault")
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
-            if stage.tile or stage.wmma or stage.mx or stage.wgmma or stage.norm or stage.moe:
+            if stage.tile or stage.wmma or stage.mx or stage.wgmma or stage.norm or stage.moe or stage.sparse:
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:

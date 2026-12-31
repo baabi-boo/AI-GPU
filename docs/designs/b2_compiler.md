@@ -2281,3 +2281,168 @@ cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_moe_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_moe_schedule_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Structured sparse matrix instructions
+
+A two-of-four projection has two distinct representations. TensorIR
+stores a portable row-wise encoding. The backend translates that
+encoding to eight-lane selector loads and named registers for
+`WMMA_SP` in the RV64 B2 tile SimX build. The path uses no host GEMM
+when running the linked module. It covers FP16, BF16, I8 and U8
+inputs with FP32 or I32 accumulators.
+
+### Storage and numerical semantics
+
+Let K be the original reduction length. A compressed row has
+`2*(K//4) + min(2, K%4)` stored elements. Each group of four takes one
+U8 mask. The least significant bit names the first feature. Exactly
+two bits must be set in the low nibble and all upper bits must be zero.
+Store the selected values in increasing feature order. The final group
+of three permits masks 3, 5 or 6. A group of two or one requires 3,
+and a single remaining feature occupies only one value slot. The warp
+uses zero for the missing slot. The device checks dynamic masks before
+they reach the selector hardware. Invalid packing faults the launch
+and suppresses publication.
+
+`sparse.pack(t)` requires all omitted bit patterns to be zero. This
+preserves signed zero and nonfinite payloads as occupied positions.
+`mode="magnitude"` prunes finite rows by magnitude, and
+`mode="weighted"` accepts a vector of feature weights. Use
+`sparse.select` for an existing mask tensor. `Packed.unpack` expands
+an encoding to a requested layout.
+
+`dot_sparse(values, masks, b[, bias])` infers K from the dense
+operand, validates the compressed width and broadcasts the leading
+batch dimensions. `transpose_b` orients the last two axes of B.
+`transpose_out` swaps the final two result axes before broadcasting
+the optional bias and applying the activation. These transformations
+allow a compressed right weight in `x @ w.T` without materializing
+a transposed output. Use `tl.dot_sparse`, `tl.sparse_width` and
+`tl.sparse_groups` when constructing an equivalent JIT kernel.
+
+The TensorIR evaluator multiplies selected pairs in increasing K.
+An omitted coordinate never consumes the corresponding B value.
+A dense zero multiplied by infinity or NaN can consequently differ
+from the sparse result, even on a bit-preserving weight conversion.
+The physical replay instead gathers pairs from the named candidate
+lanes and executes the two hardware dot reductions for each result
+register. Floating output can differ from the TensorIR order.
+The checker rejects unsafe integer depth and both execution paths
+fault on I32 bias overflow.
+
+### Select, qualify and export a projection
+
+`sparse projection` accepts a live matmul with a constant rank-two
+weight. Select `--side left` for a left weight and `--node NAME`
+when there are multiple candidates. `convert` rewrites the graph
+in exact or magnitude mode. `assess` also checks every source output
+against both the converted TensorIR and its scheduled host replay.
+`--require-saving` counts actual live constant bytes, including the
+original dense weight when still used elsewhere.
+
+`fit` evaluates the activation-producing prefix on its fitting cases.
+For each row and group it scores every admissible pair on the original
+activation vectors. `--refit` also solves for a correction to each
+retained pair using least squares. `--ridge` adds a penalty on the
+correction, scaled by the number of vectors and squared peak group
+activation. Selection scores include rounding and clipping back to
+the operand format. Limits on vectors, input elements and estimated
+work apply before fitting. A lower sum of group residuals alone
+does not bound the error of the final outputs.
+
+The example uses two distinct sets of affine sequences. A fitted
+pair can recover the contribution of pruned features on both sets.
+Weights occupy 28 raw bytes, compressed values take 16 and masks take
+four. The optional digest check repeats fitting and comparison before
+emitting the graph. Use an empty working directory.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor, dumps
+
+b = Builder("projection")
+x = b.input("x", (4, 7), "fp16")
+raw = [[2, 1, 2, 3, 4, 5, 0], [7, 6, 5, 4, 1, 0, 3]]
+w = b.constant("w", Tensor.from_array(raw, dtype="fp16"))
+graph = b.finish(b.op("matmul", x, w, transpose_b=True, name="fc"))
+Path("fc.json").write_bytes(dumps(graph))
+for j in (0, 3):
+    path = Path(f"set{j}")
+    path.mkdir()
+    (path / "x.bin").write_bytes((np.arange(28) + j).astype("<f2").tobytes())
+PY
+python3 -m aigpu_cc.rv64 sparse projection fc.json
+python3 -m aigpu_cc.rv64 sparse fit fc.json --inputs set0 --validation set3 \
+  --refit --require-saving --block 8 --staging direct > assessment.json
+digest=$(python3 -c 'import json; print(json.load(open("assessment.json"))["assessment_sha256"])')
+python3 -m aigpu_cc.rv64 sparse fit fc.json --inputs set0 --validation set3 \
+  --refit --require-saving --block 8 --staging direct \
+  --sha256 "$digest" --graph-only > sparse.json
+python3 -m aigpu_cc.rv64 sparse ir sparse.json --block 8 --staging direct
+python3 -m aigpu_cc.rv64 sparse locality sparse.json --block 8 --staging direct
+python3 -m aigpu_cc.rv64 sparse route sparse.json --block 8 --staging direct \
+  --inputs set3 --point 2,1 --k 4
+python3 -m aigpu_cc.rv64 sparse capture sparse.json --block 8 --staging direct \
+  --inputs set3 > issue.json
+python3 -m aigpu_cc.rv64 sparse execute issue.json
+```
+
+Repeat `--extra-inputs` to extend the fitting corpus. `--validation`
+cases are held out of the fit. Exact duplicate input sets across
+these groups are rejected. By default `--atol` and `--rtol` are
+zero. Accuracy decisions cover the supplied examples, and physical
+replay is still a host prediction. Compile the selected graph with the
+same schedule to evaluate actual SimX execution.
+
+```sh
+python3 -m aigpu_cc.rv64 compile sparse.json --sparse --block 8 --staging direct \
+  --timeout 240 --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format sparse-ir
+python3 -m aigpu_cc.rv64 run module --inputs set3 --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" --timeout 240 -o run
+python3 -m aigpu_cc.rv64 verify-tfr module --inputs set3 --run run
+```
+
+### Inspect selectors and measure execution
+
+Each consumer warp computes an 8 by 8 tile. One issue spans K=16 for
+16-bit operands and K=32 for bytes. Four accumulator rows and two
+columns participate in one micro-operation. Each lane reads a packed
+A word, gathers selected elements from two B words and accumulates into
+a named destination. Sixteen micro-operations cover two depth steps,
+two row groups and four column groups. The linked-image audit requires
+a matching `TCU_LD` and `WMMA_SP` pair in order. The selector packet
+uses 32 local bytes and four banks. The active half for 16-bit inputs
+has zero padding in the unused words.
+
+`--staging direct` leaves the value panels in global memory, with
+selectors still in local memory. `left`, `right` and `both` stage
+packed words using an XOR permutation. Optional producer warps and
+two pipeline slots require panel staging. `sparse search` lists
+isolated candidates, `item` and `destination` map logical outputs to
+threads and registers, and `local` and `selector` identify shared
+memory owners. `requests` and `locality` model the schedule's memory
+accesses under a bounded reference order. These estimates exclude
+instruction timing and physical cache effects.
+
+`sparse route` traces a term in final output coordinates. `capture`
+records a replayed issue's input register files and selectors.
+Choose `--ordinal`, `--warp` and `--step` to target another tile.
+`execute --observed FILE` checks an independent physical destination
+fragment, reporting the first differing lanes and their reductions.
+`sparse decode --format fp16 --expand` lists the micro-operations.
+`packet` reads a raw 32-byte little-endian selector packet. `value`
+explains the two depth steps of a single output, and `simulate`
+replays the complete scheduled graph.
+
+Use `prune --sparse` and `measure --sparse` for the warp search axes,
+or `gpu.Config(backend="sparse", ...)` in the JIT. Exercise both native
+launch and measured JIT selection from the configured application build.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_sparse_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_sparse_schedule_simx.py" --runtime "$SIM_BUILD"
+```

@@ -122,6 +122,7 @@ _STATIC = {
     "static_assert": static_assert, "static_range": static_range, "range": static_range,
     "cdiv": language.cdiv, "next_power_of_2": language.next_power_of_2,
     "packed_width": language.packed_width, "scale_count": language.scale_count,
+    "sparse_width": language.sparse_width, "sparse_groups": language.sparse_groups,
 }
 _MICROSCALE = frozenset({
     "dot_scaled", "block_scale", "block_quantize", "block_dequantize", "block_pack",
@@ -130,7 +131,7 @@ _MICROSCALE = frozenset({
 _ATTENTION = frozenset({"attention", "attention_mask", "alibi", "rope"})
 INTRINSICS = frozenset({
     *_UNARIES, *_REDUCE, *_BINARY, *_ATOMICS, *_BLOCKS, *_INTRINSIC_METHODS, *_STATIC,
-    "program_id", "num_programs", "load", "store", "where", "dot", "clamp",
+    "program_id", "num_programs", "load", "store", "where", "dot", "dot_sparse", "clamp",
     "cast", "trans", "permute", "multiply_add", *_MICROSCALE, *_ATTENTION,
 })
 
@@ -155,6 +156,7 @@ class Primitives:
             "cast": self.ops.cast,
             "where": self.ops.select,
             "dot": self.ops.dot,
+            "dot_sparse": self.ops.dot_sparse,
             "clamp": self.ops.clamp,
             "multiply_add": self.ops.multiply_add,
             "trans": self.blocks.transpose,

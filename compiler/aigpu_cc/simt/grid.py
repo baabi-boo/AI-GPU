@@ -98,32 +98,10 @@ class Task:
         return asdict(self)
 
 
-@dataclass(frozen=True, slots=True)
-class Grid:
-    product: Contraction
-    rectangle: Rectangle
-    traversal: Traversal
-    max_blocks: int
-    producers: int = 0
-    kind: MatrixType = field(init=False)
-    rows: Split = field(init=False)
-    columns: Split = field(init=False)
-    depth: Split = field(init=False)
+class WarpGrid:
+    """Geometry shared by dense and two-of-four 8×8 warp programs."""
 
-    def __post_init__(self):
-        if type(self.product) is not Contraction or type(self.rectangle) is not Rectangle:
-            raise InvalidIR("expected a matrix contraction and CTA rectangle")
-        if type(self.traversal) is not Traversal:
-            raise InvalidIR("expected a CTA traversal")
-        integer(self.max_blocks, "WMMA grid bound", 1, 1024)
-        integer(self.producers, "dedicated producer warps", 0, 8 - self.rectangle.warps)
-        kind = MatrixType.from_dtype(self.product.operand_dtype)
-        if kind.accumulator != self.product.accumulator:
-            raise InvalidIR("unsupported WMMA accumulator format")
-        object.__setattr__(self, "kind", kind)
-        object.__setattr__(self, "rows", Split(self.product.m, self.rectangle.height))
-        object.__setattr__(self, "columns", Split(self.product.n, self.rectangle.width))
-        object.__setattr__(self, "depth", Split(self.product.k, kind.depth))
+    __slots__ = ()
 
     @property
     def plane(self) -> int:
@@ -185,6 +163,34 @@ class Grid:
         integer(block, "WMMA block", 0, self.blocks - 1)
         for ordinal in range(block, self.tiles, self.blocks):
             yield self.window(ordinal)
+
+
+@dataclass(frozen=True, slots=True)
+class Grid(WarpGrid):
+    product: Contraction
+    rectangle: Rectangle
+    traversal: Traversal
+    max_blocks: int
+    producers: int = 0
+    kind: MatrixType = field(init=False)
+    rows: Split = field(init=False)
+    columns: Split = field(init=False)
+    depth: Split = field(init=False)
+
+    def __post_init__(self):
+        if type(self.product) is not Contraction or type(self.rectangle) is not Rectangle:
+            raise InvalidIR("expected a matrix contraction and CTA rectangle")
+        if type(self.traversal) is not Traversal:
+            raise InvalidIR("expected a CTA traversal")
+        integer(self.max_blocks, "WMMA grid bound", 1, 1024)
+        integer(self.producers, "dedicated producer warps", 0, 8 - self.rectangle.warps)
+        kind = MatrixType.from_dtype(self.product.operand_dtype)
+        if kind.accumulator != self.product.accumulator:
+            raise InvalidIR("unsupported WMMA accumulator format")
+        object.__setattr__(self, "kind", kind)
+        object.__setattr__(self, "rows", Split(self.product.m, self.rectangle.height))
+        object.__setattr__(self, "columns", Split(self.product.n, self.rectangle.width))
+        object.__setattr__(self, "depth", Split(self.product.k, kind.depth))
 
     def task(self, item: int) -> Task:
         integer(item, "WMMA item", 0, self.items - 1)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Scheduled TFR replay for scaled MX instructions and dense WGMMA."""
+"""Scheduled TFR replay for scaled MX, sparse WMMA and dense WGMMA."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from .. import flash, moe, norm
+from .. import flash, moe, norm, sparse
 from ..ir import Graph, InvalidIR, Tensor
 from ..ir.types import integer
 from ..mx import Receipt, replay
@@ -30,11 +30,15 @@ class MatrixReplay:
     inputs: tuple[str, ...]
     format: str
     result_sha256: str
-    traffic: Receipt | Traffic
+    traffic: Receipt | Traffic | sparse.Receipt
 
     @property
     def group(self):
         return type(self.traffic) is Traffic
+
+    @property
+    def sparse(self):
+        return type(self.traffic) is sparse.Receipt
 
     @property
     def issued(self):
@@ -53,6 +57,7 @@ class MatrixReplay:
             "replay_sha256": self.result_sha256,
             "traffic": asdict(self.traffic) if self.group else self.traffic.describe(),
             **({"instruction": "wgmma_sync"} if self.group else {}),
+            **({"instruction": "wmma_sp"} if self.sparse else {}),
         }
 
 
@@ -135,7 +140,8 @@ class ScheduleReplay:
 
     def describe(self):
         dense = sum(item.stored for item in self.matrices if item.group)
-        label = "scheduled-tfr-replay" if dense else "scheduled-mx-tfr-replay"
+        compressed = sum(item.stored for item in self.matrices if item.sparse)
+        label = "scheduled-tfr-replay" if dense or compressed else "scheduled-mx-tfr-replay"
         if self.attention:
             label = "scheduled-attention-tfr-replay" if self.matrices else "scheduled-attention-replay"
         if self.normalization or self.experts:
@@ -153,8 +159,9 @@ class ScheduleReplay:
             "other_operators": "cpu-tensor-ir",
             "ordinary_nodes": self.ordinary_nodes,
             "matrix_instructions": self.issued,
-            "mx_elements": self.stored-dense,
+            "mx_elements": self.stored-dense-compressed,
             **({"wgmma_elements": dense} if dense else {}),
+            **({"sparse_elements": compressed} if compressed else {}),
             "stages": [item.describe() for item in self.matrices],
             **({"attention": [item.describe() for item in self.attention]} if self.attention else {}),
             **({"normalization": [asdict(item) for item in self.normalization]} if self.normalization else {}),
@@ -199,8 +206,9 @@ def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits
         if online_limits is not None:
             online_limits.check(work, elements)
     stages = {s.operation.name: s for s in plan.stages
-              if (s.mx or s.wgmma) and s.operation.name in graph.values}
-    instructions = sum(stage.mx.grid.issued if stage.mx else stage.wgmma.grid.issues
+              if (s.mx or s.wgmma or s.sparse) and s.operation.name in graph.values}
+    instructions = sum(stage.mx.grid.issued if stage.mx else
+                       stage.sparse.grid.matrix_ops if stage.sparse else stage.wgmma.grid.issues
                        for stage in stages.values())
     outputs = sum(stage.operation.type.numel for stage in stages.values())
     replay_limits.check(instructions, outputs)
@@ -230,6 +238,8 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
     for node in graph.nodes:
         stage = stages.get(node.name)
         if stage is None:
+            if node.kind == "dot_sparse":
+                raise InvalidIR(f"{node.name}: missing sparse schedule")
             if node.kind == "expert_mlp":
                 raise InvalidIR(f"{node.name}: missing expert schedule")
             if node.kind == "dot_scaled" and plan.options.mx:
@@ -265,6 +275,10 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
                 evaluation = replay(stage.mx, operands, limits=replay_limits)
                 encoding = stage.mx.instruction.format.value
                 traffic = evaluation.receipt
+            elif stage.sparse is not None:
+                evaluation = sparse.replay(stage.sparse, operands, limits=replay_limits)
+                encoding = stage.sparse.instruction.kind.value
+                traffic = evaluation.receipt
             else:
                 evaluation = replay_group(stage.wgmma, operands, limits=replay_limits)
                 encoding = stage.wgmma.instruction.kind.value
@@ -296,13 +310,13 @@ def _check(plan: Plan):
 
 
 def _check_tfr(plan: Plan):
-    if type(plan) is not Plan or not any(s.mx or s.wgmma for s in plan.stages):
-        raise InvalidIR("expected an RV64 plan with an MX or WGMMA stage")
+    if type(plan) is not Plan or not any(s.mx or s.wgmma or s.sparse for s in plan.stages):
+        raise InvalidIR("expected an RV64 plan with an MX or WGMMA stage or sparse WMMA")
 
 
 def replay_tfr(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits = Limits(),
                replay_limits: ReplayLimits = ReplayLimits()) -> ScheduleReplay:
-    """Use physical MX and WGMMA arithmetic and TensorIR for all remaining operators.
+    """Use physical MX, sparse WMMA and WGMMA arithmetic and TensorIR for remaining operators.
 
     This also applies to fused activations, which can differ by a few
     ULPs between the host oracle and device math library.
@@ -335,8 +349,8 @@ def tfr_operands(plan: Plan, inputs: Mapping[str, Tensor], stage: Stage, *, limi
                  replay_limits: ReplayLimits = ReplayLimits()) -> ScheduleReplay:
     """Bound the producer slice, regardless of the ratio of scaled to dense products."""
     _check_tfr(plan)
-    if type(stage) is not Stage or not (stage.mx or stage.wgmma) or stage not in plan.stages:
-        raise InvalidIR("expected an MX or WGMMA stage from this plan")
+    if type(stage) is not Stage or not (stage.mx or stage.wgmma or stage.sparse) or stage not in plan.stages:
+        raise InvalidIR("expected an MX, WGMMA or sparse stage from this plan")
     outputs = tuple(dict.fromkeys(stage.operation.inputs))
     graph = plan.graph.slice(outputs, keep_inputs=True)
     return _execute(plan, graph, inputs, limits, replay_limits)
@@ -364,9 +378,9 @@ def _compare_schedule(plan: Plan, reference: ScheduleReplay, outputs: Mapping[st
         raise InvalidIR("expected a complete schedule replay")
     if reference.plan_sha256 != plan.digest():
         raise InvalidIR("TFR replay belongs to a different RV64 plan")
-    stages = [stage for stage in plan.stages if stage.mx or stage.wgmma]
-    expected = tuple((s.ordinal, s.operation.name, bool(s.wgmma)) for s in stages)
-    if expected != tuple((item.stage, item.name, item.group) for item in reference.matrices):
+    stages = [stage for stage in plan.stages if stage.mx or stage.wgmma or stage.sparse]
+    expected = tuple((s.ordinal, s.operation.name, bool(s.wgmma), bool(s.sparse)) for s in stages)
+    if expected != tuple((item.stage, item.name, item.group, item.sparse) for item in reference.matrices):
         raise InvalidIR("TFR replay does not cover the module's matrix stages")
     normalized = [(s.ordinal, s.operation.name) for s in plan.stages if s.norm is not None]
     if normalized != [(item.stage, item.name) for item in reference.normalization]:

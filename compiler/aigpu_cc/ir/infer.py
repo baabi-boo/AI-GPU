@@ -27,7 +27,7 @@ KINDS = ELEMENTWISE | REDUCTIONS | MOVEMENT | PACKED | {
     "matmul", "conv2d", "max_pool2d", "avg_pool2d", "layer_norm", "rms_norm",
     "softmax", "log_softmax", "swiglu", "geglu", "attention", "rope",
     "quantize", "dequantize", "requantize", "arange", "fill", "normalize_apply",
-    "expert_mlp",
+    "expert_mlp", "dot_sparse",
 }
 
 
@@ -109,6 +109,9 @@ def _infer(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> Tens
     if kind == "expert_mlp":
         from ..moe.signature import infer as infer_experts
         return infer_experts(inputs, attrs)
+    if kind == "dot_sparse":
+        from ..sparse.problem import infer as infer_sparse
+        return infer_sparse(inputs, attrs)
     if kind in ("softmax", "log_softmax"):
         check_arity(inputs, 1)
         require_fp(inputs[0])

@@ -67,6 +67,9 @@ def element_work(node: Node, inputs: tuple[TensorType, ...]) -> int:
     if kind == "expert_mlp":
         from ..moe import Problem
         return Problem(node, inputs).work
+    if kind == "dot_sparse":
+        from ..sparse import Problem
+        return Problem(node, inputs).work
     if kind == "normalize_apply":
         from ..norm import Problem
         p = Problem(node, inputs)
@@ -133,6 +136,9 @@ def _evaluate(node: Node, args: tuple[Tensor, ...]) -> Tensor:
         return execute(Problem(node, tuple(arg.type for arg in args)), args)
     if kind == "expert_mlp":
         from ..moe import Problem, execute
+        return execute(Problem(node, tuple(arg.type for arg in args)), args)
+    if kind == "dot_sparse":
+        from ..sparse import Problem, execute
         return execute(Problem(node, tuple(arg.type for arg in args)), args)
     if kind in ("softmax", "log_softmax"):
         result = softmax(wide(args[0].array()), node.options["axis"], log=kind == "log_softmax")

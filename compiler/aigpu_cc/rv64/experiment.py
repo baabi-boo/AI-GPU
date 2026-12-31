@@ -28,7 +28,7 @@ MAX_COMPILE = 16
 
 
 def _backend(variant: Options) -> str:
-    selected = tuple(name for name in ("tiling", "wmma", "mx", "wgmma", "flash", "norm", "moe")
+    selected = tuple(name for name in ("tiling", "wmma", "mx", "wgmma", "flash", "norm", "moe", "sparse")
                      if getattr(variant, name) is not None)
     if len(selected) != 1:
         raise InvalidIR("a tuning design must use one matrix backend or one cooperative row backend")
@@ -69,7 +69,8 @@ class Design:
         if type(self.tolerance) is not Tolerance or type(self.reference) is not Limits:
             raise InvalidIR("invalid tuning comparison contract")
         if (type(self.variants) is not tuple or not 1 <= len(self.variants) <= MAX_VARIANTS
-                or any(type(v) is not Options or not (v.tiling or v.wmma or v.mx or v.wgmma or v.flash or v.norm or v.moe)
+                or any(type(v) is not Options or not (v.tiling or v.wmma or v.mx or v.wgmma
+                                                       or v.flash or v.norm or v.moe or v.sparse)
                        for v in self.variants)):
             raise InvalidIR(f"expected one to {MAX_VARIANTS} cooperative variants")
         if len(set(self.variants)) != len(self.variants):
@@ -81,7 +82,7 @@ class Design:
                 raise InvalidIR("a tuning design must use one matrix backend or one cooperative row backend")
             common = replace(variant, block=first.block, max_blocks=first.max_blocks,
                              tiling=first.tiling, wmma=first.wmma, mx=first.mx, wgmma=first.wgmma,
-                             flash=first.flash, norm=first.norm, moe=first.moe)
+                             flash=first.flash, norm=first.norm, moe=first.moe, sparse=first.sparse)
             if first.moe and (variant.moe.fuse_router != first.moe.fuse_router
                               or variant.moe.fuse_residual != first.moe.fuse_residual):
                 raise InvalidIR("expert schedules must share routing and residual fusion choices")
@@ -138,10 +139,10 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
           caches: tuple[RowCache, ...] | None = None) -> tuple[Options, ...]:
     """Cartesian grid of explicit choices. Unspecified axes use the supplied base policy."""
     if type(base) is not Options or not (base.tiling or base.wmma or base.mx or base.wgmma
-                                        or base.flash or base.norm or base.moe):
+                                        or base.flash or base.norm or base.moe or base.sparse):
         raise InvalidIR("a tuning sweep requires a cooperative base policy")
     backend = _backend(base)
-    matrix = base.wmma or base.mx
+    matrix = base.wmma or base.mx or base.sparse
     if staging is not None and matrix is None:
         raise InvalidIR("a staging sweep requires a WMMA policy")
     group = base.wgmma
@@ -238,16 +239,18 @@ class Prediction:
         tiles = [s.tile for s in plan.stages if s.tile is not None]
         matrices = [s.wmma for s in plan.stages if s.wmma is not None]
         scaled = [s.mx for s in plan.stages if s.mx is not None]
+        compressed = [s.sparse for s in plan.stages if s.sparse is not None]
         groups = [s.wgmma for s in plan.stages if s.wgmma is not None]
         online = [s.flash for s in plan.stages if s.flash is not None]
         normalized = [s.norm for s in plan.stages if s.norm is not None]
         experts = [s.moe for s in plan.stages if s.moe is not None]
-        products = sum(map(len, (tiles, matrices, scaled, groups, online, normalized, experts)))
+        products = sum(map(len, (tiles, matrices, scaled, compressed, groups, online, normalized, experts)))
         if not products:
             raise InvalidIR("launch has no cooperative stages")
         score = sum(t.candidate.cost.score for t in tiles)
         score += sum(m.selection.best.estimate.score for m in matrices)
         score += sum(m.cost.score for m in scaled)
+        score += sum(m.cost.estimate for m in compressed)
         score += sum(m.cost.score for m in groups)
         score += sum(m.candidate.priority[0] for m in online)
         score += sum(n.cost.estimate for n in normalized)
