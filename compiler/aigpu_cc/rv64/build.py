@@ -40,6 +40,8 @@ SOURCE_FILES = (
     "sw/runtime/include/vortex2.h",
     "sw/kernel/include/vx_spawn2.h",
     "sw/kernel/include/vx_intrinsics.h",
+    "sw/kernel/include/vx_barrier.h",
+    "sw/kernel/include/vx_dxa.h",
     "sw/kernel/scripts/vxbin.py",
     "sw/kernel/scripts/kernel_startup.sh",
     "sw/kernel/scripts/link64.ld",
@@ -58,7 +60,7 @@ SUPPORT = {
     "validation/records.py": VALIDATE,
     "validation/profile.json": PROFILE_FILE,
     **{f"native/{name}": NATIVE / name for name in (
-        "abi.hpp", "numeric.hpp", "device.hpp", "program.mk", "runner.cpp",
+        "abi.hpp", "dxa.hpp", "numeric.hpp", "device.hpp", "program.mk", "runner.cpp",
     )},
 }
 

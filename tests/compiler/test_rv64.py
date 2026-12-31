@@ -99,6 +99,8 @@ def suite(seed=8712):
     op("pad", x, before=(1, 2), after=(2, 0), value=-2.0)
     op("stack", x, x, x, axis=1)
     op("concat", v, v, axis=0)
+    origins = b.constant("starts", Tensor.from_array([[0], [4], [7]], dtype="i32"))
+    op("block_load", d, origins, sizes=(5,), steps=(), tile=(4,), order=(0,))
     indices = value("indices", [[4, 4, 1], [0, 1, 3], [2, 3, 4]], "i32", True)
     op("gather", i, indices, axis=1)
     op("take_along_axis", x, indices, axis=1)

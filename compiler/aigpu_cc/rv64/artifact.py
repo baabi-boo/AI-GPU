@@ -13,6 +13,7 @@ from ..ir import Graph, InvalidIR, dumps, loads
 from ..ir.codec import MAX_DOCUMENT, decode_json
 from .audit import MAX_DUMP, Inventory, audit
 from .build import MAX_RECORD, SUPPORT, Environment, Identity, Records, sha256, supporting_sources
+from .dxa import MAX_ISSUE_RECORD
 from .elf import MAX_ELF, MAX_VXBIN, Image, inspect_image
 from .plan import MAX_STAGES, Options, Plan, lower
 from .process import Deadline
@@ -25,7 +26,7 @@ MANIFEST = "module.json"
 _FILE_LIMITS = {
     "graph.json": MAX_DOCUMENT,
     "device.cpp": MAX_SOURCE,
-    "launch.bin": 24 + 20 * MAX_STAGES,
+    "launch.bin": 28 + (20 + MAX_ISSUE_RECORD) * MAX_STAGES,
     "kernel.elf": MAX_ELF,
     "kernel.vxbin": MAX_VXBIN,
     "kernel.dump": MAX_DUMP,
@@ -84,6 +85,7 @@ class Module:
         inventories = audit(image, self.vxbin, files["kernel.dump"])
         for stage, inventory in zip(self.plan.stages, inventories, strict=True):
             inventory.check_matrix(stage.wmma.instruction if stage.wmma is not None else None)
+            inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
         object.__setattr__(self, "image", image)
         object.__setattr__(self, "inventories", inventories)
         content = {

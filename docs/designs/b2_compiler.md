@@ -792,3 +792,218 @@ tails, overflow recovery and a two-candidate measured producer sweep.
 cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Python block kernels and DXA
+
+The [Python frontend](../../python/aigpu_triton/kernel.py) specializes
+a restricted set of Triton-style block operations to checked TensorIR.
+Use it from a Python file with NumPy and the source paths shown above.
+Interactive shells can use `gpu.from_source` with a single definition.
+Neither path executes the kernel body as Python. A callable grid, if
+provided, is ordinary host Python and receives a read-only mapping of
+the compile-time parameters.
+
+```python
+import numpy as np
+import aigpu_triton as gpu
+import aigpu_triton.language as tl
+
+@gpu.jit
+def add(x, y, out, n: tl.constexpr, width: tl.constexpr = 16):
+    offsets = tl.program_id(0) * width + tl.arange(0, width)
+    mask = offsets < n
+    left = tl.load(x + offsets, mask, 0)
+    right = tl.load(y + offsets, mask, 0)
+    tl.store(out + offsets, left + right, mask)
+
+x = np.arange(21, dtype="f4")
+y = x.copy()
+out = np.empty_like(x)
+grid = lambda m: (gpu.cdiv(m["n"], m["width"]),)
+result = add[grid](x, y, out, len(x), launch=gpu.Reference(writeback=True))
+np.testing.assert_array_equal(out, x+y)
+print(result.compilation.text())
+```
+
+Use a configured environment for an actual SimX launch.
+
+```python
+from aigpu_cc import rv64
+import os
+
+env = rv64.Environment.open(os.environ["APP_BUILD"], os.environ["SIM_BUILD"])
+with gpu.SimX(env, cache="add-cache") as device:
+    request = device.launch(writeback=True, compare=rv64.Tolerance())
+    report = add[grid](x, y, out, len(x), launch=request)
+    print(report.profile.describe())
+```
+
+### Data and execution contract
+
+An unannotated argument is a pointer to the physical storage of a
+TensorIR tensor. A `tl.constexpr` parameter is a scalar, small tuple or
+language dtype fixed during specialization. Other supported annotations
+are scalar types, including `tl.int32` and `tl.float32`. Each program sees
+its own block. TensorIR carries a leading program dimension. The grid
+can have up to three axes with X varying fastest. Different shapes,
+dtypes, storage layouts, static arguments and grids select distinct
+specializations. Changing just a runtime value preserves the key.
+
+`kernel.compile(grid, ...)` accepts `TensorType` placeholders, immutable
+`Tensor` values or contiguous NumPy arrays. It returns a graph, input and
+output maps, checked memory effects, transfer descriptors and resource
+usage. Each kernel's thread-safe LRU limits both the entry count and
+retained constant and coordinate bytes. It never retains user buffers.
+The native module cache is a separate, optional private directory.
+Pin the expected module digest when reusing a cached executable.
+
+An invocation requires an explicit backend. `gpu.Reference()` evaluates
+the graph on the CPU. `gpu.SimX` builds or reuses a native module and
+runs the checked launcher. `compare` requests independent CPU verification
+after device completion. Device failures propagate to the caller. The
+result contains immutable tensors keyed by original pointer names.
+Opt into writeback to update writable, disjoint NumPy destinations after
+successful execution and requested checks. Partial stores require the
+previous buffer contents. A fully overwritten output needs no input
+payload. Multiple uses of a pointer share one sequence of SSA versions.
+
+The frontend supports locally bound variables, tuple unpacking,
+compile-time branches, bounded `range` and `tl.static_range` loops,
+broadcasting, positive-stride slices, static pointer expressions,
+arithmetic, reductions, scans, shape changes, normalization, matrix
+products and explicit load and store operations. Block arithmetic
+uses TensorIR's checked integer narrowing. Static indices are signed
+INT32. A runtime predicate can select a load or store only if all
+potential addresses are in bounds. The compiler rejects ordinary
+overlapping stores within a vector and conflicting ordinary accesses
+across programs. It checks `multiple_of` and `max_contiguous` assertions
+against static addresses.
+
+`atomic_add`, `atomic_min`, `atomic_max` and `atomic_xchg` accept FP32 or
+INT32, and `atomic_cas` accepts INT32. Within a launch their updates
+are ordered by source statement, program number and row-major lane.
+A masked update returns zero. Equal addresses are processed in
+successive graph steps, with one update per target per step. This is
+a deterministic lowering for a closed launch and provides no native
+atomic synchronization with other kernels. Indexing through a
+data-dependent pointer and arbitrary Python callbacks are unsupported.
+`Limits` bounds syntax and unrolling, program count, memory references,
+index tables, constants and definition count before native compilation.
+
+### Block pointers and launch records
+
+`make_block_ptr` specifies the source shape, strides in elements,
+per-program origins, block extents and an axis order from fastest to
+slowest. `advance` adds offsets to this origin. The programmer names
+potentially clipped axes with `boundary_check`. An out-of-range position
+on an unchecked axis is an error. An eligible zero-padded load produces
+`block_load` in TensorIR. Set `dxa=True` to require representability and
+`dxa=False` to request indexed loads. Negative or program-varying base
+displacements, nonpositive strides, noncontiguous innermost axes, NaN
+padding and oversized tiles can require ordinary indexed loads.
+`effects` records the selected representation and any reason a block
+request could not use DXA.
+
+TensorIR `block_load` consumes flat physical storage and an INT32 matrix
+of [programs, rank] origins. It supports ranks one through five. The
+descriptor counts dimensions from the contiguous axis, uses positive
+byte strides, and limits the local tile to 16 KiB. The result restores
+logical block order and adds one leading program axis. A negative
+dynamic origin faults. The emitter suppresses a DXA transaction for
+a completely empty window and checks bounds per element when restoring
+the local tile. The latter handles clipped tails within a packed span.
+Every issued tile uses one warp-gather issue, a transaction-aware CTA
+barrier and cooperative local reads. A CTA that reuses its tile waits
+for all readers before entering the next iteration.
+
+The [scheduler](../../compiler/aigpu_cc/rv64/dxa.py) assigns one of 16
+descriptor slots after arena planning. A changing origin needs no DCR
+update. When all slots are occupied, the descriptor with the most
+distant next use is evicted. A launch record with mode bit 1 set
+carries an extension of stage ordinals, slots, ranks and canonical
+DCR sequences. The launcher checks the register addresses, geometry,
+arena-relative bounds and local capacity. It relocates the base words
+and submits the required DCR writes immediately before the dependent
+kernel. Linked entries are checked for the appropriate DXA instruction.
+The profile distinguishes static machine sites and planned windows
+from measured command-batch counters. Window diagnostics describe the
+useful bytes of a source request and its hypothetical line occupancy.
+They do not count physical bus transactions.
+
+A block load is a separate stage. It restores results to the global
+arena for subsequent operations such as WMMA. Source syntax alone does
+not imply fusion, pipelined load overlap or native Triton compatibility.
+
+### Portable launch example
+
+The command-line frontend reads one function definition and a JSON
+signature. Omit imports from the source file. The default language
+alias is `tl`. Use a new working directory, the `PYTHONPATH` from above
+and absolute paths for `APP_BUILD` and `SIM_BUILD`. The commands below
+check an INT8 tail and the three resulting INT32 sums.
+
+```sh
+cat > pool.py <<'PY'
+def pool(x, y, N: tl.constexpr):
+    p = tl.program_id(0)
+    block = tl.make_block_ptr(x, (N,), (1,), (p*8,), (8,), (0,))
+    values = tl.load(block, boundary_check=(0,), padding_option="zero", dxa=True)
+    tl.store(y + p, tl.sum(values))
+PY
+cat > pool.json <<'JSON'
+{
+  "format": "aigpu.jit.signature.v1",
+  "grid": [3],
+  "buffers": {
+    "x": {"shape": [19], "dtype": "i8"},
+    "y": {"shape": [3], "dtype": "i32"}
+  },
+  "constexpr": {"N": 19}
+}
+JSON
+python3 - <<'PY'
+from aigpu_cc import Tensor
+from aigpu_cc.frontend import write_checkpoint
+write_checkpoint("pool-input", {"x": Tensor.from_array(list(range(19)), dtype="i8")})
+PY
+python3 -m aigpu_triton compile pool.py pool.json -o pool.jit
+python3 -m aigpu_triton inspect pool.jit --format ir
+python3 -m aigpu_triton dxa pool.jit --program 2 --point 4 --base 0x1000
+python3 -m aigpu_triton export pool.jit -o pool.ir.json
+python3 -m aigpu_triton plan pool.jit --block 16 --max-blocks 2 > pool-plan.json
+python3 -m aigpu_triton reference pool.jit --inputs pool-input -o pool-host
+python3 -m aigpu_triton verify pool.jit pool-host --target reference --inputs pool-input
+python3 -m aigpu_triton simx pool.jit --inputs pool-input --cache pool-cache \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" --block 16 --max-blocks 2 -o pool-run
+python3 -m aigpu_triton verify pool.jit pool-run --target simx-rv64 --inputs pool-input
+python3 -m aigpu_triton verify pool.jit pool-run --target simx-rv64 --inputs pool-input \
+  --format profile > pool-profile.json
+python3 - <<'PY'
+from aigpu_sdk.weights import open_weights
+with open_weights("pool-run/outputs") as values:
+    assert values.array("y").tolist() == [28, 92, 51]
+PY
+```
+
+Reading a specialization archive recompiles the source and checks the
+canonical signature, graph and memory effects. A capture keeps the
+safetensors outputs and their receipt. A device capture also retains
+the native module and run transcript. `verify` checks both the raw
+device readback and the exported tensors against the supplied inputs.
+Specify `--sha256` and `--capture-sha256` to pin known archive and capture
+digests. The archive digest alone does not authenticate its producer.
+Device comparison defaults to exact storage equality. Use explicit
+`--rtol` and `--atol` for floating results when appropriate.
+
+The host suite exercises the compiler and interpreter. The two
+opt-in native tests include register comparison against the public
+`program_Nd` interface, rank-one through rank-five transfers, descriptor
+replacement, fault recovery, clipped INT8 and FP16 block products with
+WMMA, masked vector code, softmax, ordered updates and cached execution.
+
+```sh
+cd "$APP_BUILD"
+python3 -m unittest discover -s "$SRC/tests/python/triton" -p 'test_*.py'
+python3 "$SRC/tests/compiler/test_block_load_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_jit_simx.py" --runtime "$SIM_BUILD"
+```

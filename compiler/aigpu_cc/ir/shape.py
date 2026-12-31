@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 
 from .attributes import AttrReader
+from .dxa import BlockLoad
 from .types import (
     DType, InvalidIR, Layout, MAX_DIM, TensorType, broadcast_shape, permute, shape_tuple,
 )
@@ -46,11 +47,22 @@ def infer_reshape(source: TensorType, target: tuple[int, ...]) -> tuple[int, ...
 MOVEMENT = frozenset({
     "copy", "relayout", "reshape", "transpose", "broadcast", "slice", "pad",
     "concat", "stack", "gather", "take_along_axis", "scatter_add", "repeat",
-    "reverse", "squeeze", "unsqueeze",
+    "reverse", "squeeze", "unsqueeze", "block_load",
 })
 
 
 def movement(kind: str, inputs: tuple[TensorType, ...], attrs: AttrReader) -> TensorType:
+    if kind == "block_load":
+        check_arity(inputs, 2)
+        source, origins = inputs
+        if source.rank != 1:
+            raise InvalidIR("block_load requires a flat physical source buffer")
+        load = BlockLoad.parse(source, attrs)
+        if (origins.dtype != DType.I32 or origins.rank != 2
+                or origins.shape[1] != load.descriptor.rank):
+            raise InvalidIR("block origins must be i32 [programs, descriptor_rank]")
+        return TensorType((origins.shape[0], *load.shape), source.dtype)
+
     if kind in ("concat", "stack"):
         check_arity(inputs, 1, 1024)
         dtype = same_dtype(inputs)

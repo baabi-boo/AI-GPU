@@ -43,6 +43,8 @@ def _summary(module: Module) -> dict:
         "cooperative_products": sum(s.tile is not None for s in plan.stages),
         "wmma_products": sum(s.wmma is not None for s in plan.stages),
         "wmma_instruction_sites": sum(len(i.matrix_sites) for i in module.inventories),
+        "dxa_instruction_sites": sum(len(i.dxa_sites) for i in module.inventories),
+        "dxa_register_writes": sum(len(s.dxa.words) for s in plan.stages if s.dxa is not None),
         "maximum_local_bytes": max(s.local_bytes for s in plan.stages),
         "batches": len(plan.batches),
         "arena_bytes": plan.scheduled.plan.nbytes,

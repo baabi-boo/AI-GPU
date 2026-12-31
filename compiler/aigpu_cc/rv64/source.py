@@ -6,6 +6,7 @@ from __future__ import annotations
 from ..ir import InvalidIR
 from ..ir.infer import ELEMENTWISE
 from ..ir.shape import MOVEMENT, REDUCTIONS
+from .dxa_emit import PREAMBLE as DXA_PREAMBLE, emit as emit_dxa
 from .elementwise import elementwise, generator, quantized
 from .emit import Kernel
 from .layers import layer
@@ -40,9 +41,13 @@ def emit_source(plan: Plan) -> bytes:
     if type(plan) is not Plan:
         raise InvalidIR("expected an RV64 plan")
     unit = bytearray(b'#include "device.hpp"\nusing namespace aigpu;\n')
+    if any(stage.dxa is not None for stage in plan.stages):
+        unit += DXA_PREAMBLE
     for stage in plan.stages:
         kernel = Kernel(plan, stage)
-        if stage.wmma is not None:
+        if stage.dxa is not None:
+            emit_dxa(kernel)
+        elif stage.wmma is not None:
             emit_matrix(kernel)
         elif stage.tile is not None:
             emit_tile(kernel)

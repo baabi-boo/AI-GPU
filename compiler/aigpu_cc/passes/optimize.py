@@ -56,8 +56,8 @@ class Optimized:
 
 
 def _foldable(node: Node, types: tuple[TensorType, ...]) -> bool:
-    # Multiplications slated for device dispatch retain their provenance.
-    if node.kind in ("matmul", "conv2d", "attention"):
+    # Operations slated for accelerator dispatch retain their provenance.
+    if node.kind in ("matmul", "conv2d", "attention", "block_load"):
         return False
     if node.kind in MOVEMENT and node.kind not in ("scatter_add", "pad"):
         return True

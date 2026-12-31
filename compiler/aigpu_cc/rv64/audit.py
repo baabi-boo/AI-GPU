@@ -11,6 +11,7 @@ import re
 
 from ..ir import InvalidIR
 from ..rv64x import MatrixInstruction
+from .dxa import instruction as dxa_instruction
 from .elf import Entry, Image
 
 
@@ -62,6 +63,7 @@ class Inventory:
     external_jumps: int
     longest_branch: int
     matrix_sites: tuple[Site, ...] = ()
+    dxa_sites: tuple[tuple[int, int], ...] = ()
 
     @property
     def instructions(self) -> int:
@@ -73,7 +75,18 @@ class Inventory:
             record["matrix_sites"] = [site.describe() for site in self.matrix_sites]
         else:
             del record["matrix_sites"]
+        if not self.dxa_sites:
+            del record["dxa_sites"]
         return record
+
+    def check_dxa(self, rank: int | None):
+        if rank is not None and not self.dxa_sites:
+            raise InvalidIR(f"{self.name}: expected DXA issue missing from linked entry")
+        if len(self.dxa_sites) != dict(self.mix).get("dxa", 0):
+            raise InvalidIR(f"{self.name}: inconsistent DXA issue count")
+        for pc, word in self.dxa_sites:
+            if rank is None or word != dxa_instruction(rank):
+                raise InvalidIR(f"{self.name} at {pc:#x}: unexpected DXA encoding")
 
     def check_matrix(self, required: MatrixInstruction | None):
         """Match the expected collective to the bytes in this entry, independent of labels."""
@@ -92,6 +105,8 @@ def category(word: int) -> str:
     if opcode in (0x33, 0x3B) and word >> 25 == 1:
         return "division" if word & (1 << 14) else "multiply"
     if opcode == 0x0B:
+        if word >> 25 == 3 and (word >> 12 & 7) == 0:
+            return "dxa"
         if MatrixInstruction.matches(word):
             return "wmma"
         name = {2: "split", 3: "join", 4: "barrier", 5: "predicate"}
@@ -123,6 +138,7 @@ class _Function:
         self.stack = self.calls = self.back = self.external = self.longest = 0
         self.mix = Counter()
         self.matrix_sites = []
+        self.dxa_sites = []
 
     def add(self, image: Image, pc: int, word: int, vxbin: bytes):
         offset = 16 + pc - image.entry_pc
@@ -133,6 +149,8 @@ class _Function:
         self.mix[kind] += 1
         if kind == "wmma":
             self.matrix_sites.append(Site(pc, MatrixInstruction.decode(word)))
+        if kind == "dxa":
+            self.dxa_sites.append((pc, word))
         if kind in ("load", "store", "float_load", "float_store") and (word >> 15 & 31) == 2:
             self.stack += 1
         if kind not in ("direct", "branch"):
@@ -154,7 +172,8 @@ class _Function:
         if self.next != self.entry.pc + self.entry.size:
             raise InvalidIR(f"{self.entry.name}: incomplete disassembly")
         return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
-                         self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites))
+                         self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites),
+                         tuple(self.dxa_sites))
 
 
 def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..ir import ArithmeticFault, InvalidIR, Node, Tensor
+from ..ir.dxa import BlockLoad
 from ..ir.tensor import storage_dtype
 from .arithmetic import checked_reduction, wide
 
@@ -26,10 +27,42 @@ def _scatter(node, args, indices, axis):
     return Tensor.from_array(x, node.type)
 
 
+def _blocks(node, source, origins):
+    """Independent logical-coordinate evaluation, never issuing an invalid read."""
+    load = BlockLoad.parse(source.type, node.attrs)
+    d = load.descriptor
+    starts = origins.array()
+    if starts.min() < 0:
+        raise ArithmeticFault("block coordinates must be nonnegative")
+    # Use an integer view so signaling NaNs and subnormals survive indexing.
+    physical = np.frombuffer(source.data, dtype=f"<u{d.width}")
+    result = np.empty(node.type.shape, dtype=physical.dtype)
+    # The rank-dependent temporaries cover at most 64K result elements.
+    programs = max(1, (1 << 16) // (d.tile_bytes // d.width))
+    for first in range(0, len(starts), programs):
+        rows = starts[first:first + programs]
+        target = result[first:first + programs]
+        pos = np.full(target.shape, load.base_offset // d.width, dtype=np.int64)
+        valid = np.ones(target.shape, dtype=bool)
+        for index, axis in enumerate(load.order):
+            local = np.arange(d.tile[index], dtype=np.int64)
+            origin = rows[:, index].reshape(-1, 1)
+            view = [1] * (d.rank + 1)
+            view[0], view[axis + 1] = len(rows), len(local)
+            coord = (origin + local).reshape(view)
+            inside = coord < d.sizes[index]
+            valid &= inside
+            pos += np.where(inside, coord, 0) * (d.strides[index] // d.width)
+        target[:] = np.where(valid, physical[pos], 0)
+    return Tensor(node.type, result.tobytes())
+
+
 def movement(node: Node, args: tuple[Tensor, ...]) -> Tensor:
     kind = node.kind
     spec = node.type
     attrs = node.options
+    if kind == "block_load":
+        return _blocks(node, *args)
     x = encoded(args[0])
     axis = attrs.get("axis")
     if kind in ("copy", "relayout"):

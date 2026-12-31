@@ -19,6 +19,7 @@ from ..tile.contraction import Contraction
 from ..tile.ir import Program as TileProgram, lower as lower_tiles
 from ..tile.pipeline import schedule as schedule_pipeline
 from ..tile.planner import TilePolicy
+from .dxa import Issue, schedule_issues
 
 
 TARGET = "simx-rv64"
@@ -36,6 +37,7 @@ WARPS = 8
 CORES = 4
 ISSUE_WIDTH = 2
 LOCAL_BYTES = 16 << 10
+CP_RING_ENTRIES = (64 << 10) // 64
 
 
 class Mode(str, Enum):
@@ -158,6 +160,7 @@ class Stage:
     local_bytes: int = 0
     tile: TileProgram | None = None
     wmma: MatrixProgram | None = None
+    dxa: Issue | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -171,7 +174,14 @@ class Stage:
         integer(self.work, "kernel element work", 1, MAX_WORK)
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
-        if self.wmma is not None:
+        if self.dxa is not None or self.operation.kind == "block_load":
+            if (type(self.dxa) is not Issue or self.tile is not None or self.wmma is not None
+                    or self.dxa.operation != self.operation):
+                raise InvalidIR("expected a single DXA load program")
+            if (self.items != self.block * self.dxa.programs or self.grid > self.dxa.programs
+                    or self.local_bytes != self.dxa.local_bytes or self.work != self.dxa.estimated_work):
+                raise InvalidIR("DXA load differs from its launch descriptor")
+        elif self.wmma is not None:
             if self.tile is not None or type(self.wmma) is not MatrixProgram:
                 raise InvalidIR("expected a single WMMA program")
             grid = self.wmma.grid
@@ -225,6 +235,8 @@ class Stage:
             record["pipeline"] = schedule_pipeline(self.tile).describe()
         if self.wmma is not None:
             record["simt_ir"] = self.wmma.describe()
+        if self.dxa is not None:
+            record["dxa"] = self.dxa.describe()
         return record
 
 
@@ -233,6 +245,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
     graph = plan.graph
     cursor = work = 0
     stages = []
+    issues = schedule_issues(plan)
     for node in graph.nodes:
         slot = plan.storage[node.name]
         if not slot.lifetime.owns_storage:
@@ -245,7 +258,11 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         tile = None
         wmma = None
         local = 0
-        if options.wmma is not None and node.kind == "matmul":
+        dxa = issues.get(node.name)
+        if dxa is not None:
+            items, cost = options.block * dxa.programs, dxa.estimated_work
+            grid, local = min(options.max_blocks, dxa.programs), dxa.local_bytes
+        elif options.wmma is not None and node.kind == "matmul":
             product = Contraction(node, args)
             wmma = lower_matrix(product, options.block, options.wmma,
                                 max_blocks=options.max_blocks, max_work=options.max_work - work)
@@ -267,7 +284,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma))
+                            cursor, local, tile, wmma, dxa))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -285,6 +302,16 @@ class Plan:
     optimized: Optimized
     scheduled: Scheduled
     stages: tuple[Stage, ...]
+
+    def __post_init__(self):
+        # The emulation CP executes one CMD_LAUNCH_QMD per launch. Its
+        # runtime commits the tail once per batch, after writing every
+        # DCR command and up to one automatic cache flush per launch.
+        for batch in self.batches:
+            entries = 2 * len(batch) + sum(len(s.dxa.words) for s in batch if s.dxa)
+            if entries > CP_RING_ENTRIES:
+                raise CapacityError(f"grouped batch needs up to {entries} CP ring entries, "
+                                    f"limit is {CP_RING_ENTRIES}, use serial mode")
 
     @property
     def graph(self) -> Graph:
@@ -305,9 +332,15 @@ class Plan:
         return (self.stages,)
 
     def descriptor(self) -> bytes:
+        mode = int(self.options.mode is Mode.SERIAL)
+        issues = [stage.dxa.record(stage.ordinal) for stage in self.stages if stage.dxa is not None]
+        extension = b""
+        if issues:
+            mode |= 2
+            extension = struct.pack("<I", len(issues)) + b"".join(issues)
         header = struct.pack("<6I", MAGIC, VERSION, self.scheduled.plan.nbytes, self.completions,
-                             len(self.stages), int(self.options.mode is Mode.SERIAL))
-        return header + b"".join(stage.launch_record() for stage in self.stages)
+                             len(self.stages), mode)
+        return header + b"".join(stage.launch_record() for stage in self.stages) + extension
 
     def describe(self) -> dict:
         backend = "shared-matmul" if self.options.tiling else "scalar"

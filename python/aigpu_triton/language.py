@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Kernel-language symbols.
+
+The compiler resolves these primitives in a restricted Python syntax tree.
+Calling a device operation from ordinary Python is an error. The integer
+helpers are also available for computing host launch sizes.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from aigpu_cc.ir import DType
+
+from .contracts import LanguageError, integral, positive
+
+
+class constexpr:
+    """Mark a parameter for specialization before TensorIR construction."""
+
+
+int1 = DType.BOOL
+int8 = DType.I8
+uint8 = DType.U8
+int32 = DType.I32
+float16 = DType.FP16
+bfloat16 = DType.BF16
+float32 = DType.FP32
+
+
+def cdiv(value: int, divisor: int) -> int:
+    """Ceiling division by a positive compile-time integer."""
+    value = integral(value, "dividend")
+    divisor = positive(divisor, "divisor")
+    return -((-value) // divisor)
+
+
+def next_power_of_2(value: int) -> int:
+    value = positive(value, "power-of-two input")
+    return positive(1 << (value - 1).bit_length(), "rounded power of two")
+
+
+@dataclass(frozen=True, slots=True)
+class Primitive:
+    name: str
+
+    def __call__(self, *args, **kwargs):
+        raise LanguageError(f"tl.{self.name} is available only inside a compiled kernel")
+
+
+def __getattr__(name: str):
+    if name.startswith("_"):
+        raise AttributeError(name)
+    from .primitives import INTRINSICS
+    if name in INTRINSICS:
+        return Primitive(name)
+    raise AttributeError(name)
+
+
+def __dir__():
+    from .primitives import INTRINSICS
+    return sorted(set(globals()).union(INTRINSICS))

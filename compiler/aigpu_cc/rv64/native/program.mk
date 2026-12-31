@@ -15,9 +15,9 @@ VORTEX_KN_PATH := $(SIM_BUILD)/sw/kernel
 VORTEX_RT_LIB := $(SIM_BUILD)/sw/runtime
 KERNEL_LIB := vortex2
 SRCS := $(NATIVE_DIR)/runner.cpp
-HDRS := $(NATIVE_DIR)/abi.hpp
+HDRS := $(NATIVE_DIR)/abi.hpp $(NATIVE_DIR)/dxa.hpp
 VX_SRCS := device.cpp
-VX_HDRS := $(HDRS) $(NATIVE_DIR)/device.hpp $(NATIVE_DIR)/numeric.hpp
+VX_HDRS := $(NATIVE_DIR)/abi.hpp $(NATIVE_DIR)/device.hpp $(NATIVE_DIR)/numeric.hpp
 VX_CFLAGS := -I$(NATIVE_DIR)
 include $(ROOT_DIR)/tests/regression/common.mk
 

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "abi.hpp"
+#include "dxa.hpp"
 
 namespace {
 
@@ -155,6 +156,7 @@ struct Plan {
   uint32_t completions;
   bool serial;
   std::vector<Stage> stages;
+  aigpu::DxaTable dxa;
 
   static Plan read() {
     File source("launch.bin", "rb");
@@ -165,8 +167,8 @@ struct Plan {
     plan.completions = source.read_word();
     const uint32_t count = source.read_word();
     const uint32_t mode = source.read_word();
-    require(mode <= 1 && count > 0 && count <= 256, "invalid stage count or submission mode");
-    plan.serial = mode == 1;
+    require(mode <= 3 && count > 0 && count <= 256, "invalid stage count or submission mode");
+    plan.serial = (mode & 1u) != 0;
     require(plan.arena_bytes > 0 && plan.arena_bytes <= (256u << 20),
             "invalid arena size");
     require(plan.completions > 0 && plan.completions <= (1u << 20),
@@ -184,6 +186,9 @@ struct Plan {
       plan.stages.push_back(s);
     }
     require(cursor == plan.completions, "incomplete launch plan");
+    if (mode & 2u) {
+      plan.dxa.read(source, count, plan.arena_bytes);
+    }
     source.finish_read();
     return plan;
   }
@@ -220,6 +225,7 @@ struct Capabilities {
   }
 
   void check(const Plan& plan) const {
+    require(plan.dxa.empty() || (isa & VX_ISA_EXT_DXA), "runtime does not support DXA");
     require(plan.arena_bytes + sizeof(Completion) * plan.completions <= global_bytes,
             "program exceeds available device memory");
     for (const auto& stage : plan.stages) {
@@ -272,7 +278,7 @@ struct Launches {
       : kernels(count)
       , arguments(count)
       , launches(count)
-      , commands(count)
+      , starts(count + 1)
       , entries(count) {
   }
 
@@ -294,14 +300,20 @@ struct Launches {
       info.grid_dim[0] = s.grid;
       info.block_dim[0] = s.block;
       info.lmem_size = s.local_bytes;
-      commands[i].type = VX_COMMAND_LAUNCH;
-      commands[i].data.launch = &info;
+      starts[i] = static_cast<uint32_t>(commands.size());
+      plan.dxa.prepare(i, s.local_bytes, arena, commands);
+      vx_command_t command{};
+      command.type = VX_COMMAND_LAUNCH;
+      command.data.launch = &info;
+      commands.push_back(command);
     }
+    starts.back() = static_cast<uint32_t>(commands.size());
   }
 
   std::vector<Kernel> kernels;
   std::vector<Arguments> arguments;
   std::vector<vx_launch_info_t> launches;
+  std::vector<uint32_t> starts;
   std::vector<vx_command_t> commands;
   std::vector<uint64_t> entries;
 };
@@ -310,11 +322,17 @@ void run_batch(Device& device, Queue& queue, const Capabilities& caps,
                const Launches& commands, uint32_t first, uint32_t count,
                bool serial, File& metrics) {
   Event event;
-  if (serial) {
+  const uint32_t begin = commands.starts[first];
+  const uint32_t end = commands.starts[first + count];
+  // The SimX CP supports a single QMD command per launch. Reserve one
+  // additional automatic flush per launch in the 64 KiB command ring.
+  constexpr uint32_t ring_entries = (64u << 10) / 64u;
+  require(end - begin + count <= ring_entries, "batch exceeds CP ring, use serial mode");
+  if (serial && end == begin + 1) {
     checked(vx_enqueue_launch(queue.get(), &commands.launches[first], 0, nullptr, event.initialize()),
             "enqueue_launch");
   } else {
-    checked(vx_enqueue_commands(queue.get(), &commands.commands[first], count,
+    checked(vx_enqueue_commands(queue.get(), &commands.commands[begin], end - begin,
                                 0, nullptr, event.initialize()), "enqueue_commands");
   }
   wait(event);

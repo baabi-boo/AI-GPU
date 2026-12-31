@@ -49,6 +49,10 @@ class Profile:
                     "sites": [site.describe() for site in stats.matrix_sites],
                     "balance": balance(stage.wmma).describe(),
                 }
+            if stage.dxa is not None:
+                records[-1]["static_dxa"] = [
+                    {"pc": pc, "word": word} for pc, word in stats.dxa_sites
+                ]
         return records
 
     def batches(self) -> Iterator[dict]:
