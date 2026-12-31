@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**234,948** production lines and **373,583** separate verification lines
-at `8caebfa9c`. This is **46.99%** of the 500,000-line minimum.
+**246,662** production lines and **378,193** separate verification lines
+at `75cf015a8`. This is **49.33%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `8caebfa9c` |
+| Sector | Lines at `75cf015a8` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 20,893 |
-| Kernels | 27,462 |
-| Driver and runtime | 23,426 |
-| Frameworks and tools | 18,566 |
+| Compiler | 24,900 |
+| Kernels | 31,367 |
+| Driver and runtime | 24,953 |
+| Frameworks and tools | 20,841 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -64,6 +64,13 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `037844050` | [Local process collectives](../designs/b2_runtime.md). Stream exchange, failures, workers, split groups and distributed graph execution passed 2,644,594 checks per build. | Linux host, release, ASan with UBSan and separate TSan |
 | `4ef16ba6b` | [Parallel decoder](../designs/b2_parallel.md). 173 default tests, 20 integration tests and 13 Transformers comparisons passed. | Host collective library and optional RV64 SimX attention |
 | `8caebfa9c` | [Triton-style programs and DXA](../designs/b2_compiler.md). 170 compiler, 15 checkpoint, 12 SDK and 29 frontend tests passed. Seven JIT examples verified output, plus an overflow rejection. | Python and RV64 SimX |
+| `fae7dbfd1` | [Gated experts](../designs/b2_kernels.md). 276,910 forward, 4,074 gradient, 1,774 workspace and 615 device checks passed, plus C17 and Python clients. | Host and RV64 SimX |
+| `2ef1fc739` | [Serving dispatcher](../designs/b2_serving_text.md). Reproduced the stale active count after cancellation. Both targeted cases passed 55 repetitions each. | Host |
+| `ad605846c` | [Sparse decoders](../designs/b2_serving_experts.md). 184 default tests, 216 routing variants, nine Transformers comparisons and three small SimX decoder comparisons passed. | Mixed CPU and RV64 SimX |
+| `b2da6571c` | [Measured kernel tuning](../designs/b2_compiler.md). 170 compiler, 15 checkpoint, 12 SDK and 63 frontend tests passed. Matrix and atomic candidates, persistent selection and two-workload deployment replay passed. | Host and RV64 SimX |
+| `595de4d31` | [PyTorch PrivateUse1 device](../designs/b2_torch.md). 31 build, device, RNG and storage tests plus both examples passed, including eight concurrent threads. | Host, GCC 14 and PyTorch 2.9.1+cpu |
+| `34973956f` | [Resident collective jobs](../designs/b2_runtime.md). 843,287 host checks and 160 verified launches across two- and three-process groups passed. | Host transport, RV64 SimX, ASan with UBSan on host clients and separate host TSan |
+| `75cf015a8` | [Fused derivatives](../designs/b2_kernels.md). 97 operator checks, C17 clients and finite-difference comparisons for six operations and for grouped and tied expert gradients passed. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -119,15 +126,19 @@ python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$BUILD"
 python3 "$SRC/tests/compiler/test_block_load_simx.py" --runtime "$BUILD"
 python3 -m unittest discover -s "$SRC/tests/python/triton" -p 'test_*.py'
 python3 "$SRC/tests/python/triton/test_jit_simx.py" --runtime "$BUILD"
+python3 "$SRC/tests/python/triton/test_tuning_simx.py" --runtime "$BUILD"
 make -j1 -C tests/ccl check
 make -j1 -C tests/ccl/capi check
 make -j1 -C tests/ccl/transport check
+make -j1 -C tests/ccl/device check-host check-native
 export PYTHONPATH="$SRC/sw/ccl/python:$PYTHONPATH"
 export AIGPU_CCL_LIBRARY="$BUILD/sw/ccl/capi/obj/release/libaigpu_ccl.so"
 python3 -W error "$SRC/tests/python/aigpu_serve/ccl_reference.py"
 make -j1 -C tests/libs/aigpu_moe moe-host all
 make -j1 -C tests/libs/aigpu_paged paged-host all native
 make -j1 -C tests/libs/aigpu_latent latent-host all native
+make -j1 -C tests/libs/aigpu_experts experts-host all native
+make -j1 -C tests/libs/aigpu_operators operators-host all native
 export VORTEX_DRIVER=simx LD_LIBRARY_PATH="$BUILD/sw/runtime" VORTEX_CP_POLL_TIMEOUT_S=60
 (cd tests/libs/aigpu_moe && ./moe_device)
 for target in paged latent; do
@@ -139,6 +150,17 @@ dir="$BUILD/tests/libs/aigpu_paged"
 python3 "$SRC/tests/python/aigpu_serve/native_simx.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
 dir="$BUILD/tests/libs/aigpu_latent"
 python3 "$SRC/tests/python/aigpu_serve/latent_simx.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
+dir="$BUILD/tests/libs/aigpu_experts"
+(cd "$dir" && ./experts_device)
+python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
+(
+  export VORTEX_DRAM_MODEL=bank VORTEX_CP_POLL_TIMEOUT_S=240
+  python3 "$SRC/tests/python/aigpu_serve/moe_device.py" "$dir/libaigpu_flash_native.so" "$dir/kernel.vxbin"
+  cd "$BUILD/tests/libs/aigpu_operators"
+  ./operators_device
+  python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
+  python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
+)
 ```
 
 The integration run built the two applications with `all` and launched
@@ -242,6 +264,28 @@ DXA kernel needed 934 configuration writes. The remaining 90 entries
 of the 1,024-entry command ring cover submission and flushing. Serial
 execution also passed at 48 stages with 1,008 configuration writes.
 
+### Sparse decoders, gradients and process groups
+
+The [gated expert comparisons](../designs/b2_serving_experts.md)
+made 358 host calls with 1,296 assignments. The largest absolute logit
+difference from Transformers was below `8.95e-8`. A separate bank-model
+simulation used two attention calls and two expert calls each for
+Qwen2-MoE and DeepSeek V2 and V3. Maximum absolute logit differences
+from the host decoder were `5.97e-8`, `5.97e-8` and `1.20e-7` or less,
+respectively. Shared expert branches ran on the host. The masked
+capacity test disabled one of five tokens and dropped six of eight
+requests. The operator image for the subsequent gradient tests had
+SHA-256 `2b3012258de3c21bc085b34684f6de822a3650955fb564ac0308a955a5e241d4`.
+
+The collective jobs used separate rank-local SimX processes, with
+43 and 41 verified launches in the pair, then 23, 23 and 30 in the
+triple. The image SHA-256 was
+`567fd81db5fe51cabcce629aadbc5ffb8d8b06f452ad0a65c923d7e8088e6828`.
+Payload exchange used host staging. No physical interconnect was
+measured. For serial host-only storage, transfers, generator state
+and checkpoint validation, follow the separate [PyTorch build and
+test instructions](../designs/b2_torch.md).
+
 ## DXA copy parity
 
 A delayed input wakes local memory when the port reservation is made.
@@ -301,7 +345,10 @@ its index. CLI checks reject incompatible options. Each correction has
 a directed regression. Later checks covered the command ring bound,
 small router losses, masked-token bounds, interrupted waits, parallel
 KV sizing and input views that could exceed transport limits when
-copied. This internal review does not supply
+copied. Recent corrections covered reusable expert state, profile
+timeout propagation, references to temporary plans, unchanged-size
+stride changes and release of training scratch after failed uploads.
+This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
 The [P248 public build](dxa-cold-pair-replay.md) passed the cold build,
@@ -319,7 +366,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, compare gated expert kernels against the host sparse decoder
-with both cache formats. Keep host operations identified in mixed
-execution, investigate the remaining Ramulator allocations and repeat
-the P248 demo on a suitable build host.
+Next, check PyTorch training, gradients and mixed precision against
+independent CPU results. Keep host and native paths identified,
+investigate the remaining Ramulator allocations and repeat the P248
+demo on a suitable build host.

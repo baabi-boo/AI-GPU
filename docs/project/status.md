@@ -1,11 +1,12 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `8caebfa9c`
-has 234,948 verified production lines and 373,583 separate verification
-lines. Native paged and compressed attention ran inside the decoder
-with RV64 SimX. The parallel decoder exercised six host collective
-operations. Local process communication, HTTP streams, Triton-style
-kernels and standalone decompression RTL checks passed. The RV32 DXA
+The [B2 software checkpoint](b2-software-handoff.md) at `75cf015a8`
+has 246,662 verified production lines and 378,193 separate verification
+lines. The PyTorch device supports host-backed storage, transfers and RNG.
+Paged and compressed attention and grouped experts ran inside small
+decoders with RV64 SimX. Rank-local collective workers completed 160
+verified simulated launches using host transport. Kernel tuning and
+replay, HTTP streams and standalone decompression RTL checks passed. The RV32 DXA
 parity and performance checks passed after the simulator shutdown fix.
 Indirect allocations remain with default Ramulator. The P248 public
 demo exceeded its translation time limit on this host. Wave and phase
