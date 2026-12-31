@@ -54,6 +54,10 @@
 #include "../aigpu_dnn/ssm/launch.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_CALLS
+#include "calls/adapter.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -175,6 +179,30 @@ int32_t prepare(const aigpu_flash_shape* shape, Request& request) {
 
 } // namespace
 } // namespace aigpu::flash::native
+
+#ifdef AIGPU_FLASH_ENABLE_CALLS
+namespace aigpu::flash::native::calls::detail {
+
+int32_t invoke(const char* name, Target target, void* handle, void* request,
+               Operation operation) noexcept {
+  return protect([&]() -> int32_t {
+    if (!name || !request || !operation) {
+      return fail(AIGPU_FLASH_INVALID, "missing operator configuration or buffers");
+    }
+    switch (target) {
+    case Target::host:
+      return finish(name, operation(request, nullptr, 0));
+    case Target::device:
+      return with_session(handle, [&](Session& current) {
+        return finish(name, operation(request, &current.engine(), current.capacity()));
+      });
+    }
+    return fail(AIGPU_FLASH_INVALID, "invalid operator backend");
+  });
+}
+
+} // namespace aigpu::flash::native::calls::detail
+#endif
 
 using namespace aigpu::flash::native;
 

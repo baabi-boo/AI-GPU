@@ -24,7 +24,8 @@ QKV_TEST := $(TEST_ROOT)/aigpu_qkv
 LM := $(DNN)/lm
 LM_TEST := $(TEST_ROOT)/aigpu_lm
 BATCH := $(DNN)/batch
-DNN_BATCH := ffn ssm
+DNN_MODULES := causal
+DNN_BATCH := ffn ssm $(DNN_MODULES)
 BATCH_LIBS := $(addprefix $(DNN)/,$(DNN_BATCH))
 BATCH_HOST := $(addsuffix -host,$(DNN_BATCH))
 BATCH_C := $(addsuffix -c,$(DNN_BATCH))
@@ -59,7 +60,7 @@ VX_HDRS := $(wildcard $(QUANT)/*.hpp $(FLASH)/*.hpp $(PAGED)/*.hpp $(LATENT)/*.h
              projection.hpp operations.hpp) \
            $(addprefix $(LM)/,native.h shape.hpp distribution.hpp derivative.hpp layout.hpp \
              storage.hpp forward.hpp backward.hpp) $(OBJECTIVES)/native.h \
-           $(BATCH)/layout.hpp $(BATCH)/frame.hpp \
+           $(BATCH)/layout.hpp $(BATCH)/frame.hpp $(BATCH)/contract.hpp \
            $(foreach dir,$(BATCH_LIBS),$(filter-out $(dir)/runner.hpp $(dir)/launch.hpp,$(wildcard $(dir)/*.hpp))) \
            $(addsuffix /native.h,$(BATCH_LIBS)) \
            $(FLASH)/native.h $(FLASH)/attention/native.h $(PACKED)/reduction.hpp
@@ -67,7 +68,8 @@ HDRS := $(VX_HDRS) $(TEST_ROOT)/tensor_fixture.hpp $(TEST_ROOT)/check.hpp $(TEST
         $(wildcard $(BLAS)/*.hpp $(EXPERTS)/*.hpp $(OPERATORS)/*.hpp $(MOE)/training/*.hpp) \
         $(wildcard $(OBJECTIVES)/*.hpp $(BLAS)/ports/*.hpp $(ATTENTION)/*.hpp $(OPTIM)/*.hpp) \
         $(wildcard $(DELAYED)/*.hpp $(PACKED)/*.hpp $(EMBED)/*.hpp $(QKV)/*.hpp $(LM)/*.hpp) \
-        $(wildcard $(BATCH)/*.hpp) $(foreach dir,$(BATCH_LIBS),$(wildcard $(dir)/*.hpp))
+        $(wildcard $(BATCH)/*.hpp) $(foreach dir,$(BATCH_LIBS),$(wildcard $(dir)/*.hpp)) \
+        $(FLASH)/calls/adapter.hpp
 VX_CFLAGS += -std=c++17 -I$(LIB_ROOT)
 CXXFLAGS += -I$(LIB_ROOT) -I$(TEST_ROOT)
 KERNEL_LIB := vortex2
@@ -77,7 +79,8 @@ include ../../regression/common.mk
 NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTION)/launch.cpp \
                $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp $(EMBED)/launch.cpp \
-               $(QKV)/launch.cpp $(LM)/launch.cpp $(addsuffix /launch.cpp,$(BATCH_LIBS))
+               $(QKV)/launch.cpp $(LM)/launch.cpp $(addsuffix /launch.cpp,$(BATCH_LIBS)) \
+               $(foreach op,$(DNN_MODULES),$(DNN)/$(op)/exports.cpp)
 NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
                   $(MOE)/training/native.h $(OPERATORS)/native.h $(OBJECTIVES)/native.h \
                   $(ATTENTION)/native.h $(OPTIM)/native.h $(DELAYED)/native.h $(PACKED)/native.h \
@@ -86,7 +89,8 @@ NATIVE_FLAGS := -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -pthread \
                 -DAIGPU_FLASH_ENABLE_MLA -DAIGPU_FLASH_ENABLE_MOE -DAIGPU_FLASH_ENABLE_OPERATORS \
                 -DAIGPU_FLASH_ENABLE_CE -DAIGPU_FLASH_ENABLE_ATTENTION -DAIGPU_FLASH_ENABLE_OPTIM \
                 -DAIGPU_FLASH_ENABLE_DELAYED -DAIGPU_FLASH_ENABLE_PACKED -DAIGPU_FLASH_ENABLE_EMBEDDING \
-                -DAIGPU_FLASH_ENABLE_QKV -DAIGPU_FLASH_ENABLE_LM -DAIGPU_FLASH_ENABLE_FFN -DAIGPU_FLASH_ENABLE_SSM
+                -DAIGPU_FLASH_ENABLE_QKV -DAIGPU_FLASH_ENABLE_LM -DAIGPU_FLASH_ENABLE_FFN \
+                -DAIGPU_FLASH_ENABLE_SSM -DAIGPU_FLASH_ENABLE_CALLS
 
 .PHONY: operators-host objectives-host attention-host optimizer-host delayed-host packed-host
 .PHONY: embedding-host qkv-host lm-host $(BATCH_HOST) native python-simx clean-operators

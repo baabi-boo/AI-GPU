@@ -2399,3 +2399,75 @@ fixed order. There are no concurrent additions to output buffers.
   combined device payload with the same accounting conventions as
   the feed-forward API above. A failed operation leaves every public
   output unchanged. Keep sources stable through the complete scan.
+
+## Streaming causal convolution
+
+The [causal interface](../../sw/libs/aigpu_dnn/causal/native.h) applies
+a grouped filter before a selective scan or as an independent sequence
+layer. It uses row-major X[B,T,I], filters [O,I/G,W] and output [B,T,O].
+G equal contiguous groups partition the I inputs and O outputs.
+G=I and O=I give depthwise filters. G=1 gives full mixing. A group may
+produce more channels than it consumes.
+
+Run the following checks from a configured build.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators causal-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_causal/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### History in packed sequences
+
+The history length M is `(width - 1) * dilation`. Supply the optional
+initial state in [B,I,M] order, with the oldest value first. The last
+tap of each filter sees the current input. Earlier taps move back by
+the dilation interval. With width one there is no history and state
+arguments are invalid. For longer kernels, FINAL returns the newest
+M input values, including prior history if fewer than M new inputs
+arrived. The final history contains every sampled time step, including
+those between a filter's dilated taps.
+
+The default input is X. With an input gate, store the product of X
+and the activated gate in history. In the default forward pass, the
+input gate sees each enabled input once. RECOMPUTE trades repeated input
+gate evaluations for a smaller workspace. A filter response includes
+the optional bias. Activate the response, multiply by the optional
+activated output gate and add the scaled residual. Use the identity
+activation when supplying a multiplier directly.
+
+Disabled tokens emit zero, keep history and ignore resets. A reset on
+an enabled token starts a segment with zero history. Consequently, a
+caller can use the same enable and reset arrays on the causal filter
+and selective scan. Both terminal states have independent upstream
+operands. To train across a split, pass each later piece's initial
+state gradient to its own preceding piece and sum shared parameter
+gradients. The boundary stores FP32 history, which rounds any gated
+input computed in FP64 before the split.
+
+### Work and memory
+
+[Compaction](../../sw/libs/aigpu_dnn/causal/timeline.hpp) indexes
+active tokens by sequence and records the latest reset in compact
+order. A tap reads its source in constant time, even when disabled
+tokens separate two active tokens. The transpose gathers contributions
+from outputs at the dilated offsets of each source and stops at the
+next segment. Independent reductions accumulate each filter parameter
+and bias over all sequences. A source present in final history also
+receives the terminal adjoint, including an untouched initial state.
+
+Exact sizes come from `aigpu_causal_requirements`. The optional enable
+index costs two B × T binary64 arrays and B lengths. Reset boundaries
+add B × T elements. Cached input gates add a B × T × I drive array.
+The pre-activation derivative uses B × T × O elements when needed.
+Inference with no masks or input gate needs no FP64 scratch allocation.
+All C17 sources must be finite, masks binary and destinations separate.
+The normal operator staging and publication guarantees apply.
+
+The combined native library links the causal exports as a separate
+translation unit. The [call adapter](../../sw/libs/aigpu_flash/calls/adapter.hpp)
+forwards a typed request synchronously through the shared diagnostic
+boundary and live device lock. Host calls do not acquire a Vortex2
+device. The adapter keeps no request pointer after return.
