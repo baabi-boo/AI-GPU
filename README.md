@@ -26,14 +26,17 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**280,120 verified production lines** and 392,854 separate verification
-lines at `afbe3afd9` against the ADR-007 base. Try the
+**294,709 verified production lines** and 398,993 separate verification
+lines at `9d6cf546b` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
 [trainable transformer layers](docs/designs/b2_torch_layers.md),
 [mixed-precision optimizer](docs/designs/b2_torch_optimizer.md),
 [delayed scaling](docs/designs/b2_torch_precision.md),
 [packed matrix training](docs/designs/b2_torch_packed.md),
+[sparse embedding training](docs/designs/b2_torch_embedding.md),
+[packed-document attention](docs/designs/b2_torch_qkv.md),
+[chunked vocabulary loss](docs/designs/b2_torch_lm.md),
 [PyTorch distributed training](docs/designs/b2_torch_distributed.md),
 [distributed collectives](docs/designs/b2_distributed.md),
 [local decoder commands](docs/designs/b2_serving_cli.md),

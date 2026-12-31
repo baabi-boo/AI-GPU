@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**280,120** production lines and **392,854** separate verification lines
-at `afbe3afd9`. This is **56.02%** of the 500,000-line minimum.
+**294,709** production lines and **398,993** separate verification lines
+at `9d6cf546b`. This is **58.94%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `afbe3afd9` |
+| Sector | Lines at `9d6cf546b` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 32,619 |
-| Kernels | 40,965 |
-| Driver and runtime | 34,301 |
-| Frameworks and tools | 27,634 |
+| Compiler | 36,452 |
+| Kernels | 44,821 |
+| Driver and runtime | 38,173 |
+| Frameworks and tools | 30,662 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -93,6 +93,15 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `963b596df` | [Distributed updates](../designs/b2_torch_distributed.md). 34 reference and collective tests passed on the final sparse-option change. The two-process run checked 45 collective submissions on each rank. | Linux local sockets and PyTorch 2.9.1+cpu |
 | `d166950a1` | [Embeddings](../designs/b2_kernels.md#embeddings-and-variable-length-bags). C17, 16,206 routing and layout checks and five simulated requests passed. | Host and RV64 SimX |
 | `afbe3afd9` | [Tagged transfers](../designs/b2_torch_distributed.md#point-to-point-transfers). 34 distributed tests and a two-process run with 47 collectives and eight directed messages per rank passed. | Host, CPU and logical PyTorch devices |
+| `52428e432` | [Tensor arithmetic](../designs/tensor_numerics_v1.md). Skipping alignment for zero FP8 products removed an invalid shift. 1,024 UBSan cases, 98 unchanged FP16/BF16 fixtures and four MX simulations passed. | Model and RV64 SimX |
+| `48aa6472a` | [Driver dispatch](../designs/b2_driver.md). Queue lifecycle, ring generations, fault replay and asynchronous teardown passed in 960,176 checks per build. | Mock and offline Linux module link |
+| `85eedf528` | [Embedding training](../designs/b2_torch_embedding.md). 116 host tests and two examples passed. Three sparse training steps and a packed maximum pullback agreed with dense PyTorch. | Host and RV64 SimX |
+| `88a8ce1a2` | [QKV transforms](../designs/b2_kernels.md#packed-qkv-normalization-and-learned-rotary-tables). 32,828 checks, C17 and 135 host scenarios passed. Default and cached binaries matched. | Host and RV64 SimX |
+| `be1c0729b` | [Compiler WGMMA](../designs/b2_compiler.md). 381 host tests and 24,576 oracle checks passed. SS8, RS16 and SS32 each produced 1,085 values. Mixed-format execution and error recovery passed. | Host and RV64 SimX |
+| `9b62aeee4` | [Projected attention](../designs/b2_torch_qkv.md). 231 host tests and two examples passed. All three streams and eight derivatives agreed with the dense reference within 6 × 10⁻⁷. | Host and RV64 SimX |
+| `ede7afa2f` | [Driver health](../designs/b2_driver.md). 1,000,255 checks per release, ASan with UBSan and TSan build passed. C++17, ILP32, four examples and a module link passed. | Mock and offline Debian 6.12.117 headers |
+| `0e8fe3172` | [Vocabulary objective](../designs/b2_kernels.md). C17, 1,392 plan checks, 170 host cases and five simulated cases plus fault recovery passed. | Host and RV64 SimX |
+| `9d6cf546b` | [Chunked training](../designs/b2_torch_lm.md). 249 host tests and two examples passed. Two simulated head updates matched dense PyTorch within 2.39 × 10⁻⁷. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -187,7 +196,7 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
-  for suite in objectives attention optimizer delayed packed embedding; do
+  for suite in objectives attention optimizer delayed packed embedding qkv lm; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -203,6 +212,16 @@ table. No module was installed or loaded, and no PCI device was bound.
 
 The embedding image SHA-256 was
 `6df657628717e706890bff8e7cc18eafc01e6b7e647a76c50972aed916d1b4a9`.
+Three weighted sparse updates lowered loss from 1.2174 to 1.0366.
+The QKV image SHA-256 was
+`c15d6d3f35b17bf80d94adde95bc1c26c56d5346b649a9890fb30571f73905bc`.
+A second QKV run produced a ten-second command progress advisory
+before completing successfully. The vocabulary loss image SHA-256 was
+`fa38986fed2fdfc4b59ee008bbb4cf4fed1826fd983abd3629af8f518c9e0fbb`.
+Weighted language-model head loss fell from 1.5775 to 1.5393.
+Full training comparisons use small fixtures. Sequence preference and
+multi-document isolation tests ran against the host library.
+
 The earlier score-gradient image emitted a 10-second command
 processor advisory and completed within its configured 240-second
 poll timeout. Use the [distributed test recipe](../designs/b2_torch_distributed.md#reproduce)
@@ -219,6 +238,14 @@ covered MXFP8, MXBF8, MXFP4 and NVFP4. The four-format SimX program
 retired 116,847 instructions. One result differed from sequential
 scalar FP32 arithmetic by one ULP. Replay in the specified hardware
 order matched all four results exactly.
+
+The later WGMMA runs used a separate tile with `-DWGMMA_RS` on both
+the kernel and SimX runtime, GCC 12 and the bank memory model. Run
+`tests/compiler/test_wgmma_simx.py` and
+`tests/python/triton/test_wgmma_schedule_simx.py` with `--runtime`
+pointing at that build. Each layout matched five tensors exactly.
+The largest GELU or SiLU difference was below 6 × 10⁻⁸.
+These checks do not establish RTL cycle parity.
 
 The integration run built the two applications with `all` and launched
 `quant_device` and `gemm_device` with `VORTEX_DRIVER=simx` and
@@ -456,7 +483,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, compare embedding derivatives and compiled PyTorch programs,
-then exercise larger models and extend mock driver queue support.
+Next, exercise local decoder checkpoints and compiled PyTorch programs,
+then connect the runtime to mock driver queues and managed storage.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.
