@@ -141,6 +141,19 @@ def compare_graph(graph: Graph, inputs: Mapping[str, Tensor], outputs: Mapping[s
     if type(tolerance) is not Tolerance or type(limits) is not Limits:
         raise InvalidIR("expected a comparison policy and CPU reference limits")
     expected = evaluate(graph, inputs, limits=limits)
+    return compare_outputs(graph, expected, outputs, tolerance)
+
+
+def compare_outputs(graph: Graph, expected: Mapping[str, Tensor], outputs: Mapping[str, Tensor],
+                    tolerance: Tolerance = Tolerance()) -> tuple[Comparison, ...]:
+    """Apply the graph's movement and integer equality rules to a prepared oracle."""
+    if set(expected) != set(graph.outputs) or set(outputs) != set(graph.outputs):
+        raise InvalidIR("result set differs from graph outputs")
+    if type(tolerance) is not Tolerance:
+        raise InvalidIR("expected an explicit output tolerance")
+    for name in graph.outputs:
+        if type(expected[name]) is not Tensor or expected[name].type != graph.types[name]:
+            raise InvalidIR(f"{name}: oracle tensor type mismatch")
     raw = {value.name for value in (*graph.inputs, *graph.constants)}
     for node in graph.nodes:
         if node.kind in MOVEMENT and node.kind != "scatter_add" and all(k in raw for k in node.inputs):

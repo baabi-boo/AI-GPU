@@ -229,7 +229,7 @@ def add_limits(parser):
     parser.add_argument("--matrix-limit", type=int, default=ReplayLimits().max_matrix,
                         help="aggregate replay instruction cap including ancestors")
     parser.add_argument("--output-limit", type=int, default=ReplayLimits().max_outputs,
-                        help="maximum elements in replayed MX result tensors")
+                        help="maximum elements in replayed TFR result tensors")
 
 
 def add_diagnostics(root, source_options, options):

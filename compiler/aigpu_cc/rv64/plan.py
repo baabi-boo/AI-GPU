@@ -20,6 +20,7 @@ from ..tile.contraction import Contraction
 from ..tile.ir import Program as TileProgram, lower as lower_tiles
 from ..tile.pipeline import schedule as schedule_pipeline
 from ..tile.planner import TilePolicy
+from ..wgmma import Policy as GroupPolicy, Program as GroupProgram, lower as lower_group
 from .dxa import Issue, schedule_issues
 
 
@@ -60,6 +61,7 @@ class Options:
     tiling: TilePolicy | None = None
     wmma: WarpPolicy | None = None
     mx: WarpPolicy | None = None
+    wgmma: GroupPolicy | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not Optimization or type(self.storage) is not StoragePolicy:
@@ -90,6 +92,12 @@ class Options:
             if type(self.mx) is not WarpPolicy:
                 raise InvalidIR("expected a checked MX warp policy")
             self.mx.rectangles(self.block)
+        if self.wgmma is not None:
+            if type(self.wgmma) is not GroupPolicy:
+                raise InvalidIR("expected a checked WGMMA policy")
+            if self.tiling is not None or self.wmma is not None:
+                raise InvalidIR("WGMMA cannot share dense products with another backend")
+            self.wgmma.consumers(self.block)
         if (type(self.schedules) is not tuple or not self.schedules
                 or any(type(s) is not str or s not in ("source", "greedy", "depth_first")
                        for s in self.schedules)
@@ -104,7 +112,7 @@ class Options:
             return data
 
         if type(record) is dict:
-            record = {"tiling": None, "wmma": None, "mx": None, **record}
+            record = {"tiling": None, "wmma": None, "mx": None, "wgmma": None, **record}
         data = dict(checked(cls, record))
         if type(data["schedules"]) is not list:
             raise InvalidIR("expected a schedule array")
@@ -117,6 +125,8 @@ class Options:
             data["wmma"] = WarpPolicy.parse(data["wmma"])
         if data["mx"] is not None:
             data["mx"] = WarpPolicy.parse(data["mx"])
+        if data["wgmma"] is not None:
+            data["wgmma"] = GroupPolicy.parse(data["wgmma"])
         return cls(**data)
 
     def describe(self) -> dict:
@@ -127,6 +137,8 @@ class Options:
             del record["wmma"]
         if self.mx is None:
             del record["mx"]
+        if self.wgmma is None:
+            del record["wgmma"]
         return record
 
 
@@ -172,6 +184,7 @@ class Stage:
     wmma: MatrixProgram | None = None
     dxa: Issue | None = None
     mx: ScaledProgram | None = None
+    wgmma: GroupProgram | None = None
 
     def __post_init__(self):
         integer(self.ordinal, "kernel ordinal", 1, MAX_STAGES)
@@ -185,23 +198,29 @@ class Stage:
         integer(self.work, "kernel element work", 1, MAX_WORK)
         integer(self.first_completion, "receipt offset", 0, MAX_COMPLETIONS - self.threads)
         integer(self.local_bytes, "local memory", 0, LOCAL_BYTES)
+        programs = self.dxa, self.tile, self.wmma, self.mx, self.wgmma
+        if sum(p is not None for p in programs) > 1:
+            raise InvalidIR("stage carries multiple specialized programs")
         if self.dxa is not None or self.operation.kind == "block_load":
-            if (type(self.dxa) is not Issue or self.tile is not None or self.wmma is not None or self.mx is not None
-                    or self.dxa.operation != self.operation):
+            if type(self.dxa) is not Issue or self.dxa.operation != self.operation:
                 raise InvalidIR("expected a single DXA load program")
             if (self.items != self.block * self.dxa.programs or self.grid > self.dxa.programs
                     or self.local_bytes != self.dxa.local_bytes or self.work != self.dxa.estimated_work):
                 raise InvalidIR("DXA load differs from its launch descriptor")
-        elif self.mx is not None:
-            if self.tile is not None or self.wmma is not None or type(self.mx) is not ScaledProgram:
-                raise InvalidIR("expected a single MX matrix program")
-            grid = self.mx.grid
+        elif self.mx is not None or self.wgmma is not None:
+            if self.mx is not None:
+                matrix, expected, name = self.mx, ScaledProgram, "MX"
+            else:
+                matrix, expected, name = self.wgmma, GroupProgram, "WGMMA"
+            if type(matrix) is not expected:
+                raise InvalidIR(f"expected a single {name} matrix program")
+            grid = matrix.grid
             if (self.operation != grid.product.operation or self.grid != grid.blocks
                     or self.block != grid.block_size or self.items != grid.items
-                    or self.local_bytes != self.mx.storage.local_bytes or self.work != self.mx.cost.work):
-                raise InvalidIR("MX matrix program differs from its launch descriptor")
+                    or self.local_bytes != matrix.storage.local_bytes or self.work != matrix.cost.work):
+                raise InvalidIR(f"{name} matrix program differs from its launch descriptor")
         elif self.wmma is not None:
-            if self.tile is not None or type(self.wmma) is not MatrixProgram:
+            if type(self.wmma) is not MatrixProgram:
                 raise InvalidIR("expected a single WMMA program")
             grid = self.wmma.grid
             cost = self.wmma.selection.best.geometry.estimated_work
@@ -256,6 +275,8 @@ class Stage:
             record["simt_ir"] = self.wmma.describe()
         if self.mx is not None:
             record["mx_ir"] = self.mx.describe()
+        if self.wgmma is not None:
+            record["wgmma_ir"] = self.wgmma.describe()
         if self.dxa is not None:
             record["dxa"] = self.dxa.describe()
         return record
@@ -278,6 +299,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         args = tuple(graph.types[source] for source in node.inputs)
         tile = None
         wmma = None
+        wgmma = None
         mx = None
         local = 0
         dxa = issues.get(node.name)
@@ -290,6 +312,12 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
                           max_work=options.max_work - work)
             items, cost = mx.grid.items, mx.cost.work
             grid, local = mx.grid.blocks, mx.storage.local_bytes
+        elif options.wgmma is not None and node.kind == "matmul":
+            product = Contraction(node, args)
+            wgmma = lower_group(product, options.block, options.wgmma,
+                                max_blocks=options.max_blocks, max_work=options.max_work - work)
+            items, cost = wgmma.grid.items, wgmma.cost.work
+            grid, local = wgmma.grid.blocks, wgmma.storage.local_bytes
         elif options.wmma is not None and node.kind == "matmul":
             product = Contraction(node, args)
             wmma = lower_matrix(product, options.block, options.wmma,
@@ -312,7 +340,7 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         if cursor + grid * options.block > MAX_COMPLETIONS:
             raise CapacityError(f"{node.name}: launch receipts exceed the module limit")
         stages.append(Stage(len(stages) + 1, node, options.block, grid, items, cost,
-                            cursor, local, tile, wmma, dxa, mx))
+                            cursor, local, tile, wmma, dxa, mx, wgmma))
         cursor += stages[-1].threads
     if not stages:
         raise InvalidIR(f"{TARGET} requires at least one materialized kernel after optimization")
@@ -320,6 +348,8 @@ def _launches(scheduled: Scheduled, options: Options) -> tuple[Stage, ...]:
         raise InvalidIR("cooperative tiling requires a live matrix product")
     if options.wmma and not any(stage.wmma for stage in stages):
         raise InvalidIR("WMMA requires a live matrix product")
+    if options.wgmma and not any(stage.wgmma for stage in stages):
+        raise InvalidIR("WGMMA requires a live matrix product")
     if options.mx and not any(stage.mx for stage in stages):
         raise InvalidIR("MX WMMA requires a live scaled product")
     return tuple(stages)
@@ -374,6 +404,8 @@ class Plan:
 
     def describe(self) -> dict:
         backend = "shared-matmul" if self.options.tiling else "wmma" if self.options.wmma else "scalar"
+        if self.options.wgmma:
+            backend = "wgmma"
         if self.options.mx:
             backend = "mx" if backend == "scalar" else backend + "+mx"
         return {

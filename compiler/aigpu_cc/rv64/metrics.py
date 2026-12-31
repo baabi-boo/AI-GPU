@@ -8,6 +8,7 @@ from enum import IntEnum
 from struct import Struct
 
 from ..ir import InvalidIR
+from ..wgmma import Task as GroupTask
 from ..mx.routes import Task as ScaledTask
 from ..simt import Task
 from ..tile.routes import ThreadItem
@@ -47,7 +48,7 @@ class DeviceFault:
     def describe(self) -> dict:
         return {**asdict(self), "code": self.code.name}
 
-    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | ScaledTask | None:
+    def cooperative_item(self, plan: Plan) -> ThreadItem | Task | ScaledTask | GroupTask | None:
         """Identify possible stores, without attributing the fault to one register."""
         if not 1 <= self.stage <= len(plan.stages):
             raise InvalidIR("device fault stage outside the current module")
@@ -63,9 +64,10 @@ class DeviceFault:
             if self.code == Fault.INVALID_PACKING and not stage.mx.product.dot.lhs.padding:
                 raise InvalidIR("MX product does not contain partial bytes")
             return item
-        if stage.wmma is not None:
-            item = stage.wmma.grid.task(self.item)
-            product = stage.wmma.product
+        if stage.wmma is not None or stage.wgmma is not None:
+            matrix = stage.wmma or stage.wgmma
+            item = matrix.grid.task(self.item)
+            product = matrix.product
         elif stage.tile is not None:
             item = ThreadItem.decode(stage.tile, self.item)
             product = stage.tile.product
@@ -129,7 +131,7 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
             if position >= stage.items or position % stage.threads != thread:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
-            if stage.tile is not None or stage.wmma is not None or stage.mx is not None:
+            if stage.tile or stage.wmma or stage.mx or stage.wgmma:
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:

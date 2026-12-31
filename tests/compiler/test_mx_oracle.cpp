@@ -11,12 +11,13 @@ extern "C" uint32_t mx_oracle(uint32_t format, uint32_t a0, uint32_t a1,
   const uint32_t b[] = {b0, b1};
   const uint8_t left[] = {sa, sa, sa, sa};
   const uint8_t right[] = {sb, sb, sb, sb};
-  const int exponent = format == 8 ? 4 : (format == 9 ? 5 : 2);
-  const int fraction = format == 8 ? 3 : (format == 9 ? 2 : 1);
+  const bool dense = format == 2 || format == 3;
+  const int exponent = dense ? (format == 2 ? 5 : 8) : (format == 8 ? 4 : (format == 9 ? 5 : 2));
+  const int fraction = dense ? (format == 2 ? 10 : 7) : (format == 8 ? 3 : (format == 9 ? 2 : 1));
   TfrFedp fedp(exponent, fraction);
   float c;
   std::memcpy(&c, &accumulator, sizeof(c));
-  const float result = fedp(a, b, c, 2, left, right, format == 11);
+  const float result = dense ? fedp(a, b, c, 2) : fedp(a, b, c, 2, left, right, format == 11);
   uint32_t word;
   std::memcpy(&word, &result, sizeof(word));
   return word;

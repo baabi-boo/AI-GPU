@@ -73,35 +73,25 @@ class Read:
         return value
 
 
-@dataclass(frozen=True, slots=True)
-class Binding:
-    """Packing K into a 32-bit register group for one input and one grid."""
+class WordSource:
+    """Common affine source of a 32-bit packed K word for dense matrix backends."""
 
-    grid: Grid
-    role: Role
-    panel: Panel = field(init=False)
-    fragment: Fragment = field(init=False)
-    fetch: Fetch = field(init=False)
+    __slots__ = ()
 
-    def __post_init__(self):
-        if type(self.grid) is not Grid or self.role not in (Role.A, Role.B) or type(self.role) is not Role:
-            raise InvalidIR("expected a WMMA grid and matrix input role")
+    def select_fetch(self) -> Fetch:
         product = self.grid.product
-        panel = product.left if self.role is Role.A else product.right
-        fragment = Fragment(self.grid.kind, self.role)
-        object.__setattr__(self, "panel", panel)
-        object.__setattr__(self, "fragment", fragment)
+        packing = self.grid.kind.packing
         # Storage roots and all view displacements are multiples of four.
         # A vector read must also stay on the same logical input line.
-        address = panel.access.offset
+        address = self.panel.access.offset
         aligned = (
-            product.k % fragment.packing == 0
-            and address.constant % fragment.packing == 0
+            product.k % packing == 0
+            and address.constant % packing == 0
             and address.coefficient("k") == 1
-            and all(stride % fragment.packing == 0 or product.domain[name].extent == 1
+            and all(stride % packing == 0 or product.domain[name].extent == 1
                     for name, stride in address.terms if name != "k")
         )
-        object.__setattr__(self, "fetch", Fetch.WORD if aligned else Fetch.GATHER)
+        return Fetch.WORD if aligned else Fetch.GATHER
 
     @property
     def source(self) -> int:
@@ -114,21 +104,6 @@ class Binding:
     @property
     def extent(self) -> int:
         return self.grid.product.domain[self.axis].extent
-
-    @property
-    def lines(self) -> int:
-        rect = self.grid.rectangle
-        return rect.height if self.role is Role.A else rect.width
-
-    @property
-    def words(self) -> int:
-        return self.lines * WORDS
-
-    @property
-    def sharing(self) -> int:
-        """Warps within one CTA reusing this panel."""
-        rect = self.grid.rectangle
-        return rect.columns if self.role is Role.A else rect.rows
 
     @property
     def blocks_reading(self) -> int:
@@ -147,12 +122,12 @@ class Binding:
 
     @property
     def packed_bytes(self) -> int:
-        return self.elements * self.fragment.dtype.bytes
+        return self.elements * self.grid.kind.input.bytes
 
     @property
     def requests(self) -> int:
         if self.fetch is Fetch.WORD:
-            return self.elements // self.fragment.packing
+            return self.elements // self.grid.kind.packing
         return self.elements
 
     @property
@@ -166,7 +141,69 @@ class Binding:
     @property
     def copy_across_lines(self) -> bool:
         """Copy the dimension with the smaller stride in the same request."""
-        return self.line_stride < self.k_stride * self.fragment.packing
+        return self.line_stride < self.k_stride * self.grid.kind.packing
+
+    def read(self, tile: int, step: int, position: Position) -> Read:
+        self._check(position)
+        window = self.grid.window(tile)
+        product = self.grid.product
+        start = window.row if self.role is Role.A else window.column
+        line = start + position.line
+        k = self.grid.depth.start(step) + position.group * self.grid.kind.packing
+        point = {**product.batch_point(window.batch), self.axis: line}
+        offsets = []
+        for slot in range(self.grid.kind.packing):
+            if line < self.extent and k + slot < product.k:
+                address = self.panel.access.byte_offset({**point, "k": k + slot})
+                offsets.append(address)
+            else:
+                offsets.append(None)
+        if self.fetch is Fetch.WORD and offsets[0] is not None:
+            width = self.grid.kind.input.bytes
+            if offsets[0] % WORD_BYTES or offsets != [offsets[0] + i * width for i in range(len(offsets))]:
+                raise InvalidIR("word fetch crosses a logical line or violates alignment")
+        return Read(position, line, k, tuple(offsets), self.fetch)
+
+    def extract(self, tensor: Tensor, tile: int, step: int, position: Position) -> int:
+        if type(tensor) is not Tensor or tensor.type != self.grid.product.inputs[self.source]:
+            raise InvalidIR(f"{self.role.value} matrix operand type mismatch")
+        return self.read(tile, step, position).word(tensor.data)
+
+
+@dataclass(frozen=True, slots=True)
+class Binding(WordSource):
+    """Packing K into a 32-bit register group for one input and one grid."""
+
+    grid: Grid
+    role: Role
+    panel: Panel = field(init=False)
+    fragment: Fragment = field(init=False)
+    fetch: Fetch = field(init=False)
+
+    def __post_init__(self):
+        if type(self.grid) is not Grid or self.role not in (Role.A, Role.B) or type(self.role) is not Role:
+            raise InvalidIR("expected a WMMA grid and matrix input role")
+        product = self.grid.product
+        panel = product.left if self.role is Role.A else product.right
+        fragment = Fragment(self.grid.kind, self.role)
+        object.__setattr__(self, "panel", panel)
+        object.__setattr__(self, "fragment", fragment)
+        object.__setattr__(self, "fetch", self.select_fetch())
+
+    @property
+    def lines(self) -> int:
+        rect = self.grid.rectangle
+        return rect.height if self.role is Role.A else rect.width
+
+    @property
+    def words(self) -> int:
+        return self.lines * WORDS
+
+    @property
+    def sharing(self) -> int:
+        """Warps within one CTA reusing this panel."""
+        rect = self.grid.rectangle
+        return rect.columns if self.role is Role.A else rect.rows
 
     def map_copy(self, ordinal: int) -> Position:
         integer(ordinal, "cooperative copy ordinal", 0, self.words - 1)
@@ -208,32 +245,6 @@ class Binding:
         for i in range(self.sharing):
             y, x = (block, i) if self.role is Role.A else (i, block)
             yield self.grid.rectangle.index(y, x), piece.lane, piece.logical
-
-    def read(self, tile: int, step: int, position: Position) -> Read:
-        self._check(position)
-        window = self.grid.window(tile)
-        product = self.grid.product
-        start = window.row if self.role is Role.A else window.column
-        line = start + position.line
-        k = self.grid.depth.start(step) + position.group * self.fragment.packing
-        point = {**product.batch_point(window.batch), self.axis: line}
-        offsets = []
-        for slot in range(self.fragment.packing):
-            if line < self.extent and k + slot < product.k:
-                address = self.panel.access.byte_offset({**point, "k": k + slot})
-                offsets.append(address)
-            else:
-                offsets.append(None)
-        if self.fetch is Fetch.WORD and offsets[0] is not None:
-            width = self.fragment.dtype.bytes
-            if offsets[0] % WORD_BYTES or offsets != [offsets[0] + i * width for i in range(len(offsets))]:
-                raise InvalidIR("word fetch crosses a logical line or violates alignment")
-        return Read(position, line, k, tuple(offsets), self.fetch)
-
-    def extract(self, tensor: Tensor, tile: int, step: int, position: Position) -> int:
-        if type(tensor) is not Tensor or tensor.type != self.grid.product.inputs[self.source]:
-            raise InvalidIR(f"{self.role.value} matrix operand type mismatch")
-        return self.read(tile, step, position).word(tensor.data)
 
     def verify(self):
         """Check copy partition, lane lookup and multicast fanout for all CTA words."""

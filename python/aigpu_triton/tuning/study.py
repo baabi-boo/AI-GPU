@@ -42,8 +42,11 @@ class Image:
     def record(cls, index: int, digest: str, module: rv64.Module) -> Image:
         sites = {
             "dxa": sum(len(item.dxa_sites) for item in module.inventories),
-            "wmma": sum(len(item.matrix_sites) for item in module.inventories),
+            "wmma": sum(dict(item.mix).get("wmma", 0) for item in module.inventories),
         }
+        groups = sum(dict(item.mix).get("wgmma", 0) for item in module.inventories)
+        if groups:
+            sites["wgmma"] = groups
         loads = sum(len(item.scale_sites) for item in module.inventories)
         if loads:
             sites["scale_load"] = loads

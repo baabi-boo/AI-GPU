@@ -12,6 +12,7 @@ import re
 from ..ir import InvalidIR
 from ..mx import Instruction, Load, Sequence
 from ..rv64x import MatrixInstruction
+from ..wgmma import Instruction as GroupInstruction
 from .dxa import instruction as dxa_instruction
 from .elf import Entry, Image
 
@@ -46,7 +47,7 @@ _CATEGORIES = {
 @dataclass(frozen=True, slots=True)
 class Site:
     pc: int
-    instruction: MatrixInstruction | Instruction | Load
+    instruction: MatrixInstruction | Instruction | GroupInstruction | Load
 
     def describe(self) -> dict:
         return {"pc": self.pc, **self.instruction.describe()}
@@ -94,11 +95,14 @@ class Inventory:
             if rank is None or word != dxa_instruction(rank):
                 raise InvalidIR(f"{self.name} at {pc:#x}: unexpected DXA encoding")
 
-    def check_matrix(self, required: MatrixInstruction | Instruction | None):
+    def check_matrix(self, required: MatrixInstruction | Instruction | GroupInstruction | None):
         """Match the expected collective to the bytes in this entry, independent of labels."""
         if required is not None and not self.matrix_sites:
             raise InvalidIR(f"{self.name}: expected WMMA missing from linked entry")
-        if len(self.matrix_sites) != dict(self.mix).get("wmma", 0):
+        expected_group = len(self.matrix_sites) if type(required) is GroupInstruction else 0
+        if dict(self.mix).get("wgmma", 0) != expected_group:
+            raise InvalidIR(f"{self.name}: inconsistent WGMMA site count")
+        if len(self.matrix_sites) - expected_group != dict(self.mix).get("wmma", 0):
             raise InvalidIR(f"{self.name}: inconsistent WMMA site count")
         count = 2*len(self.matrix_sites) if type(required) is Instruction else 0
         if len(self.scale_sites) != count or dict(self.mix).get("scale_load", 0) != count:
@@ -123,6 +127,8 @@ def category(word: int) -> str:
             return "dxa"
         if MatrixInstruction.matches(word):
             return "wmma"
+        if GroupInstruction.matches(word):
+            return "wgmma"
         if Load.matches(word):
             return "scale_load"
         name = {2: "split", 3: "join", 4: "barrier", 5: "predicate"}
@@ -167,6 +173,8 @@ class _Function:
         if kind == "wmma":
             decoder = Instruction if Instruction.matches(word) else MatrixInstruction
             self.matrix_sites.append(Site(pc, decoder.decode(word)))
+        if kind == "wgmma":
+            self.matrix_sites.append(Site(pc, GroupInstruction.decode(word)))
         if kind == "scale_load":
             self.scale_sites.append(Site(pc, Load.decode(word)))
         if kind == "dxa":

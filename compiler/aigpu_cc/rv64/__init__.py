@@ -7,6 +7,7 @@ from .cache import Cache, CacheMiss, Compilation, Family
 from .compare import Comparison, Mismatch, Tolerance, compare_graph, compare_tensor
 from .metrics import Fault, Metrics, Progress
 from .mx_verify import MatrixReplay, ScheduleReplay, VerifiedMX, compare_mx, mx_operands, replay_mx, verify_mx_run
+from .mx_verify import VerifiedTFR, compare_tfr, replay_tfr, tfr_operands, verify_tfr_run
 from .plan import Mode, Options, Plan, Stage, lower
 from .process import InvocationError
 from .profile import Profile
@@ -22,4 +23,5 @@ __all__ = (
     "Stage", "Tolerance", "Verified", "compare_graph", "compare_tensor", "compile_native",
     "emit_source", "lower", "read_run", "verify_run",
     "MatrixReplay", "ScheduleReplay", "VerifiedMX", "compare_mx", "mx_operands", "replay_mx", "verify_mx_run",
+    "VerifiedTFR", "compare_tfr", "replay_tfr", "tfr_operands", "verify_tfr_run",
 )

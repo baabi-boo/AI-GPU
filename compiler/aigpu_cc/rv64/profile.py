@@ -9,6 +9,7 @@ from typing import Iterator
 from ..ir import InvalidIR
 from ..mx import balance as mx_balance
 from ..simt.balance import balance
+from ..wgmma.balance import balance as group_balance
 from .artifact import Module
 from .metrics import Batch
 from .result import Result
@@ -56,6 +57,13 @@ class Profile:
                     "scale_loads": [site.describe() for site in stats.scale_sites],
                     "dynamic_warp_instructions_predicted": stage.mx.grid.issued,
                     "balance": mx_balance(stage.mx).describe(),
+                }
+            if stage.wgmma is not None:
+                records[-1]["static_wgmma"] = {
+                    "sites": [site.describe() for site in stats.matrix_sites],
+                    "dynamic_warp_instructions_predicted": stage.wgmma.grid.issues,
+                    "balance": group_balance(stage.wgmma).describe(),
+                    "descriptor_reads": stage.wgmma.cost.refills.describe(),
                 }
             if stage.dxa is not None:
                 records[-1]["static_dxa"] = [

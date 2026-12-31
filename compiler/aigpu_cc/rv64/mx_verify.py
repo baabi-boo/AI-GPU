@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Exact MX schedule replay, distinct from verification against the source TensorIR."""
+"""Scheduled TFR replay for scaled MX instructions and dense WGMMA."""
 
 from __future__ import annotations
 
@@ -13,8 +13,9 @@ from ..ir.types import integer
 from ..mx import Receipt, replay
 from ..reference import Limits, evaluate_node
 from ..simt.replay import ReplayLimits
+from ..wgmma.replay import Traffic, replay as replay_group
 from .artifact import Module
-from .compare import Comparison, Mismatch, compare_tensor
+from .compare import Comparison, Tolerance, compare_outputs
 from .plan import Plan, Stage
 from .result import Result, read_run
 
@@ -28,7 +29,19 @@ class MatrixReplay:
     inputs: tuple[str, ...]
     format: str
     result_sha256: str
-    traffic: Receipt
+    traffic: Receipt | Traffic
+
+    @property
+    def group(self):
+        return type(self.traffic) is Traffic
+
+    @property
+    def issued(self):
+        return self.traffic.issues if self.group else self.traffic.matrices
+
+    @property
+    def stored(self):
+        return self.traffic.stores if self.group else self.traffic.stored
 
     def describe(self):
         return {
@@ -37,7 +50,8 @@ class MatrixReplay:
             "inputs": self.inputs,
             "format": self.format,
             "replay_sha256": self.result_sha256,
-            "traffic": self.traffic.describe(),
+            "traffic": asdict(self.traffic) if self.group else self.traffic.describe(),
+            **({"instruction": "wgmma_sync"} if self.group else {}),
         }
 
 
@@ -52,28 +66,30 @@ class ScheduleReplay:
 
     @property
     def issued(self):
-        return sum(item.traffic.matrices for item in self.matrices)
+        return sum(item.issued for item in self.matrices)
 
     @property
     def stored(self):
-        return sum(item.traffic.stored for item in self.matrices)
+        return sum(item.stored for item in self.matrices)
 
     def reserve(self, limits: ReplayLimits, *, instructions: int, outputs: int):
         """Charge a subsequent single-stage diagnostic to the same replay budget."""
         if type(limits) is not ReplayLimits:
-            raise InvalidIR("expected MX replay limits")
-        integer(instructions, "MX instructions", 0, (1 << 63) - 1)
-        integer(outputs, "MX outputs", 0, (1 << 63) - 1)
+            raise InvalidIR("expected TFR replay limits")
+        integer(instructions, "TFR instructions", 0, (1 << 63) - 1)
+        integer(outputs, "TFR outputs", 0, (1 << 63) - 1)
         limits.check(self.issued + instructions, self.stored + outputs)
 
     def describe(self):
+        dense = sum(item.stored for item in self.matrices if item.group)
         return {
-            "reference": "scheduled-mx-tfr-replay",
+            "reference": "scheduled-tfr-replay" if dense else "scheduled-mx-tfr-replay",
             "plan_sha256": self.plan_sha256,
             "other_operators": "cpu-tensor-ir",
             "ordinary_nodes": self.ordinary_nodes,
             "matrix_instructions": self.issued,
-            "mx_elements": self.stored,
+            "mx_elements": self.stored-dense,
+            **({"wgmma_elements": dense} if dense else {}),
             "stages": [item.describe() for item in self.matrices],
             "output_sha256": {name: value.digest() for name, value in self.outputs.items()},
         }
@@ -81,12 +97,13 @@ class ScheduleReplay:
 
 def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits):
     if type(limits) is not Limits or type(replay_limits) is not ReplayLimits:
-        raise InvalidIR("expected CPU and MX replay limits")
+        raise InvalidIR("expected CPU and TFR replay limits")
     limits.check(graph)
     stages = {s.operation.name: s for s in plan.stages
-              if s.mx is not None and s.operation.name in graph.values}
-    instructions = sum(stage.mx.grid.issued for stage in stages.values())
-    outputs = sum(stage.mx.cost.outputs for stage in stages.values())
+              if (s.mx or s.wgmma) and s.operation.name in graph.values}
+    instructions = sum(stage.mx.grid.issued if stage.mx else stage.wgmma.grid.issues
+                       for stage in stages.values())
+    outputs = sum(stage.operation.type.numel for stage in stages.values())
     replay_limits.check(instructions, outputs)
     return stages
 
@@ -102,20 +119,28 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
     for node in graph.nodes:
         stage = stages.get(node.name)
         if stage is None:
-            if node.kind == "dot_scaled":
+            if node.kind == "dot_scaled" and plan.options.mx:
                 raise InvalidIR(f"{node.name}: missing MX schedule for scaled dot")
+            if node.kind == "matmul" and plan.options.wgmma:
+                raise InvalidIR(f"{node.name}: missing WGMMA schedule for dense product")
             result = evaluate_node(node, tuple(values[name] for name in node.inputs), limits=limits)
             ordinary += 1
         else:
             if stage.operation != node:
-                raise InvalidIR(f"{node.name}: inconsistent scheduled MX operation")
+                raise InvalidIR(f"{node.name}: inconsistent scheduled TFR operation")
             operands = {name: values[name] for name in node.inputs}
-            evaluation = replay(stage.mx, operands, limits=replay_limits)
+            if stage.mx is not None:
+                evaluation = replay(stage.mx, operands, limits=replay_limits)
+                encoding = stage.mx.instruction.format.value
+                traffic = evaluation.receipt
+            else:
+                evaluation = replay_group(stage.wgmma, operands, limits=replay_limits)
+                encoding = stage.wgmma.instruction.kind.value
+                traffic = evaluation.traffic
             del operands
             result = evaluation.output
             matrices.append(MatrixReplay(
-                stage.ordinal, node.name, node.inputs, stage.mx.instruction.format.value,
-                result.digest(), evaluation.receipt,
+                stage.ordinal, node.name, node.inputs, encoding, result.digest(), traffic,
             ))
             del evaluation
         values[node.name] = result
@@ -132,16 +157,31 @@ def _check(plan: Plan):
         raise InvalidIR("expected an RV64 plan with at least one MX stage")
 
 
+def _check_tfr(plan: Plan):
+    if type(plan) is not Plan or not any(s.mx or s.wgmma for s in plan.stages):
+        raise InvalidIR("expected an RV64 plan with an MX or WGMMA stage")
+
+
+def replay_tfr(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits = Limits(),
+               replay_limits: ReplayLimits = ReplayLimits()) -> ScheduleReplay:
+    """Use physical MX and WGMMA arithmetic and TensorIR for all remaining operators.
+
+    This also applies to fused activations, which can differ by a few
+    ULPs between the host oracle and device math library.
+    """
+    _check_tfr(plan)
+    return _execute(plan, plan.graph, inputs, limits, replay_limits)
+
+
 def replay_mx(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits = Limits(),
               replay_limits: ReplayLimits = ReplayLimits()) -> ScheduleReplay:
     """Evaluate the planned graph, replaying every scaled product's physical schedule.
 
-    The scheduled graph can include view aliases without a separate launch.
-    Such nodes follow TensorIR semantics. Other tensor-core implementations
-    are evaluated as ordinary TensorIR operators, without hardware emulation.
+    Mixed WGMMA stages use the same TFR replay path. Other operations
+    and epilogues use CPU TensorIR semantics.
     """
     _check(plan)
-    return _execute(plan, plan.graph, inputs, limits, replay_limits)
+    return replay_tfr(plan, inputs, limits=limits, replay_limits=replay_limits)
 
 
 def mx_operands(plan: Plan, inputs: Mapping[str, Tensor], stage: Stage, *, limits: Limits = Limits(),
@@ -150,6 +190,15 @@ def mx_operands(plan: Plan, inputs: Mapping[str, Tensor], stage: Stage, *, limit
     _check(plan)
     if type(stage) is not Stage or stage.mx is None or stage not in plan.stages:
         raise InvalidIR("expected a scaled stage from this plan")
+    return tfr_operands(plan, inputs, stage, limits=limits, replay_limits=replay_limits)
+
+
+def tfr_operands(plan: Plan, inputs: Mapping[str, Tensor], stage: Stage, *, limits: Limits = Limits(),
+                 replay_limits: ReplayLimits = ReplayLimits()) -> ScheduleReplay:
+    """Bound the producer slice, regardless of the ratio of scaled to dense products."""
+    _check_tfr(plan)
+    if type(stage) is not Stage or not (stage.mx or stage.wgmma) or stage not in plan.stages:
+        raise InvalidIR("expected an MX or WGMMA stage from this plan")
     outputs = tuple(dict.fromkeys(stage.operation.inputs))
     graph = plan.graph.slice(outputs, keep_inputs=True)
     return _execute(plan, graph, inputs, limits, replay_limits)
@@ -159,28 +208,32 @@ def compare_mx(plan: Plan, reference: ScheduleReplay,
                outputs: Mapping[str, Tensor]) -> tuple[Comparison, ...]:
     """Require raw bytes, including both signs of zero, for every result."""
     _check(plan)
+    return compare_tfr(plan, reference, outputs)
+
+
+def compare_tfr(plan: Plan, reference: ScheduleReplay, outputs: Mapping[str, Tensor], *,
+                tolerance: Tolerance = Tolerance()) -> tuple[Comparison, ...]:
+    """Compare every scheduled output to the bounded replay, byte-exact by default."""
+    _check_tfr(plan)
     if type(reference) is not ScheduleReplay:
-        raise InvalidIR("expected a complete MX schedule replay")
+        raise InvalidIR("expected a complete TFR schedule replay")
     if reference.plan_sha256 != plan.digest():
-        raise InvalidIR("MX replay belongs to a different RV64 plan")
-    if set(reference.outputs) != set(plan.graph.outputs) or set(outputs) != set(plan.graph.outputs):
-        raise InvalidIR("MX result set differs from the scheduled outputs")
-    expected = tuple(stage.operation.name for stage in plan.stages if stage.mx is not None)
-    if expected != tuple(item.name for item in reference.matrices):
-        raise InvalidIR("MX replay does not cover the module's scaled stages")
-    checks = tuple(compare_tensor(name, reference.outputs[name], outputs[name]) for name in plan.graph.outputs)
-    if any(not comparison.exact for comparison in checks):
-        raise Mismatch(checks)
-    return checks
+        raise InvalidIR("TFR replay belongs to a different RV64 plan")
+    stages = [stage for stage in plan.stages if stage.mx or stage.wgmma]
+    expected = tuple((s.ordinal, s.operation.name, bool(s.wgmma)) for s in stages)
+    if expected != tuple((item.stage, item.name, item.group) for item in reference.matrices):
+        raise InvalidIR("TFR replay does not cover the module's matrix stages")
+    return compare_outputs(plan.graph, reference.outputs, outputs, tolerance)
 
 
 @dataclass(frozen=True, slots=True)
-class VerifiedMX:
+class VerifiedTFR:
     result: Result
     reference: ScheduleReplay
     comparisons: tuple[Comparison, ...]
     limits: Limits
     replay_limits: ReplayLimits
+    tolerance: Tolerance = Tolerance()
 
     def describe(self):
         return {
@@ -188,8 +241,12 @@ class VerifiedMX:
             **self.reference.describe(),
             "cpu_limits": asdict(self.limits),
             "replay_limits": asdict(self.replay_limits),
+            **({"tolerance": asdict(self.tolerance)} if self.tolerance != Tolerance() else {}),
             "comparisons": [item.describe() for item in self.comparisons],
         }
+
+
+VerifiedMX = VerifiedTFR
 
 
 def verify_mx_run(module: Module, inputs: Mapping[str, Tensor], directory: str | Path, *,
@@ -199,8 +256,19 @@ def verify_mx_run(module: Module, inputs: Mapping[str, Tensor], directory: str |
     if type(module) is not Module:
         raise InvalidIR("expected a checked RV64 module")
     _check(module.plan)
+    return verify_tfr_run(module, inputs, directory, expected_sha256=expected_sha256, limits=limits,
+                          replay_limits=replay_limits)
+
+
+def verify_tfr_run(module: Module, inputs: Mapping[str, Tensor], directory: str | Path, *,
+                   expected_sha256: str | None = None, limits: Limits = Limits(),
+                   replay_limits: ReplayLimits = ReplayLimits(),
+                   tolerance: Tolerance = Tolerance()) -> VerifiedTFR:
+    if type(module) is not Module or type(tolerance) is not Tolerance:
+        raise InvalidIR("expected a checked RV64 module and comparison policy")
+    _check_tfr(module.plan)
     supplied = dict(inputs)
     result = read_run(module, supplied, directory, expected_sha256=expected_sha256)
-    simulated = replay_mx(module.plan, supplied, limits=limits, replay_limits=replay_limits)
-    checks = compare_mx(module.plan, simulated, result.outputs)
-    return VerifiedMX(result, simulated, checks, limits, replay_limits)
+    simulated = replay_tfr(module.plan, supplied, limits=limits, replay_limits=replay_limits)
+    checks = compare_tfr(module.plan, simulated, result.outputs, tolerance=tolerance)
+    return VerifiedTFR(result, simulated, checks, limits, replay_limits, tolerance)

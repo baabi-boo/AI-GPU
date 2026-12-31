@@ -75,6 +75,15 @@ class StageCost:
             memory = estimates.transfer + estimates.local
             synchronize = estimates.synchronize
             imbalance = estimates.imbalance
+        elif stage.wgmma:
+            execution = "wgmma"
+            estimates = stage.wgmma.cost
+            input_bytes = estimates.input_bytes + estimates.bias_bytes
+            terms = estimates.terms()
+            compute = terms["compute"] + terms["pressure"]
+            memory = terms["global"] + terms["local"] + terms["setup"]
+            synchronize = terms["control"]
+            imbalance = terms["wave_overhead"]
         elif stage.mx:
             execution = "mx"
             estimates = stage.mx.cost
@@ -206,7 +215,7 @@ class Breakdown:
             oracle_work=oracle_work(variant),
             dxa_issues=sum(c.execution == "dxa" for c in costs),
             descriptor_writes=sum(c.dcr_writes for c in costs),
-            matrix_stages=sum(c.execution in ("wmma", "shared", "mx") for c in costs),
+            matrix_stages=sum(c.execution in ("wmma", "shared", "mx", "wgmma") for c in costs),
             longest_rounds=max(c.max_rounds for c in costs),
             input_bytes=sum(c.input_bytes for c in costs),
             output_bytes=sum(c.output_bytes for c in costs),

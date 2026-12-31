@@ -18,6 +18,7 @@ from ..tile.interpreter import ReplayLimits, replay
 from ..tile.locality import CacheModel, analyze, compare_orders
 from ..tile.routes import ThreadItem, TileRoutes, explain
 from ..tile.trace import Addresses, Range, requests
+from ..wgmma import Policy as GroupPolicy, Source
 from .compare import Tolerance, compare_tensor
 from .plan import Plan, Stage, lower
 
@@ -26,6 +27,14 @@ def add_policy(parser):
     group = parser.add_argument_group("cooperative matrix products")
     group.add_argument("--shared", action="store_true", help="lower live products to cooperative CTA loops")
     group.add_argument("--wmma", action="store_true", help="use dense eight-lane Vortex WMMA")
+    group.add_argument("--wgmma", action="store_true", help="use Vortex WGMMA and local descriptors")
+    group.add_argument("--acc-registers", type=int, choices=(8, 16, 32), action=_Once,
+                       help="WGMMA accumulator FPRs per lane")
+    group.add_argument("--a-source", choices=[s.value for s in Source], action=_Once,
+                       help="WGMMA A descriptor layout or register operand")
+    group.add_argument("--b-layout", choices=("block", "linear"), action=_Once,
+                       help="WGMMA B descriptor layout")
+    group.add_argument("--fixed-fprs", type=int, action=_Once, help="maximum FPRs bound at WGMMA")
     group.add_argument("--mx", action="store_true", help="use TFR WMMA with two metadata loads per dot_scaled")
     group.add_argument("--warp-shape", action=_Once, metavar="WYxWX", help="CTA dimensions in WMMA warps")
     group.add_argument("--producer-warps", type=int, action=_Once, help="additional WMMA local pack warps")
@@ -36,18 +45,28 @@ def add_policy(parser):
     group.add_argument("--tile-order", choices=[o.value for o in Order], action=_Once)
     group.add_argument("--group-rows", type=int, action=_Once, help="rows per group for grouped traversal")
     group.add_argument("--layout-policy", choices=[p.value for p in Policy], action=_Once)
-    group.add_argument("--slots", type=int, choices=(1, 2), action=_Once, help="panel ring slots")
+    group.add_argument("--slots", type=int, choices=(1, 2, 3, 4), action=_Once,
+                       help="panel ring slots (3 and 4 require WGMMA)")
     group.add_argument("--shared-limit", type=int, action=_Once, help="maximum CTA-local bytes")
     group.add_argument("--min-resident", type=int, action=_Once, help="minimum CTA resource bound per core")
     group.add_argument("--shortlist", type=int, action=_Once, help="maximum layouts to cost in detail")
 
 
 def policy_options(args) -> dict:
-    if sum((args.shared, args.wmma, args.mx)) > 1:
-        raise InvalidIR("select one of --shared, --wmma or --mx")
-    if not args.wmma and not args.mx and any(
-            x is not None for x in (args.warp_shape, args.staging, args.producer_warps)):
-        raise InvalidIR("warp shape, producers and staging require --wmma or --mx")
+    if sum((args.shared, args.wmma, args.mx, args.wgmma)) > 1:
+        raise InvalidIR("select one of --shared, --wmma, --mx or --wgmma")
+    if not args.wmma and not args.mx and any(x is not None for x in (args.warp_shape, args.staging)):
+        raise InvalidIR("warp shape and staging require --wmma or --mx")
+    if args.producer_warps is not None and not (args.wmma or args.mx or args.wgmma):
+        raise InvalidIR("producer warps require --wmma, --mx or --wgmma")
+    group = {
+        "left": args.a_source,
+        "right": args.b_layout,
+        "accumulators": args.acc_registers,
+        "max_fixed_fprs": args.fixed_fprs,
+    }
+    if not args.wgmma and any(x is not None for x in group.values()):
+        raise InvalidIR("descriptor and register choices require --wgmma")
     options = {
         key: getattr(args, key) for key in ("slots", "shared_limit", "min_resident", "shortlist")
         if getattr(args, key) is not None
@@ -60,11 +79,14 @@ def policy_options(args) -> dict:
     if args.layout_policy is not None:
         options["layout"] = Policy(args.layout_policy)
     launch = {}
-    if args.wmma or args.mx:
+    if args.wmma or args.mx or args.wgmma:
         if args.producer_warps is not None:
             options["producers"] = args.producer_warps
         if args.tile is not None or args.shortlist is not None or args.layout_policy is not None:
             raise InvalidIR("--tile, --shortlist and --layout-policy apply only to --shared")
+        if args.wgmma:
+            options.update({k: v for k, v in group.items() if v is not None})
+            return {"wgmma": GroupPolicy(**options)}
         if args.warp_shape is not None:
             if not re.fullmatch("[0-9]{1,2}x[0-9]{1,2}", args.warp_shape):
                 raise InvalidIR("expected --warp-shape WYxWX")

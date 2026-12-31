@@ -12,7 +12,7 @@ from ..rv64x.matrix import LANES, WORDS, Role
 from ..tile.locality import CacheModel, Locality, aggregate
 from ..tile.trace import Addresses, Direction, Operand, Range, Request
 from .ir import Block, Opcode, Program
-from .packing import Fetch, Position
+from .packing import Fetch, Position, WordSource
 from .placement import Operand as Source
 
 
@@ -55,6 +55,20 @@ class Counts:
         return range(scope.first, scope.first + count)
 
 
+def packed_requests(binding: WordSource, positions: tuple[Position, ...], step: int, warp: int,
+                    tile: int, bases: Addresses) -> Iterator[Request]:
+    """Simultaneous scalar gathers or one aligned word per lane."""
+    name = Operand.A if binding.role is Role.A else Operand.B
+    base = bases.a if binding.role is Role.A else bases.b
+    reads = tuple(binding.read(tile, step, pos) for pos in positions)
+    word = binding.fetch is Fetch.WORD
+    size = 4 if word else binding.grid.kind.input.bytes
+    for slot in range(1 if word else binding.grid.kind.packing):
+        offsets = (item.offsets[slot] for item in reads)
+        addresses = tuple(None if offset is None else base + offset for offset in offsets)
+        yield Request(tile, warp, step, name, Direction.FETCH, size, addresses)
+
+
 class _Tile:
     def __init__(self, program: Program, tile: int, bases: Addresses, local: bool):
         self.program = program
@@ -64,16 +78,7 @@ class _Tile:
 
     def _global(self, operand: Source, positions: tuple[Position, ...], step: int,
                 warp: int) -> Iterator[Request]:
-        binding = operand.binding
-        name = Operand.A if operand.role is Role.A else Operand.B
-        base = self.bases.a if operand.role is Role.A else self.bases.b
-        reads = tuple(binding.read(self.tile, step, pos) for pos in positions)
-        word = binding.fetch is Fetch.WORD
-        size = 4 if word else binding.fragment.dtype.bytes
-        for slot in range(1 if word else binding.fragment.packing):
-            offsets = (item.offsets[slot] for item in reads)
-            addresses = tuple(None if offset is None else base + offset for offset in offsets)
-            yield Request(self.tile, warp, step, name, Direction.FETCH, size, addresses)
+        return packed_requests(operand.binding, positions, step, warp, self.tile, self.bases)
 
     def _shared(self, operand: Source, positions: tuple[Position, ...], step: int,
                 warp: int, direction: Direction) -> Request:

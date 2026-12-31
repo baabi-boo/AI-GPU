@@ -10,7 +10,7 @@ from ..rv64x.emit import Bank, Inline, guards
 from ..rv64x.matrix import LANES, WORDS, Role
 from ..simt.convergence import Bundle, Work
 from ..simt.ir import Block, Opcode, Operation, Program
-from ..simt.packing import Binding, Fetch
+from ..simt.packing import Fetch, WordSource
 from ..simt.placement import Allocation
 from .elementwise import activation
 from .emit import Kernel, constrain
@@ -21,16 +21,16 @@ def _guard(checks: list[str], value: str) -> str:
     return f"({' && '.join(checks)} ? ({value}) : 0u)" if checks else value
 
 
-def _word(k: Kernel, binding: Binding, batch: dict[str, str], line: str, group: str,
-          step: str) -> str:
+def packed_word(k: Kernel, binding: WordSource, batch: dict[str, str], line: str, group: str,
+                step: str) -> str:
     """Compose one packed K group, with zeros for every inactive scalar."""
     grid = binding.grid
     address = k.values[binding.source]
     access = binding.panel.access
-    width = binding.fragment.packing
+    width = grid.kind.packing
     axis = binding.axis
     outer = f"(origin_{axis} + ({line}))"
-    start = f"(({step}) * {grid.kind.depth}u + ({group}) * {width}u)"
+    start = f"(({step}) * {grid.depth.tile}u + ({group}) * {width}u)"
     line_bounds = []
     split = grid.rows if binding.role is Role.A else grid.columns
     if split.waste:
@@ -58,7 +58,7 @@ def _word(k: Kernel, binding: Binding, batch: dict[str, str], line: str, group: 
             checks.append(f"{offset} < {grid.depth.extent}u")
         code = f"uint32_t({_guard(checks, value)})"
         if slot:
-            code = f"({code} << {slot * binding.fragment.dtype.bits}u)"
+            code = f"({code} << {slot * grid.kind.input.bits}u)"
         result.append(code)
     return _guard(line_bounds, " | ".join(result))
 
@@ -92,7 +92,7 @@ def _copy_panel(k: Kernel, role: Role, step: str, batch: dict[str, str]):
                 k.let("line", f"load / {WORDS}u")
                 k.let("group", f"load % {WORDS}u")
             k.let("slot", _local(layout, "line", "group"))
-            packed = _word(k, binding, batch, "line", "group", step)
+            packed = packed_word(k, binding, batch, "line", "group", step)
             k.line(f"panel[slot] = {packed};")
 
 
@@ -113,7 +113,7 @@ def _read_fragment(k: Kernel, op: Operation, batch: dict[str, str], step: str):
             slot = _local(operand.placement.layout, line, group)
             packed = f"{name}[{slot}]"
         else:
-            packed = _word(k, binding, batch, line, group, step)
+            packed = packed_word(k, binding, batch, line, group, step)
         k.let(bank.name(logical), f"as_float({packed})")
 
 

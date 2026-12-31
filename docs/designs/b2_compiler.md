@@ -1619,3 +1619,164 @@ layouts, partial tiles, producer specialization, exact rounding
 differences, dynamic packing, malformed input, recovery and measured
 variant selection. They cover the functional SimX tile configuration.
 RTL arithmetic and cycle parity remain separate verification work.
+
+## Dense WGMMA and physical issue replay
+
+The RV64 backend can lower dense TensorIR `matmul` stages to the
+Vortex `wgmma_sync` instruction in the eight-lane B2 tile profile.
+Each consumer warp computes eight rows with 8, 16 or 32 accumulators
+per lane. FP16 and BF16 inputs produce FP32, advancing eight elements
+in K per issue. Signed and unsigned 8-bit inputs produce signed I32,
+advancing sixteen elements. A CTA can combine several consumer warps
+to cover distinct rows of an output tile. They share one local B
+descriptor. An optional group of producer warps fills local slots.
+The native path requires TFR and the standard two-word half reduction.
+The compiler rejects unsupported types, incompatible build profiles
+and products that do not fit the configured work or storage budget.
+
+| Mode | A | B | Results |
+| --- | --- | --- | --- |
+| SS | Local descriptor in x10 | Local descriptor in x11 | f0 through f7, f15 or f31 |
+| RS | Four packed words per lane in f24 to f27 | Local descriptor in x11 | f0 through f7 or f15 |
+
+A block descriptor has zero pitch. It stores the first two words of
+every line followed by the second two words of every line. For A,
+one descriptor covers eight rows. For B, the same descriptor covers
+all columns in the warp output. A linear descriptor stores each
+line contiguously, with a pitch of at least 16 bytes. The low 18 bits
+hold the byte offset from the local memory origin. The upper 14 bits
+encode the pitch in words. The CLI takes offsets and pitches in bytes.
+
+### Plan a dense product
+
+For this example, use a fresh subdirectory of the configured
+application build, with the Python environment set up above.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor
+from aigpu_cc.ir import dumps
+
+rng = np.random.default_rng(10)
+b = Builder("halves")
+feeds = Path("streams")
+feeds.mkdir()
+operands = []
+for name in ("a", "b"):
+    value = Tensor.from_array(rng.normal(0, .5, (1, 17)), dtype="fp16")
+    (feeds / (name+".bin")).write_bytes(value.data)
+    operands.append(b.input(name, value.type))
+result = b.op("matmul", *operands, transpose_b=True, name="y")
+Path("dense.json").write_bytes(dumps(b.finish(result)))
+PY
+python3 -m aigpu_cc.rv64 wgmma search dense.json --fixed-fprs 20
+python3 -m aigpu_cc.rv64 wgmma dot dense.json --point 0,0 --inputs streams --terms
+python3 -m aigpu_cc.rv64 wgmma registers dense.json --inputs streams --step 2 \
+  --acc-registers 8 --a-source block --issue-output ss.json
+python3 -m aigpu_cc.rv64 wgmma registers dense.json --inputs streams --step 2 \
+  --acc-registers 8 --a-source register --issue-output rs.json
+python3 -m aigpu_cc.rv64 wgmma difference ss.json rs.json --lane 0 --fpr 0
+python3 -m aigpu_cc.rv64 wgmma issue rs.json --lane 0 --fpr 0 -o expected.bin
+```
+
+The two exported instructions consume the same logical inputs. Their
+physical origins differ. Both return `0x3ea28337` in lane 0 of f0.
+The dense `dot` command compares the result of two TFR reductions per
+issue with scalar ascending-K FP32 additions and the exact finite dot.
+For the given input the TFR value is 0.3174073398113251 and the scalar
+value is 0.3174072802066803. The graph interpreter separately uses
+NumPy matrix multiplication, whose reduction order can vary.
+
+`wgmma search` reports the feasible layouts, admission failures, copy
+permutations and ranking terms. The compiler compares all permitted
+A/B layouts and accumulator counts, with optional limits on fixed
+FPRs, work, CTA residency and shared bytes. For one slot the schedule
+uses separate publication and release barriers. Two to four slots
+allow preloading up to three steps. Each subsequent iteration writes
+a free slot, consumes the oldest ready one, then synchronizes the CTA.
+The prologue and drain respect the actual K extent. Boundary warps
+participate even if none of their result elements are live.
+
+Use `wgmma ir` for warp masks, source layouts, register ranges and
+the loop. Use `events` for a bounded portion of the expanded schedule,
+`item` for a specific completion and `window` for tile extents.
+`route` maps output terms to both input bytes. `source` starts
+from a lane and micro-op. `local` resolves a byte to its writer and
+consumers across successive uses of one ring slot. `requests` and
+`locality` cover global accesses and local pack writes. The descriptor
+fetches use separate tile buffers, inspected with `refills`. The
+`balance` report includes active and masked work and per-warp
+descriptor traffic. These static reports distinguish independent B
+reads from the idealized case of simultaneous consumers sharing a
+single fetch. Neither estimate is a device timing measurement.
+
+### Inspect a raw register snapshot
+
+`registers --issue-output` emits the modeled operands of one warp
+at one K step. Its local image contains the complete range covering
+the descriptors read by that warp. Gaps are zero. Select a relocated
+CTA base with `--local-origin`. The `aigpu.wgmma-issue.v1` JSON record
+contains a 32-bit instruction, descriptor words, local offset and
+hex-encoded byte strings. The checked decoder rejects missing source
+operands, misalignment, invalid register counts or out-of-range reads.
+
+To import existing dumps, use `wgmma pack-issue` with `--word`, `--x11`,
+`--local`, `--local-offset`, `--prior` and either `--x10` or `--f24`.
+Instruction and descriptor values are hexadecimal. The local file is
+a contiguous SRAM slice from the specified byte offset. Register files
+hold the low 32 bits of each lane in little-endian order, lanes 0 to
+7 for each register, registers ascending. The prior and result files
+start at f0. The RS input file contains f24 to f27, 128 bytes.
+
+`wgmma issue` follows the raw descriptor and FPR selectors directly
+and can compare a separate result dump with `--observed`. A mismatch
+reports the expected reductions, affected lanes and physical words.
+The command returns failure and withholds the requested output file.
+`wgmma difference` compares logical operands across two issues of
+matching type and width. It counts relocated words independently of
+value changes. A changed source word can affect the corresponding row
+or column. Cancellation can leave some or all results unchanged.
+These tools operate on supplied or modeled bytes. The native runner
+does not extract internal register values from SimX.
+
+### Run and verify
+
+```sh
+python3 -m aigpu_cc.rv64 compile dense.json --wgmma --block 24 --producer-warps 1 \
+  --slots 3 --acc-registers 8 --a-source register --b-layout block \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format wgmma-ir
+python3 -m aigpu_cc.rv64 run module --inputs streams --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" -o run
+python3 -m aigpu_cc.rv64 verify-tfr module --inputs streams --run run
+```
+
+The linker audit checks the instruction words in every generated
+entry. The native result verifier checks counters and completion records.
+`verify-tfr` compares final output bytes against a scheduled host replay.
+It models all WGMMA and MX stages, including operand publication,
+refills and raw reductions, and uses the TensorIR CPU implementation
+for ordinary operators and epilogues. Math libraries can differ for
+activations such as GELU and SiLU. Supply explicit `--atol` and
+`--rtol` to permit numerical comparisons. Integer and pure movement
+outputs always require exact bytes. `verify-mx` remains byte-exact.
+`wgmma simulate` and `wgmma replay` run host diagnostics only.
+
+Use `--acc-counts`, `--a-sources`, `--b-layouts`, `--ring-sizes` and
+`--producer-counts` with `prune` or `measure` for bounded native
+searches. The JIT tuner accepts `backend="wgmma"` with
+`acc_registers`, `a_source`, `b_layout`, `fixed_fprs`, `num_stages`
+and `producers`. Measured selection verifies candidates on SimX.
+The following opt-in checks exercise raw arithmetic against the
+shared C++ implementation, register and descriptor variants, mixed
+MX and WGMMA stages, device overflow and recovery, and a measured JIT
+race against ordinary WMMA.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_mx_oracle.py"
+python3 "$SRC/tests/compiler/test_wgmma_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_wgmma_schedule_simx.py" --runtime "$SIM_BUILD"
+```

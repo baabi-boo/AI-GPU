@@ -16,6 +16,7 @@ from .mx import emit as emit_mx
 from .plan import Plan
 from .reductions import reduction
 from .tiled import emit as emit_tile
+from .wgmma import emit as emit_group
 from .wmma import emit as emit_matrix
 
 
@@ -57,6 +58,8 @@ def emit_source(plan: Plan) -> bytes:
             emit_dxa(kernel)
         elif stage.mx is not None:
             emit_mx(kernel)
+        elif stage.wgmma is not None:
+            emit_group(kernel)
         elif stage.wmma is not None:
             emit_matrix(kernel)
         elif stage.tile is not None:

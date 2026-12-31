@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 from pathlib import Path
 import sys
 
@@ -19,7 +20,7 @@ from .build import Environment
 from .cache import Cache, CacheMiss
 from .compare import Mismatch, Tolerance
 from .mx_cli import add_diagnostics as add_mx, add_limits as mx_limits, assembly as mx_listing
-from .mx_verify import verify_mx_run
+from .mx_verify import verify_mx_run, verify_tfr_run
 from .plan import MAX_ARENA, PROFILE, TARGET, Mode, Options, lower
 from .process import InvocationError
 from .profile import Profile
@@ -28,6 +29,7 @@ from .runtime import DeviceError, Session
 from .source import emit_source
 from .tile_cli import add_diagnostics, add_policy, assembly, policy_options
 from .tune_cli import add_commands as add_tuning
+from .wgmma_cli import add_diagnostics as add_group, assembly as group_listing
 from .wmma_cli import add_diagnostics as add_wmma, assembly as matrix_listing
 
 
@@ -45,9 +47,11 @@ def _summary(module: Module) -> dict:
         "stages": len(plan.stages),
         "cooperative_products": sum(s.tile is not None for s in plan.stages),
         "wmma_products": sum(s.wmma is not None for s in plan.stages),
+        "wgmma_products": sum(s.wgmma is not None for s in plan.stages),
         "mx_products": sum(s.mx is not None for s in plan.stages),
         "mx_load_sites": sum(len(i.scale_sites) for i in module.inventories),
-        "wmma_instruction_sites": sum(len(i.matrix_sites) for i in module.inventories),
+        "wmma_instruction_sites": sum(dict(i.mix).get("wmma", 0) for i in module.inventories),
+        "wgmma_instruction_sites": sum(dict(i.mix).get("wgmma", 0) for i in module.inventories),
         "dxa_instruction_sites": sum(len(i.dxa_sites) for i in module.inventories),
         "dxa_register_writes": sum(len(s.dxa.words) for s in plan.stages if s.dxa is not None),
         "maximum_local_bytes": max(s.local_bytes for s in plan.stages),
@@ -126,6 +130,8 @@ def _inspect(args):
         print(matrix_listing(module.plan))
     elif args.format == "mx-ir":
         print(mx_listing(module.plan))
+    elif args.format == "wgmma-ir":
+        print(group_listing(module.plan))
     else:
         _print([entry.describe() for entry in module.inventories])
 
@@ -169,6 +175,12 @@ def _replay(args):
         _print(verified.describe())
         return
     tolerance = Tolerance(rtol=args.rtol, atol=args.atol, equal_nan=args.equal_nan)
+    if args.command == "verify-tfr":
+        replay_limits = ReplayLimits(args.matrix_limit, args.output_limit)
+        verified = verify_tfr_run(module, inputs, args.run, expected_sha256=args.run_sha256,
+                                  limits=limits, replay_limits=replay_limits, tolerance=tolerance)
+        _print(verified.describe())
+        return
     verification = verify_run(module, inputs, args.run, expected_sha256=args.run_sha256,
                               tolerance=tolerance, limits=limits)
     record = verification.describe()
@@ -234,6 +246,8 @@ def parser() -> argparse.ArgumentParser:
     add_wmma(matrix, _source, _options)
     scaled = command("mx", None, "inspect scaled TFR metadata, memory and arithmetic")
     add_mx(scaled, _source, _options)
+    group = command("wgmma", None, "inspect descriptor-driven WGMMA products")
+    add_group(group, _source, _options)
     add_tuning(command, _source, _options, _build, _output)
     emit = command("emit", _emit, "emit a Vortex C++ translation unit")
     _source(emit)
@@ -247,7 +261,7 @@ def parser() -> argparse.ArgumentParser:
     inspect = command("inspect", _inspect, "validate and display a module")
     _module(inspect)
     inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
-                                              "tile-ir", "simt-ir", "mx-ir"),
+                                              "tile-ir", "simt-ir", "mx-ir", "wgmma-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)
@@ -258,6 +272,7 @@ def parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("verify", "check protocol records and compare with independent CPU evaluation"),
         ("verify-mx", "check a run and compare exact outputs with a scheduled TFR replay"),
+        ("verify-tfr", "compare a run with replayed dense WGMMA and scaled MX stages"),
         ("export", "verify and export checked output tensors to safetensors"),
         ("profile", "correlate submission events with counters and static inventory"),
     ):
@@ -269,9 +284,9 @@ def parser() -> argparse.ArgumentParser:
         if name == "profile":
             replay.add_argument("--trace", action="store_true", help="Chrome trace on the host clock")
             continue
-        if name == "verify-mx":
+        if name in ("verify-mx", "verify-tfr"):
             mx_limits(replay)
-        else:
+        if name != "verify-mx":
             replay.add_argument("--rtol", type=float, default=0)
             replay.add_argument("--atol", type=float, default=0)
             replay.add_argument("--equal-nan", action="store_true")
@@ -284,8 +299,14 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+@lru_cache(maxsize=1)
+def _commands():
+    """Reuse the option grammar for in-process callers. Each parse owns a fresh namespace."""
+    return parser()
+
+
 def main(argv=None):
-    args = parser().parse_args(argv)
+    args = _commands().parse_args(argv)
     try:
         args.func(args)
     except (DeviceError, InvocationError) as exc:

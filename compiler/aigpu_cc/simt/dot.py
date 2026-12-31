@@ -10,57 +10,11 @@ from typing import Mapping
 
 import numpy as np
 
-from ..ir import ArithmeticFault, DType, InvalidIR, Tensor
-from ..ir.types import integer
-from ..reference.arithmetic import activate
+from ..ir import DType, InvalidIR, Tensor
+from . import scalar
 from .ir import Program
 from .replay import ReplayLimits, capture
 from .routes import Source, explain
-
-
-def _finite(value: int | float):
-    if math.isnan(value):
-        return "nan"
-    if math.isinf(value):
-        return "-inf" if value < 0 else "+inf"
-    return value
-
-
-def _exact(value: Fraction | None) -> dict | None:
-    if value is None:
-        return None
-    # Keep decimal representations as strings to avoid loss of precision in
-    # clients that parse JSON numbers as IEEE binary64.
-    return {"numerator": str(value.numerator), "denominator": str(value.denominator)}
-
-
-def _number(dtype: DType, bits: int) -> int | float:
-    integer(bits, "scalar representation", 0, (1 << dtype.bits) - 1)
-    if dtype.integral:
-        return bits - (1 << dtype.bits) if dtype.bounds[0] < 0 and bits >> (dtype.bits - 1) else bits
-    if dtype is DType.FP16:
-        return float(np.uint16(bits).view(np.float16))
-    if dtype is DType.BF16:
-        bits <<= 16
-    elif dtype is not DType.FP32:
-        raise InvalidIR("unsupported floating accumulator encoding")
-    return float(np.uint32(bits).view(np.float32))
-
-
-def _bits(dtype: DType, value: int | float) -> int:
-    if dtype is DType.I32:
-        return integer(value, "dot accumulator", *dtype.bounds) & 0xFFFF_FFFF
-    if dtype is not DType.FP32:
-        raise InvalidIR("unsupported dot result type")
-    return int(np.float32(value).view(np.uint32))
-
-
-def _arithmetic(dtype: DType, value: int | float) -> int | float:
-    if dtype is DType.I32:
-        if not -(1 << 31) <= value < (1 << 31):
-            raise ArithmeticFault("i32 dot accumulator overflow")
-        return int(value)
-    return float(np.float32(value))
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +36,7 @@ class OperandValue:
         individual = tensor.data[byte:byte + fragment.dtype.bytes]
         if raw.to_bytes(fragment.dtype.bytes, "little") != individual:
             raise InvalidIR("packed scalar disagrees with the source tensor")
-        return cls(source, word, raw, _number(fragment.dtype, raw))
+        return cls(source, word, raw, scalar.number(fragment.dtype, raw))
 
     def describe(self) -> dict:
         reg = self.location.register
@@ -94,7 +48,7 @@ class OperandValue:
             "local_byte": self.location.local_byte,
             "word": f"0x{self.word:08x}",
             "scalar": self.scalar,
-            "value": _finite(self.value),
+            "value": scalar.finite(self.value),
         }
 
 
@@ -114,8 +68,8 @@ class Contribution:
             "step": self.step,
             "left": self.left.describe(),
             "right": self.right.describe(),
-            "product": _finite(self.product),
-            "subtotal": _finite(self.subtotal),
+            "product": scalar.finite(self.product),
+            "subtotal": scalar.finite(self.subtotal),
             "absolute_error": self.absolute_error,
         }
 
@@ -171,40 +125,22 @@ class Accumulation:
             "fpr": self.fpr,
             "dtype": self.dtype.value,
             "terms": len(self.contributions),
-            "exact_dot": _exact(self.exact_sum),
-            "sum_of_magnitudes": _exact(self.sum_of_magnitudes),
+            "exact_dot": scalar.exact(self.exact_sum),
+            "sum_of_magnitudes": scalar.exact(self.sum_of_magnitudes),
             "condition": self.condition,
             "products_rounded_to_zero": self.zeroed_products,
             "lost_addends": self.lost_addends,
-            "rounded_dot": _finite(self.subtotal),
+            "rounded_dot": scalar.finite(self.subtotal),
             "absolute_dot_error": self.contributions[-1].absolute_error,
             "register_word": f"0x{self.register_word:08x}",
-            "bias": None if self.bias is None else _finite(self.bias),
+            "bias": None if self.bias is None else scalar.finite(self.bias),
             "activation": self.activation,
-            "result": _finite(self.result),
-            "result_bits": f"0x{_bits(self.dtype, self.result):08x}",
+            "result": scalar.finite(self.result),
+            "result_bits": f"0x{scalar.bits(self.dtype, self.result):08x}",
         }
         if detailed:
             record["contributions"] = [item.describe() for item in self.contributions]
         return record
-
-
-def _epilogue(program: Program, tensors: tuple[Tensor, ...], offset: int | None,
-              value: int | float) -> tuple[int | float | None, int | float]:
-    product = program.product
-    dtype = product.accumulator
-    bias = None
-    if offset is not None:
-        raw = int.from_bytes(tensors[2].data[offset:offset + 4], "little")
-        bias = _number(dtype, raw)
-        value = _arithmetic(dtype, value + bias)
-    kind = product.operation.options["activation"]
-    if dtype.integral:
-        if kind == "relu":
-            value = max(0, value)
-    else:
-        value = float(activate(kind, np.asarray([value], dtype=np.float32))[0])
-    return bias, value
 
 
 def inspect_dot(program: Program, inputs: Mapping[str, Tensor], point: Mapping[str, int], *,
@@ -226,13 +162,13 @@ def inspect_dot(program: Program, inputs: Mapping[str, Tensor], point: Mapping[s
     dtype = product.accumulator
     terms = []
     exact = magnitude = Fraction(0)
-    subtotal = _arithmetic(dtype, 0)
+    subtotal = scalar.rounded(dtype, 0)
     with np.errstate(over="ignore", invalid="ignore", under="ignore"):
         for term in route.terms:
             left = OperandValue.extract(program, term.left, tensors[0])
             right = OperandValue.extract(program, term.right, tensors[1])
-            rounded = _arithmetic(dtype, left.value * right.value)
-            subtotal = _arithmetic(dtype, subtotal + rounded)
+            rounded = scalar.rounded(dtype, left.value * right.value)
+            subtotal = scalar.rounded(dtype, subtotal + rounded)
             error = None
             if exact is None or not (math.isfinite(left.value) and math.isfinite(right.value)):
                 exact = magnitude = None
@@ -245,10 +181,10 @@ def inspect_dot(program: Program, inputs: Mapping[str, Tensor], point: Mapping[s
             terms.append(Contribution(term.k, term.step, left, right, rounded, subtotal, error))
         physical = dest.piece.physical
         word = image.result.read(task.lane, physical)
-        observed = _number(dtype, word)
+        observed = scalar.number(dtype, word)
         if observed != subtotal and not (math.isnan(observed) and math.isnan(subtotal)):
             raise InvalidIR("K-ordered scalar reduction differs from its register replay")
-        bias, output = _epilogue(program, tensors, dest.bias_byte, observed)
+        bias, output = scalar.finish(product, tensors, dest.bias_byte, observed)
     return Accumulation(dest.coordinates, task.item, task.warp, task.lane, physical, dtype,
                         tuple(terms), exact, magnitude, word, bias,
                         product.operation.options["activation"], output)

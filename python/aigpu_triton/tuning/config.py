@@ -9,7 +9,7 @@ import math
 from types import MappingProxyType
 from typing import Mapping
 
-from aigpu_cc import rv64, simt, tile
+from aigpu_cc import rv64, simt, tile, wgmma
 from aigpu_cc.ir.codec import encode_json
 from aigpu_cc.ir.types import check_name, integer
 from aigpu_cc.rv64.build import sha256
@@ -69,6 +69,10 @@ class Config:
     group_rows: int = 1
     schedule: str = "auto"
     min_resident: int = 1
+    acc_registers: int | None = None
+    a_source: str | None = None
+    b_layout: str | None = None
+    fixed_fprs: int | None = None
 
     def __post_init__(self):
         require(isinstance(self.kwargs, Mapping) and len(self.kwargs) <= 128,
@@ -77,17 +81,24 @@ class Config:
         object.__setattr__(self, "kwargs", MappingProxyType(frozen))
         integer(self.num_warps, "warps per CTA", 1, WARPS)
         integer(self.max_blocks, "grid limit", 1, MAX_GRID)
-        integer(self.num_stages, "buffer slots", 1, 2)
+        integer(self.num_stages, "buffer slots", 1, 4 if self.backend == "wgmma" else 2)
         integer(self.min_resident, "resident CTAs", 1, WARPS)
         integer(self.producers, "producer warps", 0, self.num_warps - 1)
         integer(self.group_rows, "row grouping", 1, 256)
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
-        require(self.backend in ("scalar", "shared", "wmma", "mx"), "unknown matrix backend")
+        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma"), "unknown matrix backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
             require(self.layout == "auto", "bank layout applies only to shared tiling")
-        if self.backend not in ("wmma", "mx"):
+        if self.backend != "wgmma":
+            choices = self.acc_registers, self.a_source, self.b_layout, self.fixed_fprs
+            require(all(v is None for v in choices), "register and descriptor choices require WGMMA")
+        else:
+            require(self.staging == "auto", "use a_source and b_layout for WGMMA")
+            for value in self.a_source, self.b_layout:
+                require(value is None or type(value) is str, "expected a WGMMA layout string")
+        if self.backend not in ("wmma", "mx", "wgmma"):
             require(self.staging == "auto" and self.producers == 0,
                     "operand staging and producer warps require WMMA")
         if self.backend == "scalar":
@@ -103,17 +114,24 @@ class Config:
 
     def _options(self, base: rv64.Options) -> rv64.Options:
         traversal = tile.Traversal(self.traversal, self.group_rows)
-        shared = matrix = None
+        shared = matrix = group = None
         if self.backend == "shared":
             shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
                                      min_resident=self.min_resident)
         elif self.backend in ("wmma", "mx"):
             matrix = simt.WarpPolicy(traversal=traversal, staging=self.staging, slots=self.num_stages,
                                      producers=self.producers, min_resident=self.min_resident)
+        elif self.backend == "wgmma":
+            group = wgmma.Policy(
+                accumulators=self.acc_registers, left=self.a_source, right=self.b_layout,
+                traversal=traversal, slots=self.num_stages, producers=self.producers,
+                min_resident=self.min_resident,
+                max_fixed_fprs=32 if self.fixed_fprs is None else self.fixed_fprs,
+            )
         schedules = base.schedules if self.schedule == "auto" else (self.schedule,)
         return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
                        tiling=shared, wmma=matrix if self.backend == "wmma" else None,
-                       mx=matrix if self.backend == "mx" else None)
+                       mx=matrix if self.backend == "mx" else None, wgmma=group)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")
@@ -124,7 +142,8 @@ class Config:
         return self._options(default_options(variant))
 
     def describe(self) -> dict:
-        choices = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "kwargs"}
+        choices = {f.name: getattr(self, f.name) for f in fields(self)
+                   if f.name != "kwargs" and getattr(self, f.name) is not None}
         return {"kwargs": literal_map(self.kwargs), **choices}
 
     @classmethod

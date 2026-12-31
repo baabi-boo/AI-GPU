@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Opt-in comparison of the Python MX integer model with the SimX TFR functional unit."""
+"""Opt-in comparison of dense and MX diagnostics with the SimX TFR functional unit."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from aigpu_cc.ir import ArithmeticFault
 from aigpu_cc.lowp.formats import Format
 from aigpu_cc.mx.fedp import fedp
 from aigpu_cc.mx.instruction import Instruction
+from aigpu_cc.rv64x.dense import dot
+from aigpu_cc.rv64x.matrix import MatrixType
 
 
 def oracle(compiler, root):
@@ -80,6 +82,38 @@ def compare(native, seed, count):
         print(matrix.format.value, histogram, flush=True)
 
 
+def dense(native, seed, count):
+    """Include arbitrary exponent fields, signed subnormals and exact cancellation."""
+    random = Random(seed)
+    case = unittest.TestCase()
+    for kind in (MatrixType.BF16, MatrixType.FP16):
+        histogram = {"nan": 0, "infinite": 0, "zero": 0, "negative_zero": 0, "finite_nonzero": 0}
+        for i in range(count):
+            a = tuple(random.getrandbits(32) for _ in range(2))
+            b = tuple(random.getrandbits(32) for _ in range(2))
+            c = random.getrandbits(32) if i%2 else 0
+            if i%5 == 0:
+                x, y = a[0] & 65535, b[0] & 65535
+                a = x | ((x ^ 0x8000) << 16), 0
+                b = y | (y << 16), 0
+            elif i%5 == 1:
+                # Two subnormal products in the low word.
+                mask = 0x03ff03ff if kind is MatrixType.FP16 else 0x007f007f
+                a = a[0] & mask, 0
+                b = b[0] & mask, 0
+            expected = native(kind.code, *a, *b, c, 0, 0)
+            actual = dot(kind, a, b, c)
+            case.assertEqual(actual.word, expected, (kind, i, a, b, c, hex(expected)))
+            magnitude = expected & 0x7fffffff
+            label = "finite_nonzero"
+            if not magnitude:
+                label = "negative_zero" if expected else "zero"
+            elif magnitude >= 0x7f800000:
+                label = "infinite" if magnitude == 0x7f800000 else "nan"
+            histogram[label] += 1
+        print(kind.value, histogram, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", default="c++")
@@ -92,7 +126,9 @@ def main():
     if not 1 <= args.count <= 100000:
         parser.error("--count must be between 1 and 100000")
     with TemporaryDirectory(dir=args.build) as directory:
-        compare(oracle(args.compiler, Path(directory)), args.seed, args.count)
+        native = oracle(args.compiler, Path(directory))
+        compare(native, args.seed, args.count)
+        dense(native, args.seed, args.count)
 
 
 if __name__ == "__main__":
