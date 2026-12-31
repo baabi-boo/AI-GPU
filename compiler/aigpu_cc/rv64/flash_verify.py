@@ -30,13 +30,14 @@ def replay_scheduled(plan: Plan, inputs: Mapping[str, Tensor], *, limits: Limits
     """Replay selected arithmetic contracts, optionally stopping at a stage's operands.
 
     Normalization is explicit TensorIR with a declared lane ordering.
+    Routed experts replay every admitted output stripe and hidden band.
     MX, WGMMA and online attention use their scheduled interpreters.
     Other stages use scalar TensorIR, including ordinary dense matmul.
     """
     if type(plan) is not Plan or type(online_limits) is not flash.ReplayLimits:
         raise InvalidIR("expected a checked plan and online attention limits")
-    if not any(s.norm or s.flash or s.mx or s.wgmma for s in plan.stages):
-        raise InvalidIR("no normalization, attention or TFR schedules to replay")
+    if not any(s.moe or s.norm or s.flash or s.mx or s.wgmma for s in plan.stages):
+        raise InvalidIR("no expert, normalization, attention or TFR schedules to replay")
     graph = plan.graph
     if operands is not None:
         if type(operands) is not Stage or operands not in plan.stages:

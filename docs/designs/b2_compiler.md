@@ -2118,3 +2118,166 @@ cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_norm_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_norm_schedule_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Routed expert layers
+
+The `--moe` schedule lowers a routed feed-forward layer to a single
+RV64 kernel. Use `moe.expand` to express the same computation as
+ordinary TensorIR. The fusion pass recognizes private gathers,
+projections, activation, rank mixing and an optional residual. Returned
+or shared router data can stay live as external input to the fused
+contractions. Use `--external-routes` to keep a separate router or
+`--separate-skip` to retain a following residual add. The `moe fuse`
+report counts the intermediate bytes removed, including a separate
+count for the gathered weight tensors. This counts SSA values before
+storage reuse.
+
+The token matrix has shape `[T,H]`. Up and optional gate tables
+have shape `[E,H,I]` with the same FP32, FP16 or BF16 dtype as the
+tokens. The down table has shape `[E,I,O]` and can independently
+choose any of those three dtypes. Every selected expert computes a
+hidden vector, using one of the following expressions.
+
+- With a gate, compute `activation(x @ gate) * (x @ up)`.
+- Without a gate, compute `activation(x @ up)`.
+
+The activation can be identity, ReLU, SiLU or GELU. Products accumulate
+in FP32. Hidden values round to the down dtype before the second
+projection. Multiplying each output by its route weight, summing in
+rank order and adding the optional broadcast FP32 residual yields
+`[T,O]` FP32 output.
+
+The two internal routers rank FP32 logits of shape `[T,E]`, breaking
+ties by smaller logical ID and rejecting NaNs. The selected router
+normalizes the top K logits. The full router normalizes over all E
+experts before selecting the K weights. Both take at most 16 routes
+per token. The external form takes I32 expert IDs and FP32 weights
+of shape `[T,K]`. It preserves duplicates and checks each ID, even
+when the corresponding weight is zero.
+
+One CTA owns a token and a stripe of at most `block * expert_columns`
+outputs. Worker zero publishes routes in local memory. Threads project
+a band of hidden features, synchronize, accumulate their down columns
+and synchronize again before overwriting the band. The compiled entry
+must have all three static barrier sites. Different stripes repeat the
+input projections. The planner reports this additional work and the
+shared footprint with and without token caching. This schedule uses
+scalar RV64 arithmetic and cooperative local memory.
+
+### Compact and place a constant bank
+
+Run in a new directory with the compiler on `PYTHONPATH`. The two
+calibration cases below visit three of eight experts.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from aigpu_cc import Builder, Tensor, dumps, moe
+
+rng = np.random.default_rng(87)
+b = Builder("route_pair")
+x = b.input("x", (2, 5), "bf16")
+logits = b.input("logits", (2, 8))
+
+def bank(name, shape):
+    data = rng.integers(-4, 5, size=shape) / 8
+    return b.constant(name, Tensor.from_array(data, dtype="bf16", layout="column"))
+
+up = bank("up", (8, 5, 7))
+gate = bank("gate", (8, 5, 7))
+down = bank("down", (8, 7, 9))
+out = moe.expand(b, x, up, down, logits, router="full", k=2,
+                 gate=gate, activation="relu", name="out")
+graph = b.finish(out)
+Path("routed.json").write_bytes(dumps(graph))
+for folder, pairs in (("first", ((4, 7), (4, 2))), ("next", ((2, 4), (7, 2)))):
+    Path(folder).mkdir()
+    scores = np.full((2, 8), -1.)
+    for row, (i, j) in enumerate(pairs):
+        scores[row, i] = 1.
+        scores[row, j] = 2.
+    values = rng.integers(-4, 5, size=(2, 5)) / 8
+    for key, data in (("x", values), ("logits", scores)):
+        tensor = Tensor.from_array(data, graph.types[key])
+        Path(folder, key + ".bin").write_bytes(tensor.data)
+PY
+python3 -m aigpu_cc.rv64 moe fuse routed.json
+python3 -m aigpu_cc.rv64 moe ir routed.json
+python3 -m aigpu_cc.rv64 moe route routed.json --inputs first --token 1
+python3 -m aigpu_cc.rv64 moe place routed.json --inputs first --extra-inputs next \
+  --constant-bytes 1024 --sets 4 --ways 1 --line-bytes 32 --candidate-limit 6 \
+  --block 8 --hidden-tile 4 --expert-columns 1 --token-cache local --max-blocks 1 \
+  > selection.json
+selection=$(python3 -c 'import json; print(json.load(open("selection.json"))["selection_sha256"])')
+python3 -m aigpu_cc.rv64 moe place routed.json --inputs first --extra-inputs next \
+  --constant-bytes 1024 --sets 4 --ways 1 --line-bytes 32 --candidate-limit 6 \
+  --block 8 --hidden-tile 4 --expert-columns 1 --token-cache local --max-blocks 1 \
+  --graph-only --sha256 "$selection" > selected.json
+```
+
+`moe compact` retains the union of observed logical IDs in decreasing
+frequency order, resolving ties by ID. A bank must be private and
+constant. Aliased parameters occupy one allocation. `--constant-bytes`
+covers the retained rows and an I32 map across the original E IDs.
+A successful reduction must also save space after mapping overhead.
+In the example, each expert costs 266 bytes and the map costs 32 bytes,
+so three experts fit in 830 bytes. The router still sees all eight
+logits. Selecting an omitted expert faults on the device and prevents
+output publication. Calibration gives no guarantee of future coverage.
+
+`moe place` also ranks physical row permutations using a set-associative
+LRU model, resetting state at each case. Candidate orders relocate
+the captured warp references without replicating the weight payloads.
+The search exhausts all permutations when its candidate and address
+budgets permit. Larger banks use first-touch and frequency orders
+followed by pairwise exchanges. The report includes the explored
+orders, per-case line counts and whether the search was exhaustive.
+The compiler lowers the chosen layout again if it moved any rows.
+It regenerates the logical address stream to verify the winning cache
+prediction. These are model estimates with a specified reference
+order. They provide no cycle or hardware cache guarantee.
+
+Both commands independently replay the original and compacted
+schedules on every case. Logical route digests, expert results and
+all output bytes must match. The selection digest binds the ordered
+cases, policy, plans, placements and confirmations. Reusing `--sha256`
+recomputes and checks the selection before export. Preserve the
+schedule controls when compiling the selected graph.
+
+```sh
+python3 -m aigpu_cc.rv64 compile selected.json --block 8 --moe --hidden-tile 4 \
+  --expert-columns 1 --token-cache local --max-blocks 1 --timeout 240 \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 inspect module --format expert-ir
+python3 -m aigpu_cc.rv64 run module --inputs first --build "$APP_BUILD" \
+  --runtime "$SIM_BUILD" --timeout 240 -o run
+python3 -m aigpu_cc.rv64 verify-scheduled module --inputs first --run run
+```
+
+### Inspect and measure the schedule
+
+`moe route` explains a token's ranking margin. `balance` counts ties,
+repeated pairs and zero weights, reports entropy and identifies the
+hottest expert. `value` traces one output column through the selected
+hidden feature and rank reduction. `destination` and `item` map
+between output ownership and completion IDs. `local` identifies the
+shared-memory cell at a byte offset. `counts` computes trace sizes
+before accessing inputs. `requests` and `locality` use the actual
+routes for global addresses, including any logical-to-physical map.
+`simulate` provides offline scheduled replay. `verify-scheduled`
+checks a saved device run against that arithmetic. Use `verify` for
+a separate comparison with the compilation input graph.
+
+`prune` and `measure` accept `--moe` with `--hidden-tiles`,
+`--column-counts` and `--token-caches`. In the JIT frontend use
+`tl.expert_mlp` with `gpu.Config(backend="moe", ...)` and vary
+`hidden_tile`, `expert_columns` and `cache_tokens`. Exercise the
+native execution, rejection and recovery paths, calibrated banks,
+measurements and JIT integration from the application build.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/compiler/test_moe_simx.py" --runtime "$SIM_BUILD"
+python3 "$SRC/tests/python/triton/test_moe_schedule_simx.py" --runtime "$SIM_BUILD"
+```

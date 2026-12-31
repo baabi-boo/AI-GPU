@@ -96,6 +96,19 @@ class StageCost:
             synchronize = 8*estimates.fences*warps
             slots = attention.grid.tiles*attention.grid.shape.consumers
             imbalance = _up(compute*(slots-attention.grid.active_rows), attention.grid.active_rows)
+        elif stage.moe:
+            execution = "moe"
+            p = stage.moe.problem
+            estimates = stage.moe.cost
+            traffic = estimates.traffic
+            input_bytes = traffic.global_bytes-traffic.stores
+            # Selection is serial, even on a multi-warp CTA.
+            compute = _up(estimates.work, LANES)+_up(traffic.routing, 4)
+            memory = 6*_up(input_bytes, 32)+4*_up(output_bytes, 32)
+            memory += 2*_up(traffic.local_bytes, 4*LANES)
+            synchronize = 8*estimates.barriers*warps
+            unproductive = estimates.idle_hidden*p.width*(1+p.gated)+estimates.idle_columns*p.k*p.hidden
+            imbalance = _up(unproductive, LANES)
         elif stage.norm:
             execution = "norm"
             estimates = stage.norm.cost

@@ -8,7 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from .. import flash, norm
+from .. import flash, moe, norm
 from ..ir import Graph, InvalidIR, Tensor
 from ..ir.types import integer
 from ..mx import Receipt, replay
@@ -97,6 +97,15 @@ class NormalizationReplay:
 
 
 @dataclass(frozen=True, slots=True)
+class ExpertReplay:
+    stage: int
+    name: str
+    router: moe.Router
+    result_sha256: str
+    receipt: moe.Receipt
+
+
+@dataclass(frozen=True, slots=True)
 class ScheduleReplay:
     """A bounded execution of a scheduled graph or its requested input slice."""
 
@@ -106,6 +115,7 @@ class ScheduleReplay:
     plan_sha256: str
     attention: tuple[AttentionReplay, ...] = ()
     normalization: tuple[NormalizationReplay, ...] = ()
+    experts: tuple[ExpertReplay, ...] = ()
 
     @property
     def issued(self):
@@ -128,8 +138,10 @@ class ScheduleReplay:
         label = "scheduled-tfr-replay" if dense else "scheduled-mx-tfr-replay"
         if self.attention:
             label = "scheduled-attention-tfr-replay" if self.matrices else "scheduled-attention-replay"
-        if self.normalization:
-            names = ["normalization"]
+        if self.normalization or self.experts:
+            names = ["experts"] if self.experts else []
+            if self.normalization:
+                names.append("normalization")
             if self.attention:
                 names.append("attention")
             if self.matrices:
@@ -146,6 +158,7 @@ class ScheduleReplay:
             "stages": [item.describe() for item in self.matrices],
             **({"attention": [item.describe() for item in self.attention]} if self.attention else {}),
             **({"normalization": [asdict(item) for item in self.normalization]} if self.normalization else {}),
+            **({"experts": [asdict(item) for item in self.experts]} if self.experts else {}),
             "output_sha256": {name: value.digest() for name, value in self.outputs.items()},
         }
 
@@ -155,13 +168,15 @@ def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits
     if type(limits) is not Limits or type(replay_limits) is not ReplayLimits:
         raise InvalidIR("expected CPU and TFR replay limits")
     attention = {}
-    if online_limits is None:
+    experts = {s.operation.name: s for s in plan.stages
+               if s.moe is not None and s.operation.name in graph.values}
+    if online_limits is None and not experts:
         limits.check(graph)
     else:
-        if type(online_limits) is not flash.ReplayLimits:
+        if online_limits is not None and type(online_limits) is not flash.ReplayLimits:
             raise InvalidIR("expected attention replay limits")
         attention = {s.operation.name: s for s in plan.stages
-                     if s.flash is not None and s.operation.name in graph.values}
+                     if online_limits is not None and s.flash is not None and s.operation.name in graph.values}
         # Online stages do not materialize the score matrix. Bound their
         # padded arithmetic and result buffers separately. Other stages,
         # including TFR products, retain ordinary TensorIR admission.
@@ -177,17 +192,19 @@ def _admit(plan: Plan, graph: Graph, limits: Limits, replay_limits: ReplayLimits
                 work += attention[node.name].work
                 elements += node.type.numel
             else:
-                ordinary += limits.check_node(node, types)
+                cost = limits.check_node(node, types)
+                ordinary += experts[node.name].work if node.name in experts else cost
                 if ordinary > limits.max_work:
                     raise InvalidIR(f"{node.name}: exceeds reference work limit")
-        online_limits.check(work, elements)
+        if online_limits is not None:
+            online_limits.check(work, elements)
     stages = {s.operation.name: s for s in plan.stages
               if (s.mx or s.wgmma) and s.operation.name in graph.values}
     instructions = sum(stage.mx.grid.issued if stage.mx else stage.wgmma.grid.issues
                        for stage in stages.values())
     outputs = sum(stage.operation.type.numel for stage in stages.values())
     replay_limits.check(instructions, outputs)
-    return {**stages, **attention}
+    return {**stages, **attention, **experts}
 
 
 def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
@@ -207,11 +224,14 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
     matrices = []
     attention = []
     normalization = []
+    experts = []
     row_stages = {s.operation.name: s for s in plan.stages if s.norm is not None}
     ordinary = 0
     for node in graph.nodes:
         stage = stages.get(node.name)
         if stage is None:
+            if node.kind == "expert_mlp":
+                raise InvalidIR(f"{node.name}: missing expert schedule")
             if node.kind == "dot_scaled" and plan.options.mx:
                 raise InvalidIR(f"{node.name}: missing MX schedule for scaled dot")
             if node.kind == "matmul" and plan.options.wgmma:
@@ -226,6 +246,14 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
                 normalization.append(NormalizationReplay.capture(stage, result))
             else:
                 ordinary += 1
+        elif stage.moe is not None:
+            if stage.operation != node:
+                raise InvalidIR(f"{node.name}: inconsistent scheduled expert operation")
+            evaluation = moe.replay(stage.moe, tuple(values[n] for n in node.inputs), limits=limits)
+            result = evaluation.output
+            experts.append(ExpertReplay(stage.ordinal, node.name, stage.moe.problem.router,
+                                        result.digest(), evaluation.receipt))
+            del evaluation
         else:
             if stage.operation != node:
                 raise InvalidIR(f"{node.name}: inconsistent scheduled TFR operation")
@@ -258,7 +286,8 @@ def _execute(plan: Plan, graph: Graph, inputs: Mapping[str, Tensor],
             if key not in keep and not remaining[key]:
                 del values[key]
     table = MappingProxyType({name: values[name] for name in graph.outputs})
-    return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest(), tuple(attention), tuple(normalization))
+    return ScheduleReplay(table, tuple(matrices), ordinary, plan.digest(), tuple(attention),
+                          tuple(normalization), tuple(experts))
 
 
 def _check(plan: Plan):
@@ -342,6 +371,9 @@ def _compare_schedule(plan: Plan, reference: ScheduleReplay, outputs: Mapping[st
     normalized = [(s.ordinal, s.operation.name) for s in plan.stages if s.norm is not None]
     if normalized != [(item.stage, item.name) for item in reference.normalization]:
         raise InvalidIR("replay does not cover the scheduled normalizations")
+    experts = [(s.ordinal, s.operation.name) for s in plan.stages if s.moe is not None]
+    if experts != [(item.stage, item.name) for item in reference.experts]:
+        raise InvalidIR("replay does not cover the scheduled experts")
     return compare_outputs(plan.graph, reference.outputs, outputs, tolerance)
 
 

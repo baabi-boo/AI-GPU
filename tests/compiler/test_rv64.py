@@ -150,6 +150,8 @@ def suite(seed=8712):
     op("layer_norm", x, v, v)
     op("layer_norm", x, axis=0)
     op("normalize_apply", x, v, v, mode="layer_norm", affine=2, algorithm="tree")
+    op("expert_mlp", x, fp("experts.up", (2, 5, 7)), fp("experts.down", (2, 7, 3)),
+       fp("experts.logits", (3, 2)), router="selected", k=2, activation="relu")
     op("softmax", x)
     op("log_softmax", x, axis=0)
     op("swiglu", x, x)

@@ -115,7 +115,7 @@ _METHODS = {
 }
 _INTRINSIC_METHODS = frozenset({
     "make_block_ptr", "advance", "atomic_cas", "zeros", "zeros_like", "full", "full_like",
-    "stack", "concat", "cat", "layer_norm", "rms_norm", "log_softmax", "arange",
+    "stack", "concat", "cat", "layer_norm", "rms_norm", "log_softmax", "arange", "expert_mlp",
     "multiple_of", "max_contiguous",
 })
 _STATIC = {
@@ -182,7 +182,7 @@ class Primitives:
             return partial(self.memory.atomic, site, _ATOMICS[name])
         if name == "atomic_cas":
             return partial(self.atomic_cas, site)
-        if name in ("layer_norm", "rms_norm"):
+        if name in ("layer_norm", "rms_norm", "expert_mlp"):
             return partial(getattr(self, name), site)
         require(name in self.functions, f"unknown language operation tl.{name}")
         return self.functions[name]
@@ -240,6 +240,50 @@ class Primitives:
 
     def rms_norm(self, site, x, axis=-1, *, epsilon=1e-5, weight=None):
         return self._normalize(site, x, axis, epsilon, True, weight, None)
+
+    def expert_mlp(self, site, x, up, down, route, *, experts, hidden, outputs, k,
+                   router="selected", weights=None, gate=None, activation="silu",
+                   residual=None, mapping=None, resident=None):
+        """Use a shared expert bank for one or more token rows per program."""
+        e = self.emit
+        tokens = e.as_value(x)
+        require(tokens.ndim >= 1, "expert_mlp expects a block with a feature dimension")
+        batch, width = tokens.shape[:-1], tokens.shape[-1]
+        rows = e.programs*math.prod(batch)
+        experts = positive(experts, "expert count")
+        hidden = positive(hidden, "intermediate width")
+        outputs = positive(outputs, "output width")
+        k = positive(k, "route count")
+        require(router in ("external", "selected", "full"), "unsupported expert routing mode")
+        require((router == "external") == (weights is not None),
+                "only external routing accepts and requires explicit weights")
+        require((mapping is None) == (resident is None), "expert mapping and resident must be paired")
+        physical = experts if resident is None else positive(resident, "resident count")
+        require(physical <= experts, "a compact bank cannot exceed the expert count")
+
+        def table(pointer, shape, role):
+            return self.memory.shared_parameter(site, pointer, shape, role)
+
+        def per_token(value, n, role):
+            block = e.as_value(value)
+            require(block.shape == (*batch, n), f"invalid expert {role} block shape")
+            return e.reshape(block.name, (rows, n))
+
+        shape = (physical, width, hidden)
+        args = [e.reshape(tokens.name, (rows, width)), table(up, shape, "up"),
+                table(down, (physical, hidden, outputs), "down")]
+        if gate is not None:
+            args.append(table(gate, shape, "gate"))
+        args.append(per_token(route, k if router == "external" else experts, "routing"))
+        if weights is not None:
+            args.append(per_token(weights, k, "weights"))
+        if mapping is not None:
+            args.append(table(mapping, (experts,), "mapping"))
+        if residual is not None:
+            args.append(per_token(residual, outputs, "residual"))
+        y = e.operation("expert_mlp", *args, router=router, activation=activation, k=k,
+                        gated=gate is not None, residual=residual is not None, mapped=mapping is not None)
+        return e.value(e.reshape(y, (e.programs, *batch, outputs)))
 
     def log_softmax(self, x, axis=-1):
         return self.blocks.softmax(x, axis, log=True)

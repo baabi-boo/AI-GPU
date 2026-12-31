@@ -24,6 +24,7 @@ from .flash_cli import assembly as flash_listing, limits as flash_limits
 from .flash_verify import verify_flash_run, verify_scheduled_run
 from .mx_cli import add_diagnostics as add_mx, add_limits as mx_limits, assembly as mx_listing
 from .mx_verify import verify_mx_run, verify_tfr_run
+from .moe_cli import add_diagnostics as add_experts, assembly as expert_listing
 from .norm_cli import add_diagnostics as add_norm, assembly as norm_listing
 from .plan import MAX_ARENA, PROFILE, TARGET, Mode, Options, lower
 from .process import InvocationError
@@ -52,6 +53,7 @@ def _summary(module: Module) -> dict:
         "cooperative_products": sum(s.tile is not None for s in plan.stages),
         "online_attention": sum(s.flash is not None for s in plan.stages),
         "normalizations": sum(s.norm is not None for s in plan.stages),
+        "expert_layers": sum(s.moe is not None for s in plan.stages),
         "butterfly_instruction_sites": sum(len(i.butterfly_sites) for i in module.inventories),
         "wmma_products": sum(s.wmma is not None for s in plan.stages),
         "wgmma_products": sum(s.wgmma is not None for s in plan.stages),
@@ -143,6 +145,8 @@ def _inspect(args):
         print(flash_listing(module.plan))
     elif args.format == "norm-ir":
         print(norm_listing(module.plan))
+    elif args.format == "expert-ir":
+        print(expert_listing(module.plan))
     else:
         _print([entry.describe() for entry in module.inventories])
 
@@ -271,6 +275,8 @@ def parser() -> argparse.ArgumentParser:
     add_flash(online, _source, _options)
     rows = command("norm", None, "inspect fused row normalization and quantization")
     add_norm(rows, _source, _options)
+    experts = command("moe", None, "inspect routed expert layers and compact weight banks")
+    add_experts(experts, _source, _options)
     add_tuning(command, _source, _options, _build, _output)
     emit = command("emit", _emit, "emit a Vortex C++ translation unit")
     _source(emit)
@@ -284,7 +290,8 @@ def parser() -> argparse.ArgumentParser:
     inspect = command("inspect", _inspect, "validate and display a module")
     _module(inspect)
     inspect.add_argument("--format", choices=("summary", "scheduled", "manifest", "plan", "inventory",
-                                              "tile-ir", "simt-ir", "mx-ir", "wgmma-ir", "flash-ir", "norm-ir"),
+                                              "tile-ir", "simt-ir", "mx-ir", "wgmma-ir", "flash-ir", "norm-ir",
+                                              "expert-ir"),
                          default="summary")
     run = command("run", _run, "run trusted code against a matching SimX runtime")
     _module(run)
@@ -297,7 +304,7 @@ def parser() -> argparse.ArgumentParser:
         ("verify-mx", "check a run and compare exact outputs with a scheduled TFR replay"),
         ("verify-tfr", "compare a run with replayed dense WGMMA and scaled MX stages"),
         ("verify-flash", "compare a run with online attention and TFR projection replay"),
-        ("verify-scheduled", "check a run against scheduled normalization, attention and TFR semantics"),
+        ("verify-scheduled", "check expert, normalization, attention and TFR schedules against a run"),
         ("export", "verify and export checked output tensors to safetensors"),
         ("profile", "correlate submission events with counters and static inventory"),
     ):

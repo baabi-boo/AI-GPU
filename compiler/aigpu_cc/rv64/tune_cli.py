@@ -39,6 +39,7 @@ def _design(args) -> Design:
         ("b_layouts", "b_layout"),
         ("kv_tiles", "kv_tile"), ("value_counts", "value_registers"), ("head_counts", "query_heads"),
         ("row_teams", "row_warps"), ("norm_caches", "norm_cache"),
+        ("hidden_tiles", "hidden_tile"), ("column_counts", "expert_columns"), ("token_caches", "token_cache"),
     )
     for axis, option in selections:
         if getattr(args, axis) is not None and getattr(args, option) is not None:
@@ -54,10 +55,12 @@ def _design(args) -> Design:
         seed.row_warps = args.row_teams[0]
     options = args.make_options(seed)
     orders = None if args.traversals is None else tuple(map(_traversal, args.traversals))
+    tokens = None if args.token_caches is None else tuple(t == "local" for t in args.token_caches)
     variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes,
                      orders=orders, staging=args.staging_modes, producers=args.producer_counts,
                      accumulators=args.acc_counts, a_sources=args.a_sources, b_layouts=args.b_layouts,
                      key_tiles=args.kv_tiles, value_registers=args.value_counts, head_counts=args.head_counts,
+                     hidden_tiles=args.hidden_tiles, expert_columns=args.column_counts, cache_tokens=tokens,
                      row_warps=args.row_teams, caches=args.norm_caches)
     budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
     accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
@@ -106,6 +109,10 @@ def _axes(parser):
     axes.add_argument("--row-teams", nargs="+", type=int, action=_Once, help="warps per normalization row")
     axes.add_argument("--norm-caches", nargs="+", choices=[c.value for c in RowCache], action=_Once,
                       help="normalization LMEM cache placements")
+    axes.add_argument("--hidden-tiles", nargs="+", type=int, action=_Once, help="expert hidden band sizes")
+    axes.add_argument("--column-counts", nargs="+", type=int, action=_Once, help="expert outputs per thread")
+    axes.add_argument("--token-caches", nargs="+", choices=("stream", "local"), action=_Once,
+                      help="placements for tokens in expert contractions")
     axes.add_argument("--compile-count", type=int, default=Budget().compile_count,
                       help="maximum selected native variants, including cache hits")
     axes.add_argument("--repetitions", type=int, default=Budget().repetitions)

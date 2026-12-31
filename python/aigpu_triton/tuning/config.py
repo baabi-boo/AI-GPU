@@ -9,7 +9,7 @@ import math
 from types import MappingProxyType
 from typing import Mapping
 
-from aigpu_cc import flash, norm, rv64, simt, tile, wgmma
+from aigpu_cc import flash, moe, norm, rv64, simt, tile, wgmma
 from aigpu_cc.ir.codec import encode_json
 from aigpu_cc.ir.types import check_name, integer
 from aigpu_cc.rv64.build import sha256
@@ -82,6 +82,9 @@ class Config:
     norm_cache: str | None = None
     residual_fusion: bool | None = None
     quant_fusion: bool | None = None
+    hidden_tile: int | None = None
+    expert_columns: int | None = None
+    cache_tokens: bool | None = None
 
     def __post_init__(self):
         require(isinstance(self.kwargs, Mapping) and len(self.kwargs) <= 128,
@@ -97,7 +100,7 @@ class Config:
         integer(self.group_rows, "row grouping", 1, 256)
         for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
             require(type(value) is str, "configuration mode names must be strings")
-        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma", "flash", "norm"),
+        require(self.backend in ("scalar", "shared", "wmma", "mx", "wgmma", "flash", "norm", "moe"),
                 "unknown scheduling backend")
         require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
         if self.backend != "shared":
@@ -114,6 +117,12 @@ class Config:
         else:
             controls = self.kv_tile, self.query_heads, self.value_registers, self.attention_fusion
             require(all(v is None for v in controls), "attention controls require the flash backend")
+        if self.backend == "moe":
+            require(self.num_stages == 1 and self.traversal == "row" and self.group_rows == 1,
+                    "expert contractions use one reusable hidden band and linear traversal")
+        else:
+            controls = self.hidden_tile, self.expert_columns, self.cache_tokens
+            require(all(v is None for v in controls), "expert controls require the moe backend")
         if self.backend == "norm":
             require(self.num_stages == 1 and self.traversal == "row" and self.group_rows == 1,
                     "row normalization uses one reusable row cache and linear traversal")
@@ -138,7 +147,7 @@ class Config:
 
     def _options(self, base: rv64.Options) -> rv64.Options:
         traversal = tile.Traversal(self.traversal, self.group_rows)
-        shared = matrix = group = attention = rows = None
+        shared = matrix = group = attention = rows = experts = None
         if self.backend == "shared":
             shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
                                      min_resident=self.min_resident)
@@ -159,6 +168,12 @@ class Config:
                 min_resident=self.min_resident,
                 fusion=True if self.attention_fusion is None else self.attention_fusion,
             )
+        elif self.backend == "moe":
+            experts = moe.Policy(
+                hidden_tile=32 if self.hidden_tile is None else self.hidden_tile,
+                columns=2 if self.expert_columns is None else self.expert_columns,
+                cache_tokens=self.cache_tokens, min_resident=self.min_resident,
+            )
         elif self.backend == "norm":
             rows = norm.Policy(
                 algorithm="ordered" if self.norm_order is None else self.norm_order,
@@ -170,7 +185,8 @@ class Config:
         schedules = base.schedules if self.schedule == "auto" else (self.schedule,)
         return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
                        tiling=shared, wmma=matrix if self.backend == "wmma" else None,
-                       mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention, norm=rows)
+                       mx=matrix if self.backend == "mx" else None, wgmma=group, flash=attention,
+                       norm=rows, moe=experts)
 
     def options(self, variant: Compilation) -> rv64.Options:
         require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")

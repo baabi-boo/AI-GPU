@@ -28,7 +28,7 @@ MAX_COMPILE = 16
 
 
 def _backend(variant: Options) -> str:
-    selected = tuple(name for name in ("tiling", "wmma", "mx", "wgmma", "flash", "norm")
+    selected = tuple(name for name in ("tiling", "wmma", "mx", "wgmma", "flash", "norm", "moe")
                      if getattr(variant, name) is not None)
     if len(selected) != 1:
         raise InvalidIR("a tuning design must use one matrix backend or one cooperative row backend")
@@ -69,7 +69,7 @@ class Design:
         if type(self.tolerance) is not Tolerance or type(self.reference) is not Limits:
             raise InvalidIR("invalid tuning comparison contract")
         if (type(self.variants) is not tuple or not 1 <= len(self.variants) <= MAX_VARIANTS
-                or any(type(v) is not Options or not (v.tiling or v.wmma or v.mx or v.wgmma or v.flash or v.norm)
+                or any(type(v) is not Options or not (v.tiling or v.wmma or v.mx or v.wgmma or v.flash or v.norm or v.moe)
                        for v in self.variants)):
             raise InvalidIR(f"expected one to {MAX_VARIANTS} cooperative variants")
         if len(set(self.variants)) != len(self.variants):
@@ -81,7 +81,10 @@ class Design:
                 raise InvalidIR("a tuning design must use one matrix backend or one cooperative row backend")
             common = replace(variant, block=first.block, max_blocks=first.max_blocks,
                              tiling=first.tiling, wmma=first.wmma, mx=first.mx, wgmma=first.wgmma,
-                             flash=first.flash, norm=first.norm)
+                             flash=first.flash, norm=first.norm, moe=first.moe)
+            if first.moe and (variant.moe.fuse_router != first.moe.fuse_router
+                              or variant.moe.fuse_residual != first.moe.fuse_residual):
+                raise InvalidIR("expert schedules must share routing and residual fusion choices")
             if first.norm and (variant.norm.algorithm != first.norm.algorithm
                                or variant.norm.residual != first.norm.residual
                                or variant.norm.quantization != first.norm.quantization):
@@ -128,10 +131,14 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
           key_tiles: tuple[int, ...] | None = None,
           value_registers: tuple[int, ...] | None = None,
           head_counts: tuple[int, ...] | None = None,
+          hidden_tiles: tuple[int, ...] | None = None,
+          expert_columns: tuple[int, ...] | None = None,
+          cache_tokens: tuple[bool, ...] | None = None,
           row_warps: tuple[int, ...] | None = None,
           caches: tuple[RowCache, ...] | None = None) -> tuple[Options, ...]:
     """Cartesian grid of explicit choices. Unspecified axes use the supplied base policy."""
-    if type(base) is not Options or not (base.tiling or base.wmma or base.mx or base.wgmma or base.flash or base.norm):
+    if type(base) is not Options or not (base.tiling or base.wmma or base.mx or base.wgmma
+                                        or base.flash or base.norm or base.moe):
         raise InvalidIR("a tuning sweep requires a cooperative base policy")
     backend = _backend(base)
     matrix = base.wmma or base.mx
@@ -146,6 +153,8 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
     if group is None and any(v is not None for v in (accumulators, a_sources, b_layouts)):
         raise InvalidIR("accumulator or descriptor sweep requires a WGMMA policy")
     policy = getattr(base, backend)
+    if base.moe is None and any(v is not None for v in (hidden_tiles, expert_columns, cache_tokens)):
+        raise InvalidIR("hidden tiles, expert columns and token caching require a routed expert policy")
     if base.norm:
         if slots is not None or orders is not None:
             raise InvalidIR("normalization uses neither a ring nor matrix traversal")
@@ -160,6 +169,21 @@ def sweep(base: Options, *, widths: tuple[int, ...] | None = None,
                      for w, b, r, c in product(*axes))
     if row_warps is not None or caches is not None:
         raise InvalidIR("warps per row and row caching require a normalization policy")
+    if base.moe:
+        if slots is not None or orders is not None:
+            raise InvalidIR("expert scheduling uses neither a ring nor matrix traversal")
+        axes = (_axis(widths, base.block, "width"), _axis(grids, base.max_blocks, "grid size"),
+                _axis(hidden_tiles, policy.hidden_tile, "hidden tile"),
+                _axis(expert_columns, policy.columns, "output columns"),
+                _axis(cache_tokens, policy.cache_tokens, "token caching"))
+        size = 1
+        for axis in axes:
+            size *= len(axis)
+        if size > MAX_VARIANTS:
+            raise InvalidIR(f"tuning grid of size {size} exceeds limit {MAX_VARIANTS}")
+        return tuple(replace(base, block=w, max_blocks=b,
+                             moe=replace(policy, hidden_tile=h, columns=c, cache_tokens=t))
+                     for w, b, h, c, t in product(*axes))
     choices = (
         _axis(widths, base.block, "width"),
         _axis(grids, base.max_blocks, "grid size"),
@@ -217,7 +241,9 @@ class Prediction:
         groups = [s.wgmma for s in plan.stages if s.wgmma is not None]
         online = [s.flash for s in plan.stages if s.flash is not None]
         normalized = [s.norm for s in plan.stages if s.norm is not None]
-        if not tiles and not matrices and not scaled and not groups and not online and not normalized:
+        experts = [s.moe for s in plan.stages if s.moe is not None]
+        products = sum(map(len, (tiles, matrices, scaled, groups, online, normalized, experts)))
+        if not products:
             raise InvalidIR("launch has no cooperative stages")
         score = sum(t.candidate.cost.score for t in tiles)
         score += sum(m.selection.best.estimate.score for m in matrices)
@@ -225,6 +251,7 @@ class Prediction:
         score += sum(m.cost.score for m in groups)
         score += sum(m.candidate.priority[0] for m in online)
         score += sum(n.cost.estimate for n in normalized)
+        score += sum(e.cost.estimate for e in experts)
         # The front-end and memory passes are invariant across a design. Identical
         # emitted code and launch arrays need only be measured once.
         key = {
@@ -242,7 +269,7 @@ class Prediction:
             work=plan.work,
             score=score,
             kernels=len(plan.stages),
-            products=len(tiles) + len(matrices) + len(scaled) + len(groups) + len(online) + len(normalized),
+            products=products,
         )
 
 

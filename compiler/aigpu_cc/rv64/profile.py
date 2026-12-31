@@ -72,6 +72,8 @@ class Profile:
                     "predicted_warp_shuffles": stage.flash.cost.shuffles,
                     "balance": flash_balance(stage.flash).describe(),
                 }
+            if stage.moe is not None:
+                records[-1]["static_experts"] = stage.moe.cost.describe()
             if stage.norm is not None:
                 records[-1]["static_normalization"] = {
                     "butterfly_sites": [{"pc": pc, "word": word} for pc, word in stats.butterfly_sites],

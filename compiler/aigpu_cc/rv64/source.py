@@ -12,6 +12,7 @@ from .emit import Kernel
 from .flash import emit as emit_attention
 from .layers import layer
 from .lowp import packed
+from .moe import emit as emit_moe
 from .movement import movement
 from .mx import emit as emit_mx
 from .norm import emit as emit_norm
@@ -61,6 +62,8 @@ def emit_source(plan: Plan) -> bytes:
             emit_dxa(kernel)
         elif stage.norm is not None:
             emit_norm(kernel)
+        elif stage.moe is not None:
+            emit_moe(kernel)
         elif stage.flash is not None:
             emit_attention(kernel)
         elif stage.mx is not None:

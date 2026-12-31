@@ -12,6 +12,7 @@ from ..cli import _Once, _input_options, _load_graph, _print, _read_arguments
 from ..flash import Policy as FlashPolicy
 from ..ir import InvalidIR
 from ..ir.codec import encode_json
+from ..moe import Policy as ExpertPolicy
 from ..norm import Algorithm, Cache as RowCache, Policy as RowPolicy
 from ..reference import evaluate, evaluate_node
 from ..simt import Rectangle, Staging, WarpPolicy
@@ -27,6 +28,12 @@ from .plan import Plan, Stage, lower
 
 def add_policy(parser):
     group = parser.add_argument_group("cooperative kernels")
+    group.add_argument("--moe", action="store_true", help="fuse routed expert projections")
+    group.add_argument("--hidden-tile", action=_Once, type=int, help="expert intermediate elements per band")
+    group.add_argument("--expert-columns", action=_Once, type=int, help="expert output columns per thread")
+    group.add_argument("--token-cache", choices=("stream", "local"), action=_Once)
+    group.add_argument("--external-routes", action="store_true", help="retain top-k and softmax as separate stages")
+    group.add_argument("--separate-skip", action="store_true", help="keep expert residual outside the contraction")
     group.add_argument("--norm", action="store_true", help="schedule fused row normalization")
     group.add_argument("--row-warps", type=int, action=_Once, help="warps per normalization row")
     group.add_argument("--norm-order", choices=[a.value for a in Algorithm], action=_Once,
@@ -69,8 +76,14 @@ def add_policy(parser):
 
 
 def policy_options(args) -> dict:
-    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm)) > 1:
-        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash or --norm")
+    if sum((args.shared, args.wmma, args.mx, args.wgmma, args.flash, args.norm, args.moe)) > 1:
+        raise InvalidIR("select one of --shared, --wmma, --mx, --wgmma, --flash, --norm or --moe")
+    expert = {"hidden_tile": args.hidden_tile, "columns": args.expert_columns}
+    if args.token_cache is not None:
+        expert["cache_tokens"] = args.token_cache == "local"
+    if not args.moe and (args.external_routes or args.separate_skip
+                         or any(v is not None for v in expert.values())):
+        raise InvalidIR("routed expert options require --moe")
     normalization = {"algorithm": args.norm_order, "cache": args.norm_cache, "warps": args.row_warps}
     if not args.norm and (args.no_residual_fusion or args.no_quant_fusion
                           or any(x is not None for x in normalization.values())):
@@ -101,6 +114,12 @@ def policy_options(args) -> dict:
         options["traversal"] = Traversal(args.tile_order, rows)
     if args.layout_policy is not None:
         options["layout"] = Policy(args.layout_policy)
+    if args.moe:
+        if args.tile is not None or set(options)-{"shared_limit", "min_resident"}:
+            raise InvalidIR("matrix tile options do not apply to routed experts")
+        options.update({k: v for k, v in expert.items() if v is not None})
+        return {"moe": ExpertPolicy(**options, fuse_router=not args.external_routes,
+                                    fuse_residual=not args.separate_skip)}
     if args.norm:
         if args.tile is not None or set(options)-{"shared_limit", "min_resident"}:
             raise InvalidIR("matrix tile options do not apply to row normalization")

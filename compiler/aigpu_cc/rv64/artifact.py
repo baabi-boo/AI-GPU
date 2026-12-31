@@ -89,6 +89,10 @@ class Module:
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
             if stage.flash is not None:
                 inventory.check_attention()
+            if stage.moe is not None:
+                inventory.check_collectives("routed expert", 0, stage.moe.barriers)
+                if dict(inventory.mix).get("barrier", 0) != stage.moe.barriers:
+                    raise InvalidIR(f"{stage.symbol}: an expert CTA fence was duplicated")
             if stage.norm is not None:
                 wide = stage.norm.problem.algorithm.value == "wide"
                 schedule = stage.norm.candidate.events

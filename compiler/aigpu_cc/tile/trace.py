@@ -37,6 +37,13 @@ class Operand(str, Enum):
     SCALE = "scale"
     ZERO = "zero"
     EXCHANGE = "exchange"
+    EXPERT_ID = "expert_id"
+    EXPERT_MAP = "expert_map"
+    LOGIT = "logit"
+    UP = "up"
+    GATE = "gate"
+    DOWN = "down"
+    FEATURE = "feature"
 
 
 class Direction(str, Enum):
