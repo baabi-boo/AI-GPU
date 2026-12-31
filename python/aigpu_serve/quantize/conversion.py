@@ -18,6 +18,7 @@ from aigpu_sdk.checkpoint import CheckpointReceipt, save_weights
 from ..config import read_object
 from ..errors import InvalidModel, ResourceLimit, check
 from ..parameters import SafeWeights, Storage
+from .calibration import Calibration
 from .plan import Conversion, Plan, plan
 from .policy import Recipe
 from .spool import FitReport, spool
@@ -114,7 +115,8 @@ def _new_destination(destination):
           "expected an unambiguous destination parent")
 
 
-def convert(source, destination, recipe=Recipe(), *, options=Conversion(), storage=Storage(), energy=None):
+def convert(source, destination, recipe=Recipe(), *, options=Conversion(), storage=Storage(), energy=None,
+            calibration=None, missing="error"):
     """Convert strict dense storage into a new, verified directory on the same filesystem.
 
     The destination must be new. Use a private, trusted parent directory,
@@ -128,12 +130,21 @@ def convert(source, destination, recipe=Recipe(), *, options=Conversion(), stora
     raw = _document(origin)
     with SafeWeights.open(origin, config=raw, storage=storage) as weights:
         layout = plan(weights, recipe, options)
+        if calibration is not None:
+            check(isinstance(calibration, Calibration) and energy is None,
+                  "supply a calibration profile or explicit energy, not both")
+            energy = calibration.energies(weights, layout, missing=missing)
+        else:
+            check(missing == "error", "inactive projection policy requires a calibration profile")
         energies = _check_energy(layout, energy)
         config = _json({**raw, "quantization_config": recipe.metadata()})
         check(len(config) <= 1 << 20, "converted configuration exceeds size limit", ResourceLimit)
         with TemporaryDirectory(dir=target.parent, prefix=".aigpu-pack-") as scratch:
             root = Path(scratch)
             tensors, reports = spool(weights, layout, energies, root / "data")
+            if calibration is not None and missing == "uniform":
+                table = calibration.projections
+                reports = tuple(replace(item, calibrated=table[item.name].seen) for item in reports)
             staged = root / "model"
             receipt = save_weights(staged, tensors, metadata=weights.metadata,
                                    max_shard_bytes=options.max_shard_bytes,

@@ -177,6 +177,60 @@ Supply the original tokenizer separately for text input. Tokenizer
 assets, custom code, extra index fields and per-shard metadata are
 outside this conversion.
 
+## Calibrate on token sequences
+
+Use the original `MODEL` directory from the dense conversion example.
+This run evaluates three independent sequences. It retains per-input
+moments and sample digests. It omits the token sequences themselves.
+
+```sh
+python3 -B - <<'PY'
+import os
+from pathlib import Path
+from aigpu_serve.quantize import Recipe, SamplingLimits, calibrate, convert
+
+model = Path(os.environ["MODEL"])
+documents = [(1, 8, 3, 5, 1, 7), (1, 13, 17, 21, 3), (15, 8, 14, 1)]
+profile = calibrate(model, documents, limits=SamplingLimits(chunk=3))
+print(profile.describe())
+recipe = Recipe(bits=3, group_size=8, reorder=True)
+result = convert(model, model.parent / "measured", recipe, calibration=profile)
+print(len(result.reports), result.layout.output_bytes)
+PY
+```
+
+Each document uses a new KV cache. The host decoder observes inputs to
+ordinary attention projections, feed-forward blocks and the untied
+vocabulary head. It also measures shared and selected routed experts.
+The latent attention path must expand keys and values so the decoder
+can observe the input to the expansion projection. A linear call
+contributes its input rows once, independent of the number of output
+tiles. Each selected expert records only the rows routed to it.
+
+Set `names` to a list of logical weight names to measure a subset.
+`SamplingLimits` bounds the input document count, total tokens,
+per-document KV bytes, score chunk length and total moment payload.
+The statistics use two FP64 values per input channel, the sum of
+squares and the largest absolute value. The immutable snapshot,
+an active input chunk, the decoder and temporary arrays need
+additional memory. `profile.describe(detail=True)` reports layer
+coverage, counts, peaks and RMS values.
+
+`a.merge(b)` combines compatible profiles by adding sums and counts
+and keeping elementwise maxima. Repeating a sample counts it again.
+Profiles identify the decoded model configuration and exact tensor
+bytes independently of sharding. They also record a digest of execution
+options, including score tiling and NumPy version. Merging requires
+the same selection and execution settings. Conversion rechecks the
+model digest and requires every selected layer to be present.
+
+By default an unused expert or an all-zero channel vector stops
+conversion. Use `missing="uniform"` to apply unit weights to these
+projections. The affected fit reports set `calibrated=False`. This
+option never fills a projection omitted from the selection. Even
+though the profile excludes raw prompts, treat the statistics and
+digests as data derived from the calibration set.
+
 ## Check the fitter
 
 ```sh
@@ -184,6 +238,8 @@ python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
   -p test_quantize.py
 python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
   -p test_conversion.py
+python3 -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_serve" \
+  -p test_calibration.py
 ```
 
 The tests compare FP16 candidate losses to a scalar enumeration, check
@@ -191,3 +247,11 @@ all three storage formats through sharded safetensors and verify
 three-bit packing across word boundaries with arbitrary-precision
 integers. They also cover tied energy ranks, unequal output splits,
 zero channels, extreme FP32 values and invalid recipes.
+
+With CPU PyTorch, safetensors and Transformers installed, compare the
+per-channel results against forward hooks on local models. This check
+also converts and verifies each of the three measured checkpoints.
+
+```sh
+python3 -B -W error "$SRC/tests/python/aigpu_serve/calibration_reference.py"
+```
