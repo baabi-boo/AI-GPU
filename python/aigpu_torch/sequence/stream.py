@@ -12,6 +12,7 @@ from ..kernels.session import Footprint, ResourceError
 from ..nn.base import boolean
 from ..qkv import Documents
 from .causal import Causal
+from .delta import Delta
 from .scan import Scan
 from .shared import Result
 
@@ -170,7 +171,7 @@ class Stream:
         boolean(self.adaptive, "adaptive window")
 
     def _plan(self, session, op, args, options, gradients):
-        check(type(op) in (Scan, Causal), "only native sequence operators can use streaming")
+        check(type(op) in (Scan, Causal, Delta), "only native sequence operators can use streaming")
         job, values = op._bind(*args, **options)
         job.validate(values)
         if gradients is None:

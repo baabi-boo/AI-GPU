@@ -5,12 +5,11 @@ from __future__ import annotations
 
 import ctypes as ct
 from dataclasses import dataclass
-import math
 
 from ..kernels.batch import Interface
-from ..kernels.execution import F32, U32, active, check, dims, integer, scalar
+from ..kernels.execution import F32, U32, active, check, dims, scalar
 from ..nn.base import boolean
-from .shared import SequenceJob, counts, fields, same_steps, time_shape
+from .shared import SequenceJob, counts, fields, interval, same_steps, time_shape, validate_checkpoint
 
 
 _KEYS = ("input", "delta", "a", "b", "c", "skip", "bias", "gate", "initial")
@@ -65,20 +64,10 @@ class Scan:
         for key in ("minimum", "maximum"):
             object.__setattr__(self, key, scalar(getattr(self, key), key, low=0.))
         check(not self.maximum or self.minimum <= self.maximum, "step bounds are reversed")
-        if self.checkpoint != "auto":
-            integer(self.checkpoint, "checkpoint interval", 0)
-            check(self.checkpoint != 1, "a replay interval must contain at least two tokens")
+        validate_checkpoint(self.checkpoint)
 
     def interval(self, tokens):
-        n = integer(tokens, "token count")
-        if n < 3:
-            return 0
-        if self.checkpoint != "auto":
-            return self.checkpoint if self.checkpoint < n else 0
-        base = max(2, math.isqrt(n))
-        candidates = (base, base + 1)
-        best = min(candidates, key=lambda k: (n + k - 1) // k + k - 1)
-        return best if (n + best - 1) // best + best - 1 < n else 0
+        return interval(self.checkpoint, tokens)
 
     def _bind(self, input, delta, a, b, c, *, skip=None, bias=None, gate=None, initial=None,
               enabled=None, reset=None, final=False):

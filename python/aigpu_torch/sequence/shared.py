@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import ctypes as ct
 from dataclasses import dataclass
+import math
 
 import torch
 
 from ..kernels.batch import BatchJob
-from ..kernels.execution import BinaryPort, Bytes, Floats, Port, U64, check, dims, require
+from ..kernels.execution import BinaryPort, Bytes, Floats, Port, U64, check, dims, integer, require
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -102,3 +103,22 @@ def same_steps(input, values, keys):
     for key in keys.intersection(values):
         shape = dims(values[key], key, minimum=2)
         check(shape[:2] == identity, f"{key} has different batch or token dimensions")
+
+
+def validate_checkpoint(checkpoint):
+    if checkpoint != "auto":
+        integer(checkpoint, "checkpoint interval", 0)
+        check(checkpoint != 1, "a replay interval must contain at least two tokens")
+
+
+def interval(checkpoint, tokens):
+    """Minimize the sum of retained boundaries and per-window state rows."""
+    n = integer(tokens, "token count")
+    if n < 3:
+        return 0
+    if checkpoint != "auto":
+        return checkpoint if checkpoint < n else 0
+    base = max(2, math.isqrt(n))
+    candidates = (base, base + 1)
+    best = min(candidates, key=lambda k: (n + k - 1) // k + k - 1)
+    return best if (n + best - 1) // best + best - 1 < n else 0
