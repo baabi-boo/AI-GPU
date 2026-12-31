@@ -327,3 +327,142 @@ module in the functional simulator. The checks use deliberately
 small matrices and exact dyadic products, plus rejection and
 publication cases. They do not establish general numerical
 tolerances, performance, RTL parity or hardware qualification.
+
+## Pitched tensors, mixed products and activation gradients
+
+The scalar entry points use the same finite formats as the packed
+quantizer. They issue ordinary RV64 arithmetic and optional warp
+shuffles. A caller explicitly selects one of these entries or the
+WMMA path above. Successful scalar FP6 execution establishes no
+native FP6 tensor instruction support.
+
+[Tensor](../../sw/libs/aigpu_quant/tensor.hpp) describes two independently
+pitched planes. Pitches are bytes. A zero pitch at bind time selects
+tight storage. Transposition changes the logical orientation and
+retains all physical bytes. `lines_view` extracts a contiguous range of
+whole lines. A writable view also permits reading. Use default-constructed
+tensors for absent optional arguments. A reader checks each accessed
+code and group scale, plus padding on reaching the last real lane.
+Call `validate` to check an entire plane explicitly. Readers, writers,
+epilogue evaluators and operand readers borrow their descriptors.
+
+Each worker owns complete 32-lane segments of physical output lines,
+including all their scale groups, final tails and padding bits. One
+segment can represent two NVFP4 groups. Internal pitch padding is
+never written. Source and destination regions must be disjoint.
+`tensor::run_host` executes a checked operation on host-accessible
+storage. A [Launch](../../sw/libs/aigpu_quant/tensor_store.hpp) sends
+the same operation descriptor with device addresses, a one-dimensional
+dispatch and optional per-worker metrics. Initialize the reports to
+zero and use `collect` after completion. Conversion statistics cover
+all written logical values across enabled outputs, including optional
+saved products and derivatives. Sparse compression counts retained
+slots, including explicitly selected zeros. Discard all destinations
+after any failure. Incomplete, malformed or failing worker reports
+never establish a usable result.
+
+| Entry | Operation | Work ownership |
+| --- | --- | --- |
+| `aigpu_convert` | Row affine, column affine, reordering and requantization | Output chunks |
+| `aigpu_compress` | Exact or magnitude-selected 2:4 compression | Compressed physical lines |
+| `aigpu_expand` | Logical expansion with optional requantization | Output chunks |
+| `aigpu_linear` | Mixed GEMM or GEMV, adapter update and activation | Output chunks |
+| `aigpu_warp_vector` | Fused FP32 GEMV with a butterfly reduction | One vector element per cooperating warp at a time |
+| `aigpu_pointwise` | Standalone epilogue | Output chunks |
+| `aigpu_pointwise_backward` | Input, gate, residual and preactivation derivatives | Matching output chunks |
+| `aigpu_affine_gradient` | Row or column bias and gain derivatives | Parameter chunks |
+
+### Structured operands and arithmetic
+
+[Structured operands](../../sw/libs/aigpu_blas/structured.hpp) pack
+one four-bit membership mask per quartet, with the earlier quartet
+in the low nibble. Two set bits select two stored values in increasing
+physical lane order. Exact mode rejects any quartet with more than
+two nonzero values. Magnitude selection breaks ties in favor of the
+earlier lane. Optional per-line loss reports measure the discarded
+nonzero values **before** conversion. Block scales are chosen over
+the compressed values. This storage has different grouping and mask
+ordering from a sparse WMMA panel. Both sides of a scalar product
+can be sparse, including after transposition.
+
+[Product](../../sw/libs/aigpu_blas/linear.hpp) accepts separate
+formats, grouping policies and physical orientations for both inputs
+and the output. The accumulator traverses logical depth in increasing
+order. Choose FP32 fused multiply-add, compensated FP32 with product
+and addition residuals, or FP64 with a final FP32 conversion. All
+input formats, including integer codes, are decoded to FP32 first.
+Use the signed INT8 interfaces when exact integer accumulation is
+required. The warp variant requires a destination of physical width
+one, one full warp per block, and fused FP32 arithmetic. Lanes visit
+interleaved quartets and then exchange partial sums at decreasing
+power-of-two distances. Its rounding order differs from serial GEMV.
+
+### Layer derivatives
+
+[Layer](../../sw/libs/aigpu_blas/layer.hpp) composes dense or structured
+products with a low-rank update and [epilogue](../../sw/libs/aigpu_dnn/epilogue.hpp).
+Use `main.adapter.down` as an unscaled writable FP32 intermediate for
+the projection. Omit the factor and adapter for a plain linear layer.
+The mathematical order is
+
+```text
+P = X W + adapter_weight × (X A) B
+U = (alpha × P) × row_gain + row_bias
+Z = U × column_gain + column_bias + beta × residual
+Y = activation(Z) × gate
+```
+
+Absent gains and gates act as one. Absent biases act as zero. Supply a
+residual exactly when beta is nonzero. Activate with identity, ReLU,
+clamp, leaky ReLU, ELU, sigmoid, tanh, softplus, SiLU, GELU, tanh GELU,
+hard swish, Mish or squared ReLU. The hard swish boundary derivatives
+are zero at −3 and one at 3. ReLU and clamp use the zero derivative at
+their boundaries. The nonpositive branches determine the leaky ReLU
+and ELU derivatives at zero.
+
+For backward execution, provide an unscaled FP32 saved P in the same
+orientation as Y. Keep it, X, W, A, B, the projection and epilogue
+inputs unchanged until all derivatives have completed. The upstream
+gradient is with respect to Y before its final encoding. Derivatives
+refer to the decoded logical matrix elements, including structural
+zeros. The graph does not differentiate selection or rounding. Bias
+and gain derivatives use FP64 summation of the appropriate partials.
+`GradientPlan` computes dependencies and byte offsets for the requested
+leaves. Shared intermediates use FP32 even if the leaves use a lower
+precision. Supply a single allocation via `bind`, separate views via
+`bind_slots`, or independent explicit tensors in `Gradients`.
+
+### Resident execution
+
+[Engine](../../sw/libs/aigpu_blas/engine.hpp) targets the same RV64
+eight-thread tile context as the WMMA bridge. It owns the worker
+report and statistics buffers and caches resolved module entries.
+It borrows the device, queue and module. Include
+[linear_runner.hpp](../../sw/libs/aigpu_blas/linear_runner.hpp) for the
+typed operation bindings. Use one `DeviceRunner` for ordered steps in
+a layer and check the returned status and native outcome. Preserve all
+referenced device allocations until return. Use `DeviceGradients` to
+allocate and reuse a gradient plan, run the reverse pass and publish
+selected leaves. A failed run invalidates its prior ready state.
+
+[Arena](../../sw/libs/aigpu_blas/arena.hpp) creates one device allocation
+from a list of shapes. The shapes' indices select disjoint slots. Upload
+validated host planes or use `encode` for explicit host quantization.
+For conversion on the device use `device::convert` between slots.
+`publish` validates disjoint host destinations, stages every device read
+and checks every encoded lane before publishing FP32 matrices. The
+caller supplies compatible contexts and real allocations, keeps device
+data unchanged during publication and serializes access.
+
+```sh
+make -j1 -C tests/libs/aigpu_linear linear-host
+make -j1 -C tests/libs/aigpu_linear all
+make -j1 -C tests/libs/aigpu_linear run-simx
+```
+
+The host suite checks pitched conversions, all supported sparse
+encodings, mixed products, numerical activation derivatives and complete
+layer finite differences with and without an adapter. The RV64 suite
+uses small fixtures, malformed metadata, both warp vector orientations,
+a resident layer and multi-result publication. It establishes simulator
+functionality for those cases only.
