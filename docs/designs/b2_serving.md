@@ -306,3 +306,50 @@ a second, reversed prompt in the first batch. The CPU reference covers
 two Llama configurations, two Qwen2 configurations, Qwen2-MoE, two
 DeepSeek-V2 and two DeepSeek-V3 configurations. The FP8 path is checked
 separately with explicit block-scale fixtures.
+
+## RV64 attention inside the decoder
+
+With an RV64 `aigpu-b2-tile` build, the following command runs the same
+locally generated model on both backends. Use a fresh process with no
+other SimX context. Build the kernel, driver and native library from
+the same source and profile.
+
+```sh
+make -j1 -C hw
+make -j1 -C sw/kernel
+make -j1 -C sw/runtime stub simx
+make -j1 -C tests/libs/aigpu_paged native
+PAGED=$PWD/tests/libs/aigpu_paged
+LD_LIBRARY_PATH="$PWD/sw/runtime:${LD_LIBRARY_PATH:-}" VORTEX_DRIVER=simx \
+  VORTEX_CP_POLL_TIMEOUT_S=60 \
+  python3 "$SRC/tests/python/aigpu_serve/native_simx.py" \
+  "$PAGED/libaigpu_flash_native.so" "$PAGED/kernel.vxbin"
+```
+
+Pass a `NativeAttention` context from `aigpu_serve.native_attention`
+as the `attention` argument to `Decoder.open`. Use only trusted local
+artifacts. On Linux the binding promotes libstdc++ into the global
+dynamic load scope before binding the Vortex library. This avoids
+Ramulator failing to parse the HBM channel width after a local NumPy
+import. Validating a file path does not authenticate a native module.
+Construction, execution and explicit close belong to one thread.
+
+For each layer, a packed sequence contributes one causal query suffix.
+The staging pass preserves physical page order within a compact buffer
+and rewrites logical page indices. A sliding window can leave the first
+page partially visible. All hidden bytes are zeroed. Separate per-head
+key and value widths allow expanded latent attention. The device
+evaluates the attention operation on FP32 inputs, including any
+split-key reduction. Cache storage, dequantization, rotary embedding,
+projections, expert routing, sampling and token scheduling remain on
+the host. There is no implicit backend fallback.
+
+`NativeCost.transfer_bytes` counts query, key, value, mapping and output
+payloads. `host_bytes` bounds these buffers and the packed output per
+sequence. `device_bytes` limits the C library's per-launch allocation
+plan. They exclude interpreter overhead, transient cache conversion,
+the loaded module, command queues and persistent reports. Inspect
+`backend.calls`, `transferred` and `peak_device` after successful work.
+Unsupported masks and budgets fail before any device launch in the layer.
+If a later launch fails, the KV transaction rolls back but earlier
+device work has already executed.
