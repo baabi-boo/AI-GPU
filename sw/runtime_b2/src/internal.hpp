@@ -35,6 +35,35 @@ inline void check_range(std::size_t total, std::size_t offset, std::size_t lengt
           Code::out_of_range, "byte range exceeds allocation");
 }
 
+/// Built-in transforms may snapshot an overlapping input. Distinct outputs never alias.
+enum class AliasPolicy : std::uint8_t { reject, snapshot_inputs };
+
+/// Controls order for a resource whose physical ranges are unknown at admission.
+struct Domain {
+  explicit Domain(std::shared_ptr<Pool> pool)
+      : pool(std::move(pool)) {}
+
+  const std::shared_ptr<Pool> pool;
+};
+
+struct DomainUse {
+  std::shared_ptr<const Domain> owner;
+  bool write = false;
+
+  bool conflicts(const DomainUse& other) const noexcept {
+    return owner && owner == other.owner && (write || other.write);
+  }
+};
+
+struct DynamicUse {
+  std::size_t size;
+  Mode mode;
+
+  bool operator==(const DynamicUse& other) const noexcept {
+    return size == other.size && mode == other.mode;
+  }
+};
+
 struct Access {
   static const std::shared_ptr<Allocation>& owner(const Buffer& buffer) noexcept {
     return buffer.owner_;
@@ -51,7 +80,15 @@ struct Access {
   }
 
   static Command command(Kind kind, std::string label, std::vector<Use> uses,
-                         HostFunction function);
+                         HostFunction function, AliasPolicy policy = AliasPolicy::reject);
+
+  static Command controlled(Kind kind, std::string label, std::vector<Use> uses,
+                            HostFunction function, DomainUse domain,
+                            std::vector<DynamicUse> dynamic = {});
+
+  static Arguments arguments(std::vector<Transfer>& transfers) {
+    return Arguments(transfers);
+  }
 
   static Ticket ticket(std::shared_ptr<Signal> signal) {
     return Ticket(std::move(signal));
@@ -85,21 +122,26 @@ bool conflicts(const std::vector<Use>& left, const std::vector<Use>& right) noex
 class Transfer final {
 public:
   explicit Transfer(const Use& use);
-  void commit() noexcept;
+  Transfer(Mode mode, std::size_t size);
+  void commit(const Buffer& destination) noexcept;
 
-  const Use& use;
+  const Mode mode;
   std::vector<std::uint8_t> bytes;
 };
 
 class Definition final {
 public:
-  Definition(Kind kind, std::string label, std::vector<Use> uses, HostFunction function);
+  Definition(Kind kind, std::string label, std::vector<Use> uses,
+             HostFunction function, AliasPolicy policy, DomainUse domain = {},
+             std::vector<DynamicUse> dynamic = {});
   void execute() const;
 
   const Kind kind;
   const std::string label;
   const std::vector<Use> uses;
   const HostFunction function;
+  const DomainUse domain;
+  const std::vector<DynamicUse> dynamic;
   std::size_t read_bytes = 0;
   std::size_t write_bytes = 0;
   std::size_t staging_bytes = 0;
@@ -110,7 +152,10 @@ struct Step {
   std::vector<std::size_t> predecessors;
 };
 
-/// Each predecessor index must be smaller than the step's own index.
+std::shared_ptr<Pool> capture_pool(const Stream& stream);
+
+/// Multi-command batches must be topological and order every writable overlap.
+/// Their final step must depend directly or transitively on every other step.
 std::vector<Ticket> submit_batch(const Stream& stream, const std::vector<Step>& steps,
                                  const std::vector<Ticket>& after);
 

@@ -15,6 +15,18 @@ using Duration = std::chrono::nanoseconds;
 
 thread_local bool worker_thread = false;
 
+static std::uint64_t next_context_id() {
+  static std::atomic<std::uint64_t> last{0};
+  auto id = last.load(std::memory_order_relaxed);
+  for (;;) {
+    require(id != std::numeric_limits<std::uint64_t>::max(),
+            Code::out_of_range, "context identity space exhausted");
+    if (last.compare_exchange_weak(id, id + 1, std::memory_order_relaxed)) {
+      return id + 1;
+    }
+  }
+}
+
 static std::uint64_t timestamp() noexcept {
   return std::chrono::duration_cast<Duration>(Clock::now().time_since_epoch()).count();
 }
@@ -89,8 +101,9 @@ public:
     return message_.data();
   }
 
-  void start() {
+  void start(std::uint32_t worker) {
     std::lock_guard<std::mutex> lock(mutex_);
+    profile.worker = worker;
     profile.start_ns = timestamp();
   }
 
@@ -143,6 +156,7 @@ struct Work {
        std::uint64_t dispatch_count)
       : definition(definition)
       , uses(definition->uses)
+      , domain(definition->domain)
       , signal(std::move(signal))
       , queued_after(dispatch_count) {}
 
@@ -154,7 +168,7 @@ struct Work {
   }
 
   void order_after(const Work& previous, std::size_t& budget) {
-    if (!conflicts(previous.uses, uses)) {
+    if (!previous.domain.conflicts(domain) && !conflicts(previous.uses, uses)) {
       return;
     }
     require(budget != 0, Code::queue_full, "hazard budget");
@@ -200,10 +214,10 @@ struct Work {
         definition->execute();
       } catch (const Error& error) {
         auto code = error.code();
-        // Waiter-only statuses must never look like terminal asynchronous results.
+        // Unknown and reserved statuses cannot describe terminal callback failures.
         if (code == Code::success || code == Code::pending || code == Code::timeout
             || code == Code::would_deadlock || code == Code::dependency_failed
-            || code == Code::cancelled) {
+            || code == Code::cancelled || std::string_view(name(code)) == "unknown") {
           code = Code::callback_failed;
         }
         result.failure(code, signal->profile.job, error.what());
@@ -221,6 +235,7 @@ struct Work {
 
   std::shared_ptr<const Definition> definition;
   std::vector<Use> uses;
+  const DomainUse domain;
   const std::shared_ptr<Signal> signal;
   const std::uint64_t queued_after;
   std::vector<Dependency> dependencies;
@@ -231,7 +246,8 @@ struct Work {
 class Scheduler final : public std::enable_shared_from_this<Scheduler> {
 public:
   explicit Scheduler(const Options& options)
-      : pool(std::make_shared<Pool>(options))
+      : id(next_context_id())
+      , pool(std::make_shared<Pool>(options))
       , capacity_(options.queue_capacity)
       , dependency_budget_(options.dependency_budget)
       , staging_limit_(options.staging_limit)
@@ -288,6 +304,7 @@ public:
         const auto job = stats_.submitted + tickets.size() + 1;
         auto signal = std::make_shared<Signal>(shared_from_this(), job, stream.id,
                                                stream.priority, *definition);
+        signal->profile.context = id;
         Work next(definition, signal, dispatch_count_);
         if (step.predecessors.empty()) {
           if (stream.tail) {
@@ -302,10 +319,8 @@ public:
             next.depend(Access::signal(tickets[index]), budget);
           }
         }
+        // Internal batch hazards are already ordered by the verified graph.
         for (const auto& previous : queue_) {
-          next.order_after(previous, budget);
-        }
-        for (const auto& previous : staged) {
           next.order_after(previous, budget);
         }
         tickets.emplace_back(Access::ticket(std::move(signal)));
@@ -396,7 +411,7 @@ public:
     return result;
   }
 
-  void loop() {
+  void loop(std::uint32_t worker) {
     worker_thread = true;
     for (;;) {
       std::unique_lock<std::mutex> lock(mutex_);
@@ -412,7 +427,7 @@ public:
       Result result = work->initial_result();
       work->claimed = true;
       if (result.completion.ok() || signal->profile.kind == Kind::retire) {
-        signal->start();
+        signal->start(worker);
       }
       ++dispatch_count_;
       ++stats_.running;
@@ -430,12 +445,15 @@ public:
     }
   }
 
+  const std::uint64_t id;
   const std::shared_ptr<Pool> pool;
 
 private:
   void validate(const Definition& definition) const {
     require(definition.staging_bytes <= staging_limit_,
             Code::out_of_memory, "command exceeds per-worker staging limit");
+    require(!definition.domain.owner || definition.domain.owner->pool == pool,
+            Code::wrong_context, "foreign command domain");
     for (const auto& use : definition.uses) {
       require(Access::owner(use.buffer)->pool == pool, Code::wrong_context, "foreign buffer");
       require(use.buffer.active(), Code::retired, "retired buffer");
@@ -526,7 +544,9 @@ public:
     workers_.reserve(options.workers);
     try {
       for (std::size_t i = 0; i < options.workers; ++i) {
-        workers_.emplace_back([owner = scheduler] { owner->loop(); });
+        workers_.emplace_back([owner = scheduler, worker = static_cast<std::uint32_t>(i + 1)] {
+          owner->loop(worker);
+        });
       }
     } catch (...) {
       stop(false);
@@ -558,6 +578,12 @@ private:
   std::mutex close_mutex_;
   std::vector<std::thread> workers_;
 };
+
+std::shared_ptr<Pool> capture_pool(const Stream& stream) {
+  const auto& state = Access::state(stream);
+  state->scheduler->check_open();
+  return state->scheduler->pool;
+}
 
 std::vector<Ticket> submit_batch(const Stream& stream, const std::vector<Step>& steps,
                                  const std::vector<Ticket>& after) {
@@ -717,6 +743,10 @@ Context::Context(const Options& options)
     : state_(std::make_unique<detail::ContextState>(options)) {}
 
 Context::~Context() = default;
+
+std::uint64_t Context::id() const noexcept {
+  return state_->scheduler->id;
+}
 
 Stream Context::stream(Priority priority) const {
   return state_->scheduler->stream(priority);

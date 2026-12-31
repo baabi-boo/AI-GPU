@@ -49,6 +49,10 @@ const char* name(Code code) noexcept {
     return "malformed_data";
   case Code::internal_error:
     return "internal_error";
+  case Code::unmapped:
+    return "unmapped";
+  case Code::access_denied:
+    return "access_denied";
   }
   return "unknown";
 }
@@ -69,6 +73,38 @@ const char* name(Kind kind) noexcept {
     return "host";
   case Kind::retire:
     return "retire";
+  case Kind::tensor_copy:
+    return "tensor_copy";
+  case Kind::tensor_fill:
+    return "tensor_fill";
+  case Kind::tensor_gather:
+    return "tensor_gather";
+  case Kind::tensor_scatter:
+    return "tensor_scatter";
+  case Kind::tensor_pad:
+    return "tensor_pad";
+  case Kind::tensor_join:
+    return "tensor_join";
+  case Kind::tensor_split:
+    return "tensor_split";
+  case Kind::vm_edit:
+    return "vm_edit";
+  case Kind::vm_release:
+    return "vm_release";
+  case Kind::vm_fill:
+    return "vm_fill";
+  case Kind::vm_copy:
+    return "vm_copy";
+  case Kind::vm_host:
+    return "vm_host";
+  case Kind::managed_access:
+    return "managed_access";
+  case Kind::managed_advise:
+    return "managed_advise";
+  case Kind::managed_prefetch:
+    return "managed_prefetch";
+  case Kind::managed_flush:
+    return "managed_flush";
   }
   return "unknown";
 }
@@ -98,49 +134,65 @@ bool conflicts(const std::vector<Use>& left, const std::vector<Use>& right) noex
   return false;
 }
 
+Transfer::Transfer(Mode mode, std::size_t size)
+    : mode(mode)
+    , bytes(size) {}
+
 Transfer::Transfer(const Use& use)
-    : use(use)
-    , bytes(use.buffer.size()) {
+    : Transfer(use.mode, use.buffer.size()) {
   if (use.mode != Mode::write) {
     std::memcpy(bytes.data(), data(use.buffer), bytes.size());
   }
 }
 
-void Transfer::commit() noexcept {
-  if (use.mode != Mode::read) {
-    std::memcpy(data(use.buffer), bytes.data(), bytes.size());
+void Transfer::commit(const Buffer& destination) noexcept {
+  if (mode != Mode::read) {
+    std::memcpy(data(destination), bytes.data(), bytes.size());
   }
 }
 
-Definition::Definition(Kind kind, std::string label, std::vector<Use> uses, HostFunction function)
+Definition::Definition(Kind kind, std::string label, std::vector<Use> uses,
+                       HostFunction function, AliasPolicy policy,
+                       DomainUse domain, std::vector<DynamicUse> dynamic)
     : kind(kind)
     , label(std::move(label))
     , uses(std::move(uses))
-    , function(std::move(function)) {
+    , function(std::move(function))
+    , domain(std::move(domain))
+    , dynamic(std::move(dynamic)) {
   require(!this->label.empty() && this->label.size() <= 256
           && this->label.find('\0') == std::string::npos,
           Code::invalid_argument, "command labels require 1 to 256 non-NUL bytes");
-  require(this->uses.size() <= 1024, Code::out_of_range, "too many command arguments");
+  require(this->uses.size() <= 1024 && this->dynamic.size() <= 1024 - this->uses.size(),
+          Code::out_of_range, "too many command arguments");
   require(kind == Kind::retire || static_cast<bool>(this->function), Code::invalid_argument, "missing host function");
+  auto account = [&](std::size_t bytes, Mode mode) {
+    require(mode == Mode::read || mode == Mode::write || mode == Mode::read_write,
+            Code::invalid_argument, "invalid access mode");
+    staging_bytes = checked_add(staging_bytes, bytes);
+    if (mode != Mode::write) {
+      read_bytes = checked_add(read_bytes, bytes);
+    }
+    if (mode != Mode::read) {
+      write_bytes = checked_add(write_bytes, bytes);
+    }
+  };
+  for (const auto& use : this->dynamic) {
+    account(use.size, use.mode);
+  }
   for (std::size_t i = 0; i < this->uses.size(); ++i) {
     const Use& use = this->uses[i];
     require(Access::owner(use.buffer) != nullptr, Code::invalid_handle, "empty command argument");
     require(use.buffer.active(), Code::retired, "retired command argument");
-    require(use.mode == Mode::read || use.mode == Mode::write || use.mode == Mode::read_write,
-            Code::invalid_argument, "invalid access mode");
     for (std::size_t j = 0; j < i; ++j) {
-      require(!conflicts(this->uses[j], use),
+      const auto& other = this->uses[j];
+      const bool snapshot = policy == AliasPolicy::snapshot_inputs
+                         && (use.mode == Mode::read || other.mode == Mode::read);
+      require(snapshot || !conflicts(other, use),
               Code::invalid_argument, "writable command arguments overlap");
     }
     if (kind != Kind::retire) {
-      const auto bytes = use.buffer.size();
-      staging_bytes = checked_add(staging_bytes, bytes);
-      if (use.mode != Mode::write) {
-        read_bytes = checked_add(read_bytes, bytes);
-      }
-      if (use.mode != Mode::read) {
-        write_bytes = checked_add(write_bytes, bytes);
-      }
+      account(use.buffer.size(), use.mode);
     }
   }
 }
@@ -154,15 +206,24 @@ void Definition::execute() const {
   Arguments arguments(transfers);
   function(arguments);
   // No destination is published before all allocations and fallible work finish.
-  for (auto& transfer : transfers) {
-    transfer.commit();
+  for (std::size_t i = 0; i < transfers.size(); ++i) {
+    transfers[i].commit(uses[i].buffer);
   }
 }
 
 Command Access::command(Kind kind, std::string label, std::vector<Use> uses,
-                        HostFunction function) {
+                        HostFunction function, AliasPolicy policy) {
   return Command(std::make_shared<Definition>(kind, std::move(label),
-                                             std::move(uses), std::move(function)));
+                                             std::move(uses), std::move(function), policy));
+}
+
+Command Access::controlled(Kind kind, std::string label, std::vector<Use> uses,
+                           HostFunction function, DomainUse domain,
+                           std::vector<DynamicUse> dynamic) {
+  require(domain.owner != nullptr, Code::invalid_handle, "missing command domain");
+  return Command(std::make_shared<Definition>(kind, std::move(label), std::move(uses),
+                                             std::move(function), AliasPolicy::reject,
+                                             std::move(domain), std::move(dynamic)));
 }
 
 } // namespace detail
@@ -184,19 +245,19 @@ std::size_t Arguments::size(std::size_t index) const {
 }
 
 Mode Arguments::mode(std::size_t index) const {
-  return checked(index).use.mode;
+  return checked(index).mode;
 }
 
 const std::uint8_t* Arguments::read(std::size_t index) const {
   auto& transfer = checked(index);
-  detail::require(transfer.use.mode != Mode::write, Code::invalid_argument,
+  detail::require(transfer.mode != Mode::write, Code::invalid_argument,
                   "cannot read a write-only argument");
   return transfer.bytes.data();
 }
 
 std::uint8_t* Arguments::write(std::size_t index) {
   auto& transfer = checked(index);
-  detail::require(transfer.use.mode != Mode::read, Code::invalid_argument,
+  detail::require(transfer.mode != Mode::read, Code::invalid_argument,
                   "cannot write a read-only argument");
   return transfer.bytes.data();
 }

@@ -47,7 +47,9 @@ enum class Code : std::uint32_t {
   io_error,
   backend_error,
   malformed_data,
-  internal_error
+  internal_error,
+  unmapped,
+  access_denied
 };
 
 /// Returns a stable name for diagnostic and trace records.
@@ -117,7 +119,23 @@ enum class Kind : std::uint8_t {
   copy,
   fill,
   host,
-  retire
+  retire,
+  tensor_copy,
+  tensor_fill,
+  tensor_gather,
+  tensor_scatter,
+  tensor_pad,
+  tensor_join,
+  tensor_split,
+  vm_edit,
+  vm_release,
+  vm_fill,
+  vm_copy,
+  vm_host,
+  managed_access,
+  managed_advise,
+  managed_prefetch,
+  managed_flush
 };
 
 const char* name(Kind kind) noexcept;
@@ -130,6 +148,8 @@ enum class Priority : std::uint8_t {
 
 /// Host steady-clock timestamps. A command that did not execute has start_ns == 0.
 struct Profile {
+  std::uint64_t context = 0;
+  std::uint32_t worker = 0;
   std::uint64_t job = 0;
   std::uint64_t stream = 0;
   std::uint64_t queued_ns = 0;
@@ -195,6 +215,7 @@ public:
 
 private:
   friend class detail::Definition;
+  friend struct detail::Access;
   explicit Arguments(std::vector<detail::Transfer>& transfers);
 
   detail::Transfer& checked(std::size_t index) const;
@@ -215,6 +236,7 @@ public:
 
   Kind kind() const;
   const std::string& label() const;
+  /// Ordinary buffer arguments. Virtual addresses are resolved during execution.
   const std::vector<Use>& uses() const;
 
 private:
@@ -319,6 +341,7 @@ public:
   Context& operator=(const Context&) = delete;
   ~Context();
 
+  std::uint64_t id() const noexcept;
   Stream stream(Priority priority = Priority::normal) const;
   Buffer allocate(std::size_t bytes) const;
   bool owns(const Buffer& buffer) const noexcept;

@@ -344,7 +344,7 @@ static void escaped_worker_error() {
   blocked.open();
   CHECK(held.wait().ok());
   for (auto sentinel : {Code::pending, Code::timeout, Code::would_deadlock, Code::cancelled,
-                        Code::dependency_failed}) {
+                        Code::dependency_failed, static_cast<Code>(UINT32_MAX)}) {
     stream.reset();
     auto trial = stream.submit(Command::host("reserved result", {}, [sentinel](Arguments&) {
       throw Error(sentinel, "sentinel");

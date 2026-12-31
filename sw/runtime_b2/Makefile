@@ -5,7 +5,10 @@ include $(ROOT_DIR)/config.mk
 SRC := $(VORTEX_HOME)/sw/runtime_b2
 OUT := obj/$(if $(SANITIZE),$(SANITIZE),release)
 LIB := $(OUT)/libaigpu_b2.a
-SOURCES := command.cpp memory.cpp scheduler.cpp
+SOURCES := command.cpp memory.cpp scheduler.cpp graph.cpp graph_plan.cpp capture.cpp \
+           tensor.cpp tensor_copy.cpp tensor_index.cpp \
+           vmm_space.cpp vmm_mapping.cpp vmm_access.cpp \
+           managed.cpp managed_cache.cpp profile.cpp graph_profile.cpp
 OBJECTS := $(patsubst %.cpp,$(OUT)/%.o,$(SOURCES))
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -fPIC -I$(SRC)/include
 ifneq ($(strip $(SANITIZE)),)
@@ -22,7 +25,7 @@ $(OUT)/%.o: $(SRC)/src/%.cpp Makefile
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 $(LIB): $(OBJECTS) Makefile
-	$(AR) rcs $@.new $(OBJECTS)
-	mv $@.new $@
+	@set -e; archive=$@.$$$$; trap 'rm -f "$$archive"' EXIT; \
+	  $(AR) rcs "$$archive" $(OBJECTS); mv "$$archive" $@
 
 -include $(OBJECTS:.o=.d)

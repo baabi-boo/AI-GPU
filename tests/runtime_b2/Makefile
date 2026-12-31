@@ -6,7 +6,7 @@ SRC := $(VORTEX_HOME)/tests/runtime_b2
 RUNTIME_DIR := $(ROOT_DIR)/sw/runtime_b2
 OUT := obj/$(if $(SANITIZE),$(SANITIZE),release)
 LIB := $(RUNTIME_DIR)/$(OUT)/libaigpu_b2.a
-TESTS := test_streams test_memory
+TESTS := test_streams test_memory test_graph test_tensor test_vmm test_managed test_profile
 BINARIES := $(addprefix $(OUT)/,$(TESTS))
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -I$(VORTEX_HOME)/sw/runtime_b2/include
 ifneq ($(strip $(SANITIZE)),)
@@ -30,5 +30,6 @@ $(OUT)/test_%: $(SRC)/test_%.cpp $(LIB) Makefile
 
 run: all
 	@set -e; for test in $(BINARIES); do timeout 60s ./$$test; done
+	@python3 -I -B $(SRC)/check_trace.py $(OUT)/test_profile
 
 -include $(addsuffix .d,$(BINARIES))
