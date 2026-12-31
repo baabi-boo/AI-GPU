@@ -3,6 +3,7 @@
 #include "../native/args.hpp"
 #include <aigpu/drm_native.hpp>
 #include "paged.hpp"
+#include "migration.hpp"
 
 using namespace test;
 namespace vx = b2::native;
@@ -197,5 +198,6 @@ int main() {
   restrictions(fixture);
   dispatch(fixture, module);
   paged(fixture.context, device, module);
-  return pass("native staging and paged service + 4 RV64 launches");
+  migrated(fixture.context, device, module);
+  return pass("native staging, paging and migration + 6 RV64 launches");
 }

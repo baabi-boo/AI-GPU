@@ -1406,3 +1406,76 @@ int main(void) {
   assert(!ag_mock_destroy(device));
 }
 ```
+
+## Non-faulting page images
+
+The optional [PAGE_IMAGE command](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_checkpoint.h)
+returns one 4 KiB software page. Check the PAGE_IMAGE capability bit.
+The command uses the private object handle of the calling file's
+context. The offset must refer to an entire aligned page. A nonzero
+range version guards the data just like a direct DOWNLOAD. The result
+includes the current data version, protection, domain, full object
+extent, cache stamp and page receipt. Fixed allocations have only the
+page domain set in that receipt.
+
+This operation does not consume, replace or create a fault ticket.
+It leaves access and dirty bits, transfer stamps, counters, revisions,
+advice and residency alone. A saved page returns its private encoded
+bytes. The software driver encodes a resident page while holding
+the same lock that guards mutations. An uncommitted page reads as
+zeros and remains uncommitted. A saved zero page and an uncommitted
+page are distinguishable through the saved flag. The result describes
+a single instant for a single page. For a consistent multi-page
+snapshot including placement metadata, arrange exclusive ownership
+or pause the writers and pagers for that context.
+
+The [C17 client](../../sw/driver/aigpu_drm/include/aigpu/checkpoint.h)
+has five operations.
+
+- `ag_export_page` verifies a complete response, including the guard
+  and effective object offset. A malformed reply returns `-EPROTO`.
+- `ag_inspect_bytes` reads an arbitrary nonempty object range using
+  the first returned data version on successive pages. It reports
+  the confirmed prefix, including on a later version mismatch.
+- `ag_pack_page`, `ag_check_block` and `ag_unpack_page` implement the
+  byte encoding independently of context lifetime. Check and unpack
+  require canonical data. A malformed block returns `-EBADMSG` before
+  the destination receives any bytes. Keep input and output disjoint.
+
+An encoded page stores two disjoint line masks and up to 4096 payload
+bytes. Bit 0 corresponds to the first 64 bytes. In increasing line
+order, omit zero lines, emit just the first four bytes for a repeated
+nonzero word, and emit all 64 bytes for any other literal. The masks
+identify literal and repeated lines. Byte order within each payload
+is unchanged. Require the exact encoded length and zero all unused
+bytes, including reserved fields. This is a reversible compression
+format. It provides no access isolation outside the original context,
+authentication, encryption or storage persistence.
+
+The canonical form can be checked without setting up a PCI model.
+
+```c
+#include <aigpu/checkpoint.h>
+#include <assert.h>
+#include <errno.h>
+#include <string.h>
+
+int main(void) {
+  unsigned char source[4096] = {0}, reconstructed[4096];
+  struct drm_aigpu_block block;
+
+  memset(source + 64, 3, 64);
+  source[4095] = 7;
+  assert(!ag_pack_page(source, sizeof(source), &block));
+  assert(block.bytes == 68 && block.repeated == 2 && block.literal == (1ULL << 63));
+  assert(!ag_unpack_page(&block, reconstructed, sizeof(reconstructed)));
+  assert(!memcmp(source, reconstructed, sizeof(source)));
+  block.data[68] = 1;
+  assert(ag_check_block(&block) == -EBADMSG);
+}
+```
+
+The [B2 runtime](b2_runtime.md#sparse-checkpoints-and-migration)
+uses this path to checkpoint whole logical allocations, including
+mapped aliases. This remains an offline module build and executable
+userspace mock. There is no live device or kernel run.

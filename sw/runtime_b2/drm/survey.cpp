@@ -4,6 +4,29 @@
 #include <tuple>
 
 namespace aigpu::b2::drm {
+namespace impl {
+
+Location location(const drm_aigpu_page& page) {
+  if (page.domain == DRM_AIGPU_DOMAIN_SYSTEM) {
+    return Location::system;
+  }
+  if (page.domain == DRM_AIGPU_DOMAIN_LOCAL) {
+    return Location::local;
+  }
+  return page.saved ? Location::saved : Location::absent;
+}
+
+Advice decode(drm_aigpu_advice advice) {
+  Advice out;
+  out.priority = advice.priority;
+  out.retain = advice.flags & DRM_AIGPU_RETAIN;
+  if (advice.preferred) {
+    out.preferred = advice.preferred == DRM_AIGPU_DOMAIN_LOCAL ? Domain::local : Domain::system;
+  }
+  return out;
+}
+
+} // namespace impl
 namespace {
 
 using impl::check;
@@ -42,25 +65,8 @@ std::vector<Interval> ranges(const PageCache& cache, const std::vector<Region>& 
   return result;
 }
 
-Location location(const drm_aigpu_page& page) {
-  if (page.domain == DRM_AIGPU_DOMAIN_SYSTEM) {
-    return Location::system;
-  }
-  if (page.domain == DRM_AIGPU_DOMAIN_LOCAL) {
-    return Location::local;
-  }
-  return page.saved ? Location::saved : Location::absent;
-}
-
-Advice decode(drm_aigpu_advice advice) {
-  Advice out;
-  out.priority = advice.priority;
-  out.retain = advice.flags & DRM_AIGPU_RETAIN;
-  if (advice.preferred) {
-    out.preferred = advice.preferred == DRM_AIGPU_DOMAIN_LOCAL ? Domain::local : Domain::system;
-  }
-  return out;
-}
+using impl::decode;
+using impl::location;
 
 void inspect(impl::SurveyState& state, const impl::LeaseState& lease, Interval range) {
   auto count = (range.end - range.begin) / page_size;

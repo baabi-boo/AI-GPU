@@ -27,6 +27,8 @@ struct CacheAccess {
   }
 };
 
+Location location(const drm_aigpu_page& page);
+Advice decode(drm_aigpu_advice advice);
 drm_aigpu_advice encode(Advice advice);
 drm_aigpu_pressure encode(Pressure policy, bool preview);
 drm_aigpu_service_policy encode(WorkingSet policy, bool preview);

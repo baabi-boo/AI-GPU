@@ -58,3 +58,8 @@ _Static_assert(DRM_IOCTL_AIGPU_TRIM == 0xc7486458U, "trim ABI");
 #include <uapi/drm/aigpu_service.h>
 _Static_assert(sizeof(struct drm_aigpu_demand) == 56, "managed demand ABI");
 _Static_assert(DRM_IOCTL_AIGPU_SERVICE == 0xcea06459U, "service ABI");
+
+#include <uapi/drm/aigpu_checkpoint.h>
+_Static_assert(sizeof(struct drm_aigpu_block) == 4120, "page block ABI");
+_Static_assert(__builtin_offsetof(struct drm_aigpu_page_image, block) == 96, "block offset");
+_Static_assert(DRM_IOCTL_AIGPU_PAGE_IMAGE == 0xd078645aU, "checkpoint ABI");

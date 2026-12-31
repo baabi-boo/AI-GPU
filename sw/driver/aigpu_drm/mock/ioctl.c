@@ -3,6 +3,7 @@
 #include <aigpu/control.h>
 #include <uapi/drm/aigpu_attest.h>
 #include <uapi/drm/aigpu_service.h>
+#include <uapi/drm/aigpu_checkpoint.h>
 #include <uapi/drm/aigpu_queue.h>
 
 #include <time.h>
@@ -34,6 +35,7 @@ union ag_request {
   struct drm_aigpu_tier tier;
   struct drm_aigpu_trim trim;
   struct drm_aigpu_service service;
+  struct drm_aigpu_page_image image;
 };
 
 int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload, size_t bytes) {

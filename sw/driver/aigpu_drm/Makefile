@@ -13,6 +13,7 @@ COMMON += health/sensor.c health/capture.c health/update.c health/control.c heal
 COMMON += attest/wire.c attest/validate.c attest/control.c
 COMMON += tier/codec.c tier/cache.c tier/control.c tier/policy.c tier/audit.c
 COMMON += service/balance.c service/walk.c service/planning.c service/control.c
+COMMON += checkpoint/image.c
 MOCK := mock/device.c mock/image.c mock/ioctl.c mock/vfio.c mock/storage.c mock/executor.c
 MOCK += mock/health.c
 CONTROL := userspace/vfio.c userspace/snapshot.c userspace/placement.c userspace/event.c
@@ -22,6 +23,7 @@ CONTROL += userspace/health.c userspace/monitor.c
 CONTROL += userspace/attest.c
 CONTROL += userspace/tier.c userspace/trim.c
 CONTROL += userspace/service.c userspace/pager.c
+CONTROL += userspace/block.c userspace/checkpoint.c
 OBJECTS := $(addprefix $(OUT)/,$(COMMON:.c=.o) $(MOCK:.c=.o) $(CONTROL:.c=.o))
 KOUT := $(CURDIR)/obj/kernel
 KFILES := Kbuild $(COMMON) common/internal.h kernel/module.c kernel/file.c kernel/interrupt.c \
@@ -33,6 +35,7 @@ KFILES += kernel/sensor.c kernel/ras.c kernel/hwmon.c
 KFILES += attest/format.h attest/internal.h include/aigpu/claims.h include/uapi/drm/aigpu_attest.h
 KFILES += tier/internal.h tier/rules.h include/uapi/drm/aigpu_tier.h
 KFILES += service/internal.h service/balance.h include/uapi/drm/aigpu_service.h
+KFILES += checkpoint/internal.h include/uapi/drm/aigpu_checkpoint.h
 CFLAGS += -std=c17 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wpedantic -fPIC -pthread
 CFLAGS += -I$(SRC)/include
 ifneq ($(strip $(SANITIZE)),)

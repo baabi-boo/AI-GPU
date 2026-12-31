@@ -3,6 +3,7 @@
 #include "../health/internal.h"
 #include "../attest/internal.h"
 #include "../service/internal.h"
+#include "../checkpoint/internal.h"
 
 int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
              __u64 capabilities, __u16 vectors) {
@@ -14,7 +15,7 @@ int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
   device->inventory.link.active_vectors = vectors;
   device->capabilities = capabilities | DRM_AIGPU_CAP_EVENTS | DRM_AIGPU_CAP_SLICES;
   if (capabilities & DRM_AIGPU_CAP_MANAGED) {
-    device->capabilities |= DRM_AIGPU_CAP_TIER | DRM_AIGPU_CAP_SERVICE;
+    device->capabilities |= DRM_AIGPU_CAP_TIER | DRM_AIGPU_CAP_SERVICE | DRM_AIGPU_CAP_PAGE_IMAGE;
   }
   device->revision = 1;
   device->next_context = 1;
@@ -104,6 +105,7 @@ int ag_command_size(unsigned int command) {
   case DRM_IOCTL_AIGPU_TIER:
   case DRM_IOCTL_AIGPU_TRIM:
   case DRM_IOCTL_AIGPU_SERVICE:
+  case DRM_IOCTL_AIGPU_PAGE_IMAGE:
     return _IOC_SIZE(command);
   default:
     return -ENOTTY;
@@ -196,6 +198,8 @@ int ag_ioctl(struct ag_file *file, unsigned int command, void *payload, size_t b
     return ag_trim_command(file, payload);
   case DRM_IOCTL_AIGPU_SERVICE:
     return ag_service_command(file, payload);
+  case DRM_IOCTL_AIGPU_PAGE_IMAGE:
+    return ag_image_command(file, payload);
   default:
     return -ENOTTY;
   }
@@ -220,6 +224,7 @@ bool ag_notifies(unsigned int command, const void *payload, int status) {
   case DRM_IOCTL_AIGPU_CACHE:
   case DRM_IOCTL_AIGPU_TIER:
   case DRM_IOCTL_AIGPU_TRIM:
+  case DRM_IOCTL_AIGPU_PAGE_IMAGE:
     return false;
   case DRM_IOCTL_AIGPU_SERVICE:
     return !(((const struct drm_aigpu_service *)payload)->policy.flags & DRM_AIGPU_SERVICE_DRY_RUN);

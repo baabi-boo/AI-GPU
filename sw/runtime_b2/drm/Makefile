@@ -10,6 +10,9 @@ STAGE := $(OUT)/libaigpu_b2_drm_native.a
 SOURCES := status.cpp device.cpp monitor.cpp lease.cpp fault.cpp region.cpp \
            io.cpp pages.cpp encoder.cpp program.cpp execute.cpp bridge.cpp
 SOURCES += cache.cpp service.cpp survey.cpp cache_fill.cpp page_move.cpp page_batch.cpp
+SOURCES += checkpoint/image.cpp checkpoint/capture.cpp checkpoint/inspect.cpp checkpoint/archive.cpp \
+           checkpoint/format.cpp checkpoint/delta.cpp checkpoint/incremental.cpp checkpoint/restore.cpp
+SOURCES += checkpoint/journal.cpp checkpoint/record.cpp
 OBJECTS := $(patsubst %.cpp,$(OUT)/%.o,$(SOURCES))
 NATIVE := $(OUT)/native_plan.o $(OUT)/native_graph.o
 CXXFLAGS += -std=c++17 -pthread -Wall -Wextra -Wpedantic -Werror -fPIC \

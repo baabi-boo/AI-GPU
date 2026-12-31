@@ -2029,3 +2029,184 @@ programs prepare the input. The native route stages 3200 unsigned
 to the driver. Explicit eviction and readback check restoration
 against every expected byte. The test uses the same existing SimX
 device for the other native route cases.
+
+## Sparse checkpoints and migration
+
+[Checkpoint](../../sw/runtime_b2/include/aigpu/drm_checkpoint.hpp)
+captures named allocations and views of one software DRM lease.
+It uses [non-faulting page images](b2_driver.md#non-faulting-page-images)
+under the lease mutex. A saved page need never become resident in
+the source context. Capture also works with an unresolved fault
+ticket and leaves it pending. The standalone `inspect` method reads
+a selected range through the same path. This is object-relative
+inspection even when the selected region happens to be mapped.
+
+Every distinct backing allocation must have at least one complete
+logical view among the supplied bindings. Name each view uniquely
+using 1 to 63 ASCII letters, digits, underscores, periods or hyphens.
+A period or hyphen cannot be first. Nonzero binding guards check
+the backing object's data version. A capture keeps no lease, queue,
+mapping, scheduler or device alive. Use an ordered journal command
+or wait for relevant enqueued work before synchronous capture.
+
+An image preserves allocation boundaries, logical lengths, sealing,
+bytes, managed page locations and advice. It saves each referenced
+mapping once, including its base address and access mode. The
+binding table names direct and virtual slices and can include
+distinct aliases. The image omits unrelated objects and mappings,
+source identities, versions, transfer counters, marks, stamps,
+fault tickets, pending operations and history. Restoring data
+initializes new versions and normal driver counters. Queue execution
+or other application state must be reconstructed separately.
+
+### Restoring to a fresh lease
+
+Request an explicit reservation through a File. The placement modes
+give three ways to use the target's capacity.
+
+- `exact` preserves domains and resident, saved and uncommitted states.
+- `system` places fixed LOCAL objects and LOCAL-resident managed pages
+  in SYSTEM memory and changes LOCAL preferences to SYSTEM.
+- `cold` saves all committed managed pages. This can exceed the
+  backing limits even when the source state fits.
+
+Use `totals(policy)` to estimate the rounded costs, including saved
+payload bytes and total mapped bytes. Retained bytes count resident
+pages carrying RETAIN. A target with saved pages also needs a single
+resident page available during staging. The restore stages these
+pages first, one at a time, then allocates the final fixed storage
+and materializes managed residency. Advice and marks are finalized
+before sealing and mapping. The resulting lease uses the requested
+fault policy with default working-set rules. Configure PageCache
+explicitly for eviction.
+
+Restore preserves recorded virtual addresses by default. The optional
+relocation window instead places each entire mapping independently in
+order of first reference by sorted name. As with Region::map, its
+guards apply while selecting each gap. Byte payloads are opaque.
+Relocation does not rewrite pointers embedded in a payload.
+
+Readback is enabled by default. It verifies all restored pages and
+their locations, advice, marks, domains and protection before returning
+the new lease and views. A caller can opt out when the receiver lacks
+PAGE_IMAGE. Logical accounting is checked either way. A failed
+restore drops all unpublished objects, mappings and the fresh lease
+through the ordinary cleanup path. The file can still observe events,
+consumed identifiers and cleanup failures after device loss.
+
+### Portable archive format
+
+The canonical wire format uses little-endian unsigned integers and
+unchanged payload bytes. The first eight bytes are `AIGPUMEM` for
+a complete image or `AIGPUDLT` for a delta. Both start with a 32-byte
+header and end with an IEEE CRC-32 over all previous bytes. The CRC
+detects accidental damage. Only exchange data over a trusted channel.
+It does not authenticate a sender or protect confidential contents.
+
+| Offset | Width | Meaning |
+|---|---|---|
+| 8 | 2 | Format version 1 |
+| 10 | 2 | Header size 32 |
+| 12 | 4 | Total length including checksum |
+| 16 | 4 | Object count or delta base CRC |
+| 20 | 4 | Mapping count or delta result CRC |
+| 24 | 4 | Binding count or total pages in the delta base |
+| 28 | 4 | Page count or number of modified pages |
+
+In complete images the tables appear in the following order. All
+reserved bytes are zero. Booleans use zero or one.
+
+1. An object record uses four bytes for the logical length, one
+   for the Domain ordinal, one for the sealed bit and two reserved.
+2. A mapping record uses four bytes for the zero-based object index,
+   one for writability, three reserved and eight for the base address.
+3. A binding uses four bytes for its object, two for a one-based
+   mapping or zero for direct, two for name length, four each for
+   object-relative offset and logical length, followed by the name
+   bytes. Bindings are strictly ordered by name. The order of first
+   use determines the object and mapping indices.
+4. Visit pages in object order, then increasing offset. Each page
+   begins with one byte each for the Location ordinal, priority,
+   preferred driver domain or zero, and RETAIN bit. A payload follows
+   with eight-byte literal and repeated masks in that order, a
+   four-byte length and just that many canonical line bytes. Final
+   page padding must decode to zeros.
+
+A delta requires the same layout, aliases, addresses, protections
+and names. Each selected page stores its four-byte ordinal, one
+mask byte, three reserved bytes, then the four metadata bytes from
+the page record. Bit 0 replaces the payload with the immediately
+following encoded block, bit 1 replaces advice, and bit 2 replaces
+location. Clear metadata fields not selected by the mask. Page
+indices increase strictly. Applying checks the base, rejects
+unchanged fields marked as replacements and verifies the complete
+result checksum. It can reuse unchanged immutable payloads from the
+base. Layout changes require a complete image.
+
+Hard limits are 64 objects, 128 mappings, 1024 bindings, 16 MiB per
+object, 96 MiB rounded storage and 128 MiB per serialized record.
+`ImageLimits` can lower storage, binding and record limits. A limit
+on record bytes excludes temporary buffers, decoded structures,
+retained aliases and the application's own inputs. Applying a delta
+checks the bounds for the base, patch and result. A stream load reads
+exactly one record. Buffer decoding requires an exact extent.
+
+### Bounded history and graph capture
+
+[Journal](../../sw/runtime_b2/include/aigpu/drm_journal.hpp) stores
+full or incremental records in host memory. Each append must fit the
+retention byte ceiling as a complete image. The journal selects a
+smaller delta where possible up to the configured depth. Eviction
+removes a full checkpoint with all its dependents. A new checkpoint
+becomes independent if its base would be evicted. `compact` promotes
+a chosen revision to a full checkpoint and forgets older entries
+without renumbering the suffix. The byte ceiling counts only retained
+wire records. Decoding and concurrent readers can hold additional
+temporary storage.
+
+A latest number of zero means empty. Reading revision zero selects
+the latest available record. Supplying an expected latest revision
+to a writer also permits zero, requiring an empty journal. Concurrent
+publication can return busy. Readers hold immutable copies of the
+selected history, so eviction does not invalidate an in-progress
+read. Graph capture appends at dispatch, sharing the ordering domain
+of the bridge. Its transfer profile counts rounded backing bytes once
+per distinct object. Preceding work can commit even if a later
+capture fails.
+
+```cpp
+#include <aigpu/drm_journal.hpp>
+#include <cassert>
+#include <sstream>
+
+int main() {
+  using namespace aigpu::b2::drm;
+  drm_aigpu_resources resources{15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  auto src = MockDevice::create(resources, 4).open(7);
+  auto dst = MockDevice::create(resources, 4).open(9);
+  ag_placement reservation{0, 0, 0, 4096, 1, AG_ANY_SLICE};
+  auto lease = src.reserve(reservation);
+  auto value = lease.allocate(8192, Domain::managed).map();
+  auto first = value.slice(0, 4096);
+  first.prefetch(Domain::system);
+  std::uint8_t pattern = 42;
+  first.fill(&pattern, 1);
+  PageCache(lease).evict(first);
+  Journal journal;
+  journal.append(Checkpoint::capture(lease, {{"state", value}}), 0);
+  std::stringstream archive;
+  journal.read().save(archive);
+  auto restored = Checkpoint::load(archive).restore(dst, reservation);
+  assert(!restored.lease().memory().system_bytes);
+  auto copy = restored.at("state");
+  assert(copy.address() == value.address());
+  auto bytes = Checkpoint::inspect(copy);
+  assert(bytes.front() == 42 && !bytes.back());
+}
+```
+
+Run the host, ABI and SimX commands from the DRM integration sections
+after reconfiguring. The live migration example runs affine kernels
+on the shared RV64 SimX device around an archive transfer between two
+fresh software PCI models. It owns no physical accelerator state and
+makes no live-migration, hardware isolation or throughput claim.

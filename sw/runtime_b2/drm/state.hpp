@@ -113,6 +113,10 @@ struct BridgeState {
 };
 
 struct Access {
+  static Lease lease(const BridgeState& bridge) {
+    return Lease(bridge.lease);
+  }
+
   static const std::shared_ptr<FileState>& state(const File& file) {
     return valid(file.state_, "empty DRM file");
   }
