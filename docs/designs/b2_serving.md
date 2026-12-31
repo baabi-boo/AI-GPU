@@ -286,7 +286,8 @@ not simulate activation quantization. Scale values and payload finiteness
 are checked on use. Call `decoder.weights.audit(scan=True)` for a full scan.
 When tied output weights are serialized twice, the copies must be identical.
 The [packed checkpoint reader](b2_serving_lowbit.md) also accepts GPTQ
-projections with 2, 3, 4 or 8 bits, including permuted group assignments.
+projections with 2, 3, 4 or 8 bits, including permuted group assignments,
+and [four-bit AWQ GEMM](b2_serving_lowbit.md#awq-gemm-storage) projections.
 It expands the requested rows on the host.
 
 `Storage.chunk_bytes` bounds each decoded weight read. `cache_bytes` bounds

@@ -57,3 +57,26 @@ def split_code(low, high, shift, bits):
     value |= unsigned(high) << np.uint32(32 - shift)
     value &= np.uint32((1 << bits) - 1)
     return value.astype(np.float32)
+
+
+def awq_columns(words, offset, count, *, output_major=False):
+    """Expand a GEMM word window with even lanes stored before odd lanes.
+
+    A row starts at the first physical word covering the desired logical
+    interval. Each of the eight logical lane positions therefore maps to
+    a strided view of the result and one contiguous series of words.
+    """
+    source = unsigned(words)
+    state(0 <= offset < 8 and 0 < count <= 8 * source.shape[1] - offset,
+          "invalid AWQ column window")
+    # Keep the same contiguous output rows and dot-product order as a
+    # dense checkpoint, even for a slice starting inside a packed word.
+    result = np.empty((len(source), count), dtype=np.float32, order="F" if output_major else "C")
+    for position in range(min(8, count)):
+        word, lane = divmod(offset + position, 8)
+        shift = (lane // 2 + 4 * (lane % 2)) * 4
+        slot = result[:, position::8]
+        fields = source[:, word:word + slot.shape[1]] >> np.uint32(shift)
+        np.bitwise_and(fields, np.uint32(15), out=fields)
+        slot[:] = fields
+    return result.T if output_major else result

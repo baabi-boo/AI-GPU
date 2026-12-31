@@ -7,7 +7,7 @@ import numpy as np
 
 from ..errors import InvalidModel, check, state
 from .layout import words
-from .unpack import check_tail, split_code, unpack
+from .unpack import awq_columns, check_tail, split_code, unpack
 
 
 def _indices(plan, read):
@@ -53,6 +53,16 @@ def _codes(plan, start, stop, matrix):
     return unpack(packed, plan.bits, plan.inputs)
 
 
+def _awq(plan, start, stop, matrix):
+    first = start // 8
+    end = words(stop, 4)
+    zeros = matrix(plan.prefix + "qzeros", first, end)
+    codes = matrix(plan.prefix + "qweight", first, end)
+    offset = start % 8
+    width = stop - start
+    return awq_columns(zeros, offset, width), awq_columns(codes, offset, width, output_major=True)
+
+
 def decode(plan, start, stop, *, matrix, vector):
     """Read only the requested outputs, applying the map in logical input order."""
     state(0 <= start < stop <= plan.outputs, "bad packed projection window")
@@ -60,8 +70,11 @@ def decode(plan, start, stop, *, matrix, vector):
     scales = matrix(plan.prefix + "scales", start, stop).astype(np.float32, copy=False)
     check(np.isfinite(scales).all() and np.all(scales > 0),
           f"invalid group scales for {plan.prefix}weight", InvalidModel)
-    zeros = _zeros(plan, start, stop, matrix)
-    output = _codes(plan, start, stop, matrix)
+    if plan.packing.method == "awq":
+        zeros, output = _awq(plan, start, stop, matrix)
+    else:
+        zeros = _zeros(plan, start, stop, matrix)
+        output = _codes(plan, start, stop, matrix)
     with np.errstate(over="ignore", invalid="ignore"):
         np.subtract(output, zeros[indices].T, out=output)
         np.multiply(output, scales[indices].T, out=output)

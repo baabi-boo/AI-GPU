@@ -27,31 +27,50 @@ class Packing:
 
     def __post_init__(self):
         try:
-            check(self.method == "gptq" and self.format in ("gptq", "gptq_v2"),
-                  "unsupported packed weight layout", InvalidModel)
-            check(integer(self.bits, "packed width") in (2, 3, 4, 8), "unsupported GPTQ width", InvalidModel)
+            bits = integer(self.bits, "packed width")
             group = integer(self.group_size, "group size", -1, 1 << 31)
             check(group != 0, "group size cannot be zero", InvalidModel)
             boolean(self.desc_act, "activation order")
             if self.symmetric is not None:
                 boolean(self.symmetric, "symmetric quantization")
+            if self.method == "awq":
+                check(self.format == "awq_gemm" and bits == 4 and self.symmetric is False and not self.desc_act,
+                      "expected four-bit AWQ GEMM with explicit zero points", InvalidModel)
+            else:
+                check(self.method == "gptq" and self.format in ("gptq", "gptq_v2"),
+                      "unsupported packed weight layout", InvalidModel)
+                check(bits in (2, 3, 4, 8), "unsupported GPTQ width", InvalidModel)
         except InvalidRequest as exc:
             raise InvalidModel(str(exc)) from exc
 
     @classmethod
     def parse(cls, data):
         raw = data.get("quantization_config")
-        if not isinstance(raw, dict) or raw.get("quant_method") != "gptq":
+        if not isinstance(raw, dict) or raw.get("quant_method") not in ("gptq", "awq"):
             return None
         check("bits" in raw and "group_size" in raw, "missing packed weight dimensions", InvalidModel)
         check(raw.get("pack_dtype", "int32") in ("int32", "torch.int32"),
               "expected signed 32-bit checkpoint words", InvalidModel)
         check(raw.get("dynamic") in (None, {}), "per-module quantizer overrides are unsupported", InvalidModel)
         check(raw.get("use_marlin", False) is False, "Marlin permutations are unsupported", InvalidModel)
+        if raw["quant_method"] == "awq":
+            return cls._awq(raw)
         layout = raw.get("checkpoint_format", raw.get("format", "gptq"))
         check(raw.get("format", layout) == layout, "conflicting packed weight formats", InvalidModel)
         return cls(raw["quant_method"], layout, raw["bits"], raw["group_size"],
                    raw.get("desc_act", False), raw.get("sym"))
+
+    @classmethod
+    def _awq(cls, raw):
+        check(raw.get("backend", "autoawq") == "autoawq", "unsupported AWQ backend", InvalidModel)
+        for field in ("version", "checkpoint_format", "format"):
+            if field == "version" or field in raw:
+                value = raw.get(field)
+                check(isinstance(value, str) and value.lower() == "gemm",
+                      f"unsupported AWQ {field}", InvalidModel)
+        check(raw.get("zero_point") is True and raw.get("sym", False) is False,
+              "AWQ requires asymmetric zero points", InvalidModel)
+        return cls("awq", "awq_gemm", raw["bits"], raw["group_size"], raw.get("desc_act", False), False)
 
     @property
     def label(self):
@@ -73,6 +92,14 @@ class Projection:
     inputs: int
     indexed: bool
 
+    def __post_init__(self):
+        if self.packing.method == "awq":
+            check(not self.indexed, f"unexpected group index for {self.prefix}weight", InvalidModel)
+            check(self.outputs % 8 == 0, f"expected a multiple of eight outputs for {self.prefix}weight", InvalidModel)
+            size = self.packing.group_size
+            check(size == -1 or self.inputs % size == 0,
+                  f"incomplete AWQ group for {self.prefix}weight", InvalidModel)
+
     @property
     def group(self):
         size = self.packing.group_size
@@ -88,6 +115,8 @@ class Projection:
 
     @property
     def weight_shape(self):
+        if self.packing.method == "awq":
+            return self.inputs, self.outputs // 8
         return words(self.inputs, self.bits), self.outputs
 
     @property

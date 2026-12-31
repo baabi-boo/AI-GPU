@@ -1,7 +1,7 @@
 # Streaming packed projections from a local checkpoint
 
 The [local decoder](b2_serving.md#local-model-execution) reads a single
-safetensors file or a sharded model directory. For GPTQ, keep the
+safetensors file or a sharded model directory. For GPTQ or AWQ, keep the
 original `quantization_config` in `config.json`. The reader maps each
 packed projection back to a logical `.weight`. It reads columns for
 the requested output rows and expands them to FP32 on the host.
@@ -101,6 +101,42 @@ Biases, norms, embeddings and tied aliases stay dense. Per-module
 format overrides, Marlin permutations and mixed FP8/GPTQ layouts
 are unsupported.
 
+## AWQ GEMM storage
+
+The AutoAWQ GEMM layout packs eight **outputs** per I32 word. A
+compatible checkpoint uses the following form.
+
+```json
+{
+  "quantization_config": {
+    "quant_method": "awq",
+    "bits": 4,
+    "group_size": 128,
+    "version": "gemm",
+    "zero_point": true,
+    "backend": "autoawq"
+  }
+}
+```
+
+Each packed layer must have `N` divisible by eight. The group size
+must divide `K` evenly, or be `-1` to use one group. Other layers may
+remain dense.
+
+| Suffix | Shape | Contents |
+|---|---|---|
+| `qweight` | `K × (N / 8)` | Signed I32 words holding unsigned four-bit codes |
+| `qzeros` | `G × (N / 8)` | Same lane order, actual unsigned zero points |
+| `scales` | `G × N` | Positive finite F16, BF16 or F32 scales in logical order |
+
+From least to most significant, the nibbles in each word hold logical
+outputs `0, 2, 4, 6, 1, 3, 5, 7` relative to the start of the block.
+For example, the codes zero through seven in order pack as `0x75316420`.
+The decoder unpacks only the requested output channels and keeps each
+row contiguous. Expansion uses the same affine expression as GPTQ v2.
+There is no group index. Other layouts such as GEMV, Marlin and the
+`llm-awq` backend require different readers.
+
 ## Memory bounds
 
 `Storage.chunk_bytes` must hold one decoded FP32 row of every
@@ -133,3 +169,17 @@ and all four widths, with and without a group permutation. The SimX
 comparison uses local Llama and DeepSeek V2 checkpoints, checks
 generated tokens and compares log probabilities with dense host
 decoding. No downloaded checkpoint or remote code is needed.
+
+The AWQ comparison reconstructs the packed words with PyTorch and
+loads the results into eager Transformers modules. It compares all
+position logits and token choices for Llama, Qwen2 and Qwen2-MoE.
+Use the paged [attention build](b2_serving.md#rv64-attention-inside-the-decoder)
+for the optional SimX run.
+
+```sh
+suite="$SRC/tests/python/aigpu_serve"
+python3 -B -W error -m unittest discover -s "$suite" -p test_awq.py
+python3 -B -W error "$suite/awq_reference.py"
+VORTEX_DRIVER=simx python3 -B -W error "$suite/awq_reference.py" \
+  --simx "$PAGED/libaigpu_flash_native.so" "$PAGED/kernel.vxbin"
+```
