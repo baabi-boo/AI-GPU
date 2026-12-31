@@ -279,6 +279,57 @@ status if any occurred. Invalid JSON framing still stops the job. Pass
 count towards `--max-rows`. The byte limit applies to each individual
 record excluding its line ending.
 
+## Compare checkpoints
+
+Use `compare` to [measure changes in next-token predictions](b2_decoder_comparison.md)
+on the same held-out examples. Set `MODEL` to a reference and `CANDIDATE`
+to a second checkpoint with the same token mapping. Use an application
+corpus that is separate from calibration. The example needs IDs 0 through
+14. Its only requirement is a minimum of eight scored targets.
+
+```sh
+work=$(mktemp -d)
+cat > "$work/check.jsonl" <<'JSONL'
+{"document":[1,7,10,4,8,6],"prefix":2}
+{"document":[1,3,12,14,7]}
+JSONL
+python3 -m aigpu_serve compare "$MODEL" "$CANDIDATE" "$work/check.jsonl" \
+  --ids-only --top 5 --context 4 --stride 1 --chunk 2 --min-targets 8
+```
+
+Pass the document form of `evaluate`, with optional `id` and `prefix`.
+The command reads the whole input or fails. `--documents`, `--tokens`
+and `--forwarded` limit record count, total input IDs and total tokens
+processed per decoder including window replay. `--token-limit` sets the
+maximum length of one document and `--line-bytes` limits each JSON record.
+Use `-` for standard input. For text, omit `--ids-only` and supply a
+tokenizer for the reference. The candidate always receives the same
+IDs. `--bos` adds one token before the prefix is counted, including
+for raw ID arrays.
+
+The reference uses host execution with expanded FP32 KV data.
+`--cache-dtype`, `--latent-cache`, native attention and expert execution
+flags select candidate behavior. Context, page size and other storage
+limits apply to both. Budget for two independent decoder instances.
+The result includes the selected backends and `corpus_sha256` to help
+check whether two runs used the same IDs. The digest starts with
+ASCII `aigpu-serve-comparison-v1` followed by one zero byte, then the
+prefix count, length and token IDs of every document in order. Those
+integers use unsigned 64-bit little-endian encoding. Labels, whitespace
+and file names have no effect. Treat this digest and any `--examples`
+as private corpus information.
+
+All quality limits are optional and inclusive. Choose values for your
+own model and held-out data. `--min-agreement` and `--min-top-overlap`
+take fractions. `--max-mean-kl`, `--max-single-kl`, `--max-mean-js`
+and `--max-nll-delta` take nats. A negative loss limit requires improvement.
+`--max-mean-variation` limits average total variation. `--max-logit-rms`
+and `--max-logit-error` constrain raw scores. With no limits,
+`decision.passed` is null and successful measurement returns status
+zero. A completed comparison that violates any limit returns status
+three and still emits all results and violations on standard output.
+Input and execution errors use the normal error path on standard error.
+
 ## Native attention and serving
 
 For a constrained continuation use the

@@ -80,6 +80,8 @@ def build_parser():
     options.add_jsonl(evaluate)
     options.add_evaluation(evaluate)
     evaluate.add_argument("--ids-only", action="store_true", help="accept raw ID arrays without a tokenizer")
+    from .quality.command import add_comparison
+    add_comparison(add)
     batch = add("batch", "Stream one completion request object per JSON line", _batch,
                 chat=True, engine=True)
     options.add_jsonl(batch)
