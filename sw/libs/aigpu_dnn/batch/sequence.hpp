@@ -49,4 +49,37 @@ Outcome sequence_sizes(const Model& model, Sizes& output) {
   return {};
 }
 
+/// Public host and device entry points for sequence operators that
+/// share the two-result C layout. ADL selects the model-specific
+/// pass schedule after the frame and all borrowed inputs are checked.
+template <typename Model, typename Arrays, typename Sizes>
+struct SequenceBridge {
+  using Config = decltype(Model::config);
+
+  static Outcome requirements(const Config& config, Sizes& sizes) {
+    Model model;
+    model.config = config;
+    return sequence_sizes(model, sizes);
+  }
+
+  static Outcome host(const Config& config, Arrays arrays, uint32_t workers) {
+    return evaluate(Host(workers), config, arrays);
+  }
+
+  static Outcome run(Engine& engine, uint64_t budget, const Config& config, Arrays arrays) {
+    return evaluate(Device(engine, budget), config, arrays);
+  }
+
+private:
+  template <typename Backend>
+  static Outcome evaluate(Backend backend, const Config& config, Arrays arrays) {
+    Model model;
+    model.config = config;
+    return execute(backend, model, sequence_arguments<Model>(arrays),
+                   [](auto& runner, const Frame<Model>& data) {
+      return execute(runner, data);
+    });
+  }
+};
+
 } // namespace aigpu::dnn::batch

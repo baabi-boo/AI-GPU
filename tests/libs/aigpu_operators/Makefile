@@ -26,13 +26,16 @@ LM_TEST := $(TEST_ROOT)/aigpu_lm
 WEIGHTS := $(BLAS)/weights
 WEIGHT_IMAGE := $(addprefix $(WEIGHTS)/,image.cpp pack.cpp gptq.cpp)
 BATCH := $(DNN)/batch
-DNN_MODULES := causal
-DNN_BATCH := ffn ssm $(DNN_MODULES)
+DNN_BRIDGES := delta
+DNN_MODULES := causal $(DNN_BRIDGES)
+DNN_COMPILED := ffn ssm causal
+DNN_BATCH := $(DNN_COMPILED) $(DNN_BRIDGES)
 BATCH_LIBS := $(addprefix $(DNN)/,$(DNN_BATCH))
 BATCH_TESTS := $(DNN_BATCH) weights
 BATCH_HOST := $(addsuffix -host,$(BATCH_TESTS))
 BATCH_C := $(addsuffix -c,$(BATCH_TESTS))
-BATCH_PLANS := $(addsuffix -plan,$(DNN_BATCH))
+COMPILED_PLANS := $(addsuffix -plan,$(DNN_COMPILED))
+BRIDGE_PLANS := $(addsuffix -plan,$(DNN_BRIDGES))
 ATTENTION := $(FLASH)/attention
 ATTN_TEST := $(TEST_ROOT)/aigpu_attention
 DELAYED := $(QUANT)/delayed
@@ -83,7 +86,7 @@ include ../../regression/common.mk
 NATIVE := libaigpu_flash_native$(PROJECT_SUFFIX).so
 NATIVE_SRCS := $(FLASH)/native.cpp $(COMMON) $(OBJECTIVES)/launch.cpp $(ATTENTION)/launch.cpp \
                $(OPTIM)/launch.cpp $(DELAYED)/launch.cpp $(PACKED)/launch.cpp $(EMBED)/launch.cpp \
-               $(QKV)/launch.cpp $(LM)/launch.cpp $(addsuffix /launch.cpp,$(BATCH_LIBS)) \
+               $(QKV)/launch.cpp $(LM)/launch.cpp $(foreach op,$(DNN_COMPILED),$(DNN)/$(op)/launch.cpp) \
                $(WEIGHT_IMAGE) $(addprefix $(WEIGHTS)/,cache.cpp launch.cpp exports.cpp) \
                $(foreach op,$(DNN_MODULES),$(DNN)/$(op)/exports.cpp)
 NATIVE_HEADERS := $(FLASH)/native.h $(LATENT)/native.h $(EXPERTS)/native.h \
@@ -226,7 +229,11 @@ weights-plan: $(TEST_ROOT)/aigpu_weights/test_plan.cpp $(WEIGHT_IMAGE) $(COMMON)
               $(HDRS) $(NATIVE_HEADERS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
 	$(CXX) $(CXXFLAGS) $< $(WEIGHT_IMAGE) $(COMMON) $(WEIGHTS)/launch.cpp $(LDFLAGS) -o $@
 
-$(BATCH_PLANS): %-plan: $(TEST_ROOT)/aigpu_%/test_plan.cpp $(COMMON) $(DNN)/%/launch.cpp \
+$(BRIDGE_PLANS): %-plan: $(TEST_ROOT)/aigpu_%/test_plan.cpp $(COMMON) $(HDRS) $(NATIVE_HEADERS) \
+                        $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
+	$(CXX) $(CXXFLAGS) $< $(COMMON) $(LDFLAGS) -o $@
+
+$(COMPILED_PLANS): %-plan: $(TEST_ROOT)/aigpu_%/test_plan.cpp $(COMMON) $(DNN)/%/launch.cpp \
                        $(HDRS) $(NATIVE_HEADERS) $(RT_LIB_DIR)/libvortex.so $(CONFIG_STAMP)
 	$(CXX) $(CXXFLAGS) $< $(COMMON) $(DNN)/$*/launch.cpp $(LDFLAGS) -o $@
 
@@ -240,7 +247,7 @@ clean-host: clean-operators
 clean-operators:
 	rm -f native-c objective-c objective-math attention-c attention-plan optimizer-c optimizer-math \
 	  delayed-c delayed-math packed-c packed-plan embedding-c embedding-plan qkv-c qkv-plan lm-c lm-plan \
-	  $(BATCH_C) $(BATCH_PLANS) weights-plan $(NATIVE)
+	  $(BATCH_C) $(COMPILED_PLANS) $(BRIDGE_PLANS) weights-plan $(NATIVE)
 
 native: $(NATIVE) kernel.vxbin
 

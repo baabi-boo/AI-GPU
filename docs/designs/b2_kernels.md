@@ -2621,3 +2621,84 @@ Derivatives are with respect to the rounded arithmetic operands.
 storage, staged FP32 outputs and per-call device payload. The scalar
 RV64 implementation establishes numeric and API behavior without a
 tensor-instruction performance claim.
+
+## Grouped gated delta rule and gated linear attention
+
+The [delta sequence API](../../sw/libs/aigpu_dnn/delta/native.h)
+supports training, recurrent inference and streaming across calls with
+a carried matrix per sequence and head. Use `aigpu_delta_requirements`
+to validate a shape and size its buffers. Run the following from a
+configured build.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators delta-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_delta/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### Head layout and equations
+
+Q and K have shape [B,T,G,D]. V and the result have shape [B,T,H,V].
+Each contiguous group of H/G value heads uses a common query and key.
+The carry has shape [B,H,D,V]. At an enabled token the optional reset
+mask first clears its matrix. A disabled token emits zeros and passes
+its previous matrix through, ignoring reset. Select NORMALIZE_Q or
+NORMALIZE_K independently to divide each vector by the square root of
+epsilon plus its sum of squares. Supply a positive epsilon exactly when
+normalizing. A positive scale multiplies the readout.
+
+* DECAY supplies a nonpositive log retention per [B,T,H], or per
+  [B,T,H,D] with KEY_DECAY. In SOFTPLUS mode supply arbitrary finite
+  steps instead. The log retention becomes
+  `-exp(LOG_A) * softplus(DECAY + DT_BIAS)` with the two optional
+  [H] parameters defaulting to zero. VALUE_DECAY is an additional
+  nonpositive log retention per [B,T,H,V]. Omitted log retentions
+  default to zero.
+* Multiply each prior state entry by its key and value retention
+  factors to form P. Set r to `V - Kᵀ P`. ADDITIVE uses r = V,
+  giving the gated linear attention recurrence.
+* Update the matrix to `S = P + beta × outer(K,r)`. BETA is [B,T,H].
+  It defaults to one and accepts [0,2] directly or finite logits with
+  SIGMOID_BETA. The result is `scale × Qᵀ S` times an optional output
+  gate [B,T,H,V]. SILU_GATE transforms that gate before multiplication.
+
+Use finite row-major FP32 arrays, binary [B,T] masks and null pointers
+for absent operands. Direct beta and log gate ranges apply even to
+disabled tokens. Supply an upstream tensor matching the result exactly
+when requesting derivatives. FINAL returns the last matrix. To connect
+two pieces during training, pass the first final state into the second
+INITIAL. Return the second INITIAL derivative through FINAL_UPSTREAM
+on the first. Sum any LOG_A and DT_BIAS derivatives across pieces.
+An inter-call state boundary rounds to FP32.
+
+### Execution and storage
+
+The combined operator module can run up to four passes. A signal pass
+computes normalization factors and gate coefficients at independent
+token positions. The [forward pass](../../sw/libs/aigpu_dnn/delta/forward.hpp)
+assigns one column to a worker for its whole sequence. It produces
+the output gate derivative immediately. Reverse owners process one
+sequence and one head, or one full group when accumulating Q or K
+derivatives across repeated heads. A final reduction combines any
+per-sequence LOG_A and DT_BIAS contributions. All destinations remain
+private until successful publication.
+
+The [shape model](../../sw/libs/aigpu_dnn/delta/model.hpp) keeps one
+FP64 state matrix per batch and head in inference. Q, K, BETA, DECAY,
+VALUE_DECAY, LOG_A or DT_BIAS gradients need forward state history.
+Select checkpoint 0 for all T matrices or an interval C in [2,T-1]
+for ceil(T/C) retained terminals plus C−1 reusable replay slots. Block
+replay uses the same recurrence as the forward pass. V, GATE and
+INITIAL derivatives alone need no additional forward history.
+
+The signal calculation combines rates and durations in log space
+to avoid overflow from separately exponentiating a large log rate.
+Compensated sums carry the prediction residual and the recurrent
+adjoint. The complementary sigmoid tail remains explicit when beta
+is near one. For cancellation along a normalized key, the
+[projection](../../sw/libs/aigpu_dnn/delta/history.hpp) evaluates
+its diagonal from epsilon and the other raw coordinates. The transpose
+uses the same correction. This scalar implementation still has finite
+FP64 range and precision. No device failure triggers a CPU retry.
