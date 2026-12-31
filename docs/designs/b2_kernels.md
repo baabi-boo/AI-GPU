@@ -1167,3 +1167,152 @@ exact storage limits. The device suite exercises all thirteen routing,
 transfer and training entries on small inputs, including compact map
 round trips and a deliberately stale epoch. These are single-device
 functional checks. They do not measure distributed expert throughput.
+
+## Gated experts
+
+[Expert layers](../../sw/libs/aigpu_moe/experts/forward.hpp) consume a
+checked routing map. This lets one router serve different expert
+weights without reranking tokens. In the following shapes T denotes
+tokens, E experts, K requested routes per token and R the packed row
+bound from the map. H, F and O denote input, hidden and output widths.
+
+| Operand | Logical shape | Storage |
+| --- | --- | --- |
+| Token features | T × H | Or R × H with `Source::packed` |
+| Gate and up projections | E × F × H | Two matrices with E × F rows and H columns |
+| Down projection | E × O × F | One matrix with E × O rows and F columns |
+| Projection biases | E × F, E × F, E × O | Each optional in C++ |
+| Gated activations | R × F | Zeroes on unassigned and padding rows |
+| Packed expert outputs | R × O | Optional conversion point |
+| Output and optional residual | T × O | One sum per token and output channel |
+
+`Expand` uses the inverse map to find the token and expert. It reads
+each input feature once per hidden channel and performs two FP32
+multiply-adds. The bias initializes each dot product. The default
+activation is SiLU. Set a positive clip magnitude for symmetric
+clamping of both preactivations. The product is the activation of
+the first branch multiplied by the second branch. Training retains the
+unclipped preactivations.
+
+`Down` multiplies by the output projection. In fused mode the token
+owner evaluates just the accepted projections. It combines them with
+the map weights using compensated FP64 sums, applies alpha, adds the
+optional residual times beta and converts to the requested encoding.
+Packed mode materializes the expert results first, then runs
+`Combine`. These two modes agree with FP32 intermediate results. A
+lower precision packed encoding intentionally rounds an additional time.
+Different matrices may use different formats and physical pitches.
+The three hidden outputs, when recorded together, share one layout.
+
+### Workspace and execution
+
+[Plan](../../sw/libs/aigpu_moe/experts/workspace.hpp) computes the
+activation storage before any launch. Its byte budget excludes routing,
+external features, weights, requested output tensors and persistent
+engine state. `Mode::fused` reserves the gated product. `Mode::packed`
+adds the projected rows. `Mode::training` adds both raw preactivations,
+the three packed FP32 projection adjoints and a T × K FP32 coefficient
+gradient. Use `slot` for each region's offset and encoding and
+`forward_bytes` for the forward prefix. Both `HostMemory` and
+[DeviceMemory](../../sw/libs/aigpu_moe/experts/runner.hpp) expose
+borrowed views into a single allocation.
+
+```cpp
+namespace e = aigpu::moe::experts;
+using aigpu::kernels::Status;
+e::Plan layout;
+e::HostMemory storage;
+auto status = e::Plan::build(map.spec, geometry, e::Mode::training, {}, budget, layout);
+if (status == Status::ok) {
+  status = storage.allocate(layout);
+}
+if (status == Status::ok) {
+  aigpu::moe::Host runner{8};
+  auto memory = storage.views();
+  e::Network network{map, geometry, parameters, input};
+  e::Forward layer{network, {output, {}, 1, 0}, memory.forward};
+  auto result = layer.run(runner);
+  if (result.success()) {
+    e::Backward pullback{layer, memory.reverse, upstream, gradients, {tape, {}, {}}};
+    result = pullback.run(runner);
+  }
+  status = result.status;
+}
+```
+
+The device path uses the same operation descriptors over native
+addresses and an `aigpu::moe::Device` runner. Keep the map, inputs,
+parameters, saved activations and any auxiliary routing tables
+unchanged through the last backward operation. A failed multi-launch
+C++ operation reports its step and leaves incomplete destinations
+unsuitable for reuse as results.
+
+### Training
+
+[Backward](../../sw/libs/aigpu_moe/experts/backward.hpp) supports
+independent requests for input, logits, residual and projection
+gradients. Each projection request includes its matrix and optionally
+its bias. The program skips branches that do not contribute to the
+requested leaves. It checks the complete training scratch layout even
+for a partial request.
+
+1. The coefficient gradient contracts the saved expert results with
+   the token adjoint, including alpha. The router pullback accepts the
+   same global or per-sequence penalties as standalone routing.
+2. Weighted scatter forms the packed projection adjoints. A transposed
+   down projection feeds both activation derivatives. The clipping
+   subgradient is zero on either boundary.
+3. The input pullback sums both transposed expansion projections across
+   accepted experts, or preserves separate rows for packed inputs.
+   The route weight has already been applied. When `tied` is set, an
+   identical residual and token input view yields one combined adjoint.
+4. Matrix gradients reduce outer products over each expert's admitted
+   rows. Empty experts receive zeros. Bias gradients reduce incoming
+   values over the same rows.
+
+Assignments and clipping decisions remain fixed during differentiation.
+Conversion boundaries use straight-through gradients evaluated on
+the saved tensors. A quantized record can therefore differ from a
+higher precision derivative.
+
+### Combined C17 module
+
+The opt-in [expert ABI](../../sw/libs/aigpu_moe/experts/native.h)
+shares a handle, queue, error diagnostics and module with paged and
+latent attention. Build from a configured tree.
+
+```sh
+make -j1 -C tests/libs/aigpu_experts native
+make -j1 -C tests/libs/aigpu_experts experts-host
+make -j1 -C tests/libs/aigpu_experts all
+make -j1 -C tests/libs/aigpu_experts run-simx
+make -j1 -C tests/libs/aigpu_experts python-simx
+```
+
+The `native` target produces `libaigpu_flash_native.so` and
+`kernel.vxbin` in that build directory. Call `aigpu_moe_requirements`
+before allocating host arrays. Counts are elements except for fields
+ending in `_bytes`. The mask uses one byte per token. Device byte totals
+cover per-request arrays, routing and temporary records. They exclude
+allocation overhead and the persistent engine, module and queue.
+
+All external matrices are contiguous FP32 in C order. Initialize all
+values to finite numbers, including unused expert weights.
+`aigpu_moe_host` selects CPU execution explicitly. `aigpu_moe_run`
+requires the open native attention session. Supply router logits,
+optional ranking correction for corrected-pair groups, token features
+and projection weights. Flags enable all three biases, a unit residual
+and a binary activity mask. Optional readbacks provide requested expert
+IDs, mixing weights and admitted counts. Disabled tokens use the
+maximum uint32 ID. Dropped requests preserve the selected expert ID
+with zero weight. Keep all writable arrays disjoint from one another
+and from inputs. Failed calls leave their contents unchanged.
+
+The host tests compare all supported quantized input formats to a
+scalar implementation, check intermediate encoding boundaries and
+differentiate a separate FP64 objective by central differences. The
+device test compares five expert entries plus routing, transfer,
+router-gradient and residual kernels against that objective. A Python
+ctypes test alternates grouped experts with attention in one live
+session. These are functional RV64 scalar kernels. No timing or
+tensor-core utilization claim follows from these checks.

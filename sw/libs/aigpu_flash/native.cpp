@@ -6,6 +6,10 @@
 #include "latent/bridge.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_MOE
+#include "../aigpu_moe/experts/bridge.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -197,6 +201,60 @@ extern "C" int32_t aigpu_mla_run(void* handle, const aigpu_mla_shape* shape,
       return finish("latent attention", launch.run(current, request,
                                                      {q, latent, pe, kv_b_proj, pages, y}));
     });
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_MOE
+
+namespace expert_api = aigpu::moe::experts::native;
+
+extern "C" int32_t aigpu_moe_requirements(const aigpu_moe_shape* shape, aigpu_moe_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected expert geometry and size destination");
+    }
+    expert_api::Request request;
+    auto status = expert_api::Request::build(*shape, request);
+    if (status == aigpu::kernels::Status::ok) {
+      *sizes = request.dimensions();
+    }
+    return finish("expert shape", {status, aigpu::moe::Stage::validate});
+  });
+}
+
+extern "C" int32_t aigpu_moe_run(void* handle, const aigpu_moe_shape* shape,
+                                 const aigpu_moe_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing expert geometry or arrays");
+      }
+      expert_api::Request request;
+      auto status = expert_api::Request::build(*shape, request);
+      if (status != aigpu::kernels::Status::ok) {
+        return finish("expert shape", {status, aigpu::moe::Stage::validate});
+      }
+      expert_api::Execution launch;
+      return finish("experts", launch.run(current.engine(), current.capacity(), request, *arrays));
+    });
+  });
+}
+
+extern "C" int32_t aigpu_moe_host(const aigpu_moe_shape* shape,
+                                  const aigpu_moe_arrays* arrays, uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing expert geometry or arrays");
+    }
+    expert_api::Request request;
+    auto status = expert_api::Request::build(*shape, request);
+    if (status != aigpu::kernels::Status::ok) {
+      return finish("expert shape", {status, aigpu::moe::Stage::validate});
+    }
+    expert_api::HostExecution host;
+    return finish("host experts", host.run(request, *arrays, workers));
   });
 }
 
