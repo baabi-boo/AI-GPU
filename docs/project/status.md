@@ -1,5 +1,12 @@
 # Current project status
 
+The [B2 software checkpoint](b2-software-handoff.md) at `401302dbb`
+has 167,841 verified production lines and 350,633 separate verification
+lines. The compiler, runtime, kernel and integration owners recorded host
+and native SimX checks. Follow up on local-memory wakeups, instruction
+traces and native runtime integration. Live P248 demo translation exceeded
+the prescribed time limit on this host. The wave and phase gates are unchanged.
+
 **ADR-007 (`aigpu-b2` Commercial Pre-Silicon Program, Waves 13–32) merged to `master` via [PR #7](https://github.com/baabi-boo/AI-GPU/pull/7) (`456d6d4`):**
 `W13` and `W14` remain **complete**. `W15` is **complete in pre-silicon scope** at [`ce1cf80`](https://github.com/baabi-boo/AI-GPU/commit/ce1cf80364fee7dd68791e830054ed94967c81d9): 8,102 checks across 11 simulator targets with zero assertion failures, 7 clean lint targets, 10 bounded proof targets with 70 covers, 8 leaf synthesis checks, and 4 independent reviews. That verified baseline is **`72,931 / 500,000`** production lines (`14.59%`) and **`27,920`** separate verification lines. See the [Wave 15 evidence](evidence/b2-wave-15/summary.json) and the [wave ledger](b2_program_ledger.json).
 

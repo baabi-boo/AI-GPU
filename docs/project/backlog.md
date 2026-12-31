@@ -9,6 +9,12 @@ remain unassigned until an actual owner is identified.
 
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
+- **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
+  Check the local-memory delivery regression against the original timing
+  simulator and RTL. Exercise the new runtime with a device launch, extend
+  profiler diagnostics to instruction traces, and retain the P248 public
+  demo replay as a separate obligation.
+
 - **ADR-006 Pre-Silicon Tracks A–F (`complete`):** All six pre-silicon tapeout-readiness
   tracks (`TRACK-A` through `TRACK-F`, Waves 8–12: `fe022e6`..`6d18295`) are closed with
   SHA-256-verified `source_present` / `simulated` / `rtl_verified` evidence in
