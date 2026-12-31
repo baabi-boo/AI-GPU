@@ -67,6 +67,12 @@ def _binary(ctx, call):
             x, y = y, x
             name = "sub"
         alpha = scalar(opts[0]) if opts else 1
+        if (name == "add" and isinstance(x, Value) and x.index64 and x.rank == 0
+                and type(y) is int and y == 1 and type(alpha) is int and alpha == 1):
+            # AOTAutograd functionalizes BatchNorm's num_batches_tracked
+            # increment. Both staging and TensorIR addition check i32 range.
+            value = ctx.emit("add", replace(x, index64=False), ctx.constant(1, DType.I32))
+            return replace(value, index64=True)
         if alpha != 1:
             y = ctx.mul(y, alpha) if isinstance(y, Value) else scalar(y) * alpha
     elif name == "div" and opts:

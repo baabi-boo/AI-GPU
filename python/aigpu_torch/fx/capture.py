@@ -18,7 +18,8 @@ from .movement import MOVEMENT, movement
 from .neural import NEURAL, neural
 from .objectives import OBJECTIVES, objective
 from .pooling import POOLING, pooling
-from .types import Fixed, Port, Unsupported, Value, Uninitialized, need, static_shape, strides
+from .spatial_norm import NORMALIZATIONS, normalize
+from .types import EmptyStats, Fixed, Port, Unsupported, Value, Uninitialized, need, static_shape, strides
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,9 +41,9 @@ class Program:
     """A TensorIR body and the metadata needed for PyTorch call reconstruction."""
 
     phase: str
-    ports: tuple[Port | Fixed, ...]
+    ports: tuple[Port | Fixed | EmptyStats, ...]
     graph: Graph | None
-    returned: tuple[Value | int | float | bool | None, ...]
+    returned: tuple[Value | EmptyStats | int | float | bool | None, ...]
     structure: tree.TreeSpec
     layouts: tuple[tuple[str, tuple[int, ...]], ...]
     wide_outputs: frozenset[str]
@@ -85,6 +86,10 @@ class Program:
                     item.check(value)
                     views[item] = value
                 values.append(views[item])
+            elif isinstance(item, EmptyStats):
+                if item.name not in roots:
+                    roots[item.name] = item.allocate()
+                values.append(roots[item.name])
             else:
                 values.append(item)
         return tree.tree_unflatten(values, self.structure)
@@ -97,6 +102,9 @@ def _record(ctx, result, meta):
             need(meta.device == ctx.device, "operation crosses devices")
             if not result.views:
                 ctx.layouts[result.name] = strides(meta)
+    elif isinstance(result, EmptyStats):
+        if meta is not None:
+            result.check(meta)
     elif isinstance(result, Uninitialized):
         if meta is not None:
             need(result.spec.shape == static_shape(meta), "uninitialized allocation shape mismatch")
@@ -115,6 +123,9 @@ def _apply(ctx, target, args, kwargs):
              isinstance(args[0], (tuple, list)), "getitem requires a static multi-result index")
         return args[0][args[1]]
     call = Call.bind(target, args, kwargs)
+    if call.name != "native_batch_norm_backward":
+        need(not any(isinstance(v, EmptyStats) for v in tree.tree_leaves(call.values)),
+             "empty saved statistics can only feed evaluation batch normalization backward")
     if call.name != "fill":
         need(not any(isinstance(v, Uninitialized) for v in tree.tree_leaves(call.values)),
              "read of uninitialized tensor storage")
@@ -126,6 +137,8 @@ def _apply(ctx, target, args, kwargs):
         return convolution(ctx, call)
     if call.name in POOLING:
         return pooling(ctx, call)
+    if call.name in NORMALIZATIONS:
+        return normalize(ctx, call)
     if call.name in NEURAL:
         return neural(ctx, call)
     if call.name in OBJECTIVES:
@@ -140,6 +153,8 @@ def _finish(ctx, phase, returns, limits):
     for item in flat:
         if isinstance(item, Value):
             values.append(item)
+        elif isinstance(item, EmptyStats):
+            need(phase != "backward", "cannot return a saved empty statistic from a backward graph")
         else:
             need(item is None or type(item) in (int, float, bool), "unsupported graph output")
     given = {p.name for p in ctx.ports}

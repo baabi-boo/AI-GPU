@@ -10,7 +10,7 @@ import torch
 from aigpu_cc import Builder, DType, Tensor, TensorType
 from aigpu_cc.ir.types import axis_index
 
-from .types import Fixed, Port, Unsupported, Value, View, dtype, need
+from .types import EmptyStats, Fixed, Port, Unsupported, Value, View, dtype, need
 
 
 def axes(dim, rank, *, all_if_empty=True):
@@ -95,6 +95,7 @@ class Context:
 
     def __init__(self, phase):
         self.builder = Builder("torch_" + phase)
+        self.phase = phase
         self.ports = []
         self.constants = {}
         self.layouts = {}
@@ -104,11 +105,18 @@ class Context:
         if not isinstance(value, torch.Tensor):
             self.ports.append(Fixed(f"arg{len(self.ports)}", value))
             return value
-        port = Port.capture(f"arg{len(self.ports)}", value)
+        key = f"arg{len(self.ports)}"
+        if self.phase == "backward" and not value.is_nested and tuple(value.shape) == (0,):
+            port = EmptyStats(key, value.device, value.dtype)
+            port.check(value)
+        else:
+            port = Port.capture(key, value)
         if self.device is None:
             self.device = port.device
         need(self.device == port.device, "mixed devices in one graph")
         self.ports.append(port)
+        if isinstance(port, EmptyStats):
+            return port
         name = self.builder.input(port.name, port.spec)
         return Value(name, port.spec, port.logical == torch.long)
 

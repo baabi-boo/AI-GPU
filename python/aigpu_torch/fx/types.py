@@ -83,6 +83,25 @@ class Fixed:
 
 
 @dataclass(frozen=True, slots=True)
+class EmptyStats:
+    """The two unused evaluation statistics have metadata but no payload."""
+
+    name: str
+    device: torch.device
+    logical: torch.dtype
+
+    def check(self, tensor):
+        need(isinstance(tensor, torch.Tensor) and tensor.layout == torch.strided
+             and not tensor.is_nested and tensor.device == self.device
+             and tensor.device.type in ("cpu", "aigpu") and tensor.dtype == self.logical
+             and dtype(self.logical).floating and tuple(tensor.shape) == (0,)
+             and strides(tensor) == (1,), "expected an empty normalization statistic")
+
+    def allocate(self):
+        return torch.empty((0,), dtype=self.logical, device=self.device)
+
+
+@dataclass(frozen=True, slots=True)
 class Port:
     name: str
     spec: TensorType
