@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .batch import Batch, Work
-from .cache import Cache
+from .cache import Cache, check_capacity
 from .engine import Engine
 from .errors import (Closed, ResourceLimit, array, check, integer, readonly, state, tokens)
 from .inventory import EMBEDDINGS, NORM
@@ -75,14 +75,17 @@ class Decoder:
         method = "apply_latent" if options.latent_cache else "apply"
         check(callable(getattr(attention, method, None)), f"missing {method} attention implementation")
         self.attention = attention
-        self.layers = tuple(DecoderLayer(weights, i, self.rotary, attention,
-                                         latent_cache=options.latent_cache,
-                                         expert_chunk=options.expert_chunk,
-                                         score_limit=options.score_limit)
-                            for i in range(config.layers))
+        self.layers = self._build_layers()
         self.last_stats = ()
         self.calls = self.processed = self.projected = 0
         self._closed = False
+
+    def _build_layers(self):
+        return tuple(DecoderLayer(self.weights, i, self.rotary, self.attention,
+                                  latent_cache=self.options.latent_cache,
+                                  expert_chunk=self.options.expert_chunk,
+                                  score_limit=self.options.score_limit)
+                     for i in range(self.config.layers))
 
     @classmethod
     def open(cls, path, *, config=None, options=ModelOptions(), storage=Storage(),
@@ -105,6 +108,7 @@ class Decoder:
     def _validate(self, batch):
         self._ensure()
         check(isinstance(batch, Batch) and batch.geometry == self.geometry, "batch geometry mismatch")
+        check_capacity(self, batch.kv.physical_pages)
         check(batch.count <= self.options.max_batch_tokens, "too many batch tokens", ResourceLimit)
         check(np.all(batch.positions < self.context), "batch exceeds context")
         check(np.all(batch.token_ids < self.vocab), "token outside vocabulary")
@@ -170,6 +174,7 @@ class Decoder:
         size = min(size, self.weights.storage.output_bytes // (self.vocab * 4))
         check(size > 0, "vocabulary projection exceeds output budget", ResourceLimit)
         pages = self.geometry.pages_for(len(seq))
+        check_capacity(self, pages)
         with Cache(self.geometry, pages, vocab=self.vocab, context=self.context, byte_limit=byte_limit) as cache:
             cache.create("score")
             for offset in range(0, len(seq), size):
@@ -181,7 +186,9 @@ class Decoder:
                 yield ScoredChunk(offset, part, readonly(values))
 
     def logits(self, ids, *, chunk=128, byte_limit=1 << 30):
+        self._ensure()
         seq = tokens(ids, self.vocab, limit=self.context)
+        check_capacity(self, self.geometry.pages_for(len(seq)))
         nbytes = len(seq) * self.vocab * 4
         check(nbytes <= self.weights.storage.output_bytes, "full logit result too large", ResourceLimit)
         out = np.empty((len(seq), self.vocab), dtype=np.float32)

@@ -39,7 +39,8 @@ def variants():
     yield "DeepseekV3", {**latent, "rope_interleave": False, "attention_bias": True}
 
 
-def compare(folder, family, variant, *, seed, torch, transformers, length=11, latent_cache=False):
+def compare(folder, family, variant, *, seed, torch, transformers, length=11, latent_cache=False,
+            parallel=False):
     kwargs = dict(vocab_size=43, hidden_size=32, intermediate_size=24, num_hidden_layers=2,
                   num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=48,
                   bos_token_id=1, eos_token_id=2, tie_word_embeddings=False)
@@ -62,7 +63,15 @@ def compare(folder, family, variant, *, seed, torch, transformers, length=11, la
     storage = Storage(chunk_bytes=768, cache_bytes=384 * 1024)
     opts = ModelOptions(page_size=3, query_tile=2, attention_splits=2, expert_chunk=3,
                         latent_cache=latent_cache)
-    with Decoder.open(folder, options=opts, storage=storage) as decoder:
+    if parallel:
+        from aigpu_serve.parallel import Mesh, ParallelDecoder, ParallelOptions, Transport
+        mesh = Mesh(3, 2 if family.startswith("Deepseek") or family == "Qwen2Moe" else 1, 2)
+        config = ParallelOptions(mesh=mesh, microbatches=2,
+                                 transport=Transport(check_replicas=True, verify_plans=True))
+        source = ParallelDecoder.open(folder, options=opts, storage=storage, pages=24, parallel=config)
+    else:
+        source = Decoder.open(folder, options=opts, storage=storage)
+    with source as decoder:
         errors = {}
         for chunk in (length, 4, 1):
             value = decoder.logits(prompt, chunk=chunk)
@@ -80,8 +89,18 @@ def compare(folder, family, variant, *, seed, torch, transformers, length=11, la
             if tuple(generated) != a.tokens or repeat.tokens != a.tokens or repeat.usage.cached_tokens < 3:
                 raise AssertionError((family, generated, a.tokens, repeat.tokens, repeat.usage))
         decoder.weights.audit(scan=True)
+        metadata = {}
+        if parallel:
+            report = decoder.counters()["communication"]
+            operations = report["operations"]
+            if not {"all_reduce", "all_gather", "send_receive"} <= operations.keys():
+                raise AssertionError(report)
+            if mesh.expert > 1 and not operations.get("all_to_all"):
+                raise AssertionError("expert exchange missing")
+            metadata = {"logical_ranks": mesh.size, "collectives": operations,
+                        "payload_bytes": report["totals"]["payload_bytes"]}
         return {"model": family, "seed": seed, "max_abs": errors, "tokens": generated,
-                "latent_cache": latent_cache,
+                "latent_cache": latent_cache, **metadata,
                 "shards": len(decoder.weights.shards), "parameters": decoder.weights.manifest.parameters}
 
 
@@ -90,6 +109,7 @@ def main():
     parser.add_argument("--family", action="append")
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--latent-cache", action="store_true")
+    parser.add_argument("--parallel", action="store_true")
     args = parser.parse_args()
     import torch
     import transformers
@@ -103,7 +123,8 @@ def main():
             continue
         with tempfile.TemporaryDirectory() as folder:
             result = compare(Path(folder), family, item, seed=args.seed + index,
-                             torch=torch, transformers=transformers, latent_cache=args.latent_cache)
+                             torch=torch, transformers=transformers, latent_cache=args.latent_cache,
+                             parallel=args.parallel)
             print(json.dumps(result), flush=True)
         tested += 1
     if not tested:

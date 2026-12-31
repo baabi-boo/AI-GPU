@@ -15,6 +15,7 @@ from .errors import check
 from .evaluation import Evaluation
 from .geometry import CACHE_DTYPES
 from .model import ModelOptions
+from .parallel import Mesh, ParallelOptions, Transport
 from .parameters import Storage
 from .protocol import ApiLimits
 from .scheduler import Limits
@@ -101,6 +102,19 @@ def add_engine(parser):
     draft.add_argument("--draft-kv-budget", type=size)
     draft.add_argument("--draft-prefix-pages", type=int)
     draft.add_argument("--draft-seed", type=int)
+    group = parser.add_argument_group("logical model parallelism with the host B2 collective library")
+    group.add_argument("--tensor-parallel", type=int, help="tensor lanes per expert owner")
+    group.add_argument("--expert-parallel", type=int, help="expert owners per pipeline stage")
+    group.add_argument("--pipeline-parallel", type=int, help="contiguous stages")
+    group.add_argument("--rank-order", type=token_list, help="world rank permutation in stage/owner/lane order")
+    group.add_argument("--stage-lengths", type=token_list, help="layer count in each pipeline stage")
+    group.add_argument("--microbatches", type=int, help="maximum wavefront parts")
+    group.add_argument("--ccl-library", type=Path, help="explicit trusted B2 host collective shared library")
+    group.add_argument("--ccl-rank-bytes", type=size, help="collective budget per rank")
+    group.add_argument("--ccl-total-bytes", type=size, help="collective budget per group")
+    group.add_argument("--ccl-plan-cache", type=int, help="maximum retained collective plans")
+    group.add_argument("--rank-resident-bytes", type=size, help="check logical FP32 rank placement capacity")
+    group.add_argument("--verify-ccl", action="store_true", help="check compiled plans and replicated results")
 
 
 def add_input(parser, *, messages=False):
@@ -187,6 +201,22 @@ def text_options(args):
                        args.bos, getattr(args, "system", None))
 
 
+def _parallel(args):
+    mesh_options = _given(args, {"tensor_parallel": "tensor", "expert_parallel": "expert",
+                                 "pipeline_parallel": "pipeline"})
+    config = _given(args, {"stage_lengths": "stage_lengths", "microbatches": "microbatches",
+                           "ccl_library": "library", "rank_resident_bytes": "rank_resident_bytes"})
+    limits = _given(args, {"ccl_rank_bytes": "rank_bytes", "ccl_total_bytes": "total_bytes",
+                           "ccl_plan_cache": "plans"})
+    if not mesh_options:
+        check(not config and not limits and args.rank_order is None and not args.verify_ccl,
+              "set a parallel rank count to enable the collective execution options")
+        return None
+    mesh = Mesh(**mesh_options, ordering=args.rank_order)
+    transport = Transport(**limits, verify_plans=args.verify_ccl, check_replicas=args.verify_ccl)
+    return ParallelOptions(mesh=mesh, transport=transport, **config)
+
+
 def deployment(args, target):
     limits = Limits(max_sequences=args.max_sequences, max_batch=args.max_batch, token_budget=args.token_budget,
                     prefill_chunk=args.prefill_chunk, logit_bytes=args.logit_bytes, speculation=args.speculate)
@@ -203,7 +233,7 @@ def deployment(args, target):
     else:
         check(not extra, "draft options require --draft")
     name = args.name if args.name is not None else "aigpu"
-    return Deployment(target, name=name, cache=cache, scheduler=limits, dispatch=dispatch,
+    return Deployment(target, name=name, cache=cache, scheduler=limits, dispatch=dispatch, parallel=_parallel(args),
                       api=ApiLimits(timeout=args.timeout), text=text_options(args), draft=draft, audit=args.audit)
 
 

@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from .batch import Batch, Work
-from .cache import Cache
+from .cache import Cache, check_capacity
 from .distribution import Alternative, Distribution
 from .errors import ResourceLimit, check, integer, number, state, tokens
 
@@ -217,6 +217,7 @@ def rank(model, prompt, continuations, *, length_penalty=0., chunk=128,
     pages = geo.pages_for(len(prefix) + tail)
     if tail and len(prefix) % geo.page_size:
         pages += 1
+    check_capacity(model, pages)
     ranked = []
     processed = len(prefix)
     with Cache(geo, pages, vocab=model.vocab, context=model.context, byte_limit=byte_limit) as cache:

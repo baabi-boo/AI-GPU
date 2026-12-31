@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import islice
 
 from .batch import Batch, Work
-from .cache import Cache
+from .cache import Cache, check_capacity
 from .errors import Closed, Conflict, InvalidModel, check, integer, readonly, state, tokens
 from .geometry import MAX_PAGES
 from .speculative import ModelDraft
@@ -62,6 +62,7 @@ class DraftCursor:
         self.context = model.context if context is None else integer(context, "draft context", 1, model.context)
         self.chunk = min(integer(chunk, "draft chunk", 1), model.options.max_batch_tokens)
         pages = self.pages_for(model.geometry, self.context, prefix_pages)
+        check_capacity(model, pages)
         self.cache = Cache(model.geometry, pages, vocab=model.vocab, context=self.context,
                            prefix_pages=prefix_pages, max_sequences=1, byte_limit=byte_limit)
         self.cache.create(self._name)

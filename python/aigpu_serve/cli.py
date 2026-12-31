@@ -149,6 +149,8 @@ def _raw_generate(args, app):
                     part["scores"] = [score.as_record() for score in event.choices]
                 if event.usage is not None:
                     part["usage"] = asdict(event.usage)
+                    if app.parallel is not None:
+                        part["parallel"] = engine.model.counters()
                 emit(part)
         else:
             result, = engine.generate([job])
@@ -156,6 +158,8 @@ def _raw_generate(args, app):
             data = {"tokens": result.tokens, "finish_reason": result.finish, "usage": asdict(result.usage)}
             if args.logprobs is not None:
                 data["scores"] = [score.as_record() for score in result.choices]
+            if app.parallel is not None:
+                data["parallel"] = engine.model.counters()
             emit(data)
 
 
@@ -285,7 +289,8 @@ def _serve(args, target):
         server = LocalServer(service, http).start()
         try:
             emit({"status": "ready", "base_url": server.base_url, "model": app.name,
-                  "backend": target.backend, "authentication": api_key is not None})
+                  "backend": target.backend, "authentication": api_key is not None,
+                  "logical_ranks": app.parallel.mesh.size if app.parallel else 1})
             while not stopped():
                 state(not server.wait(.2), "HTTP listener stopped unexpectedly")
                 state(service.dispatcher.accepting, "engine worker stopped unexpectedly")

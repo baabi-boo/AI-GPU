@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import time
 
 from .batch import Batch, Work
-from .cache import Cache
+from .cache import Cache, check_capacity
 from .errors import (Closed, Conflict, InvalidModel, InvalidRequest, NotFound, NumericalError,
                      ResourceLimit, ServingError, boolean, check, identifier,
                      integer, number, state)
@@ -59,6 +59,7 @@ class Engine:
         self.context = integer(model.context, "model context", 1, 1 << 30)
         check(isinstance(model.geometry, Geometry), "invalid model geometry", InvalidModel)
         check(callable(model.forward), "model must provide forward", InvalidModel)
+        check_capacity(model, pages)
         self.limits = Limits() if limits is None else limits
         self.scheduler = Scheduler(self.limits, pages, self.vocab)
         self.cache = Cache(model.geometry, pages, vocab=self.vocab, context=self.context,

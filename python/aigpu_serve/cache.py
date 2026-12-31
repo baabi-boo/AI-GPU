@@ -13,9 +13,15 @@ import numpy as np
 from .blocks import View, segments
 from .errors import (Closed, Conflict, NotFound, ResourceLimit, array, boolean,
                      check, identifier, integer, state, tokens)
-from .geometry import MAX_CONTEXT, Geometry
+from .geometry import MAX_CONTEXT, MAX_PAGES, Geometry
 from .pool import Contents, Page, PagePool, PoolStats
 from .prefix import PrefixIndex, PrefixStats
+
+
+def check_capacity(model, pages):
+    """Check a model's optional physical placement limit before allocating KV."""
+    limit = integer(getattr(model, "cache_page_limit", MAX_PAGES), "cache page limit", 1, MAX_PAGES)
+    integer(pages, "physical pages", 1, limit)
 
 
 @dataclass(slots=True, eq=False)
@@ -130,6 +136,11 @@ class Append:
 
     def _ensure(self):
         state(self.open, "append transaction is no longer active")
+
+    @property
+    def physical_pages(self):
+        self._ensure()
+        return self._pool.total
 
     def _get(self, name):
         self._ensure()

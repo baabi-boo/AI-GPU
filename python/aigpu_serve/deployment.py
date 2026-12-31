@@ -17,6 +17,7 @@ from .latent import LatentStorage
 from .model import Decoder, ModelOptions
 from .native_attention import NativeAttention
 from .native_latent import NativeLatentAttention
+from .parallel import ParallelDecoder, ParallelOptions
 from .parameters import SafeWeights, Storage
 from .protocol import ApiLimits, Endpoint
 from .scheduler import Limits
@@ -95,15 +96,20 @@ class LocalCheckpoint:
         return config.geometry(page_size=opts.page_size, dtype=opts.cache_dtype, latent_cache=opts.latent_cache)
 
     @contextmanager
-    def open(self):
+    def open(self, *, factory=Decoder):
         """The calling thread owns any attached native library and weight handles."""
         with ExitStack() as stack:
+            check(callable(factory), "expected a decoder factory")
             backend = None
             if self.device is not None:
                 backend = stack.enter_context(self.device.open(self.options.latent_cache))
-            model = stack.enter_context(Decoder.open(
-                self.path, options=self.options, storage=self.storage,
-                micro_context=self.micro_context, attention=backend))
+            source = self.weights()
+            try:
+                model = stack.enter_context(factory(source, options=self.options, attention=backend))
+                state(model.weights is source, "decoder factory did not consume the weight source")
+            except BaseException:
+                source.close()
+                raise
             yield model
 
     def inspect(self, *, scan=False, inventory=False):
@@ -239,6 +245,7 @@ class Deployment:
     text: TextOptions = field(default_factory=TextOptions)
     draft: DraftOptions | None = None
     audit: bool = False
+    parallel: ParallelOptions | None = None
 
     def __post_init__(self):
         for name, required in (("checkpoint", LocalCheckpoint), ("cache", CacheOptions),
@@ -246,6 +253,7 @@ class Deployment:
                                ("text", TextOptions)):
             check(isinstance(getattr(self, name), required), f"invalid {name} configuration")
         boolean(self.audit, "audit")
+        check(self.parallel is None or isinstance(self.parallel, ParallelOptions), "invalid parallel plan")
         if self.draft is not None:
             check(isinstance(self.draft, DraftOptions) and self.scheduler.speculation > 0,
                   "a draft checkpoint requires a positive proposal limit")
@@ -279,17 +287,31 @@ class Deployment:
             if self.draft:
                 with self.draft.checkpoint.weights() as draft:
                     plan = self.draft.plan(store.config, endpoint.context, draft.config, self.scheduler)
+            placement = None
+            if self.parallel is not None:
+                assignment = self.parallel.place(store.config, capacity.geometry, capacity.pages,
+                                                 inventory=store.inventory,
+                                                 latent_cache=self.checkpoint.options.latent_cache)
+                placement = {"layout": assignment.as_record(), "microbatches": self.parallel.microbatches,
+                             "transport": asdict(self.parallel.transport)}
             return {"model": endpoint.describe(), "tokenizer": endpoint.codec.describe(),
                     "chat_template": endpoint.chat.name if endpoint.chat else None,
                     "cache": asdict(capacity), "prefix_pages": self.cache.prefix_pages,
                     "scheduler": asdict(self.scheduler), "dispatch": asdict(self.dispatch),
                     "limits": asdict(endpoint.limits), "backend": self.checkpoint.backend,
-                    "draft": plan}
+                    "draft": plan, "parallel": placement}
+
+    def _make_decoder(self, source, *, options, attention):
+        if self.parallel is None:
+            return Decoder(source, options=options, attention=attention)
+        cap = self.capacity(source.config)
+        return ParallelDecoder(source, options=options, parallel=self.parallel,
+                               pages=cap.pages, attention=attention)
 
     @contextmanager
     def engine(self):
         with ExitStack() as stack:
-            model = stack.enter_context(self.checkpoint.open())
+            model = stack.enter_context(self.checkpoint.open(factory=self._make_decoder))
             cap = self.capacity(model.config)
             draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
             engine = stack.enter_context(model.engine(

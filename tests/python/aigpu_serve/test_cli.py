@@ -69,6 +69,18 @@ class CliTests(unittest.TestCase):
         two, = self.invoke("tokenize", "--byte-offset", 3, "--ids", ",".join(map(str, one["tokens"])))
         self.assertEqual(two["text"], "一")
 
+    def test_parallel_plan_without_shared_library(self):
+        plan, = self.invoke("plan", "--byte-offset", 3, "--tensor-parallel", 3,
+                            "--pipeline-parallel", 2, "--rank-order", "5,0,1,4,2,3",
+                            "--stage-lengths", "1,1", "--microbatches", 2)
+        self.assertEqual(plan["parallel"]["layout"]["mesh"]["ranks"], 6)
+        self.assertEqual(plan["parallel"]["layout"]["mesh"]["groups"]["pipeline"][0], [5, 4])
+        self.assertEqual(plan["parallel"]["microbatches"], 2)
+        self.invoke("plan", "--byte-offset", 3, "--expert-parallel", 2, code=2)
+        self.invoke("plan", "--byte-offset", 3, "--tensor-parallel", 3, "--rank-resident-bytes", 12, code=2)
+        self.invoke("plan", "--byte-offset", 3, "--verify-ccl", code=2)
+        self.invoke("plan", "--byte-offset", 3, "--stage-lengths", "2", code=2)
+
     def test_raw_generate(self):
         options = ["--ids", "1,5,8", "--max-tokens", 10, "--logprobs", 2, "--audit"]
         raw, = self.invoke("generate", *options)
