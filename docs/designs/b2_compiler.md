@@ -2598,3 +2598,182 @@ cd "$APP_BUILD"
 python3 "$SRC/tests/compiler/test_conv_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_conv_schedule_simx.py" --runtime "$SIM_BUILD"
 ```
+
+
+## Differentiate and compile a training graph
+
+Use `aigpu_cc.autodiff` with NumPy to transform a checked static graph.
+The result is a new TensorIR function. Its ports and operations follow
+the same rules as the forward program. The reference methods below
+run on the host. The subsequent RV64 commands compile and execute one
+of these functions on SimX.
+
+Run this example in a fresh working directory with the environment
+from the beginning of this document.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+
+from aigpu_cc import Builder, Tensor, autodiff as ad, dumps
+
+b = Builder("fit")
+x = b.input("x", (2, 2))
+w = b.input("w", (2, 1))
+y = b.input("y", (2, 1))
+prediction = b.op("matmul", x, w, name="prediction")
+gap = b.op("sub", prediction, y, name="residual")
+loss = b.op("mean", b.op("square", gap), name="loss")
+source = b.finish(loss, prediction)
+data = {
+    x: Tensor.from_array([[1., 2.], [3., -1.]], b.type(x)),
+    w: Tensor.from_array([[.5], [.25]], b.type(w)),
+    y: Tensor.from_array([[.5], [.25]], b.type(y)),
+}
+pb = ad.grad(source, w, loss)
+result = pb.run(data)
+assert result.gradients[w].array().tolist() == [[3.5], [0.]]
+split = ad.Checkpoint(pb, max_saved_bytes=8)
+assert split.run(data).run() == result
+h = ad.hessian(pb, data)
+assert h.values.array().tolist() == [[10., -1.], [-1., 5.]]
+local = ad.vjp(source, w, prediction)
+normal = ad.NormalMap(local, shift=.25)
+rhs = result.gradients
+step = ad.solve(normal, data, rhs)
+assert step.converged
+assert ad.pairing(local, data, rhs, ad.directions(local.seed_types)).passed
+Path("fit.json").write_bytes(dumps(source))
+Path("feed").mkdir()
+for key, tensor in data.items():
+    Path("feed", key + ".bin").write_bytes(tensor.data)
+PY
+python3 -m aigpu_cc.autodiff check fit.json --mode grad --wrt w --root loss --inputs feed
+python3 -m aigpu_cc.autodiff matrix fit.json --mode vjp --wrt w --root prediction --inputs feed
+python3 -m aigpu_cc.autodiff emit fit.json --mode grad --wrt w --root loss -o derivative.json
+python3 -m aigpu_cc.autodiff verify fit.json --mode grad --wrt w --root loss --candidate derivative.json
+python3 -m aigpu_cc.autodiff stage fit.json --mode grad --wrt w --root loss --inputs feed -o prepared
+```
+
+Use a configured tile build and runtime for the optional device check.
+
+```sh
+python3 -m aigpu_cc.rv64 compile derivative.json --timeout 300 \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o module
+python3 -m aigpu_cc.rv64 run module --checkpoint prepared --timeout 300 \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" -o run
+python3 -m aigpu_cc.rv64 verify module --checkpoint prepared --run run
+```
+
+### Semantics of derivatives
+
+| Transform | Runtime vector inputs | Additional outputs |
+|---|---|---|
+| `grad` | None, one scalar root | Gradient per target |
+| `Request(seed="ones", wrt=...)` | None, all root elements have unit cotangent | Gradient of the sum |
+| `vjp` | One cotangent per selected root | Transposed Jacobian times cotangents |
+| `jvp` | One direction per differentiation target | Jacobian times directions |
+| `hvp` | One direction per input variable | Scalar gradient and its transposed Jacobian times directions |
+| `NormalMap` | Direction and optional intermediate diagonal | Matrix-free normal product |
+
+A pullback accepts selected roots even if the original graph did not
+return them. Forward retention returns the original output list, including
+discrete outputs. A target can be a real input, constant or intermediate.
+`stop` blocks propagation through a definition. The value itself may
+receive a cotangent. Discrete data and selector choices carry no gradient.
+By default a disconnected target is an error. `allow_unused=True` emits
+an explicit zero for that target.
+
+`feed` binds directions or cotangents using their original names.
+`split` checks and unpacks a complete output mapping from the device or
+the interpreter. The public gradients are FP32 and use each target's
+logical shape and physical layout. `Pullback.describe()` records the
+source, policy, activity, generated ports and graph digest. `restore`
+recompiles the transform from the source under the caller's approved
+policy and checks every manifest field. The CLI accepts one `--wrt`
+per target, one `--root` per chosen output and one `--stop` per cut.
+`stage` prepares a joint call using original arguments and, when
+required, an FP32 vector directory or a reproducible sign vector.
+`emit` writes a fresh graph. `verify` rebuilds it and optionally
+checks its canonical graph hash via `--sha256`.
+
+The transformation counts operand occurrences, including aliases. It
+combines contributions in reverse definition order with pairwise sums
+by default. `Policy(accumulation="linear")` requests a left fold.
+Each transformation bounds generated work, values, edges, attention
+scores and pool taps. These bounds are independent of the compiler's
+target limits. A large derivative can exceed the RV64 launch limit or
+the available memory. No derivative selects a substitute target.
+
+The scalar rules cover real elementwise operations, storage conversion,
+broadcast, reductions and cumulative sums. Real casts have an identity
+tangent. Rounding, absolute value at zero and ReLU at zero have zero
+derivative. Clamp includes both endpoints. Minima, maxima and max pooling
+split equally among tied real entries. Gather and indexed loads accumulate
+repeated coordinates using scatter-add. Padding contributes no derivative.
+DXA block gradients reconstruct physical addresses from the descriptor,
+including overlaps and clipped tails. Scale gradients for dequantization
+use the centered integer codes. Packed data and integer weights remain
+discrete. Derivatives assume valid inputs to the primal. Dropping forward
+results can also remove their data-dependent checks.
+
+Matrix, convolution and transposed convolution derivatives use FP32
+accumulation. `Policy(low_precision_products=True)` explicitly rounds
+contraction inputs for low-precision matrix schedules. It can change the
+numerical derivative. The 2:4 pullback keeps the supplied mask fixed.
+Expert routing keeps the selected IDs fixed, sums gradients in physical
+parameter order after remapping, and differentiates either selected or
+full softmax mass, or external weights. Expanded expert products can
+require more memory and a different reduction order than the fused
+operator. The attention derivative expands the score matrix under a
+batched limit and reduces grouped KV contributions. It preserves
+structural masks, additive bias, and the specified empty-row convention.
+Softmax centers incoming gradients at a mode to retain small tails.
+Rotary embeddings support partial widths and either pairing order.
+Layer, RMS and floating fused normalization use the real-valued formula
+in FP32, including the residual storage conversion where applicable.
+These rules do not model the derivatives of finite rounding errors.
+
+### Split a step or inspect its sensitivity
+
+`Checkpoint` constructs separate forward and backward programs.
+A `Tape` accepts typed forward results and holds the public outputs,
+the needed immutable original arguments and the selected activations.
+To use a device, launch `split.forward`, bind its readback using
+`tape = split.prepare(inputs, outputs)`, launch `split.backward` with
+`tape.feed(cotangents)` and decode it with `tape.split(outputs)`.
+`saved=` specifies an explicit set of shared definitions. The automatic
+planner explores a bounded number of cuts and ranks recovered work per
+additional byte. `max_saved_bytes` covers extra checkpoints only. The
+report counts live-through input bytes and public outputs separately.
+Recomputed work counts the shared logical operations before either
+phase is independently optimized. The CLI emits the two functions using
+`--phase forward` and `--phase backward` with the same `--saved-bytes`
+or repeated `--save` selections.
+
+`finite_difference` perturbs graph inputs and uses the actual
+storage-rounded displacement on both sides. It freezes detached
+intermediates and rejects an entirely vanished perturbation. Check
+sensitivity to step size, especially near gates or internal format
+conversions. `pairing` instead checks the two scalar contractions of a
+pushforward and pullback. Small dense Jacobians can be assembled by rows
+or columns. Curvature assembly retains both halves, so a loss of symmetry
+remains observable. A `Budget` bounds logical elements, evaluations and
+charged interpreter work per diagnostic.
+
+`NormalMap` composes two derivative actions into one graph for either
+`Jᵀ W J` or `J W Jᵀ`, with optional diagonal damping. `spectrum` runs
+a bounded host power iteration and reports an eigenpair residual. A
+stationary point alone does not establish the global maximum gain.
+`solve` uses a damped conjugate gradient iteration, requiring nonnegative
+weights and positive damping. It measures the residual again at every
+rounded iterate. Check `converged` before using the result. Both iterative
+diagnostics explicitly evaluate the TensorIR normal product on the host.
+
+Run the operator, transform, CLI and optional native checks with
+
+```sh
+cd "$APP_BUILD"
+python3 -m unittest discover -s "$SRC/tests/compiler" -p 'test_autodiff*.py'
+python3 "$SRC/tests/compiler/test_autodiff_simx.py" --runtime "$SIM_BUILD"
+```
