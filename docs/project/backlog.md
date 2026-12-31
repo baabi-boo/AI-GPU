@@ -10,8 +10,8 @@ remain unassigned until an actual owner is identified.
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
-  Compare tensor, expert and pipeline parallel decoding using the B2
-  collective library against the single decoder. Investigate indirect
+  Compare native routed experts against host decoding, including
+  compressed attention and shared expert branches. Investigate indirect
   Ramulator allocations and repeat the P248 public demo on a suitable
   build host.
 

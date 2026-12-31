@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**224,205** production lines and **369,807** separate verification lines
-at `f829b1bf1`. This is **44.84%** of the 500,000-line minimum.
+**234,948** production lines and **373,583** separate verification lines
+at `8caebfa9c`. This is **46.99%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `f829b1bf1` |
+| Sector | Lines at `8caebfa9c` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 16,908 |
-| Kernels | 24,407 |
-| Driver and runtime | 21,343 |
-| Frameworks and tools | 16,946 |
+| Compiler | 20,893 |
+| Kernels | 27,462 |
+| Driver and runtime | 23,426 |
+| Frameworks and tools | 18,566 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -60,6 +60,10 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `7874aa834` | [C and NumPy collectives](../designs/b2_runtime.md). Verified 32 exports, 71,264 C checks, 21 Python tests and two optional dtype tests. | Host logical ranks |
 | `efd94412a` | [Compressed KV](../designs/b2_latent.md). Four additional CPU reference comparisons and 20 native attention calls passed. | Host decoder with RV64 SimX attention |
 | `f829b1bf1` | [Local decoder commands](../designs/b2_serving_cli.md). 165 serving tests passed, including a subprocess HTTP request and shutdown. Compressed native generation matched all five host token IDs and accepted two draft tokens. | Host and RV64 SimX attention |
+| `d232feea1` | [Routed experts](../designs/b2_kernels.md). Ranking, capacity, dispatch, pullback and storage tests passed 213,725 checks. The RV64 image passed 780 checks. | Host with UBSan and RV64 SimX |
+| `037844050` | [Local process collectives](../designs/b2_runtime.md). Stream exchange, failures, workers, split groups and distributed graph execution passed 2,644,594 checks per build. | Linux host, release, ASan with UBSan and separate TSan |
+| `4ef16ba6b` | [Parallel decoder](../designs/b2_parallel.md). 173 default tests, 20 integration tests and 13 Transformers comparisons passed. | Host collective library and optional RV64 SimX attention |
+| `8caebfa9c` | [Triton-style programs and DXA](../designs/b2_compiler.md). 170 compiler, 15 checkpoint, 12 SDK and 29 frontend tests passed. Seven JIT examples verified output, plus an overflow rejection. | Python and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -112,11 +116,20 @@ python3 -m unittest discover -s "$SRC/tests/python/aigpu_serve" -p 'test_*.py'
 python3 "$SRC/tests/compiler/test_tile_simx.py" --runtime "$BUILD"
 python3 "$SRC/tests/compiler/test_tune_simx.py" --runtime "$BUILD"
 python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$BUILD"
+python3 "$SRC/tests/compiler/test_block_load_simx.py" --runtime "$BUILD"
+python3 -m unittest discover -s "$SRC/tests/python/triton" -p 'test_*.py'
+python3 "$SRC/tests/python/triton/test_jit_simx.py" --runtime "$BUILD"
 make -j1 -C tests/ccl check
 make -j1 -C tests/ccl/capi check
+make -j1 -C tests/ccl/transport check
+export PYTHONPATH="$SRC/sw/ccl/python:$PYTHONPATH"
+export AIGPU_CCL_LIBRARY="$BUILD/sw/ccl/capi/obj/release/libaigpu_ccl.so"
+python3 -W error "$SRC/tests/python/aigpu_serve/ccl_reference.py"
+make -j1 -C tests/libs/aigpu_moe moe-host all
 make -j1 -C tests/libs/aigpu_paged paged-host all native
 make -j1 -C tests/libs/aigpu_latent latent-host all native
 export VORTEX_DRIVER=simx LD_LIBRARY_PATH="$BUILD/sw/runtime" VORTEX_CP_POLL_TIMEOUT_S=60
+(cd tests/libs/aigpu_moe && ./moe_device)
 for target in paged latent; do
   dir="$BUILD/tests/libs/aigpu_$target"
   (cd "$dir" && "./${target}_device")
@@ -211,6 +224,24 @@ fix to isolate simulator progress messages, the five output IDs were
 covers attention. The remaining decoder and service execute on the host.
 These fixtures establish no throughput or full-model accuracy claim.
 
+### Parallel decoder and kernel execution
+
+The 13 parallel comparisons used CPU Torch 2.9.1 and Transformers
+4.57.6. The nine expanded and four compressed tests completed 14,988
+host collective calls and reported 13,805,952 payload bytes. Maximum
+absolute logit errors were below `1.79e-7` and `8.95e-8` respectively.
+An eight-rank decoder with two lanes, two expert owners and two stages
+also reproduced the five IDs and both draft acceptances above, with
+53 host collectives and 137 transfers. These logical ranks share one
+process. Separate tests used trusted local processes over Unix sockets.
+
+The compiler's larger scalar test compared 132 outputs, with 120 exact
+matches. Both JIT matrix schedules used four DXA issue sites and two
+WMMA sites and matched their references exactly. A 45-stage grouped
+DXA kernel needed 934 configuration writes. The remaining 90 entries
+of the 1,024-entry command ring cover submission and flushing. Serial
+execution also passed at 48 stages with 1,008 configuration writes.
+
 ## DXA copy parity
 
 A delayed input wakes local memory when the port reservation is made.
@@ -267,7 +298,10 @@ exclusive session ownership and geometry validation. Subsequent reviews
 found partial UTF-8 stream handling, missing early HTTP metrics, a
 shutdown race and a public gradient traversal that needed to validate
 its index. CLI checks reject incompatible options. Each correction has
-a directed regression. This internal review does not supply
+a directed regression. Later checks covered the command ring bound,
+small router losses, masked-token bounds, interrupted waits, parallel
+KV sizing and input views that could exceed transport limits when
+copied. This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
 The [P248 public build](dxa-cold-pair-replay.md) passed the cold build,
@@ -285,7 +319,7 @@ result matched the expected dense product. Each injected failure withheld
 output. Under load, individual invocations in full-run attempts exceeded
 the 45-second limit, so this does not establish an uninterrupted pass.
 
-Next, compare parallel decoder execution using the B2 collective library
-against serial execution. Keep host operations identified in mixed
+Next, compare gated expert kernels against the host sparse decoder
+with both cache formats. Keep host operations identified in mixed
 execution, investigate the remaining Ramulator allocations and repeat
 the P248 demo on a suitable build host.
