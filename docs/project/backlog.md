@@ -14,7 +14,10 @@ remain unassigned until an actual owner is identified.
   Integrate gated recurrent layers with dense attention and decoding.
   Benchmark sparse optimizer recovery after further changes in owner count.
   Check that waveform and precomputed inputs produce the same encoder updates.
-  Extend multi-adapter replay to workloads with cached attention.
+  Combine adapter routing with incremental attention. Check that a
+  request switching adapters cannot reuse another adapter's cache.
+  Measure beam search accuracy on held-out speech and evaluate retrieval
+  rankings after sharded training with changes in process count.
   Compare compiled vision models against the individual native operators.
   Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248

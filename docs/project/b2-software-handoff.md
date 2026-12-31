@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**384,967** production lines and **443,697** separate verification lines
-at `133879cda`. This is **76.99%** of the 500,000-line minimum.
+**392,043** production lines and **446,932** separate verification lines
+at `9f4623037`. This is **78.41%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `133879cda` |
+| Sector | Lines at `9f4623037` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 60,176 |
-| Kernels | 72,977 |
-| Driver and runtime | 60,621 |
-| Frameworks and tools | 46,592 |
+| Compiler | 61,630 |
+| Kernels | 76,150 |
+| Driver and runtime | 61,610 |
+| Frameworks and tools | 48,052 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -177,6 +177,17 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `8fd513e37` | [Speech models](../designs/b2_torch_recognizer.md). 70 tests and two examples passed. Three forward and three backward calls compared a GRU, projection and CTC loss to PyTorch within 4.77e-7 including all seven gradients. | Host and RV64 SimX |
 | `c6dc5e429` | [Distributed retrieval](../designs/b2_distributed.md#exhaustive-distributed-retrieval). 26 tests and an example passed, including candidate exclusions, hard negatives and a sparse parameter update. | Host CCL |
 | `133879cda` | [Multi-adapter deployments](../designs/b2_compiler.md#route-live-batches-across-adapter-slots). 624 compiler, 18 SDK and 96 frontend tests passed. Dense and grouped convolution each exercised two revisions and four clients, with exact results after packing and replay. | Host and RV64 SimX |
+| `0443c4601` | [Streaming energy controls](../designs/b2_torch_pcen.md). 59 tests and two examples passed. The fixed comparison reproduced both outputs, history and eight gradients exactly. | Host and RV64 SimX |
+| `cfd419217` | [Bidirectional retrieval](../designs/b2_kernels.md#bidirectional-contrastive-retrieval). C17, 250,799 C++ checks and Python comparisons passed, including both directions and eight gradients. | Host and RV64 SimX |
+| `e5185d344` | [Metric learning](../designs/b2_kernels.md#triplet-selection-and-metric-learning). C17, 48,149 C++ checks and Python tests passed for explicit and mined triples. | Host and RV64 SimX |
+| `966bbc109` | [Contrastive training](../designs/b2_torch_contrast.md). 40 tests and two examples passed. The rankings matched and maximum error across loss and eight gradients was at most 4.66e-10. | Host and RV64 SimX |
+| `87a22a377` | [Triplet training](../designs/b2_torch_triplet.md). 36 tests and two examples passed. The selected triples, loss and four derivatives matched the fixed reference exactly. | Host and RV64 SimX |
+| `ed1cc3b1e` | [Distributed evaluation](../designs/b2_distributed.md#distributed-ranking-evaluation). 28 tests passed with and without `ml_dtypes`. Three processes evaluated twelve queries. The broader run passed 326 tests and 14 documentation examples. | Host CCL |
+| `951fa459b` | [Incremental attention](../designs/b2_compiler.md#incremental-grouped-query-attention). 644 compiler, 18 SDK and 96 frontend tests passed. Two configurations each ran four dependent turns, including forks and four evictions. The FP32 context agreed within 1.50e-8 and BF16 matched exactly. | Host and RV64 SimX with host-supplied projections, positions and cache |
+| `27935b7ca` | [Dynamic time warping](../designs/b2_kernels.md#differentiable-dynamic-time-warping). C17, 198,316 C++ checks and Python comparisons passed, including six derivatives. | Host and RV64 SimX |
+| `50e7e08fc` | [Sequence alignment](../designs/b2_torch_alignment.md). 35 tests and two examples passed. The loss, visits and six gradients matched exhaustive path enumeration within 2.33e-10. | Host and RV64 SimX |
+| `82e4cb093` | [Transducer search](../designs/b2_torch_transducer_search.md). 48 tests and one example passed, including ragged GRU and LSTM streams and competing prefixes under a large blank bias. | PyTorch host |
+| `9f4623037` | [P06 descriptor ownership](../../ci/project/test_p06_pack_descriptor_ownership.py). Nine tests passed separately under `/tmp` and `/dev/shm`. | Linux host |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -274,7 +285,8 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
   for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal weights delta conv \
-      patch pool unpool resize grid channel_norm deform roi cross recurrent ctc decode rnnt stft mel resample pcen; do
+      patch pool unpool resize grid channel_norm deform roi cross recurrent ctc decode rnnt stft mel resample pcen \
+      contrast triplet soft_dtw; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -567,6 +579,9 @@ specific to these builds.
 | Resampling | `1f6c94181cdc47fc817bfd3a6de9156a3989df6420691cfd821340b55d46aa12` | `7fb3cbdc176d6dac5c27373f4d3a153c5a7cac730886446e146c1aaaa2cf357e` |
 | Recognizer | `30598ee1ab4aea2826300ded0a4e92a4742b08c4b03920bf10b2e858a1f646e5` | `1d9d3ca44bff2b9059746ad997445ffac26c97dd9a53b9b0ac26754d71987bbc` |
 | Corrected energy kernel | `8b4c59d64e0573f2a15fec459a13eb4d848f88aaedf5bb268a17826f176ee293` | `431124eef9eb91feca3040f8f72938a3a8676794a6ef7a3d6d6125c1034244c8` |
+| Contrastive loss | `423e4b934d1dfcf1cb28e328aded17d6579a72543747ed91086f1d6b5dafc418` | `c9f9ae129dce2fa0eba54a3bd12d9bfcdd8b44f95ede6823f54d8419fb7714ac` |
+| Triplet mining | `ee69cbcf6b92c1944b17ea6bf60ceca79b05380712c6bbf24639df8e0575e4c4` | `4922df0a3ade562925a86e0a938dff044c19074b24cf8570d10d10b5e257f086` |
+| Dynamic time warping | `0fe17a92a8c30ddbc0a31febd16400c05a4c36588851058f2e22a6dfd471c2d2` | `bd59718ab8ab73b2c32ac8f00109641ff97a8a592be7b5006691006e73737fb1` |
 
 The [training ABI setup](../designs/b2_torch_kernels.md) supplies
 the library, dispatch plugin and matching image. Run these checks
@@ -595,16 +610,27 @@ each suite.
 
 ```sh
 python -B -W error -m unittest -v test_spectral test_audio_features test_resample test_recognizer
-for example in spectral mel resample recognizer; do
+python -B -W error -m unittest -v test_pcen test_contrast test_triplet test_alignment test_transducer_search
+for example in spectral mel resample recognizer pcen contrast triplet alignment; do
   python -B -W error "$SRC/tests/python/aigpu_torch/${example}_roundtrip.py"
 done
-for suite in training managed embedding sparse retrieval; do
+for suite in training managed embedding sparse retrieval evaluation; do
   PYTHONPATH="$SRC/tests/ccl/managed:$SRC/sw/runtime_b2/python:$SRC/sw/ccl/python:$PYTHONPATH" \
     python3 -B -W error -m unittest discover -s "$SRC/tests/ccl/$suite"
 done
 python3 -B -W error "$SRC/tests/compiler/test_adapters_simx.py" --runtime "$BUILD"
 python3 -B -W error "$SRC/tests/compiler/test_routing_simx.py" --runtime "$BUILD"
+python3 -B -W error "$SRC/tests/compiler/test_kv_simx.py" --runtime "$BUILD"
 ```
+
+The final PyTorch host discovery run used PyTorch 2.9.1+cpu, the
+dispatch plugin and the dynamic time warping pair. It passed 803
+tests in 80.562 seconds. Set up the [native library](../designs/b2_torch_kernels.md)
+and [FX paths](../designs/b2_torch_compile.md#native-execution) before running
+`python -B -W error -m unittest discover -s "$SRC/tests/python/aigpu_torch"`.
+Simulator comparisons run separately. The latest operator library also
+passed 35 earlier C17 client executables and 36 Python host clients.
+Its 133 exported functions agreed with the declarations in 39 headers.
 
 ### Compiled residual training
 
@@ -726,6 +752,13 @@ the update, preserving a small gradient on full decay. The compiler
 reviewer checked the PyTorch changes, the kernel reviewer checked
 the distributed tools and the runtime reviewer checked the compiler
 and C++ kernels.
+For the final series the runtime reviewer checked the retrieval and
+alignment kernels, triplet bindings and transducer search. The kernel
+reviewer checked incremental attention, distributed evaluation and
+descriptor ownership. The compiler reviewer checked the remaining
+PyTorch bindings. Corrections included preserving a small cosine
+stabilizer, handling the zero hinge boundary, widening row stride
+arithmetic and keeping residual scores under a dominant blank bias.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -772,7 +805,20 @@ seconds with a memory-backed temporary directory and standard Python
 bytecode cache. Another 60 tests passed together in 111.624 seconds,
 covering subprocess collection, Git filtering, generated configuration,
 managed runtime and benchmark compiler records. Time limits were
-unchanged. The original strict run still records failures.
+unchanged.
+
+The original strict run at `9d6cf546b` finished with **six failures and
+57 errors** across 5,918 tests in 18,032.072 seconds. Separate groups
+of 44 P06 replay and exporter tests and 125 qualification tests passed.
+Four of the six failures reproduced when a directory walk left a lower
+file descriptor available. The revised test reserves intervening slots
+to verify reuse of the exact closed descriptor at either path depth.
+Production cleanup and admission rules are unchanged. Thirteen XRT
+cancellation and formal parser tests passed with memory-backed
+temporary storage and pinned Yosys. The B2 suite also passed all 223
+tests with `W15_TEST_YOSYS` set to the pinned Yosys 0.69 executable
+using `python3 -B -m unittest discover -s ci/project -p 'test_b2_*.py'`
+from the source root. A full strict rerun is still required.
 
 Next, compare waveform and precomputed inputs through a full update.
 Keep host and native paths identified, investigate the remaining

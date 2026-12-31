@@ -26,8 +26,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**384,967 verified production lines** and 443,697 separate verification
-lines at `133879cda` against the ADR-007 base. Try the
+**392,043 verified production lines** and 446,932 separate verification
+lines at `9f4623037` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
@@ -63,6 +63,13 @@ lines at `133879cda` against the ADR-007 base. Try the
 [trainable acoustic features](docs/designs/b2_torch_features.md),
 [sample-rate conversion](docs/designs/b2_torch_resample.md),
 [acoustic encoders and speech objectives](docs/designs/b2_torch_recognizer.md),
+[streaming energy normalization](docs/designs/b2_torch_pcen.md),
+[transducer beam search](docs/designs/b2_torch_transducer_search.md),
+[differentiable time alignment](docs/designs/b2_torch_alignment.md),
+[contrastive training](docs/designs/b2_torch_contrast.md),
+[triplet mining](docs/designs/b2_torch_triplet.md),
+[distributed ranking evaluation](docs/designs/b2_distributed.md#distributed-ranking-evaluation),
+[incremental grouped-query attention](docs/designs/b2_compiler.md#incremental-grouped-query-attention),
 [multi-adapter inference](docs/designs/b2_compiler.md#route-live-batches-across-adapter-slots),
 [sparse optimizer recovery](docs/designs/b2_distributed.md#sparse-training-on-table-owners),
 [distributed retrieval](docs/designs/b2_distributed.md#exhaustive-distributed-retrieval),

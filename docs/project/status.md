@@ -1,7 +1,7 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `133879cda`
-has 384,967 verified production lines and 443,697 separate verification
+The [B2 software checkpoint](b2-software-handoff.md) at `9f4623037`
+has 392,043 verified production lines and 446,932 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter
 steps matched the CPU reference using host SGD. Separate optimizer
@@ -45,6 +45,17 @@ The compiler routed four clients through two batches, then replayed
 each client result with its assigned adapter. A separate host test
 restarted sparse optimizer state on two processes after saving with
 three. These are local software measurements.
+Streaming attention now supports cache eviction and beam forks with
+explicit host transfers. The compiler reproduced all four dependent
+turns in each of two RV64 SimX configurations. Other simulator checks
+compared contrastive training, triplet selection and differentiable
+alignment with reference results. Transducer beam search ran on the
+host. The latest host runs passed 803 PyTorch tests, 758 compiler,
+SDK and frontend tests, 326 runtime and distributed tests and 223 B2
+project tests.
+The earlier strict governance run at `9d6cf546b` recorded six failures
+and 57 errors. The [handoff](b2-software-handoff.md#review-and-open-work)
+lists focused reruns. Full qualification remains open.
 The RV64 tests include an update to a tiny decoder and separate
 selective scan, grouped convolution and gated delta comparisons.
 The mock driver now exercises queue dispatch, thermal and ECC reporting,
