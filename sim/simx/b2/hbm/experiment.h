@@ -26,6 +26,8 @@ struct Sample {
   std::vector<Signals> channels;
 
   void capture(const Device& device);
+  void capture(const Physical& pins, const Controller& model,
+               const std::optional<Request>& offered, bool ready);
 };
 
 /// Emit a chronological CSV. Payloads use increasing address order.
@@ -36,6 +38,7 @@ public:
 
   /// Capture only status changes produced by the final executed edge.
   void finish(const Device& device);
+  void finish(const Controller& model);
 
 private:
   void process(const Sample& sample, bool terminal);

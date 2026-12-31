@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "experiment.h"
-#include "b2/records.h"
-#include "b2/secded.h"
+#include "commands.h"
 
 #include <iostream>
-#include <memory>
 #include <stdexcept>
 #include <string_view>
 
@@ -16,132 +14,47 @@ using namespace vortex::b2::hbm;
 class Workload {
 public:
   explicit Workload(std::istream& input)
-      : records_(input) {
-    size_t count = 0;
-    while (records_.next()) {
-      if (++count > 1048576) {
-        records_.fail("too many commands");
-      }
-      auto name = records_.field();
-      if (name == "layout") {
-        if (count != 1) {
-          records_.fail("layout must be the first command");
-        }
-        geometry();
-      } else if (name == "service") {
-        if (service_) {
-          records_.fail("repeated service configuration");
-        }
-        timing();
-        service_ = true;
-      } else if (name == "deadline") {
-        if (deadline_) {
-          records_.fail("repeated deadline");
-        }
-        traffic.deadline = records_.number<uint64_t>();
-        deadline_ = true;
-      } else {
-        add(name);
-      }
+      : commands(input) {
+    for (auto name = commands.next(); !name.empty(); name = commands.next()) {
+      add(name);
     }
     if (fence_ || traffic.submissions.empty()) {
-      records_.fail("missing transfer");
+      commands.fields.fail("missing transfer");
     }
-    traffic.validate(layout_);
+    traffic.deadline = commands.deadline();
+    traffic.validate(commands.layout());
   }
 
-  StackConfig config;
+  Commands commands;
   Traffic traffic;
 
 private:
-  void geometry() {
-    auto& g = config.geometry;
-    g.channels = records_.number<uint32_t>();
-    g.banks = records_.number<uint32_t>();
-    g.groups = records_.number<uint32_t>();
-    g.slots = records_.number<uint32_t>();
-    g.row_bits = records_.number<uint32_t>();
-    g.column_bits = records_.number<uint32_t>();
-    g.generation_bits = records_.number<uint32_t>();
-    g.tag_bits = records_.number<uint32_t>();
-    layout_ = Layout(g);
-    config.timing.validate(g.banks);
-  }
-
-  void timing() {
-    auto& timing = config.service;
-    timing.read = records_.number<uint32_t>();
-    timing.write = records_.number<uint32_t>();
-    timing.column_gap = records_.number<uint32_t>();
-    timing.pending = records_.number<uint32_t>();
-    timing.capacity = records_.number<uint32_t>();
-    config.depth = channel_capacity(records_.number<uint32_t>());
-    auto zero_fill = records_.number<uint32_t>();
-    if (zero_fill > 1) {
-      records_.fail("zero-fill flag must be 0 or 1");
-    }
-    timing.zero_fill = zero_fill != 0;
-    timing.validate();
-  }
-
-  uint64_t address() {
-    return layout_.from_bytes(records_.number<uint64_t>());
-  }
-
-  void inject() {
-    Fault fault{};
-    fault.address = address();
-    fault.skip = records_.number<uint64_t>();
-    auto mode = records_.field();
-    if (mode == "read") {
-      fault.kind = Injection::read_error;
-    } else if (mode == "write") {
-      fault.kind = Injection::write_error;
-    } else if (mode == "transient" || mode == "stored") {
-      fault.kind = mode == "stored" ? Injection::cell_upset : Injection::read_upset;
-      fault.flips = records_.bytes<Codeword>();
-    } else {
-      records_.fail("invalid fault kind");
-    }
-    config.faults.push_back(fault);
-  }
-
   void add(std::string_view name) {
     if (name == "pause") {
-      traffic.pauses.push_back({records_.number<uint64_t>(), records_.number<uint64_t>()});
+      traffic.pauses.push_back({commands.fields.number<uint64_t>(), commands.fields.number<uint64_t>()});
     } else if (name == "fence") {
       if (fence_ || traffic.submissions.empty()) {
-        records_.fail("empty fence group");
+        commands.fields.fail("empty fence group");
       }
       fence_ = true;
-    } else if (name == "image" || name == "code") {
-      auto beat = address();
-      auto data = name == "image" ? encode(records_.bytes<Beat>()) : records_.bytes<Codeword>();
-      config.image.push_back({beat, data});
-    } else if (name == "fault") {
-      inject();
     } else if (name == "read" || name == "write") {
       Submission transfer;
-      transfer.release = records_.number<uint64_t>();
-      transfer.request.tag = records_.number<uint32_t>();
-      transfer.request.address = address();
+      transfer.release = commands.fields.number<uint64_t>();
+      transfer.request.tag = commands.fields.number<uint32_t>();
+      transfer.request.address = commands.address();
       transfer.request.write = name == "write";
       if (transfer.request.write) {
-        transfer.request.data = records_.bytes<Beat>();
+        transfer.request.data = commands.fields.bytes<Beat>();
       }
       transfer.fence_before = fence_;
       traffic.submissions.push_back(transfer);
       fence_ = false;
     } else {
-      records_.fail("unknown command");
+      commands.fields.fail("unknown command");
     }
   }
 
-  Records records_;
-  Layout layout_;
   bool fence_ = false;
-  bool service_ = false;
-  bool deadline_ = false;
 };
 
 void responses(std::ostream& output, const Report& report) {
@@ -182,22 +95,10 @@ bool summarize(std::ostream& output, const Report& report, const Stack& stack) {
   return success;
 }
 
-struct Session {
-  Session() {
-    if (!vortex::SimPlatform::instance().initialize()) {
-      throw std::runtime_error("could not start simulation");
-    }
-  }
-
-  ~Session() {
-    vortex::SimPlatform::instance().finalize();
-  }
-};
-
 int execute(bool chronological) {
   Workload workload(std::cin);
   Session session;
-  Stack stack("hbm", workload.config);
+  Stack stack("hbm", workload.commands.config());
   vortex::SimPlatform::instance().reset();
   std::optional<Trace> trace;
   if (chronological) {

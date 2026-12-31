@@ -16,17 +16,29 @@ VTFLAGS := -isystem $(VINC) -isystem $(VINC)/vltstd
 HBM_CORE := obj/common/hbm.o obj/common/secded.o obj/hbm/scheduler.o obj/hbm/controller.o
 HBM_MODEL := $(HBM_CORE) obj/hbm/media.o obj/hbm/device.o obj/hbm/experiment.o obj/hbm/trace.o
 HBM_RTL := $(addprefix $(RTL)/hbm3e/VX_hbm3e_,controller.sv scheduler.sv secded.sv)
+GUARD_CORE := obj/common/access.o obj/common/spans.o obj/guard/guard.o obj/guard/array.o
+GUARD_MODEL := $(GUARD_CORE) obj/guard/device.o obj/guard/transfer.o obj/guard/scrub.o \
+               obj/guard/patrol.o obj/guard/walker.o $(HBM_MODEL)
+GUARD_RTL := $(RTL)/hbm3e/VX_hbm3e_beat_guard.sv
+STACK_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_top.sv $(GUARD_RTL) $(HBM_RTL)
+PORT_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_scrub_port.sv
+PATROL_RTL := $(RTL)/hbm3e/VX_hbm3e_guarded_scrub_patrol.sv $(PORT_RTL)
 HBM_SMALL := -GCHANNELS=1 -GBANKS=4 -GGROUPS=2 -GSLOTS=3 -GTOKEN_GENERATION_BITS=2 \
              -GT_REFI=91 -GAGE_LIMIT=5 -GT_RCD=2 -GT_RAS=5 -GT_RP=3 -GT_FAW=13 \
              -GT_RRD_S=1 -GT_RRD_L=3 -GT_CCD_S=1 -GT_CCD_L=2 -GT_RFC_PB=9
 
-.PHONY: all run rtl-hbm clean FORCE
-all: obj/hbm_replay obj/hbm_native obj/hbm_rtl obj/hbm_small_rtl
-run: all
+.PHONY: all run rtl-hbm run-hbm run-guard clean FORCE
+all: obj/hbm_replay obj/hbm_native obj/hbm_rtl obj/hbm_small_rtl obj/guard_replay obj/guard_native obj/guard_rtl
+run: run-hbm run-guard
+
+run-hbm: obj/hbm_replay obj/hbm_native rtl-hbm
 	python3 $(TEST)/hbm/replay.py ./obj/hbm_replay
 	./obj/hbm_native
-	./obj/hbm_rtl
-	./obj/hbm_small_rtl
+
+run-guard: obj/guard_replay obj/guard_native obj/guard_rtl
+	python3 $(TEST)/guard/replay.py ./obj/guard_replay
+	./obj/guard_native
+	./obj/guard_rtl
 
 rtl-hbm: obj/hbm_rtl obj/hbm_small_rtl
 	./obj/hbm_rtl
@@ -50,7 +62,11 @@ obj/tests/%.o: $(TEST)/%.cpp obj/flags
 	@mkdir -p $(@D)
 	$(CXX) $(FLAGS) -MMD -MP -c $< -o $@
 
-obj/hbm_replay: obj/hbm/replay.o obj/common/records.o $(HBM_MODEL)
+REPLAY := obj/common/records.o obj/hbm/commands.o
+obj/guard_replay: obj/guard/replay.o $(REPLAY) $(GUARD_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/hbm_replay: obj/hbm/replay.o $(REPLAY) $(HBM_MODEL)
 	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
 
 obj/hbm_native: obj/tests/hbm/native.o $(HBM_MODEL)
@@ -74,7 +90,44 @@ obj/short/check.o: HOST_MODE := -DSHORT_TIMING
 obj/default/check.o obj/short/check.o: obj/%/check.o: $(TEST)/hbm/rtl.cpp obj/%/VController__ALL.a
 	$(CXX) $(FLAGS) $(VTFLAGS) $(HOST_MODE) -I$(@D) -MMD -MP -c $< -o $@
 
+obj/beat/VGuard__ALL.a: NAME := VGuard
+obj/beat/VGuard__ALL.a: TOP := VX_hbm3e_beat_guard
+obj/beat/VGuard__ALL.a: PARAMS := -GCLIENTS=4 -GDEPTH=5
+obj/beat/VGuard__ALL.a: $(GUARD_RTL)
+obj/guarded/VGuarded__ALL.a: NAME := VGuarded
+obj/guarded/VGuarded__ALL.a: TOP := VX_hbm3e_guarded_top
+obj/guarded/VGuarded__ALL.a: $(STACK_RTL)
+obj/port/VScrub__ALL.a: NAME := VScrub
+obj/port/VScrub__ALL.a: TOP := VX_hbm3e_guarded_scrub_port
+obj/port/VScrub__ALL.a: $(PORT_RTL)
+obj/patrol/VPatrol__ALL.a: NAME := VPatrol
+obj/patrol/VPatrol__ALL.a: TOP := VX_hbm3e_guarded_scrub_patrol
+obj/patrol/VPatrol__ALL.a: $(PATROL_RTL)
+GUARD_ARCHIVES := obj/beat/VGuard__ALL.a obj/guarded/VGuarded__ALL.a \
+                  obj/port/VScrub__ALL.a obj/patrol/VPatrol__ALL.a
+
+$(GUARD_ARCHIVES): Makefile obj/flags
+	@mkdir -p $(@D)
+	$(VERILATOR) --cc --assert -DASSERTIONS --top-module $(TOP) --prefix $(NAME) \
+	  --Mdir $(@D) $(PARAMS) $(filter %.sv,$^)
+	$(MAKE) -C $(@D) -f $(NAME).mk OBJCACHE= $(NAME)__ALL.a
+
+obj/beat/verilated.o obj/beat/verilated_threads.o: obj/beat/VGuard__ALL.a
+	$(MAKE) -C $(@D) -f VGuard.mk OBJCACHE= $(@F)
+
+GUARD_CHECK := obj/tests/guard/rtl.o obj/tests/guard/maintenance.o
+GUARD_INCLUDES := $(foreach d,beat guarded port patrol,-isystem obj/$(d))
+$(GUARD_CHECK): obj/tests/guard/%.o: $(TEST)/guard/%.cpp $(GUARD_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(GUARD_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/guard_rtl: $(GUARD_CHECK) $(GUARD_MODEL) $(GUARD_ARCHIVES) obj/beat/verilated.o obj/beat/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/guard_native: obj/tests/guard/native.o $(GUARD_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
 clean:
 	rm -rf obj
 
--include $(wildcard obj/common/*.d obj/hbm/*.d obj/tests/*/*.d obj/*/check.d)
+-include $(wildcard obj/common/*.d obj/hbm/*.d obj/guard/*.d obj/tests/*/*.d obj/*/check.d)

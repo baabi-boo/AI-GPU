@@ -18,6 +18,14 @@ inline uint32_t channel_capacity(uint32_t capacity) {
   return capacity;
 }
 
+/// Host drivers and elaboration helpers cannot share a port already
+/// owned by an elaborated module.
+inline void require_unbound(const SimChannelBase& channel) {
+  if (channel.sink() || channel.source()) {
+    throw std::logic_error("B2 transport endpoint already bound");
+  }
+}
+
 /// An indexed collection of fixed-depth endpoints. Credits return
 /// after the pop cycle, independent of consumer elaboration order.
 template <typename Packet>

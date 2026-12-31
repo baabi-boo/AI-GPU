@@ -10,23 +10,24 @@
 namespace vortex::b2::hbm {
 
 void Sample::capture(const Device& device) {
-  auto& model = device.view();
-  cycle = model.stats().cycles;
-  request.reset();
+  std::optional<Request> next;
   if (!device.requests.empty()) {
-    request = device.requests.peek();
+    next = device.requests.peek();
   }
+  capture(device, device.view(), next, !device.responses.full());
+}
+
+void Sample::capture(const Physical& pins, const Controller& model,
+                     const std::optional<Request>& offered, bool ready) {
+  cycle = model.stats().cycles;
+  request = offered;
   admission = model.admission(request.value_or(Request{}));
   response = model.response();
-  response_ready = !device.responses.full();
-  channels.resize(device.commands.size());
+  response_ready = ready;
+  channels.resize(pins.commands.size());
   for (uint32_t c = 0; c < channels.size(); ++c) {
     auto& port = channels[c];
-    port.input.ready = !device.commands[c].full();
-    port.input.completion.reset();
-    if (!device.completions[c].empty()) {
-      port.input.completion = device.completions[c].peek();
-    }
+    port.input = pins.feedback(c);
     port.command = model.command(c);
     port.protocol_fault = model.protocol_fault(c);
     port.overdue = model.refresh_overdue(c);
@@ -180,6 +181,8 @@ private:
 Report simulate(Stack& stack, const Traffic& traffic, const Observer& observer) {
   auto& platform = SimPlatform::instance();
   auto& device = stack.controller();
+  require_unbound(device.requests);
+  require_unbound(device.responses);
   traffic.validate(device.view().layout());
   if (!platform.idle() || stack.pending_data()) {
     throw std::logic_error("HBM experiment needs a quiescent platform");

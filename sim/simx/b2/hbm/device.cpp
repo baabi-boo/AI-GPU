@@ -3,16 +3,47 @@
 
 namespace vortex::b2::hbm {
 
+Physical::Physical(SimObjectBase* owner, const Layout& layout, uint32_t depth)
+    : commands(owner, layout.geometry().channels, depth)
+    , completions(owner, layout.geometry().channels, depth)
+    , inputs_(layout.geometry().channels)
+    , transfers_(layout.geometry().channels) {}
+
+Feedback Physical::feedback(uint32_t channel) const {
+  Feedback input;
+  input.ready = !commands[channel].full();
+  if (!completions[channel].empty()) {
+    input.completion = completions[channel].peek();
+  }
+  return input;
+}
+
+const std::vector<Feedback>& Physical::collect(const Controller& controller) {
+  for (uint32_t c = 0; c < commands.size(); ++c) {
+    inputs_[c] = feedback(c);
+    transfers_[c] = inputs_[c].ready ? controller.command(c) : std::nullopt;
+  }
+  return inputs_;
+}
+
+void Physical::transfer() {
+  for (size_t c = 0; c < commands.size(); ++c) {
+    if (inputs_[c].completion) {
+      completions[c].pop();
+    }
+    if (transfers_[c]) {
+      commands[c].send(*transfers_[c]);
+    }
+  }
+}
+
 Device::Device(const SimContext& context, const std::string& name, const Layout& layout,
                const Timing& timing, uint32_t depth)
     : SimObject(context, name)
-    , requests(this, channel_capacity(depth))
+    , Physical(this, layout, depth)
+    , requests(this, depth)
     , responses(this, depth)
-    , commands(this, layout.geometry().channels, depth)
-    , completions(this, layout.geometry().channels, depth)
-    , model_(layout, timing)
-    , inputs_(layout.geometry().channels)
-    , transfers_(layout.geometry().channels) {
+    , model_(layout, timing) {
   requests.set_registered_ready(true);
   responses.set_registered_ready(true);
 }
@@ -24,31 +55,14 @@ void Device::on_reset() {
 void Device::on_tick() {
   bool response_ready = !responses.full();
   auto response = model_.response();
-  for (uint32_t c = 0; c < commands.size(); ++c) {
-    auto& in = inputs_[c];
-    in.ready = !commands[c].full();
-    transfers_[c] = in.ready ? model_.command(c) : std::nullopt;
-    in.completion.reset();
-    if (!completions[c].empty()) {
-      in.completion = completions[c].peek();
-    }
-  }
-
   auto request = requests.empty() ? nullptr : &requests.peek();
-  if (model_.advance(request, response_ready, inputs_)) {
+  if (model_.advance(request, response_ready, collect(model_))) {
     requests.pop();
   }
   if (response && response_ready) {
     responses.send(*response);
   }
-  for (size_t c = 0; c < commands.size(); ++c) {
-    if (inputs_[c].completion) {
-      completions[c].pop();
-    }
-    if (transfers_[c]) {
-      commands[c].send(*transfers_[c]);
-    }
-  }
+  transfer();
 }
 
 Backing::Backing(const SimContext& context, const std::string& name, Media media, uint32_t depth)
@@ -75,47 +89,27 @@ void Backing::on_tick() {
   }
 }
 
-Stack::Stack(const std::string& name, const StackConfig& config) {
-  Layout layout(config.geometry);
-  config.timing.validate(config.geometry.banks);
-  channel_capacity(config.depth);
-  uint32_t count = config.geometry.channels;
-  std::vector<std::vector<Seed>> seeds(count);
-  std::vector<std::vector<Fault>> faults(count);
-  for (const auto& seed : config.image) {
-    seeds[layout.channel(seed.address)].push_back(seed);
+std::vector<Media> StackConfig::prepare_media() const {
+  Layout layout(geometry);
+  timing.validate(geometry.banks);
+  channel_capacity(depth);
+  uint32_t count = geometry.channels;
+  std::vector<std::vector<Seed>> images(count);
+  std::vector<std::vector<Fault>> triggers(count);
+  for (const auto& seed : image) {
+    images[layout.channel(seed.address)].push_back(seed);
   }
-  for (const auto& fault : config.faults) {
-    faults[layout.channel(fault.address)].push_back(fault);
+  for (const auto& fault : faults) {
+    triggers[layout.channel(fault.address)].push_back(fault);
   }
 
   // Reject every malformed image before registering a partial topology.
   std::vector<Media> media;
   media.reserve(count);
   for (uint32_t c = 0; c < count; ++c) {
-    media.emplace_back(layout, c, config.service, seeds[c], faults[c]);
+    media.emplace_back(layout, c, service, images[c], triggers[c]);
   }
-
-  device_ = Device::Create(name, layout, config.timing, config.depth);
-  backings_.reserve(count);
-  for (uint32_t c = 0; c < count; ++c) {
-    auto port = Backing::Create(name + ".media" + std::to_string(c), std::move(media[c]), config.depth);
-    device_->commands[c].bind(&port->commands);
-    port->completions.bind(&device_->completions[c]);
-    backings_.push_back(std::move(port));
-  }
-}
-
-bool Stack::pending_data() const {
-  if (device_->view().stats().live) {
-    return true;
-  }
-  for (const auto& backing : backings_) {
-    if (backing->view().pending()) {
-      return true;
-    }
-  }
-  return false;
+  return media;
 }
 
 } // namespace vortex::b2::hbm

@@ -118,8 +118,17 @@ void Trace::operator()(const Sample& sample) {
 }
 
 void Trace::finish(const Device& device) {
+  finish(device.view());
+}
+
+void Trace::finish(const Controller& model) {
   Sample sample;
-  sample.capture(device);
+  sample.cycle = model.stats().cycles;
+  sample.channels.resize(model.layout().geometry().channels);
+  for (uint32_t c = 0; c < sample.channels.size(); ++c) {
+    sample.channels[c].protocol_fault = model.protocol_fault(c);
+    sample.channels[c].overdue = model.refresh_overdue(c);
+  }
   process(sample, true);
 }
 
