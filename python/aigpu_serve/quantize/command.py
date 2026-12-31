@@ -14,9 +14,11 @@ from ..errors import InvalidModel, InvalidRequest, ResourceLimit, check
 from ..evaluation import emit, input_rows
 from ..model import ModelOptions
 from ..parameters import Storage
+from .allocation import survey
 from .archive import ArchiveLimits, load, save
 from .calibration import SamplingLimits, calibrate
 from .conversion import convert, preview
+from .frontier import SearchLimits
 from .plan import Conversion
 from .policy import Recipe
 
@@ -73,6 +75,12 @@ def _fitting_options(parser):
     selection.add_argument("--shard-bytes", type=cli_options.size, default=Conversion().max_shard_bytes)
     selection.add_argument("--max-error", type=float, help="reject any larger absolute weight error")
     selection.add_argument("--max-rms", type=float, help="reject any larger per-projection weight RMS error")
+    budget = parser.add_argument_group("mixed dense and packed allocation")
+    budget.add_argument("--target-bytes", type=cli_options.size, help="fit projections to a tensor payload cap")
+    budget.add_argument("--max-packed", type=int, help="upper bound on allocated projections")
+    budget.add_argument("--search-states", type=int, help="maximum states in a search table")
+    budget.add_argument("--search-transitions", type=int, help="maximum search transitions")
+    budget.add_argument("--search-masks", type=cli_options.size, help="logical selection bitset budget")
 
 
 def add_commands(commands):
@@ -110,7 +118,7 @@ def add_commands(commands):
     _archive_options(pack)
     _fitting_options(pack)
     mode = pack.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--plan", action="store_true", help="calculate layout without fitting or writing")
+    mode.add_argument("--plan", action="store_true", help="preview layout, fitting only with --target-bytes")
     mode.add_argument("--output", type=Path, help="new directory for converted model")
     pack.add_argument("--details", action="store_true", help="include projection and fit records")
 
@@ -200,23 +208,41 @@ def _pack(args, target):
     limits = _bounds(args)
     check(args.profile or (args.profile_sha256 is None and args.missing == "error"),
           "profile checks require --profile")
+    overrides = {"states": args.search_states, "transitions": args.search_transitions,
+                 "mask_bytes": args.search_masks}
+    configured = {name: value for name, value in overrides.items() if value is not None}
+    check(args.target_bytes is not None or (args.max_packed is None and not configured),
+          "search options require --target-bytes")
+    metadata_only = args.plan and args.target_bytes is None
+    check(not metadata_only or args.profile is None, "metadata-only plans cannot use a calibration profile")
+    check(metadata_only or args.profile or not recipe.reorder, "--reorder requires --profile for fitting")
+    measured = None
+    if args.profile:
+        measured = load(args.profile, expected_sha256=args.profile_sha256, limits=limits)
+    assignment = None
+    if args.target_bytes is not None:
+        assessed = survey(args.checkpoint, recipe, options=options, storage=storage, calibration=measured,
+                          missing=args.missing, max_count=args.max_packed, limits=SearchLimits(**configured))
+        assignment = assessed.allocate(args.target_bytes)
+        options = assignment.options
     if args.plan:
-        check(args.profile is None, "--plan does not load calibration profiles")
         layout = preview(args.checkpoint, recipe, options=options, storage=storage)
         result = {"planned": True, "verified": False, "layout": layout.describe()}
     else:
-        check(args.profile or not recipe.reorder, "--reorder requires --profile for conversion")
-        measured = None
-        if args.profile:
-            measured = load(args.profile, expected_sha256=args.profile_sha256, limits=limits)
         try:
-            output = convert(args.checkpoint, args.output, recipe, options=options, storage=storage,
-                             calibration=measured, missing=args.missing)
+            if assignment is None:
+                output = convert(args.checkpoint, args.output, recipe, options=options, storage=storage,
+                                 calibration=measured, missing=args.missing)
+            else:
+                output = assignment.publish(args.checkpoint, args.output)
         except SafetensorsError as exc:
             raise InvalidModel(f"checkpoint conversion failed: {exc}") from exc
         result = {"planned": False, "verified": True, "directory": str(output.weights.path), **output.describe()}
         if not args.details:
             result.pop("fits")
+    if assignment is not None:
+        result["survey"] = assessed.describe(details=args.details)
+        result["allocation"] = assignment.describe()
     if not args.details:
         result["layout"].pop("projections")
     emit(result)

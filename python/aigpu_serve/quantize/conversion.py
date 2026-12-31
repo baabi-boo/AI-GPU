@@ -16,7 +16,7 @@ import numpy as np
 from aigpu_sdk.checkpoint import CheckpointReceipt, save_weights
 
 from ..config import read_object
-from ..errors import InvalidModel, ResourceLimit, check
+from ..errors import InvalidModel, ResourceLimit, check, state
 from ..parameters import SafeWeights, Storage
 from .calibration import Calibration
 from .plan import Conversion, Plan, plan
@@ -123,6 +123,12 @@ def convert(source, destination, recipe=Recipe(), *, options=Conversion(), stora
     with no concurrent writers to either path. The source, staged payload
     and destination may each be larger than resident memory.
     """
+    return _convert(source, destination, recipe, options=options, storage=storage, energy=energy,
+                    calibration=calibration, missing=missing)
+
+
+def _convert(source, destination, recipe, *, options, storage, calibration, missing, energy=None,
+             assignment=None):
     origin = Path(source)
     target = Path(destination).absolute()
     _new_destination(target)
@@ -136,6 +142,8 @@ def convert(source, destination, recipe=Recipe(), *, options=Conversion(), stora
             energy = calibration.energies(weights, layout, missing=missing)
         else:
             check(missing == "error", "inactive projection policy requires a calibration profile")
+        if assignment is not None:
+            assignment.check_input(weights, layout)
         energies = _check_energy(layout, energy)
         config = _json({**raw, "quantization_config": recipe.metadata()})
         check(len(config) <= 1 << 20, "converted configuration exceeds size limit", ResourceLimit)
@@ -145,10 +153,13 @@ def convert(source, destination, recipe=Recipe(), *, options=Conversion(), stora
             if calibration is not None and missing == "uniform":
                 table = calibration.projections
                 reports = tuple(replace(item, calibrated=table[item.name].seen) for item in reports)
+            if assignment is not None:
+                assignment.check_reports(reports)
             staged = root / "model"
             receipt = save_weights(staged, tensors, metadata=weights.metadata,
                                    max_shard_bytes=options.max_shard_bytes,
                                    chunk_bytes=storage.chunk_bytes, limits=storage.limits())
+            state(receipt.shards == layout.export.shards, "exported shards differ from the conversion plan")
             (staged / "config.json").write_bytes(config)
             result = Published(layout, receipt, storage, hashlib.sha256(config).hexdigest(), reports)
             result.verify()

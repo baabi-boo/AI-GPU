@@ -29,6 +29,34 @@ class FitReport:
                 "decoded_sha256": self.decoded_sha256, "error": self.error.describe()}
 
 
+def fit_projection(source, choice, recipe, energy, *, consume=None):
+    """Measure one projection, optionally streaming fitted tiles into a writer."""
+    spec = source.inventory[choice.name]
+    layout = recipe.projection(*spec.shape, prefix=spec.name.removesuffix("weight"))
+    error = Error.zero()
+    digest = hashlib.sha256()
+    count = 0
+    for start in range(0, spec.shape[0], choice.tile_rows):
+        end = min(spec.shape[0], start + choice.tile_rows)
+        _, tile = next(source.tiles(spec.name, start, end))
+        fitted = fit_rows(tile, recipe, layout, energy)
+        error += fitted.error
+        digest.update(fitted.decode().astype("<f4", copy=False).tobytes())
+        if consume is not None:
+            consume(start, fitted)
+        count += 1
+    state(error.elements == spec.elements, "fit did not cover all logical weights")
+    return FitReport(spec.name, count, energy is not None, digest.hexdigest(), error)
+
+
+def rejected(report, policy):
+    if policy.max_error is not None and report.error.maximum > policy.max_error:
+        return f"{report.name} exceeds maximum absolute error"
+    if policy.max_rms is not None and report.error.rms > policy.max_rms:
+        return f"{report.name} exceeds RMS error limit"
+    return None
+
+
 def _write(stream, offset, data):
     stream.seek(offset)
     if stream.write(data) != len(data):
@@ -104,29 +132,20 @@ class Writer:
         block = 32 // gcd(32, recipe.bits)
         partial = choice.tile_rows < min(block, plan.outputs)
         fragments = Fragments(plan) if partial else None
-        error = Error.zero()
-        digest = hashlib.sha256()
-        count = 0
-        for start in range(0, spec.shape[0], choice.tile_rows):
-            end = min(spec.shape[0], start + choice.tile_rows)
-            _, tile = next(source.tiles(name, start, end))
-            fitted = fit_rows(tile, recipe, plan, energy)
-            error += fitted.error
-            digest.update(fitted.decode().astype("<f4", copy=False).tobytes())
+
+        def receive(start, fitted):
             parts = fragments.push(start, fitted) if partial else fitted.physical(prefix).items()
             for key, data in parts:
                 self._append(start, key, data)
-            count += 1
+
+        report = fit_projection(source, choice, recipe, energy, consume=receive)
         if partial:
             for key, data in fragments.finish():
                 self._append(plan.outputs, key, data)
-        state(error.elements == spec.elements, "fit did not cover all logical weights")
-        policy = self.layout.options
-        if policy.max_error is not None:
-            check(error.maximum <= policy.max_error, f"{name} exceeds maximum absolute error", InvalidModel)
-        if policy.max_rms is not None:
-            check(error.rms <= policy.max_rms, f"{name} exceeds RMS error limit", InvalidModel)
-        return FitReport(name, count, energy is not None, digest.hexdigest(), error)
+        reason = rejected(report, self.layout.options)
+        if reason:
+            raise InvalidModel(reason)
+        return report
 
     def finish(self):
         packed = {item.name.removesuffix("weight") for item in self.layout.selected}

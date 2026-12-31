@@ -65,8 +65,11 @@ must be present in the archive. To give unobserved experts in the
 profile equal channel weights, explicitly pass `--missing uniform`.
 Preserve the archive digest separately if it crosses a trust boundary.
 
-Use `--plan` without an archive. It reports expected byte savings and
-leaves `verified` false. For export, choose a new directory and allow
+For layout only, use `--plan` without an archive. It reports expected
+byte savings and leaves `verified` false. To choose which layers to
+keep dense, [plan against a target size](b2_quantize_budget.md).
+Adding `--target-bytes` fits candidate weights and accepts a profile.
+For export, choose a new directory and allow
 space for both temporary and final data. Set `--shard-bytes` to limit
 the tensor payload in a shard. `--max-rms` and `--max-error` bound
 per-projection weight reconstruction errors. A failed bound prevents

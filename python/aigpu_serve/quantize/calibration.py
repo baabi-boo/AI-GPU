@@ -178,11 +178,15 @@ class Calibration:
 
     def energies(self, source, layout, *, missing="error"):
         """Project the measurements onto a conversion plan after verifying input identity."""
+        return self.values_for(source, layout.selected, missing=missing)
+
+    def values_for(self, source, selections, *, missing="error"):
+        """Resolve input energies before committing to a particular checkpoint layout."""
         check(missing in ("error", "uniform"), "invalid inactive projection policy")
         check(fingerprint(source) == self.model, "calibration checkpoint differs", InvalidModel)
         table = self.projections
         result = {}
-        for selection in layout.selected:
+        for selection in selections:
             key = selection.name
             check(key in table, f"calibration selection omits {key}")
             moments = table[key]

@@ -7,6 +7,7 @@ AWQ here name the on-disk layouts. This routine does not compute a
 full inverse Hessian or change activation scales in neighboring layers.
 
 For a complete conversion, [run the local commands](b2_serving_cli.md#calibrate-and-pack-a-local-checkpoint).
+To retain sensitive layers, [select matrices under a byte budget](b2_quantize_budget.md).
 Then [compare held-out predictions](b2_decoder_comparison.md) against the dense checkpoint.
 
 ## Fit a tile

@@ -56,6 +56,37 @@ class CompressionCommands(unittest.TestCase):
         error = self.invoke("pack-weights", self.src, "--output", self.dest, *config, expected=1)
         self.assertEqual(error["code"], "io_error")
 
+    def test_measured_budget_selection(self):
+        self.invoke("calibrate", self.src, self.docs, "--output", self.archive)
+        request = ("pack-weights", self.src, "--profile", self.archive, "--reorder", "--group-size", 8,
+                   "--target-bytes", 9500, "--details", "--max-packed", 6)
+        estimate = self.invoke(*request, "--plan")
+        self.assertFalse(estimate["verified"])
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(estimate["survey"]["eligible"], 7)
+        self.assertEqual(len(estimate["survey"]["estimates"]), 8)
+        published = self.invoke(*request, "--output", self.dest)
+        self.assertTrue(published["verified"])
+        for key in ("layout", "allocation", "survey"):
+            self.assertEqual(estimate[key], published[key])
+        allocation = published["allocation"]
+        self.assertLessEqual(allocation["output_bytes"], 9500)
+        self.assertGreater(len(allocation["projections"]), 0)
+        self.assertLessEqual(len(allocation["projections"]), 6)
+        self.assertTrue(allocation["calibrated"])
+        self.assertEqual(published["layout"]["output_bytes"], allocation["output_bytes"])
+
+    def test_infeasible_or_disallowed_search(self):
+        command = ("pack-weights", self.src, "--output", self.dest)
+        for options in (("--max-packed", 1), ("--search-masks", 1), ("--search-transitions", 1),
+                        ("--target-bytes", 1), ("--target-bytes", 9500, "--allow-growth"),
+                        ("--target-bytes", 9500, "--only", self.query),
+                        ("--target-bytes", 9500, "--search-states", 1),
+                        ("--target-bytes", 9500, "--max-error", 0)):
+            with self.subTest(options=options):
+                self.invoke(*command, *options, expected=2)
+                self.assertFalse(self.dest.exists())
+
     def test_ids_and_profile_replay(self):
         config = ("--only", self.query, "--chunk", 2)
         report = self.invoke("calibrate", self.src, self.docs, "--output", self.archive, *config)

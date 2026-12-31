@@ -6,7 +6,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from math import gcd, prod
 
+from aigpu_sdk.checkpoint import ExportLayout, ExportTensor, plan_exports
 from aigpu_sdk.safetensors_io import DTYPE_SIZES
+from aigpu_sdk.weights import CheckpointError
 
 from ..errors import InvalidModel, InvalidRequest, ResourceLimit, boolean, check, integer, number, state
 from ..parameters import SafeWeights
@@ -78,6 +80,7 @@ class Plan:
     components: tuple[Component, ...]
     source_bytes: int
     output_bytes: int
+    export: ExportLayout
 
     @property
     def selected(self):
@@ -92,6 +95,10 @@ class Plan:
             "saved_bytes": self.source_bytes - self.output_bytes,
             "scratch_and_output_bytes": self.output_bytes * 2,
             "physical_tensors": len(self.components),
+            "shards": len(self.export.shards),
+            "header_bytes": self.export.headers,
+            "index_bytes": self.export.index,
+            "checkpoint_bytes": self.export.total,
             "packed_projections": len(self.selected),
             "projections": [asdict(item) for item in self.selections],
         }
@@ -125,8 +132,8 @@ def _selection(source, spec, recipe, options, required, omitted):
     return Selection(name, rows, original, converted, cause)
 
 
-def plan(source, recipe=Recipe(), options=Conversion()):
-    """Plan a strict dense checkpoint. Payload sizes exclude file headers."""
+def decisions_for(source, recipe, options):
+    """Validate the input inventory and identify every packable projection."""
     check(isinstance(source, SafeWeights) and not source.closed, "expected an open local checkpoint")
     check(isinstance(recipe, Recipe) and isinstance(options, Conversion), "invalid conversion policy")
     check(source.storage.strict, "conversion requires strict inventory validation")
@@ -139,6 +146,28 @@ def plan(source, recipe=Recipe(), options=Conversion()):
     decisions = {name: _selection(source, spec, recipe, options, required, omitted)
                  for name, spec in eligible.items()}
     check(any(d.selected for d in decisions.values()), "no projections selected for packing")
+    return decisions
+
+
+def packed_shapes(recipe, name, shape):
+    matrix = recipe.projection(*shape, prefix=name.removesuffix("weight"))
+    for key, dimensions, allowed in matrix.components():
+        dtype = "I32" if "I32" in allowed else recipe.scale_type
+        yield key, dtype, dimensions
+
+
+def export_layout(components, metadata, options, storage):
+    records = (ExportTensor(item.name, item.name, item.dtype, item.shape) for item in components)
+    try:
+        return plan_exports(records, max_shard_bytes=options.max_shard_bytes,
+                            metadata=metadata, limits=storage.limits())
+    except CheckpointError as exc:
+        raise ResourceLimit(f"checkpoint export infeasible: {exc}") from exc
+
+
+def plan(source, recipe=Recipe(), options=Conversion()):
+    """Plan a strict dense checkpoint. Payload sizes exclude file headers."""
+    decisions = decisions_for(source, recipe, options)
     objects = []
     offset = 0
     source_bytes = 0
@@ -160,12 +189,12 @@ def plan(source, recipe=Recipe(), options=Conversion()):
         if decision is None or not decision.selected:
             append(name, original.dtype, original.shape)
             continue
-        matrix = recipe.projection(*original.shape, prefix=name.removesuffix("weight"))
         before = offset
-        for key, shape, allowed in matrix.components():
-            dtype = "I32" if "I32" in allowed else recipe.scale_type
-            append(key, dtype, shape)
+        for part in packed_shapes(recipe, name, original.shape):
+            append(*part)
         state(offset - before == decision.output_bytes, "inconsistent component size")
     check(len(objects) <= source.storage.tensor_limit, "output tensor count exceeds limit", ResourceLimit)
     check(offset <= source.storage.payload_limit, "output payload exceeds limit", ResourceLimit)
-    return Plan(recipe, options, tuple(decisions.values()), tuple(objects), source_bytes, offset)
+    export = export_layout(objects, source.metadata, options, source.storage)
+    state(export.payload == offset, "inconsistent export size")
+    return Plan(recipe, options, tuple(decisions.values()), tuple(objects), source_bytes, offset, export)
