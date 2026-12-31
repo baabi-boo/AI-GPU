@@ -1150,3 +1150,167 @@ caller may select different input and output feature shapes and scalar
 formats. Weighted combination accumulates in float64 in original lane
 order and rejects nonfinite values and FP32 overflow. Dispatch and
 return traffic statistics count the native host collectives only.
+
+### Local process transport and communicators
+
+The optional C++17 transport runs one rank per worker on Linux. It uses
+private connected Unix-domain streams with bounded waits and no network
+listener. All participating ranks must be trusted. The frame checksums
+detect corruption and provide no authentication. The transport works with
+the same tensor plans as the local executor. Topology and route estimates
+still describe the supplied model. Actual data travels directly between
+the scheduled transfer endpoints, through the host kernel.
+
+Build from a configured tree with zlib development headers. The process
+launcher uses the GNU spawn directory action, eventfd and Linux pidfds.
+Use glibc 2.29 or later and a kernel with pidfd_open (Linux 5.3 or later).
+
+```sh
+make -j1 -C tests/ccl/transport check
+make -j1 -C tests/ccl/transport check SANITIZE=address,undefined
+make -j1 -C tests/ccl/transport check SANITIZE=thread
+```
+
+Link `sw/ccl/transport/obj/release/libaigpu_ccl_transport.a` before
+`sw/ccl/obj/release/libaigpu_ccl.a`, with `-pthread -lz`. The optional
+B2 adapter archive goes before the transport and requires the B2 runtime
+archive after the CCL libraries.
+
+#### Running one rank
+
+Use `Communicator::local` to create independent ranks for host threads.
+Supply enough workers to progress all ranks concurrently. All participants
+enter the same operations in the same order with matching user tags.
+`Program::prepare` saves an immutable manifest for repeated executions.
+
+```cpp
+#include <aigpu/ccl/transport.hpp>
+#include <cassert>
+#include <future>
+
+int main() {
+  using namespace aigpu::ccl;
+  using namespace aigpu::ccl::transport;
+  auto world = Communicator::local(2, 1701);
+  auto topology = Topology::uniform(2, {Fabric::pcie, 800, 32000});
+  auto request = TensorRequest::all_reduce(Type::f32, {2});
+  auto program = Program::prepare(TensorPlan::compile(topology, request));
+  auto run = [&](Communicator rank) {
+    auto values = encode(Type::f32, {float(rank.rank()), 1});
+    auto result = rank.execute(program, {values.data(), values.size()}, {41});
+    assert(result.report.sequence == 1 && result.report.epoch == 1701);
+    assert(result.global.combined_elements == 2);
+    assert(decode(Type::f32, result.local.bytes) == std::vector<float>({1, 2}));
+  };
+  auto task = std::async(std::launch::async, run, world[1]);
+  run(world[0]);
+  task.get();
+}
+```
+
+A `Communicator` copy shares one rank's sequence, cancellation and
+lifetime. A rank permits one active operation. Concurrent entry returns
+an order error without affecting the owner. The default deadline is
+30 seconds. Set `Call::timeout` from one millisecond through 24 hours.
+The clock starts on entry and covers plan agreement, transfer and
+completion. Local computation observes the deadline at phase boundaries.
+Socket I/O uses nonblocking calls and a steady-clock deadline, including
+under backpressure and interrupted waits. Inspect `progress()` to see
+the completed sequence number and active and aborted flags.
+
+A failure after sequence reservation permanently aborts the rank.
+`abort()` also interrupts pending socket waits from another thread.
+Peers may observe different errors, including connection failure or a
+deadline. Recover by creating a fresh mesh with a new nonzero epoch.
+Do not retry on the old stream. A local failure before entering the
+collective, such as invalid timeout configuration, does not reserve
+a sequence. The caller must then arrange participation or cancellation.
+
+#### Agreement and traffic
+
+The first operation checks peer identities across the entire mesh. Every
+64-byte little-endian frame header identifies protocol version, epoch,
+sequence, operation kind, stage, tag, group size, endpoints, event and
+payload length. The receiver checks header and payload CRC32 values.
+For tensor execution, rank zero compares each manifest byte for byte
+before authorizing payload exchange. The manifest covers the request,
+shape and partitions, topology, selected algorithm, routing sample size,
+rank order, segmentation and every transfer. Supplying a plan with the
+same element count and a different shape fails agreement.
+
+Each rank follows its increasing subsequence of global transfer IDs.
+As long as all ranks progress, the earliest outstanding transfer always
+has both endpoints available. This allows packets larger than a socket
+buffer. Each receiving participant validates and combines the packet.
+Every rank stages the result and reports sends, receives, bytes, combined
+elements and saturation count. Rank zero checks schedule totals and
+broadcasts the decision before any successful return. A crash during
+this final broadcast can leave some ranks committed and others aborted.
+Applications needing durable recovery must checkpoint separately.
+
+`Outcome::global` counts collective transfers, payload and arithmetic.
+`Report` gives this rank's elapsed wall time in nanoseconds and actual
+stream bytes including headers and control messages. The separate data
+payload fields exclude control traffic. Wait counts count socket polls.
+A subgroup descriptor transfer counts its marker byte and excludes
+kernel ancillary data. Model estimates, stream measurements and device
+counters belong to separate domains.
+
+The default packet and manifest limits are each 16 MiB. Use `gather`
+for rank-ordered short byte records. `lengths` collects an axis length
+per rank and `counts` collects one row of destination lengths per source,
+returning the full source-major matrix for all-to-all. Each record is
+limited to 64 KiB by default. The directory defaults to 4 MiB including
+four bytes for the rank count and four bytes per record length.
+`barrier` synchronizes without returning data.
+
+#### Workers and subgroups
+
+`Mesh::create` allocates one connected socket pair per unordered rank
+pair. Size descriptor limits for the quadratic mesh plus application
+files, temporary duplicates and pidfds. `Communicator::attach` accepts
+one borrowed descriptor per remote rank and -1 at the local rank. It
+checks the socket type and identity and duplicates the row. Close all
+original descriptors promptly after attachment or inheritance so a
+departing peer produces EOF. Using another protocol on these private
+connections invalidates the session.
+
+`Job::launch` in `aigpu/ccl/process.hpp` starts one executable per
+rank. Give an absolute executable path, literal argument vector and
+optional working directory for each `Worker`. No shell or PATH search
+runs. The parent must own child reaping with default SIGCHLD handling.
+Children inherit the environment, signal mask, stdio and other ordinary
+descriptors lacking close-on-exec. Only each worker's own socket row
+survives exec from the private mesh. Consume the final startup argument
+once with `Job::join(argv[argc - 1])` in the launched worker. Reject
+unexpected worker failures at the application level and exit nonzero.
+
+Only one caller may wait on a job. The timeout starts at `wait`. A
+nonzero child exit, signal, timeout or cancellation terminates remaining
+workers with SIGTERM followed by SIGKILL after the grace period. Reaping
+can outlast the timeout. Destruction of a live job kills and reaps its
+direct children. Descendants are outside the job. A successful job
+report confirms process exits only. Validate outputs in the workers.
+
+All ranks can call `split(epoch, color, key)` with a common new epoch
+different from the parent. Equal colors form groups ordered by key, then
+parent rank. Supplying an empty optional color participates while
+joining no group. The result gives a child communicator and the ordered
+parent members suitable for `Topology::subset`. The first member creates
+a fresh private mesh and distributes rows using SCM_RIGHTS. Each child
+inherits its local limits, starts at sequence one on first use and can
+run concurrently with the parent and other groups. Successfully formed
+groups have independent cancellation and socket lifetimes.
+
+#### B2 stream and graph submission
+
+Include `aigpu/distributed.hpp` and submit `distributed` for contiguous
+buffers, `distributed_views` for affine rank tensors, or
+`distributed_barrier` to a B2 stream or graph. Give one independent
+worker to each active rank and sequence uses of a given communicator
+explicitly. A command stages its output and optional 136-byte statistics
+record in the local B2 transaction. Read the record with
+`DistributedStats::read`. Deadlines start on command execution. If a
+dependency failure or cancellation skips one rank, explicitly abort
+its session or let peers expire. Scheduling a command on a stream
+does not guarantee that the collective has been entered yet.

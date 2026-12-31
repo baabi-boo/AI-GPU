@@ -16,12 +16,12 @@ endif
 .PHONY: all
 all: $(LIB)
 
-$(OUT)/collective.o: $(SRC)/ccl/collective.cpp Makefile
+$(OUT)/%.o: $(SRC)/ccl/%.cpp Makefile
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-$(LIB): $(OUT)/collective.o
+$(LIB): $(OUT)/collective.o $(OUT)/distributed.o
 	@set -e; archive=$@.$$$$; trap 'rm -f "$$archive"' EXIT; \
-	  $(AR) rcs "$$archive" $<; mv "$$archive" $@
+	  $(AR) rcs "$$archive" $^; mv "$$archive" $@
 
--include $(OUT)/collective.d
+-include $(OUT)/collective.d $(OUT)/distributed.d
