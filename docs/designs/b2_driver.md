@@ -859,3 +859,211 @@ int main(void) {
   assert(!ag_mock_destroy(device));
 }
 ```
+
+## Software evidence for a reserved context
+
+The optional [attestation library](../../sw/driver/aigpu_drm/include/aigpu/attest.h)
+exercises the W26 challenge and reporting path entirely in a host test
+process. Use it to test application policy, report transport, context
+ownership and the contents of sealed buffers. There is no device
+identity certificate, hardware key store, measured boot, encrypted
+memory or confidential execution. The host controls both mock state
+and test credentials. The measurement of a supplied manifest says
+nothing about the actual firmware installed on any machine.
+
+The offline Linux driver recognizes the two new
+[ioctl layouts](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_attest.h).
+It has no provider and returns `-EOPNOTSUPP` on a well-formed request.
+Ordinary mock devices also start without this capability. Only an
+explicit call to `ag_mock_attest_enable` before the first successful
+file open installs the test provider. Enrollment is single-use for a
+device lifetime. Closing all files does not reopen enrollment.
+
+Enrollment uses OpenSSL 3 EVP to generate an ephemeral Ed25519 key,
+a random instance identifier and a SHA-256 digest of the exact supplied
+manifest bytes. The test application assigns a nonzero security version.
+The key remains inside the provider and is released on final mock
+device destruction. No key file or external service is used. Preserve
+the **public identity returned at enrollment** in verifier state
+independently of the report channel. Discovery with ATTEST_INFO
+returns an unauthenticated identity copy and an issuance counter. It
+cannot establish trust.
+
+### Evidence contract
+
+Set the capability check to require both `DRM_AIGPU_CAP_MOCK` and
+`DRM_AIGPU_CAP_MOCK_ATTEST`. A verifier supplies a fresh 32-byte
+nonce, a context handle, its current layout revision, an opaque 64-byte
+application binding and up to four subjects in increasing application
+role order. Zero trailing entries and reserved fields. Each subject
+names a distinct object handle, a nonzero exact data version and a
+nonzero role. A zero count requests context evidence only.
+
+ATTEST takes one snapshot under the device mutex. The requesting file
+must own a ready context in an active slice. A foreign context or
+object returns `-ENOENT`, a stale revision or version returns
+`-ESTALE`, a draining slice returns `-EBUSY`, and a lost context
+returns `-EIO`. Evidence includes the opening UID and administrator
+flag, slice owner, current context count, reset count for this layout,
+capabilities, physical resource masks, quotas and the actual reservation.
+These are observations at issuance time. Later release, reset or
+resource reconfiguration cannot invalidate a signature retroactively.
+
+Each object must be sealed read-only and belong to that same context.
+A mutable object returns `-EACCES`. Every managed page must be
+resident or collection returns `-ENODATA`. Measurement visits every
+allocation byte once in object offset order, including page padding.
+It preserves access marks, placement and transfer counters. A migration
+can retain the signed domain, version and digest since MANAGED denotes
+the allocation class. Use `ag_attest_measure` to hash known contents
+with optional zero padding to the next 4096-byte boundary. Supply
+the expected complete bytes when the allocation has other padding.
+
+The signature covers all 608 payload bytes. All integer fields inside
+this payload use little endian. The outer ioctl and decoded
+[claims](../../sw/driver/aigpu_drm/include/aigpu/claims.h) use native
+byte order. Offsets below are decimal bytes from the payload start.
+
+| Offset | Length | Field |
+| ---: | ---: | --- |
+| 0 | 16 | Eight ASCII bytes `AIGPUSW1`, u32 format 1, u32 size 608 |
+| 16 | 96 | Four u32 identity fields, 16-byte instance, 32-byte public key and 32-byte manifest digest |
+| 112 | 24 | u64 issuance sequence, context and layout revision |
+| 136 | 24 | u32 slice, file UID, owner UID, administrator, contexts and subject count |
+| 160 | 16 | u64 slice resets and device capabilities |
+| 176 | 48 | Six u64 slice resources in UAPI order |
+| 224 | 24 | Three u64 context reservation fields in UAPI order |
+| 248 | 32 | Verifier nonce |
+| 280 | 64 | Application report data |
+| 344 | 256 | Four slots of 64 bytes each, zero when absent |
+| 600 | 8 | Reserved zero |
+
+A subject slot contains three u64 fields for handle, version and byte
+count, two u32 fields for allocation domain and application role, and
+a 32-byte SHA-256 digest. The 64-byte Ed25519 signature follows the
+payload. The sequence starts at one and never wraps. A failure before
+signing leaves it unchanged. Transport errors after the provider issues
+a report may consume a sequence number.
+
+### Verification and ticket accounting
+
+`ag_attest_collect` checks response structure and request binding.
+It cannot authenticate the response. `ag_attest_verify` checks the
+signature with the pre-enrolled key, requires the full expected
+identity, binds the challenge and applies verifier policy. Invalid
+signatures or identities fail, binding mismatches return `-ESTALE`,
+and unsatisfied policy returns `-EACCES`. The output claims are
+published only on success. Always check the return code before using
+the output. Stateless callers must arrange their own fresh random
+nonces, expiry and one-time acceptance.
+
+The policy matches UID, context, revision, slice and application bytes
+exactly. It accepts a superset of the requested queue mask and at least
+the requested page-aligned memory reservation. Object roles, handles,
+versions, lengths, domains and digests must match exactly. Additional
+flags require a private slice owned by that UID, a single live context,
+a non-administrator file or zero resets since layout installation.
+
+For local experiments, use the thread-safe verifier ledger. It copies
+the trusted identity and each issued policy, draws a random nonce per
+challenge, and tracks up to 256 outstanding tickets with a lifetime of
+one nanosecond to 300 seconds on CLOCK_MONOTONIC. Numbers are local
+to a ledger. Successful completion consumes the ticket exactly once.
+The deadline is checked before and after verification. An invalid report
+leaves the ticket pending unless it expired. Cancel unused tickets.
+Any operation inspecting the ledger may reap expired tickets. A finish
+or cancel observing its own expiry returns `-ETIMEDOUT`. Missing,
+consumed and previously reaped tickets return `-ENOENT`.
+
+A snapshot counts accepted, canceled, expired and pending tickets,
+which together equal issued tickets. Rejected validation attempts are
+counted separately and saturate. The highest accepted provider sequence
+is diagnostic. Reports can arrive out of order. Destroy the ledger
+only after all callers have returned. It has no persistent state or
+cross-process replay database.
+
+### Optional build and example
+
+Install the OpenSSL 3 development headers and pkg-config in the host
+build environment. From the configured build tree, run the separate
+target below. The base driver and module retain their existing
+dependencies.
+
+```sh
+make -j1 -C tests/driver/aigpu_drm/attest check
+make -j1 -C tests/driver/aigpu_drm/attest check SANITIZE=address,undefined
+make -j1 -C tests/driver/aigpu_drm/attest check SANITIZE=thread
+cc -std=c17 -I"$SRC/sw/driver/aigpu_drm/include" report.c \
+  sw/driver/aigpu_drm/attest/obj/release/libaigpu_attest.a \
+  sw/driver/aigpu_drm/obj/release/libaigpu_drm_mock.a \
+  $(pkg-config --libs libcrypto) -pthread -o report
+./report
+```
+
+This `report.c` checks one sealed page in a public slice with a
+single non-administrator context. All identity and challenge state is
+transient. Compile this assertion-based example with assertions enabled.
+
+```c
+#include <aigpu/attest.h>
+#include <aigpu/memory.h>
+#include <assert.h>
+#include <errno.h>
+
+int main(void) {
+  struct drm_aigpu_resources caps = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct ag_pci_image image;
+  struct ag_mock_device *device;
+  struct ag_mock_file *file;
+  struct ag_endpoint endpoint;
+  struct ag_placement placement = {
+    .system_bytes = 4096, .queue_count = 1, .slice = AG_ANY_SLICE,
+  };
+  struct drm_aigpu_context context;
+  struct drm_aigpu_identity pinned;
+  struct ag_verifier_options options = {.lifetime_ns = 10000000000ULL, .capacity = 4};
+  struct ag_verifier *verifier;
+  struct drm_aigpu_bo object;
+  struct ag_progress progress;
+  struct ag_expectation policy = {
+    .uid = 100, .requirements = AG_ATTEST_NONADMIN | AG_ATTEST_SOLE_CONTEXT,
+    .count = 1, .report_data = {1, 7},
+  };
+  struct ag_measurement *weight = &policy.objects[0];
+  const unsigned char bytes[] = {3, 2, 5, 1};
+  struct ag_pending pending;
+  struct drm_aigpu_evidence evidence;
+  struct ag_claims claims;
+
+  assert(!ag_mock_image(&caps, &image));
+  assert(!ag_mock_probe(&image, 4, &device));
+  assert(!ag_mock_attest_enable(device, 7, "fixture", 7, &pinned));
+  assert(!ag_verifier_new(&pinned, options, &verifier));
+  assert(!ag_mock_open(device, 100, 0, &file));
+  assert(!ag_mock_endpoint(file, &endpoint));
+  assert(!ag_acquire(&endpoint, &placement, &context));
+  policy.context = context.handle;
+  policy.revision = context.revision;
+  policy.slice = context.slice;
+  policy.minimum = context.reservation;
+  assert(!ag_buffer_new(&endpoint, context.handle, DRM_AIGPU_DOMAIN_SYSTEM, 4096, &object));
+  struct drm_aigpu_range target = {object.handle, 0, object.version};
+  assert(!ag_upload(&endpoint, context.handle, target, bytes, sizeof(bytes), &progress));
+  assert(!ag_buffer_seal(&endpoint, context.handle, object.handle));
+  weight->role = 1;
+  weight->handle = object.handle;
+  weight->version = progress.version;
+  weight->domain = object.domain;
+  weight->bytes = object.bytes;
+  assert(!ag_attest_measure(bytes, sizeof(bytes), object.bytes, weight->digest));
+  assert(!ag_verifier_issue(verifier, &policy, &pending));
+  assert(!ag_attest_collect(&endpoint, &pending.challenge, &evidence));
+  assert(!ag_verifier_finish(verifier, pending.ticket, &evidence, &claims));
+  assert(claims.sequence == 1 && claims.count == 1);
+  assert(ag_verifier_finish(verifier, pending.ticket, &evidence, &claims) == -ENOENT);
+  ag_verifier_destroy(verifier);
+  assert(!ag_release(&endpoint, context.handle));
+  assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+}
+```

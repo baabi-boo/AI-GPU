@@ -38,3 +38,12 @@ _Static_assert(sizeof(struct drm_aigpu_observation) == 160, "observation ABI");
 _Static_assert(DRM_IOCTL_AIGPU_HEALTH == 0xc1386451U, "health ABI");
 _Static_assert(DRM_IOCTL_AIGPU_HEALTH_LOG == 0xc0c86452U, "health history ABI");
 _Static_assert(DRM_IOCTL_AIGPU_RECOVER == 0xc0406453U, "recovery ABI");
+
+#include <uapi/drm/aigpu_attest.h>
+_Static_assert(sizeof(struct drm_aigpu_identity) == 96, "provider ABI");
+_Static_assert(sizeof(struct drm_aigpu_challenge) == 216, "challenge ABI");
+_Static_assert(sizeof(struct drm_aigpu_evidence) == 672, "evidence ABI");
+_Static_assert(sizeof(struct drm_aigpu_attest_info) == 128, "discovery ABI");
+_Static_assert(sizeof(struct drm_aigpu_attest) == 904, "quote ABI");
+_Static_assert(DRM_IOCTL_AIGPU_ATTEST_INFO == 0xc0806454U, "discovery number");
+_Static_assert(DRM_IOCTL_AIGPU_ATTEST == 0xc3886455U, "quote number");

@@ -23,6 +23,7 @@
 struct ag_device;
 struct ag_file;
 struct ag_space;
+struct ag_attester;
 
 struct ag_slice {
   struct drm_aigpu_slice_spec spec;
@@ -79,6 +80,8 @@ struct ag_device {
   __u32 file_count;
   struct ag_slice slices[DRM_AIGPU_MAX_SLICES];
   struct ag_file *files;
+  struct ag_attester *attester;
+  bool opened;
   bool removed;
 };
 

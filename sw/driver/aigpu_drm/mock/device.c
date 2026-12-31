@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "internal.h"
+#include "../attest/internal.h"
 #include <uapi/drm/aigpu_queue.h>
 
 #include <stdlib.h>
@@ -156,6 +157,10 @@ int ag_mock_destroy(struct ag_mock_device *device) {
   }
   if (device->core.files) {
     return -EBUSY;
+  }
+  if (device->core.attester) {
+    device->core.attester->destroy(device->core.attester);
+    device->core.attester = NULL;
   }
   pthread_cond_destroy(&device->changed);
   pthread_mutex_destroy(&device->lock);

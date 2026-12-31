@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
 #include "../queue/internal.h"
 #include "../health/internal.h"
+#include "../attest/internal.h"
 
 int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
              __u64 capabilities, __u16 vectors) {
@@ -35,6 +36,7 @@ int ag_attach(struct ag_device *device, struct ag_file *file, __u32 uid, bool ad
   file->device = device;
   file->next = device->files;
   device->files = file;
+  device->opened = true;
   ++device->file_count;
   return 0;
 }
@@ -92,6 +94,8 @@ int ag_command_size(unsigned int command) {
   case DRM_IOCTL_AIGPU_HEALTH:
   case DRM_IOCTL_AIGPU_HEALTH_LOG:
   case DRM_IOCTL_AIGPU_RECOVER:
+  case DRM_IOCTL_AIGPU_ATTEST_INFO:
+  case DRM_IOCTL_AIGPU_ATTEST:
     return _IOC_SIZE(command);
   default:
     return -ENOTTY;
@@ -172,6 +176,10 @@ int ag_ioctl(struct ag_file *file, unsigned int command, void *payload, size_t b
     return ag_health_history(file, payload);
   case DRM_IOCTL_AIGPU_RECOVER:
     return ag_health_recover(file, payload);
+  case DRM_IOCTL_AIGPU_ATTEST_INFO:
+    return ag_attestation_info(file, payload);
+  case DRM_IOCTL_AIGPU_ATTEST:
+    return ag_attestation_quote(file, payload);
   default:
     return -ENOTTY;
   }
@@ -191,6 +199,8 @@ bool ag_notifies(unsigned int command, const void *payload, int status) {
   case DRM_IOCTL_AIGPU_INSPECT:
   case DRM_IOCTL_AIGPU_HEALTH:
   case DRM_IOCTL_AIGPU_HEALTH_LOG:
+  case DRM_IOCTL_AIGPU_ATTEST_INFO:
+  case DRM_IOCTL_AIGPU_ATTEST:
     return false;
   case DRM_IOCTL_AIGPU_SLICE:
     return ((const struct drm_aigpu_slice *)payload)->operation != DRM_AIGPU_SLICE_GET;
