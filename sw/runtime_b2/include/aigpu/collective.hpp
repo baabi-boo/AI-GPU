@@ -7,6 +7,34 @@
 
 namespace aigpu::b2 {
 
+/// Map collective failure reasons to host command completion codes.
+inline Code collective_status(ccl::Code code) {
+  switch (code) {
+  case ccl::Code::invalid_argument:
+  case ccl::Code::invalid_shape:
+  case ccl::Code::invalid_rank:
+  case ccl::Code::invalid_order:
+    return Code::invalid_argument;
+  case ccl::Code::overflow:
+    return Code::out_of_range;
+  case ccl::Code::unsupported:
+    return Code::not_supported;
+  case ccl::Code::resource_limit:
+    return Code::out_of_memory;
+  case ccl::Code::non_finite:
+  case ccl::Code::corrupt_message:
+    return Code::malformed_data;
+  case ccl::Code::disconnected:
+  case ccl::Code::transport_error:
+  case ccl::Code::timeout:
+  case ccl::Code::aborted:
+    return Code::backend_error;
+  case ccl::Code::internal_error:
+    return Code::internal_error;
+  }
+  return Code::internal_error;
+}
+
 /// Empty buffers represent operands with zero bytes, including an unused
 /// end of a rooted collective. All allocations belong to one context.
 struct RankBuffers {

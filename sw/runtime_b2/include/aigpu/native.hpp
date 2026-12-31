@@ -462,6 +462,14 @@ public:
   Command exclusive(std::string label, std::vector<Use> host,
                     std::vector<Binding> device_operands, Client client) const;
 
+  /// Run a synchronous group of typed queue operations under the same
+  /// host ordering domain as uploads and launches. The queue is drained
+  /// on all exits. Direct native accesses still need caller sequencing.
+  /// Check individual completion events for asynchronous command errors.
+  using Sequence = std::function<void(const Queue&, b2::Arguments&)>;
+  Command sequence(std::string label, std::vector<Use> host,
+                   std::vector<Binding> device_operands, Sequence function) const;
+
 private:
   friend struct impl::Access;
   std::shared_ptr<impl::BridgeState> state_;

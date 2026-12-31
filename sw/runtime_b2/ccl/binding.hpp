@@ -32,33 +32,6 @@ inline void report(std::uint8_t* data, const ccl::Statistics& statistics) {
   write_field(data + 24, statistics.saturated_elements);
 }
 
-inline Code translate(ccl::Code code) {
-  switch (code) {
-  case ccl::Code::invalid_argument:
-  case ccl::Code::invalid_shape:
-  case ccl::Code::invalid_rank:
-  case ccl::Code::invalid_order:
-    return Code::invalid_argument;
-  case ccl::Code::overflow:
-    return Code::out_of_range;
-  case ccl::Code::unsupported:
-    return Code::not_supported;
-  case ccl::Code::resource_limit:
-    return Code::out_of_memory;
-  case ccl::Code::non_finite:
-  case ccl::Code::corrupt_message:
-    return Code::malformed_data;
-  case ccl::Code::disconnected:
-  case ccl::Code::transport_error:
-  case ccl::Code::timeout:
-  case ccl::Code::aborted:
-    return Code::backend_error;
-  case ccl::Code::internal_error:
-    return Code::internal_error;
-  }
-  return Code::internal_error;
-}
-
 class Operand final {
 public:
   Operand(const Buffer& buffer, std::size_t bytes, bool reading, std::vector<Use>& uses) {

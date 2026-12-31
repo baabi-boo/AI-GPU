@@ -48,7 +48,7 @@ Command bind_command(Schedule plan, const ArgumentsByRank& tensors, Buffer recor
     try {
       execute_host(args, plan, pairs, collect_stats);
     } catch (const ccl::Error& error) {
-      throw Error(translate(error.code()), error.what());
+      throw Error(collective_status(error.code()), error.what());
     }
   };
   return detail::Access::command(Kind::host, std::move(label), std::move(uses),

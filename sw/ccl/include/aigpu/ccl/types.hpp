@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <aigpu/ccl/scalars.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -9,10 +11,7 @@
 
 namespace aigpu::ccl {
 
-using Rank = std::uint32_t;
 using Bytes = std::vector<std::uint8_t>;
-constexpr Rank every_rank = UINT32_MAX;
-constexpr Rank max_ranks = 128;
 
 enum class Code : std::uint32_t {
   invalid_argument,
@@ -40,30 +39,6 @@ public:
 
 private:
   Code code_;
-};
-
-/// Multi-byte storage and wire scalars use little endian order. Non-reducing
-/// operations are bit-preserving and accept arbitrary element encodings.
-enum class Type : std::uint8_t {
-  f32,
-  f16,
-  bf16,
-  e4m3fn,
-  e5m2,
-  i8
-};
-
-enum class Reduction : std::uint8_t {
-  sum,
-  product,
-  minimum,
-  maximum,
-  mean
-};
-
-enum class Overflow : std::uint8_t {
-  saturate,
-  reject
 };
 
 enum class Operation : std::uint8_t {

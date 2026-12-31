@@ -117,6 +117,8 @@ private:
 };
 
 struct Subgroup;
+class PacketDriver;
+struct Receipt;
 
 /// One local rank in a group. Copies refer to the same ordered session.
 /// One operation may be active at a time. Different sessions can run in
@@ -160,6 +162,11 @@ public:
   /// rollback is possible if peers disconnect during the final decision.
   Outcome execute(const Program& program, Input input, Call call = {}) const;
   Outcome execute(const TensorPlan& plan, Input input, Call call = {}) const;
+
+  /// Supply an alternative local implementation of the same wire
+  /// operations. Include driver.hpp for the callback and receipt types.
+  /// A driver exception aborts this session and propagates to the caller.
+  Receipt drive(const Program& program, PacketDriver& driver, Call call = {}) const;
 
 private:
   explicit Communicator(std::shared_ptr<internal::Session> session);

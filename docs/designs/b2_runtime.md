@@ -1314,3 +1314,179 @@ record in the local B2 transaction. Read the record with
 dependency failure or cancellation skips one rank, explicitly abort
 its session or let peers expire. Scheduling a command on a stream
 does not guarantee that the collective has been entered yet.
+
+### Resident RV64 collective kernels
+
+The optional resident engine drives the same schedule as the local
+process transport. Each device rank uses a separate worker process, with
+its own Vortex2 device, kernel image, queue and pool. Kernels consume and
+produce device allocations, including slices with unaligned byte offsets.
+The host relays scheduled packets over private Unix sockets. This is a
+host-staged path with RV64 computation. It provides no hardware peer DMA
+or fabric performance evidence. A host rank can join explicitly by
+calling `Communicator::execute` with the same program and tag.
+
+From an RV64 B2 tile build with the Vortex2 kernel library and SimX
+runtime already built, run the following targets.
+
+```sh
+make -j1 -C tests/ccl/device check-host
+make -j1 -C tests/ccl/device check-native
+```
+
+The host target checks the address projection, arithmetic, dispatch
+validation and completion records without running a device. The native
+target builds `kernel.vxbin` from `sw/ccl/device/collective_kernel.cpp`
+with floating point contraction disabled. It starts two and three
+process jobs with `Device::open("simx")`. Each launch group gets a
+separate directory under `resident-workers-*` per rank for simulator
+logs. To use existing artifacts from a matching configured build, set
+`VORTEX_KN_PATH` to its `sw/kernel` directory and `VORTEX_RT_LIB` to
+the runtime directory containing both the loader and SimX driver.
+Use `SANITIZE=address,undefined` to instrument the host libraries and
+clients. A prebuilt simulator and the device binary remain separate.
+
+The tests cover all nine operations, six data formats and five
+reductions, zero-sized ranks, mixed host and device participation,
+replayed graphs, driver failures, asynchronous submission, cancellation
+and recovery. Verified launch counts on successful paths exclude failed
+collectives. Core cycle and instruction samples use the all-core counter
+query at worker exit. They are diagnostics with simulator-specific
+counter lifetimes, unsuitable for deriving per-collective rates.
+
+Use these archive names in link order under each component's
+`obj/release` directory.
+
+| Component | Archive |
+| --- | --- |
+| `sw/ccl/device` | `libaigpu_ccl_resident.a` |
+| `sw/ccl/transport` | `libaigpu_ccl_transport.a` |
+| `sw/ccl` | `libaigpu_ccl.a` |
+| `sw/runtime_b2/native` | `libaigpu_native.a` |
+| `sw/runtime_b2` | `libaigpu_b2.a` |
+
+Add the corresponding CCL, B2 and Vortex runtime include directories,
+the Vortex runtime library search path and `-lvortex -lz -pthread`.
+The freestanding arithmetic helpers also need `sw/libs` on the include
+path. The engine requires a little-endian host, RV64 with F and D, and
+the trusted, matching module with entry point `aigpu_ccl_resident_v1`.
+
+#### Compiling a rank
+
+Include `aigpu/ccl/device_plan.hpp` and call
+`resident::RankPlan::compile(program, rank, options)` to project an
+immutable transport program onto one rank. This step is device
+independent. The default maximum lane count is 256, configurable from
+1 through 65,536. Each lane handles a strided subset of packed elements.
+The projection maps packed indices into row-major tensor offsets and
+private arena offsets. It groups contiguous arena runs across pitched
+tensor rows into 48-byte entries. Use `locate(side, index)` to inspect
+the byte addresses relative to each allocation.
+
+`workspace().total` counts scratch and the private output allocation.
+Scratch includes the wire arena, largest incoming arithmetic packet,
+mapping tables, lane records and alignment. The default workspace limit
+is 512 MiB. Budget separately for the input, retained earlier outputs,
+page rounding, command arguments and host staging. Empty shards use
+empty handles. The native staging limit must admit the 88-byte dispatch
+record for each launch. Reads and writes are chunked to fit the queue.
+
+`work()` gives scheduled element and launch counts and the bytes moved
+by native queue reads and writes. This includes packet data, mapping
+uploads and report downloads. It excludes command parameters, device
+fills, indirect simulator operations and socket protocol traffic. A
+successful return checks all these scheduled counts against executed
+operations. `Counters::launch_ns` sums host queue intervals from launch
+start to end when queue profiling is enabled, otherwise it is zero.
+
+#### Execution and publication
+
+Each nonempty input runs a pack kernel before agreement. Copy operations
+retain the exact source bit patterns. Reductions lift finite inputs into
+the same 16-byte wire accumulators used by the host. For each incoming
+arithmetic packet a device kernel validates and combines the partials,
+or accepts an already reduced packet. Other incoming packets are written
+directly into the arena. A publish kernel narrows and scatters into each
+nonempty private output. Every active lane writes a stamped 32-byte
+report with the element count, saturation count and first error. A stale
+stamp, impossible count or incomplete dispatch fails the operation.
+
+For repeated use of the same plan and queue, install the mappings once.
+The following helper runs inside a worker after loading the module,
+creating the pool and joining the communicator.
+
+```cpp
+#include <aigpu/ccl/channel.hpp>
+
+namespace ccl = aigpu::ccl;
+namespace vx = aigpu::b2::native;
+
+ccl::resident::Result project(const ccl::resident::Engine& engine,
+                              const ccl::transport::Communicator& comm,
+                              ccl::transport::Program program, vx::Queue queue,
+                              vx::Buffer input, vx::Event ready) {
+  auto plan = ccl::resident::RankPlan::compile(program, comm.rank());
+  auto binding = engine.prepare(queue, plan);
+  ccl::resident::Channel channel(comm);
+  auto pending = channel.submit(binding, input, {17}, {ready});
+  channel.close();
+  return pending.get();
+}
+```
+
+`Engine::run` builds scratch for one call. `Prepared::run` reuses scratch
+and omits the initial mapping upload from the per-call counters. Copies
+of a prepared binding share one reservation. Concurrent execution of a
+busy binding fails before entering the communicator. Use an externally
+ordered native queue, wait on input producers through the event list
+and keep inputs stable through completion. Allow queue capacity for
+setup commands as well as outstanding input producers. A successful
+result returns an independent output lease and a transport receipt after
+the global decision. As with the host implementation, a failed group
+needs a new communication session. A prepared binding can be reused
+with another session for the same rank and topology.
+
+For B2 graphs, `Engine::command` uses the native bridge ordering domain.
+It copies the result into the caller's device buffer after the global
+decision, so input and output may overlap. A failure of this final copy
+can partially update that buffer. Optional host counters occupy 88
+little-endian bytes, read by `Counters::read`, and exclude this copy.
+Order direct native queue accesses separately. The underlying
+`Bridge::sequence` retains its declared operands and drains the queue
+on success or exception. A callback must still wait for its individual
+events to catch errors. Host transaction rollback cannot undo completed
+device operations.
+
+#### Progress and cancellation
+
+A `Channel` owns FIFO progress on a dedicated thread for one communicator
+rank. Use that rank exclusively through the channel while it is running.
+It can wait for peers while the caller submits independent device work.
+The default bounds cover 64 pending operations, 256 MiB of input slices
+and 256 event dependencies, including the active request. Each retained
+slice is charged at its byte extent, even if multiple requests share the
+same input. Backpressure rejects an operation before assigning an ID.
+Pool allocations, mappings, results and socket buffers have independent
+budgets. `stats()` reports pending and peak usage and separates successes,
+failures and skipped entries.
+
+A `Pending` handle exposes its ID, a readiness probe, timed waiting and
+a repeatable `get()`. Waiting does not cancel. The collective deadline
+starts when the operation becomes active and cannot interrupt a running
+device command. `close()` drains and joins. A successful drain leaves
+the communicator available for further use. `abort()` interrupts socket
+waits and makes the session unusable. An active failure also aborts the
+session. Unstarted entries then complete with `Code::aborted`. Destroying
+a channel with pending work aborts and joins it.
+
+#### Other packet drivers
+
+`aigpu/ccl/driver.hpp` defines the synchronous extension point used by
+both executors. `Communicator::drive` calls `begin` on the entering
+thread before the initial handshake. Every subsequent `send` and
+`receive` names a global transfer index for that rank. A sent span must
+contain exactly the scheduled wire bytes and remain valid until the
+next callback. Consume an incoming span before returning. Drivers must
+validate arithmetic packets even for copies. `finish` stages the result
+and returns the saturation count. Publish only when `drive` returns
+its receipt. A callback exception after reservation aborts the session.

@@ -142,10 +142,10 @@ Command Bridge::exclusive(std::string label, std::vector<Use> host, Client clien
   return exclusive(std::move(label), std::move(host), {}, std::move(client));
 }
 
-Command Bridge::exclusive(std::string label, std::vector<Use> host,
-                          std::vector<Binding> device_operands, Client client) const {
-  const auto& bridge = checked(state_);
-  require(static_cast<bool>(client), Code::invalid_argument, "empty native bridge client");
+namespace {
+
+Command bind_client(const impl::BridgeState& bridge, std::string label, std::vector<Use> host,
+                    std::vector<Binding> device_operands, Bridge::Sequence client) {
   Resources resources;
   resources.reserve(device_operands.size());
   for (const auto& operand : device_operands) {
@@ -159,11 +159,44 @@ Command Bridge::exclusive(std::string label, std::vector<Use> host,
                         std::move(resources),
                         [queue = bridge.queue, client = std::move(client),
                          retained = std::move(device_operands)](Arguments& args) {
-    // Hold the device views through completion of every raw queue operation.
+    // Hold the device views through completion of every queue operation.
     (void)retained;
+    client(queue, args);
+  });
+}
+
+} // namespace
+
+Command Bridge::exclusive(std::string label, std::vector<Use> host,
+                          std::vector<Binding> device_operands, Client client) const {
+  const auto& bridge = checked(state_);
+  require(static_cast<bool>(client), Code::invalid_argument, "empty native bridge client");
+  return bind_client(bridge, std::move(label), std::move(host), std::move(device_operands),
+                     [client = std::move(client)](const Queue& queue, Arguments& args) {
     queue.exclusive([&](vx_device_h device, vx_queue_h handle) {
       client(device, handle, args);
     });
+  });
+}
+
+Command Bridge::sequence(std::string label, std::vector<Use> host,
+                         std::vector<Binding> device_operands, Sequence function) const {
+  const auto& bridge = checked(state_);
+  require(static_cast<bool>(function), Code::invalid_argument, "empty native queue sequence");
+  return bind_client(bridge, std::move(label), std::move(host), std::move(device_operands),
+                     [function = std::move(function)](const Queue& queue, Arguments& args) {
+    try {
+      function(queue, args);
+    } catch (...) {
+      // Preserve the callback error even when a pending command also
+      // fails while draining the queue.
+      try {
+        queue.finish();
+      } catch (...) {
+      }
+      throw;
+    }
+    queue.finish();
   });
 }
 

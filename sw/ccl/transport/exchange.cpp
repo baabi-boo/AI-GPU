@@ -1,8 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "protocol.hpp"
+#include <aigpu/ccl/driver.hpp>
 
 namespace aigpu::ccl::transport::internal {
 namespace {
+
+class Host final : public PacketDriver {
+public:
+  explicit Host(Input input)
+      : input_(input) {}
+
+  void begin(const TensorPlan& tensor, Rank rank) override {
+    participant_.emplace(Participant::begin(tensor, rank, input_));
+  }
+
+  Input send(std::size_t event) override {
+    return participant_->send(event);
+  }
+
+  void receive(std::size_t event, Input payload) override {
+    participant_->receive(event, payload);
+  }
+
+  std::size_t finish() override {
+    result_ = participant_->finish();
+    return result_.saturated;
+  }
+
+  Outcome result(const Receipt& receipt) {
+    return {std::move(result_), receipt.global, receipt.report};
+  }
+
+private:
+  Input input_;
+  std::optional<Participant> participant_;
+  Result result_;
+};
 
 struct Completion {
   std::size_t sends = 0;
@@ -70,16 +103,23 @@ public:
   }
 
   Outcome run(Input input) {
+    Host host(input);
+    const auto receipt = run(host);
+    return host.result(receipt);
+  }
+
+  Receipt run(PacketDriver& participant) {
     transaction_.checkpoint();
-    auto participant = Participant::begin(program_.tensor, rank_, input);
+    participant.begin(program_.tensor, rank_);
     transaction_.initialize();
     agree();
-    auto local = execute(participant);
-    completed_.saturated = local.saturated;
+    execute(participant);
+    transaction_.checkpoint();
+    completed_.saturated = participant.finish();
     completed_.sent_bytes = transaction_.traffic().sent_payload;
     completed_.received_bytes = transaction_.traffic().received_payload;
     const auto totals = decide();
-    return {std::move(local), totals, transaction_.finish()};
+    return {completed_.saturated, totals, transaction_.finish()};
   }
 
 private:
@@ -99,18 +139,20 @@ private:
     }
   }
 
-  Result execute(Participant& participant) {
+  void execute(PacketDriver& participant) {
     Bytes packet;
     // Each rank follows the same increasing global event order. The
     // least unfinished event can always make progress at both ends,
     // even when a transfer is larger than the socket send buffer.
-    while (!participant.ready()) {
+    for (auto event : plan_.local(rank_).events) {
       transaction_.checkpoint();
-      const auto event = participant.next();
       const auto& transfer = plan_.transfers()[event];
       const auto& segment = plan_.segments()[transfer.segment];
       if (rank_ == transfer.source) {
         auto payload = participant.send(event);
+        require(payload.bytes == segment.wire_bytes, Code::invalid_shape,
+                "participant supplied an incorrect transfer length");
+        detail::end_address(payload.data, payload.bytes);
         transaction_.send(transfer.destination, Message::data, payload, event);
         ++completed_.sends;
       } else {
@@ -122,8 +164,6 @@ private:
         }
       }
     }
-    transaction_.checkpoint();
-    return participant.finish();
   }
 
   std::size_t saturation_limit(std::size_t bytes) const {
@@ -192,6 +232,11 @@ private:
 } // namespace aigpu::ccl::transport::internal
 
 namespace aigpu::ccl::transport {
+
+Receipt Communicator::drive(const Program& program, PacketDriver& driver, Call call) const {
+  internal::Transaction transaction(checked(), call, internal::OperationKind::execute);
+  return internal::Exchange(transaction, program).run(driver);
+}
 
 Outcome Communicator::execute(const Program& program, Input input, Call call) const {
   internal::Transaction transaction(checked(), call, internal::OperationKind::execute);

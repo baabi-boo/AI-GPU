@@ -73,7 +73,7 @@ Command bind_distributed(Communicator comm, Program program, const Operands& buf
         write(args, result.global, result.report, result.local.saturated);
       }
     } catch (const ccl::Error& error) {
-      throw Error(translate(error.code()), error.what());
+      throw Error(collective_status(error.code()), error.what());
     }
   };
   return detail::Access::command(Kind::host, std::move(label), std::move(uses),
@@ -116,7 +116,7 @@ Command distributed_barrier(Communicator comm, Call call, Buffer stats) {
         write(args, {}, local, 0);
       }
     } catch (const ccl::Error& error) {
-      throw Error(translate(error.code()), error.what());
+      throw Error(collective_status(error.code()), error.what());
     }
   };
   return detail::Access::command(Kind::host, "aigpuCCL barrier", std::move(uses), std::move(work));
