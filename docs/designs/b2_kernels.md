@@ -585,3 +585,142 @@ and both label forms, packed tails and negative state checks. The RV64
 suite exercises the reduction, classification, normalization and warp
 entries on small fixtures including a split forward and backward. These
 checks cover execution and numerical agreement on their fixtures.
+
+## Streaming attention
+
+The [flash library](../../sw/libs/aigpu_flash/training.hpp) runs an
+online attention reduction with no materialized score matrix. It uses
+ordinary scalar instructions on the RV64 path. The reference tests
+materialize the full probability matrix on the host. This path makes
+no tensor-core, asynchronous copy or throughput claim.
+
+### Inputs and visibility
+
+[Geometry](../../sw/libs/aigpu_flash/geometry.hpp) flattens the leading
+three dimensions of each operand into rows. Choose token-major
+`[batch, token, head, channel]` or head-major
+`[batch, head, token, channel]`. The query head count must be divisible
+by the KV head count. Consecutive query heads share one KV head in
+equal groups. Query and key channel widths agree. Value width is
+independent. Encoded inputs can use either physical layout. The main
+output and the query, key, value and bias gradients are row-major,
+with independent pitches, formats and scale choices.
+
+An optional `Sequence` per batch specifies leading query/key lengths
+and absolute position origins. Padding and fully masked queries produce
+zero outputs and zero upstream contributions. Empty rows have zero
+normalizer count. [Mask](../../sw/libs/aigpu_flash/mask.hpp)
+intersects the following constraints.
+
+* Left and right position distances are inclusive. A causal window
+  has right distance zero. A sink prefix bypasses only the left bound.
+* A block-CSR list selects logical key blocks. Block coordinates refer
+  to local token ordinals within a batch. Each list must be sorted
+  without duplicates. Empty lists prohibit every key. Omitting the
+  entire block pattern permits all blocks.
+* Optional per-query segments and little-endian bitmaps further
+  restrict the visible logical keys.
+
+[Pattern](../../sw/libs/aigpu_flash/pattern.hpp) builds canonical CSR
+arrays from a union of runs or compresses a host mask, window and
+batch. Compression drops only blocks that every member of the sharing
+group excludes. Keep the original lengths, window and token mask.
+Offsets index query-block rows within a batch/head sharing group.
+`PatternLimits` bounds encoded bytes, temporary payload and work.
+`bind` accepts addresses of separately uploaded metadata.
+
+[Rotary](../../sw/libs/aigpu_flash/rotary.hpp) applies a shared
+position table to Q and K. Select a contiguous even-sized range of
+features with interleaved or split-half pairs. `BuildRotary` fills a
+window of absolute positions from explicit inverse frequencies or
+from a geometric spectrum. Optional stretching interpolates linearly
+in wavelength between the two cutoffs. `Rotate` also exposes the
+standalone transform and its transpose. Table amplitudes need not be
+unit length. The table must cover every active query and key position.
+
+For rotated Q and K, the computation at each visible key is
+
+```text
+raw = dot(Q, K) × scale × head_scale + slope × (key_position − query_position) + bias
+score = cap × tanh(raw / cap)       when cap > 0
+score = raw                          when cap = 0
+P = softmax(score)
+Y = sum(P × keep × dropout_multiplier × V)
+```
+
+The head multipliers and global scale must be positive. Additive bias
+has one row per query, one row per query head or a single shared row.
+Slopes, head multipliers and bias are optional. Dropout uses an explicit
+caller-owned keep domain and a multiplier of at least one. Dropped
+keys still participate in normalization. Reuse identical decisions
+throughout differentiation.
+
+### Execution and scratch
+
+Use `forward(runner, Attention{dense, output, state})` for one direct
+operation. The optional state holds one `Record` per query row.
+`Inspect` exports log partition, entropy, peak score or peak probability.
+Empty rows export zero for each statistic. Each task streams the keys
+for one strip of up to 32 output channels, rescaling compensated FP64
+numerators at each new maximum. The first strip publishes the tape.
+The mass of all keys except a single peak is stored separately, allowing
+small entropy and winning-score derivatives to survive rounding near
+probability one.
+
+Supply a `Partitions` pointer to split each row over contiguous key
+ranges. The first launch writes separate partial records and FP64
+numerators. The second combines them at a common maximum and encodes
+the final output. Rounding can differ from direct execution. For
+query row count R, value width D and partition count P, the split
+workspace needs `R × P × (sizeof(Record) + D × sizeof(double))` bytes.
+No state or scratch is required for direct inference.
+
+[Plan::choose](../../sw/libs/aigpu_flash/plan.hpp) validates explicit
+direct or split requests and supports an automatic policy with
+worker, partition and byte limits. Automatic selection considers direct
+execution and at most one wave of split tasks. It ranks estimated
+feature visits for a dense mask. The score excludes launch overhead
+and has no time units. The byte limit includes any training tape.
+A direct plan reports one part and zero workspace parts.
+`HostStorage::allocate` owns typed objects for a plan. On device use
+[Workspace::allocate](../../sw/libs/aigpu_flash/runner.hpp) with its
+geometry, training flags and `workspace_parts()` when space is needed.
+
+### Differentiation
+
+`Training::record` saves descriptors and a tape only after a successful
+forward pass. `backward` accepts dY, optional derivatives of the log
+partition and entropy, and a nonempty subset of the six `Leaves`.
+The first step recomputes scores and caches one correction per query.
+A query-owned reduction accumulates dQ. A KV-owned reduction sums
+all contributing queries and grouped heads for dK and dV without
+atomic writes. Rotary pullbacks apply the table transpose. The bias
+gradient sums its broadcast axes. The optional parameter reduction
+emits a two-column tensor per head for head scale and slope, and a
+single two-column row for global scale and cap. Absent parameters
+give zero derivatives. Gradients refer to decoded values before
+output quantization.
+
+Choose a fresh nonzero generation for a new set of operands or
+controls. Keep all referenced buffers immutable and alive for the
+lifetime of the tape. Pass numbers distinguish repeated backward
+calls. State checks detect missing or misplaced records and selected
+inconsistencies with recomputed scores. They cannot detect arbitrary
+changes to borrowed memory. Reset the session before replacing its
+storage. Check the returned `Report` before consuming any output.
+Failure may leave partially written results.
+
+### Running attention tests
+
+```sh
+make -j1 -C tests/libs/aigpu_flash flash-host
+make -j1 -C tests/libs/aigpu_flash all
+make -j1 -C tests/libs/aigpu_flash run-simx
+```
+
+The host cases include mixed formats, multiple channel strips, shared
+heads, empty rows, synthesis of block patterns, arbitrary position
+origins, finite differences for every gradient family and invalid
+metadata. The RV64 suite executes all twelve entry points on small
+fixtures with direct and split forwards and compares backward outputs
+to independent finite differences.
