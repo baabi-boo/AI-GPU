@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <uapi/drm/aigpu_drm.h>
+
+/* Freestanding Linux i386 layout check, no linked 32-bit libc required. */
+_Static_assert(sizeof(void *) == 4, "ILP32 compile required");
+_Static_assert(_Alignof(struct drm_aigpu_resources) == 8, "mask alignment");
+_Static_assert(__builtin_offsetof(struct drm_aigpu_layout, slices) == 32, "slice offset");
+_Static_assert(__builtin_offsetof(struct drm_aigpu_context, handle) == 24, "context offset");
+_Static_assert(__builtin_offsetof(struct drm_aigpu_event, sequence) == 48, "event offset");
+_Static_assert(DRM_IOCTL_AIGPU_QUERY == 0xc0706440U, "query ABI");
+_Static_assert(DRM_IOCTL_AIGPU_LAYOUT == 0xc1e06441U, "layout ABI");
+_Static_assert(DRM_IOCTL_AIGPU_SLICE == 0xc0806442U, "slice ABI");
+_Static_assert(DRM_IOCTL_AIGPU_CONTEXT == 0xc0486443U, "context ABI");
+_Static_assert(DRM_IOCTL_AIGPU_EVENT == 0xc0586444U, "event ABI");

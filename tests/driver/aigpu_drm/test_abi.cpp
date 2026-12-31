@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <aigpu/control.h>
+#include <aigpu/vfio.h>
+
+#include <cassert>
+#include <cstddef>
+#include <cstdio>
+#include <type_traits>
+
+static_assert(sizeof(drm_aigpu_header) == 16);
+static_assert(sizeof(drm_aigpu_link) == 16);
+static_assert(sizeof(drm_aigpu_resources) == 48);
+static_assert(sizeof(drm_aigpu_slice_spec) == 56);
+static_assert(sizeof(drm_aigpu_reservation) == 24);
+static_assert(sizeof(drm_aigpu_query) == 112);
+static_assert(sizeof(drm_aigpu_layout) == 480);
+static_assert(sizeof(drm_aigpu_slice) == 128);
+static_assert(sizeof(drm_aigpu_context) == 72);
+static_assert(sizeof(drm_aigpu_event) == 88);
+static_assert(offsetof(drm_aigpu_query, available) == 48);
+static_assert(offsetof(drm_aigpu_layout, slices) == 32);
+static_assert(offsetof(drm_aigpu_slice, used) == 88);
+static_assert(offsetof(drm_aigpu_context, reservation) == 40);
+static_assert(offsetof(drm_aigpu_event, sequence) == 48);
+
+template <typename Request, unsigned int Command, unsigned int Number>
+constexpr bool layout() {
+  static_assert(std::is_standard_layout_v<Request>);
+  static_assert(std::is_trivially_copyable_v<Request>);
+  static_assert(alignof(Request) == 8);
+  static_assert(offsetof(Request, header) == 0);
+  return _IOC_SIZE(Command) == sizeof(Request)
+      && _IOC_TYPE(Command) == 'd' && _IOC_DIR(Command) == (_IOC_READ | _IOC_WRITE)
+      && _IOC_NR(Command) == DRM_COMMAND_BASE + Number;
+}
+
+static_assert(layout<drm_aigpu_query, DRM_IOCTL_AIGPU_QUERY, 0>());
+static_assert(layout<drm_aigpu_layout, DRM_IOCTL_AIGPU_LAYOUT, 1>());
+static_assert(layout<drm_aigpu_slice, DRM_IOCTL_AIGPU_SLICE, 2>());
+static_assert(layout<drm_aigpu_context, DRM_IOCTL_AIGPU_CONTEXT, 3>());
+static_assert(layout<drm_aigpu_event, DRM_IOCTL_AIGPU_EVENT, 4>());
+
+int main() {
+  drm_aigpu_resources limits{3, 5, 7, 9, 12288, 4096};
+  ag_pci_image image{};
+  assert(!ag_mock_image(&limits, &image));
+  ag_mock_device* device;
+  assert(!ag_mock_probe(&image, 1, &device));
+  ag_mock_file* file;
+  assert(!ag_mock_open(device, 0, 0, &file));
+  ag_endpoint endpoint;
+  assert(!ag_mock_endpoint(file, &endpoint));
+  ag_placement placement{0, 8, 4096, 0, 1, AG_ANY_SLICE};
+  drm_aigpu_context context{};
+  assert(!ag_acquire(&endpoint, &placement, &context));
+  assert(context.reservation.queues == 8);
+  assert(!ag_release(&endpoint, context.handle));
+  assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+  std::puts("aigpu_drm C++17 ABI and placement client: PASS");
+}

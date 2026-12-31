@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
+obj-m += aigpu_drm.o
+aigpu_drm-y := kernel/module.o kernel/file.o kernel/interrupt.o kernel/sysfs.o \
+               common/pci.o common/device.o common/events.o common/layout.o \
+               common/context.o common/audit.o
+ccflags-y += -I$(src)/include

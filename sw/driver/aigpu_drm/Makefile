@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+ROOT_DIR := $(realpath ../../..)
+include $(ROOT_DIR)/config.mk
+
+SRC := $(VORTEX_HOME)/sw/driver/aigpu_drm
+OUT := obj/$(if $(SANITIZE),$(SANITIZE),release)
+LIB := $(OUT)/libaigpu_drm_mock.a
+COMMON := common/pci.c common/device.c common/events.c common/layout.c common/context.c common/audit.c
+MOCK := mock/device.c mock/image.c mock/ioctl.c mock/vfio.c
+CONTROL := userspace/vfio.c userspace/snapshot.c userspace/placement.c userspace/event.c
+OBJECTS := $(addprefix $(OUT)/,$(COMMON:.c=.o) $(MOCK:.c=.o) $(CONTROL:.c=.o))
+KOUT := $(CURDIR)/obj/kernel
+KFILES := Kbuild $(COMMON) common/internal.h kernel/module.c kernel/file.c kernel/interrupt.c \
+          kernel/sysfs.c kernel/device.h include/uapi/drm/aigpu_drm.h include/aigpu/pci.h
+CFLAGS += -std=c17 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -Wpedantic -fPIC -pthread
+CFLAGS += -I$(SRC)/include
+ifneq ($(strip $(SANITIZE)),)
+CFLAGS += -g -O1 -fno-omit-frame-pointer -fsanitize=$(SANITIZE) -fno-sanitize-recover=all
+else
+CFLAGS += -O2
+endif
+
+.PHONY: all module
+all: $(LIB)
+
+$(OUT)/%.o: $(SRC)/%.c Makefile
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(LIB): $(OBJECTS)
+	$(AR) rcs $@ $^
+
+# Never let Kbuild write into the source tree, even on older kernels.
+# KDIR is explicit. No install, module loading, or live endpoint access.
+module:
+	@test -n "$(KDIR)" && test -f "$(KDIR)/Makefile" || { echo 'Set KDIR to a prepared kernel build tree.'; exit 2; }
+	@mkdir -p $(KOUT)
+	@cd $(SRC) && cp --parents -p $(KFILES) $(KOUT)
+	$(MAKE) -C $(abspath $(KDIR)) M=$(KOUT) W=1 modules
+
+-include $(OBJECTS:.o=.d)
