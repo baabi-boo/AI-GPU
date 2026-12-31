@@ -2968,3 +2968,82 @@ masks [B,\*output] sites across all channels. Disabled samples give
 zero output and gradient. The native kernels use scalar arithmetic
 and ordered launches on the shared RV64 session. These are functional
 simulation checks with no hardware throughput claim.
+
+## Grid sampling and affine coordinates
+
+Use [grid/native.h](../../sw/libs/aigpu_dnn/grid/native.h) for
+position-dependent sampling in one, two or three dimensions. Images
+follow the same shape and channel conventions as resize. Grid points
+carry D = rank components in the reverse of spatial extent order.
+For instance an image [B,C,Z,Y,X] uses a field [B,Z′,Y′,X′,3] of
+(x,y,z) coordinates. All operands and results are finite FP32 arrays
+except ENABLED, an optional single binary byte per output position
+shared by the channels. Disabled positions give zero output and
+contribute no gradients. Use null pointers for absent fields,
+disjoint destinations, and exactly one output-shaped upstream when
+requesting derivatives.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators grid-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_grid/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+### Coordinate conventions
+
+The default normalized coordinates of the outer pixel edges are
+−1 and 1. For extent L a normalized coordinate u maps to an input
+pixel (u+1)L/2 − 0.5. ALIGN_CORNERS uses (u+1)(L−1)/2 instead. The
+canonical grid places output pixels at their centers using the same
+convention, with normalized zero on a singleton axis.
+
+* `aigpu_affine_grid_host` and `aigpu_affine_grid_run` generate a
+  [B,\*output,D] normalized grid. MATRIX [B,D,D+1] maps the canonical
+  coordinates with a trailing homogeneous one. An optional FIELD adds
+  displacements to that result. SHARED_MATRIX or SHARED_FIELD omits
+  its operand's batch dimension and sums its derivative over batches.
+* `aigpu_grid_host` and `aigpu_grid_run` sample X directly. With only
+  FIELD, its values specify absolute input positions. With no FIELD
+  use MATRIX or the identity. With OFFSET add FIELD to the matrix map
+  or identity. This flag is required when both are present. PIXEL
+  changes only the field units to input pixels, including its
+  derivative's coordinate scale.
+* The [mapping code](../../sw/libs/aigpu_dnn/grid/mapping.hpp)
+  projects directly into pixel coordinates using FP64. For identity
+  rows plus translation it starts from the exact rational resize
+  positions prior to applying translation and offsets. Direct sampling
+  thus avoids an intervening FP32 grid rounding. At an interpolation
+  knot this can change the selected one-sided derivative compared with
+  calling the generator and sampler separately.
+
+### Interpolation and derivatives
+
+The supported one-dimensional interpolation factors compose by
+tensor product. NEAREST breaks exact ties to even and takes zero
+coordinate derivative. LINEAR uses the interval starting at a sample
+when evaluating exactly at that sample. CUBIC uses Keys cubic with
+a = −0.75.
+
+* ZERO extends the image with zero or an optional learned [C] FILL.
+  FILL receives contributions from all outside taps.
+* EDGE repeats the boundary value. REFLECT mirrors around the outside
+  pixel edges, or around the end centers with ALIGN_CORNERS. For
+  NEAREST and LINEAR the coordinate is first folded if reflecting,
+  then clamped to the end centers. The derivative on either clamping
+  boundary is zero. CUBIC maps individual integer taps.
+* CIRCULAR wraps taps with period L. NEAREST wraps the continuous
+  coordinate into [0,L) before rounding and wraps the selected integer.
+
+The [stencil pass](../../sw/libs/aigpu_dnn/grid/stencil.hpp) stores
+a compact list per axis and point, merging coincident taps. If X or
+FILL gradients are selected, a single plane owner accumulates every
+scatter into compensated FP64 sums. The
+[coordinate derivative](../../sw/libs/aigpu_dnn/grid/gradient.hpp)
+uses differences along each interpolation line so a constant channel
+contributes no slope. A final pass reduces matrix, shared field and
+fill gradients. The size query reports stencil, scatter and slope
+storage separately. Standalone generation and its pullback need no
+intermediate arrays. Both interfaces use staged publication and
+the shared RV64 session for native calls.
