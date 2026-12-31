@@ -22,9 +22,10 @@ cd ../build-b2models
 make -j1 -C tests/unittest/simx_b2 run-tmem
 ```
 
-The individual `run-tmem-layout` target runs native and differential
-checks. To build just the native executable, request `obj/tmem_layout`
-instead. The tests use deterministic data and run without a device.
+The individual `run-tmem-layout` and `run-tmem-storage` targets run native
+and differential checks. To build just the native executables, request
+`obj/tmem_layout` and `obj/tmem_storage` instead. The tests use
+deterministic data and run without a device.
 
 ## Choosing a layout
 
@@ -97,3 +98,71 @@ including both output selections, random masks and reset. It exercises
 all 256 layout descriptors and a further 100,000 randomized input
 decisions with stalls, bubbles and interruptions. It compares handshakes,
 every output lane, tag and operation count at the component boundary.
+
+## Bank storage and error reporting
+
+The [Hsiao codec](../../sim/common/b2/tmem/hsiao.h) protects each
+64-bit data word with a high check byte. Data columns use all 56
+three-bit combinations in lexicographic order and the first eight
+five-bit combinations. The check bits occupy positions 64 through 71.
+Injection XORs a mask into the encoded word before storage. Decode
+corrects any single flipped bit and detects every double flip. Larger
+patterns can alias a valid syndrome. A clean report cannot certify the
+absence of arbitrary multi-bit corruption.
+
+[Bank](../../sim/simx/b2/tmem/bank.h) reproduces the synchronous
+[SRAM bank](../../hw/rtl/tmem/banks/VX_tmem_sram_bank.sv) with two read
+ports and a third internal port. Use `observe` to inspect a cycle with
+the proposed inputs, then `advance` to apply one edge. Both return the
+pre-edge decision. Discard this decision on a reset edge. A read samples
+the new word if a write commits to the same address. Inactive outputs
+can show the raw contents of a previously selected address. Check
+validity even when the syndrome is nonzero.
+
+An all-byte write commits immediately. A nonempty partial write reserves
+the following edge to combine enabled bytes with decoded old data.
+This commit survives a change to the power input. A scrub needs an idle
+write port, an unused second read port and no other scrub in progress.
+A correctable scrub result schedules a lower-priority writeback. A
+newer commit to the same word supersedes the repair. A zero-byte store
+can coincide with a pending repair. Activity counts accepted reads,
+stalls, collisions, injections and separate observations on the ordinary,
+merge and scrub paths. The internally observed merge status is extra
+simulator visibility.
+
+### Uncorrectable partial write
+
+The `merge_from_bad_word` test in the
+[direct comparison](../../tests/unittest/simx_b2/tmem/storage_rtl.cpp)
+reproduces a failure on the unmodified bank. Write zero to word 7
+with a mask flipping data bits 56 and 57. A read reports an
+uncorrectable error. Next, write `0x5a` to byte zero only. The bank
+retains the corrupt high byte and computes fresh parity over
+`0x030000000000005a`. Both the forwarded read and the subsequent
+read return this value with syndrome zero. The merge controller has
+no external uncorrectable response for the old word. This finding
+applies to the isolated bank with fault injection. A hardware fix
+and its qualification remain open.
+
+[CheckedBank](../../sim/simx/b2/tmem/checked.h) offers a serialized
+client policy for a private, continuously powered bank. Before a
+nonempty partial update it reads the old word and checks its status.
+It prevents intervening writes by admitting one command at a time. If
+the preflight fails, it returns the error without issuing a write and
+the bad word remains detectable. A full replacement can recover the
+word. A failed load returns zero data with the error status. An
+explicit scrub acknowledges correction only after writeback. The
+completion reports the old word's integrity when examined. A store's
+injection flag records a requested nonzero fault in the new word.
+Use `CheckedStream` for bounded transport and stalled consumers. The
+policy costs extra cycles and does not change any hardware path.
+
+The [native tests](../../tests/unittest/simx_b2/tmem/storage.cpp) cover
+all single and double faults on 32 words, every mask, superseded repairs
+and reset. A separate byte-level reference follows 12,000 commands at
+each of three channel depths. The RTL comparison checks the
+[encoder](../../hw/rtl/tmem/banks/VX_tmem_ecc_enc.sv) and
+[decoder](../../hw/rtl/tmem/banks/VX_tmem_ecc_dec.sv) with and without
+an output stage, then compares the bank before and after every edge.
+The final workload replays the checked client's requests against the
+same RTL. The client is a simulation component.
