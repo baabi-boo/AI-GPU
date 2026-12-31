@@ -96,14 +96,15 @@ class Window(c.Structure):
 class Planes(Protocol):
     """Reuse the checked sequence staging and rollback protocol for one output."""
 
-    def __init__(self, path, prefix, shape, count, sizes, image=None):
+    def __init__(self, path, prefix, shape, count, sizes, image=None, *, masks=("enabled",)):
         class Buffers(c.Structure):
             _fields_ = [("inputs", Handle * count)] + [(name, Handle) for name in (
-                "upstream", "enabled", "result",
+                "upstream", *masks, "result",
             )] + [("derivatives", Handle * count)]
 
         self.lib = library(path)
         self.image = image
+        self.masks = masks
         self.handle = Handle()
         self.count = count
         self.buffers = Buffers

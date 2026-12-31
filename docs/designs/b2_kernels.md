@@ -3284,3 +3284,98 @@ native client covers a rotated, weighted displacement field, a rejected
 batch index, adaptive alignment and a position-sensitive quantized
 maximum on the same resident context. This evidence covers functional
 software execution on the selected simulator.
+
+## Projected cross-attention
+
+The [cross-attention ABI](../../sw/libs/aigpu_dnn/cross/native.h)
+takes query features, encoder memory, projection weights and optional
+parameters in one request. Activations have shape `[batch,time,width]`.
+Output rows come first in each affine map. Every numeric input is
+finite FP32. All selected gradients and outputs use the same format
+and publish together. The memory may have a separate row bank for
+each batch or broadcast across batches. Heads consume equal contiguous
+groups of key and value projections. Query depth equals key depth.
+Value, input, memory and output widths can all differ.
+
+Either source may use a separate RMS normalization with optional
+post-normalization gain. The score is the query-key dot product
+multiplied by the configured scale and an optional positive gain for
+the query head. An optional learned head slope multiplies key position
+minus the translated query position and is added before the optional
+`cap * tanh(score / cap)` transform. With no soft cap, the key bias
+would add a common shift to the row. It has zero derivative and is
+omitted to avoid destroying small differences. The query and offset
+part of the slope is also a common shift in this case. The uncapped
+path uses the key index alone for that term and its derivative. The
+cap path retains the bias and full signed distance. The output
+projection applies its bias, then the optional
+channel scale, then adds an optional residual.
+
+Key positions belong to the inclusive left and right window about
+`query_position + offset`. Set either distance to UINT32_MAX to leave
+that side unrestricted. For suffix causality choose `offset = K - Q`
+and `right = 0`. Any subset of four independent byte masks can further
+restrict the operation.
+
+* A zero in `queries[B,Q]` suppresses the entire result and pullback
+  for this query, including the residual.
+* A zero in `keys[B,K]` excludes a key for this sample, even when all
+  samples share one memory bank.
+* A zero in `visible[B,Q,K]` excludes an edge across all heads.
+* A one in `keep[B,Q,H,K]` applies the supplied multiplier to a
+  probability. A zero drops that value contribution. Dropped entries
+  still participate in softmax and in the score derivative. The caller
+  owns the randomness and can replay any chosen mask.
+
+An enabled row with no visible keys has zero context. The output bias,
+channel scale and residual remain live for this row. No all-masked
+softmax is evaluated.
+
+### Storage and execution
+
+The device call allocates one frame. Only the raw inputs, the selected
+masks and any requested upstream cross into that frame. Projection,
+attention, output and gradient stages communicate within it. One
+contiguous read returns the result and selected derivatives. There is
+no score or probability matrix, even for training. The optional dense
+masks have their own byte counts and are caller inputs. For
+`B` batches, `Q` queries, `K` keys, `H` query heads, `G` KV heads,
+depths `D,V` and memory batches `F`, the three projected caches hold
+`B*Q*H*D + F*K*G*(D+V)` binary64 values. RECOMPUTE removes all three
+and repeats their dot products as needed. This reduces workspace at the
+cost of additional arithmetic and reads.
+
+Each head scans visible scores for a maximum and then accumulates
+unnormalized weights and values. A compensated denominator and weighted
+upstream retain small softmax tails. A pair of binary64 components
+per context feature also carries normalization residuals into the
+output map. After completing the output parameter gradients the same
+cells hold the context transpose. Query owners gather over keys.
+KV owners gather over their group of query heads and all referencing
+batches. No cross-task scatter or atomic reduction is required.
+Normalization transposes use a largest-coordinate pivot to retain
+the epsilon derivative. The checked shape query reports projection,
+row statistics, context and adjoint bytes separately. It also gives
+the full device and publication sizes before allocation. Extreme
+inputs can exceed intermediate binary64 precision or range. A
+nonfinite result or failed narrowing aborts publication.
+
+Run from a configured build root with the kernel and runtime available.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators cross-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_cross/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+C17 examples exercise dominant probabilities, a large shared key
+bias, RMS regularization, empty attention and late rollback. C++
+checks cover signed window arithmetic, fan-out, record validation and
+pass dependencies. The Python reference constructs a scalar reverse
+tape over independent affine maps and softmax expressions. The native
+route exercises shared memory, distinct key masks, soft cap, dropout,
+all sixteen derivatives, a rejected head scale and a second request
+without projection caches. These are scalar functional checks and
+do not establish tensor-core throughput.

@@ -29,6 +29,8 @@ def close(actual, expected, where):
 class Protocol:
     """A device is opened only on entry to a context carrying a module."""
 
+    masks = ("enabled", "reset")
+
     def __init__(self, path, prefix, shape, count, image=None):
         class Counts(c.Structure):
             _fields_ = [("elements", c.c_uint64 * count)] + [(key, c.c_uint64) for key in (
@@ -76,7 +78,7 @@ class Protocol:
         arrays = self.buffers()
         sources = {}
         for key, values in inputs.items():
-            kind = c.c_uint8 if key in ("enabled", "reset") else F32
+            kind = c.c_uint8 if key in self.masks else F32
             sources[key] = (kind * len(values))(*values)
             if isinstance(key, int):
                 arrays.inputs[key] = c.addressof(sources[key])
