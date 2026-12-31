@@ -288,10 +288,30 @@ def _read_exports(vxbin: bytes, offset: int, expected: tuple[Entry, ...]):
     _require(cursor == len(names), "trailing symbol name bytes")
 
 
-def inspect_image(elf: bytes, vxbin: bytes, expected: tuple[str, ...]) -> Image:
-    """Check a complete ELF and its packed module before passing bytes to SimX."""
+@dataclass(frozen=True, slots=True)
+class Contents:
+    """Resolved load image and exported kernels in static symbol order."""
+
+    end: int
+    segments: tuple[Segment, ...]
+    payload: bytes
+    exports: tuple[Entry, ...]
+
+    def flatten(self) -> bytes:
+        """Encode the unpadded Vortex module. Loader alignment is a separate step."""
+        names = bytearray()
+        records = bytearray()
+        for entry in self.exports:
+            encoded = entry.name.encode("ascii")
+            records.extend(_EXPORT.pack(len(names), len(encoded), 0, entry.pc))
+            names.extend(encoded)
+        return b"".join((_BOUNDS.pack(STARTUP, self.end), self.payload, names, records,
+                         _FOOTER.pack(len(self.exports), b"VXSYMTAB")))
+
+
+def resolve(elf: bytes, expected: tuple[str, ...]) -> Contents:
+    """Read initialized memory, BSS extent and exports without an external packager."""
     _require(type(elf) is bytes and _HEADER.size <= len(elf) <= MAX_ELF, "ELF file size")
-    _require(type(vxbin) is bytes and _BOUNDS.size <= len(vxbin) <= MAX_VXBIN, "module size")
     _require(type(expected) is tuple and 1 <= len(expected) <= MAX_STAGES
              and all(type(name) is str and name == f"aigpu_stage_{i}"
                      for i, name in enumerate(expected, 1)), "expected stage sequence")
@@ -307,17 +327,26 @@ def inspect_image(elf: bytes, vxbin: bytes, expected: tuple[str, ...]) -> Image:
     symbols = _symbols(elf, sections)
     end = max(symbols["_end"].address, segments[-1].end)
     initialized = symbols["_edata"].address
-    _require(_BOUNDS.unpack_from(vxbin) == (STARTUP, end), "module load bounds")
     payload = _payload(elf, sections, segments, end, initialized)
-    _require(_extent(vxbin, _BOUNDS.size, len(payload), "module payload") == payload,
-             "ELF and launch payload differ")
     exports = tuple(name[len(_PREFIX):] for name in symbols if name.startswith(_PREFIX))
     _require(set(exports) == set(expected), "unexpected entry point set")
     entries = tuple(_entry(name, symbols, sections, payload) for name in exports)
-    _read_exports(vxbin, _BOUNDS.size + len(payload), entries)
-    mapping = {entry.name: entry for entry in entries}
     functions = sorted(entries, key=lambda entry: entry.pc)
     for left, right in zip(functions, functions[1:]):
         _require(left.pc + left.size <= right.pc, "overlapping exported functions")
-    return Image(pc, end, initialized, segments, tuple(mapping[name] for name in expected),
+    return Contents(end, segments, payload, entries)
+
+
+def inspect_image(elf: bytes, vxbin: bytes, expected: tuple[str, ...]) -> Image:
+    """Check a complete ELF and its packed module before passing bytes to SimX."""
+    _require(type(vxbin) is bytes and _BOUNDS.size <= len(vxbin) <= MAX_VXBIN, "module size")
+    image = resolve(elf, expected)
+    _require(_BOUNDS.unpack_from(vxbin) == (STARTUP, image.end), "module load bounds")
+    length = len(image.payload)
+    _require(_extent(vxbin, _BOUNDS.size, length, "module payload") == image.payload,
+             "ELF and launch payload differ")
+    _read_exports(vxbin, _BOUNDS.size + length, image.exports)
+    mapping = {entry.name: entry for entry in image.exports}
+    return Image(STARTUP, image.end, STARTUP + length, image.segments,
+                 tuple(mapping[name] for name in expected),
                  hashlib.sha256(elf).hexdigest(), hashlib.sha256(vxbin).hexdigest())

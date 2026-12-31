@@ -3378,3 +3378,11 @@ instruction selection, physical register placement, local spills and
 per-element replay. The module checker inspects the linked words before
 execution. This backend leaves grid control and integer addressing to
 the configured Vortex C++ toolchain.
+
+## Deploying RV64 kernels
+
+The [ELF executable and catalog guide](b2_compiler_elf.md) covers
+single-file module export, Vortex loader recovery, linked control
+flow and physical register estimates. It also shows how to select
+a graph variant under resource limits and compare qualified kernels
+on a measured SimX workload.
