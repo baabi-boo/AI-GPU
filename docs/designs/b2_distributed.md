@@ -435,3 +435,162 @@ outputs and requested derivatives against host results, keeps the first
 result live over replay, checks queue accounting and requires both ranks
 to reject an overflowing projection. Reported hardware counters are
 samples from individual simulator instances.
+
+## Sharded software-board tensors
+
+The [managed extension](../../sw/ccl/python/aigpu_ccl/managed/__init__.py)
+joins the [software-board runtime](b2_runtime.md) and distributed CCL.
+It operates on typed snapshots or live bundles. Transfers stage logical
+data in host arrays and run through native CCL over private Unix sockets.
+Each worker controls its own board, file and lease. Use trusted workers
+and a trusted local store. No PCI device or running kernel module is
+needed. The separate SimX resident interfaces above do not participate.
+
+Build both libraries in a configured tree. Set `SRC` to the source
+checkout and use absolute paths, including for subprocess launches.
+
+```sh
+make -j1 -C sw/ccl/capi DISTRIBUTED=1
+make -j1 -C sw/runtime_b2/drm_api
+export AIGPU_CCL_LIBRARY="$PWD/sw/ccl/capi/obj/release-dist/libaigpu_ccl_dist.so"
+export AIGPU_DRM_LIB="$PWD/sw/runtime_b2/drm_api/obj/release/libaigpu_drm.so"
+export PYTHONPATH="$SRC/sw/runtime_b2/python:$SRC/sw/ccl/python"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/managed" -v
+```
+
+This example places rows under per-rank storage limits and moves them
+to column shards. Each worker constructs only its own input rows.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+import aigpu_ccl as c
+import aigpu_ccl.managed as m
+import aigpu_drm as d
+import aigpu_drm.tensor as t
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+fields = t.Schema({"weight": t.Layout((5, 7), np.float32)})
+sites = m.Resources([m.Capacity(4096, rate=2), m.Capacity(4096)])
+split = m.PartitionPlan(fields, sites, {"weight": m.Rule((0,), quantum=2)})
+target = m.Placement.partition(fields, 2, {"weight": 1})
+exchange = m.Exchange(split.placement, target)
+
+
+def worker(endpoint):
+    with endpoint, c.Group(endpoint) as group:
+        rank = group.rank
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            box = split.placement.local(rank).box("weight")
+            rows = np.arange(*box.slices[0].indices(5), dtype=np.float32)
+            values = rows[:, None] * 7 + np.arange(7, dtype=np.float32)
+            with split.upload(rank, lease, {"weight": values}) as part:
+                with exchange.run(group, part, lease, versions=part.versions()) as result:
+                    return result.shard.arrays()["weight"]
+
+
+with ThreadPoolExecutor(2) as pool:
+    columns = list(pool.map(worker, c.Session.local(2, epoch=88)))
+expected = np.arange(35, dtype=np.float32).reshape(5, 7)
+np.testing.assert_array_equal(np.concatenate(columns, axis=1), expected)
+```
+
+### Layout and planning
+
+A `Placement` assigns one `Field` per ASCII name. Each field has
+one rectangular box per rank. Boxes cover the global array exactly
+once. A scalar has a single owner and keeps shape `()`. Empty boxes
+have no local tensor. Empty ranks join the same protocol as every
+other worker. `Placement.partition` splits all nonscalar fields
+along axis zero by default. Supplying an axis mapping puts unlisted
+fields at the designated root. Use `Field.tiled` for a mesh or
+`Field.split` for uneven lengths. The planner limits the product of
+field count and world size to 32,768.
+
+`PartitionPlan` visits fields in the packer's ASCII order. Each
+`Rule` lists split axes or whole ownership, eligible ranks and a
+split quantum. The final block may have a residual length. For each
+possible tail owner and axis, the planner finds the smallest integer
+threshold that admits all equal-sized blocks. A member's load is
+its logical byte count times 2²⁰ divided by its supplied rate, rounded
+up. Equal thresholds favor earlier eligible members. Among these
+candidate assignments it minimizes peak load, then total page charge,
+then slab count. It fixes that assignment before the next field. An
+`Infeasible` exception describes the failing prefix. Different earlier
+choices could admit the same model.
+
+Rates are application inputs. They do not measure a board. The storage
+model accounts for field alignment, per-slab bounds, slab count and
+whole pages. Final charges are checked against a separate `PackingPlan`.
+Subtract other live allocations from the provided capacities. Placement
+does not reserve a lease, supply workspace, or account for competing
+writers. Use `PartitionPlan.upload` to honor its chosen packing policy.
+
+### Transfer contracts
+
+Use `placement.local(rank).bind(bundle)` to retain a live input, or
+bind an immutable `Snapshot`. An empty input uses `bind()`. Live
+reads capture one coherent local image, including aliases and negative
+strides. Pass the result of `versions()` for optimistic checking.
+Coordinate rank updates in the application when a single training
+step must be represented on all ranks. Local capture times may differ.
+
+`Exchange` intersects the boxes for every destination field with its
+chosen source, flattening the resulting byte ranges into one native
+all-to-all request. A `Select` can transpose axes, rename a field, or
+reuse its source for several outputs. Inversion requires a bijection.
+All values travel as raw storage bytes, including signed zeros, NaN
+payloads and optional low-precision encodings. Use `bits=True` to
+avoid a dependency on optional NumPy scalar packages. Each output has
+fresh dense storage. Aliasing relationships are discarded.
+
+Every rank agrees on an operation, exact field formats, boxes and
+bindings before transferring data. Signatures use bounded metadata
+chunks of at most 16 KiB. One `Call` tag applies throughout and the
+timeout is per native round. Each rank uploads its private result
+before the readiness barrier. A failure during a group transaction
+aborts that session. Open a fresh session after failure. Treat results
+as context managers. A retained result or extracted bundle owns an
+independent reference.
+
+`Schedule.work` separates logical source, packed, received and
+self-transfer bytes. `Budget.arrays` charges decoded source arrays,
+both packed buffers and the unpacked destination arrays. It excludes
+image, host scratch, native program, transport and board memory.
+`Receipt.traffic` reports local socket counters. `tensor_totals`
+sums the global program statistics once per data round. Forwarding
+can make the latter's payload exceed direct inter-rank demand.
+`elapsed_ns` sums the rank's native round durations, excluding the
+Python work and file operations between rounds.
+
+### Recovery across changes in rank count
+
+A `Checkpoint(placement, root)` saves a dense global image and can
+restore a matching logical schema into any new placement. Every
+worker calls `save(group, shard, expected=tip, label=name, ...)`.
+Only the selected leader supplies the `store` and `scratch` lease,
+created through the same runtime. The global image must fit that
+leader's budgets, including 16 MiB per slab and 96 MiB packed storage
+by default. After a successful gather and readiness barrier the
+leader publishes via `Store.capture` with the requested tip and
+optional catalog generation. Store retention and incremental
+encoding policies apply normally.
+
+Successful workers receive a `Token` with the selected revision,
+catalog generation, expanded size, state checksum and label.
+`load(group, lease, revision=...)` takes a numeric revision, a
+retained label, or zero for latest. Only the leader supplies the store.
+Selection pins a revision number. Concurrent retention can make
+a selected revision unavailable, causing a failed load.
+
+A lost final decision can leave a durable revision even when peers
+report failure. The leader raises `Published` if the return from
+publication succeeded but the announcement or acknowledgement then
+failed. A store directory sync failure after rename has the separate
+`CommitUncertain` contract. Inspect the durable catalog before any
+retry. The [checkpoint tests](../../tests/ccl/managed/test_checkpoint.py)
+exercise a real cancellation after publication and a three-process
+save followed by a two-process restore with new field axes.
