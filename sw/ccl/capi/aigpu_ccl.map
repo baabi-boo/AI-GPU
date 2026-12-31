@@ -1,0 +1,6 @@
+AIGPU_CCL_1 {
+  global:
+    aigpuCcl*;
+  local:
+    *;
+};

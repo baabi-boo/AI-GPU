@@ -930,7 +930,10 @@ Different trees can produce different rounding errors. Mean divides by
 the communicator size before final narrowing. Conversion rounds ties
 to even. Results exceeding the finite destination range saturate and
 increment the saturation count per output element, or fail the whole
-operation with `Overflow::reject`.
+operation with `Overflow::reject`. The range check uses the final
+binary64 value. A contribution too small to change that value, such
+as adding one to the largest finite FP32 value, does not count as a
+saturation.
 
 For `execute`, supply every rank together. Buffers must have exactly the
 declared lengths and remain valid for the call. Separate outputs must
@@ -967,3 +970,183 @@ worker. Submit an explicit dependency to require another stream's
 success. The runtime test holds independent work active through a
 completed collective, replays and updates graph-bound reductions and
 checks that failed arithmetic leaves all prior destinations intact.
+
+### C17 and NumPy collectives
+
+The [C interface](../../sw/ccl/include/aigpu/ccl.h) and
+[Python package](../../sw/ccl/python/aigpu_ccl/) run the same host
+planner and packet arithmetic as the C++ interface. They use logical
+ranks and host memory. The library has no device driver dependency.
+A profile supplies candidate cost estimates only.
+
+Run in a configured build directory with `SRC` set to the source root.
+
+```sh
+make -j1 -C sw/ccl/capi
+export AIGPU_CCL_LIBRARY="$PWD/sw/ccl/capi/obj/release/libaigpu_ccl.so"
+export PYTHONPATH="$SRC/sw/ccl/python:$PYTHONPATH"
+make -j1 -C tests/ccl/capi check
+make -j1 -C tests/ccl/capi check SANITIZE=address,undefined
+make -j1 -C tests/ccl/capi check SANITIZE=thread
+```
+
+The release check builds and runs a C17 client and Python tests. The
+sanitizer checks exercise the C client and native implementation.
+The Python package requires Python 3.10 or later and NumPy. It loads
+only an explicitly selected shared object. The additional dtype test
+uses `ml_dtypes` and runs independently.
+
+```sh
+python3 -B -W error "$SRC/tests/ccl/capi/optional_dtypes.py"
+```
+
+#### C ownership and errors
+
+Include `aigpu/ccl.h` with the source `sw/ccl/include` directory on the
+include path. Link `-laigpu_ccl` from the directory containing
+`$AIGPU_CCL_LIBRARY`. Use `aigpuCclVersion()` to check the ABI version.
+Every create, subset, compile and begin call returns one owning
+reference on success. Retain before sharing ownership. Release every
+reference with `aigpuCclRelease`. A compiled plan owns its topology and
+partition data, and a running participant owns its schedule and input
+snapshot. Each successful lookup keeps the referenced state alive
+through that call. Applications must synchronize access to user arrays.
+
+Initialize requests with zeros and set `struct_size` to the size of
+the complete structure. Set the operation, type and active dimensions.
+Use `root` for a rooted operation or the source of a point-to-point
+transfer. Set `destination` only for a point-to-point transfer.
+For defaults, pass a null options pointer. To change budgets, start
+from `aigpuCclDefaultOptions`. Record inspection uses zero-based rank,
+candidate, round, segment, link and transfer indices. `aigpuCclGetPlan`
+reports the counts. An unused tensor has zero dimensions. A present
+empty tensor retains its shape.
+
+A status of `AIGPU_CCL_OK` indicates success. On failure use
+`aigpuCclStatusName` and copy `aigpuCclLastError` on the same thread
+before another status-returning call. The library reports invalid
+handles, request sizes and enumerations, shape mismatches, resource
+limits, numerical failures and invalid packet transitions separately.
+Caller pointers must reference valid, sufficiently sized storage.
+A zero-byte operand may use a null pointer.
+
+For local execution, pass a binding per rank to `aigpuCclExecute`.
+The optional statistics record must be disjoint from all payloads.
+For an external transport call `aigpuCclBegin` once per rank. A step
+from `aigpuCclNext` gives the peer and exact byte count for
+`aigpuCclSend` or `aigpuCclReceive`. A finish step gives the local
+output byte count. Release each participant even if the transfer fails.
+
+#### Using rank tensors
+
+A Python rank tensor must be an aligned, C-contiguous NumPy array in
+native little-endian storage. Accepted dtypes include `float32`,
+`float16`, `int8` and `uint16`. **Unsigned 16-bit arrays carry raw
+BF16 encodings.** The optional dtypes `ml_dtypes.bfloat16`,
+`float8_e4m3fn` and `float8_e5m2` carry the corresponding encodings.
+Use `encode` from FP32 and `decode` to FP32 for finite conversions.
+
+```python
+import numpy as np
+import aigpu_ccl as ccl
+
+shards = [np.array([[1, 2], [6, 7]], np.float32),
+          np.array([[3], [8]], np.float32),
+          np.array([[4, 5], [9, 10]], np.float32)]
+full = ccl.all_gather(shards, axis=-1)
+pieces = ccl.reduce_scatter(full, lengths=[2, 1, 2], reduction="mean")
+for result, original in zip(pieces, shards):
+    np.testing.assert_array_equal(result, original)
+
+encoded = [ccl.encode(array, np.uint16) for array in full]
+sums = ccl.all_reduce(encoded)
+np.testing.assert_array_equal(ccl.decode(sums[0]), full[0] * 3)
+```
+
+One-shot operations construct a uniform topology with zero latency and
+one nanosecond per byte by default. Supply `topology=` to use a different
+model. A given plan can be reused with different operands of the same
+shape and dtype. `Plan.execute` accepts supplied output arrays with
+`outputs=` and returns both output references and statistics. For an
+unused rank operand pass `None`. For an empty shard supply an array with
+its exact shape. Neither resize nor mutate any participating array
+concurrently with execution.
+
+```python
+import numpy as np
+import aigpu_ccl as ccl
+
+local = ccl.Profile("d2d", 20, 100000)
+remote = ccl.Profile("pcie", 500, 16000)
+counts = [[2, 1, 0], [1, 0, 1], [0, 1, 0]]
+request = ccl.Request("all_to_all", np.float32, (0, 4), lengths=counts)
+with ccl.Topology.grouped([2, 1], local, remote) as graph:
+    plan = ccl.Plan.compile(graph, request, ccl.Options(packet_bytes=256))
+with plan:
+    inputs = [np.full((sum(row), 4), rank, np.float32)
+              for rank, row in enumerate(counts)]
+    execution = plan.execute(inputs)
+    np.testing.assert_array_equal(execution.outputs[1][:, 0], [0, 2])
+    assert execution.stats.payload_bytes == plan.info.estimate.payload_bytes
+```
+
+Use context managers or `close()` on topologies, plans and participants.
+Metadata snapshots remain readable after closing a plan. Each native
+operation holds a temporary reference during its call. A concurrent
+close prevents new operations, while a call holding that reference may
+complete. Native failures become `CollectiveError` with a `Status` and
+detail string. Python-side type and extent checks use `TypeError` or
+`ValueError`. `Plan.begin` exposes the same event cursor as the C API
+for integrations supplying their own transport.
+
+#### Expert dispatch and combination
+
+`ExpertRouting` accepts one destination rank per global expert ID and
+a pair of aligned C-contiguous matrices per source. Expert IDs use
+signed or unsigned 32-bit or 64-bit integers. Gate weights use FP32.
+The matrices have shape `[tokens, top_k]` with distinct experts per
+row. Token counts and top-k widths may vary across ranks.
+
+A zero weight suppresses the assignment. Positive finite weights
+compete for optional per-expert capacities across all sources. Negative
+and nonfinite weights are invalid. Policy `score` selects the largest
+weights with stable ties in source, token and lane order. Policy
+`first` selects directly in that order. By default surviving weights
+retain their values. Set `normalize=True` to divide by the surviving
+weight sum per token. An entirely dropped token produces zeros.
+
+The route snapshots all metadata, including the source-major count
+matrix, accepted expert sizes, fanout and per-destination expert slices.
+The default assignment limit is 1,048,576 token slots across all sources,
+including suppressed slots. The hard bound is 16,777,216 slots and
+65,536 experts. `ExpertExchange` separately limits the final weighted
+FP32 result size to one GiB by default. These budgets exclude NumPy
+permutations, intermediate results, float64 sums and callback storage.
+
+```python
+import numpy as np
+import aigpu_ccl as ccl
+
+ids = [np.array([[1, 0], [2, 1]], np.int32),
+       np.array([[2], [0], [1]], np.int32)]
+weights = [np.array([[.5, .5], [.7, .3]], np.float32),
+           np.ones((3, 1), np.float32)]
+routing = ccl.ExpertRouting([1, 0, 1], ids, weights, capacity=2, normalize=True)
+inputs = [np.ones((2, 4), np.float32), np.ones((3, 4), np.float32)]
+with ccl.Topology.uniform(2) as graph:
+    with ccl.ExpertExchange(graph, routing, (4,)) as exchange:
+        result = exchange.run(inputs, lambda rank, expert, rows: rows * (expert + 1))
+np.testing.assert_array_equal(result.outputs[0][:, 0], [1.5, 3])
+np.testing.assert_array_equal(result.outputs[1][:, 0], [3, 1, 2])
+assert routing.dropped == 1
+```
+
+For batched expert implementations call `dispatch` and `combine`
+separately. Each destination receives a tensor grouped by global
+expert ID, then by source, token and lane. Its `routing.targets[rank]`
+contains slices and source provenance. Preserve this row order in the
+expert outputs. The return collective uses transposed counts. The
+caller may select different input and output feature shapes and scalar
+formats. Weighted combination accumulates in float64 in original lane
+order and rejects nonfinite values and FP32 overflow. Dispatch and
+return traffic statistics count the native host collectives only.
