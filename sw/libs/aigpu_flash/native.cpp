@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "native.h"
+#include "native_session.hpp"
+
+#include <cstdio>
+#include <exception>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <stdexcept>
+
+namespace aigpu::flash::native {
+namespace {
+
+thread_local char diagnostic[512]{};
+std::mutex gate;
+std::unique_ptr<Session> session;
+
+int32_t fail(int32_t code, const char* message) {
+  std::snprintf(diagnostic, sizeof(diagnostic), "%s", message);
+  return code;
+}
+
+int32_t category(Status status) {
+  switch (status) {
+  case Status::ok:
+    return AIGPU_FLASH_OK;
+  case Status::unsupported:
+    return AIGPU_FLASH_UNSUPPORTED;
+  case Status::insufficient_storage:
+    return AIGPU_FLASH_NO_SPACE;
+  case Status::overflow:
+  case Status::nonfinite:
+    return AIGPU_FLASH_NUMERIC;
+  case Status::rejected:
+    return AIGPU_FLASH_RUNTIME;
+  case Status::incomplete:
+    return AIGPU_FLASH_INTERNAL;
+  default:
+    return AIGPU_FLASH_INVALID;
+  }
+}
+
+int32_t finish(const char* operation, Outcome outcome) {
+  if (outcome.success()) {
+    return AIGPU_FLASH_OK;
+  }
+  std::snprintf(diagnostic, sizeof(diagnostic),
+                "%s failed at stage %u, %s, Vortex %d (%s), slot %u, worker %u",
+                operation, static_cast<unsigned>(outcome.stage), kernels::describe(outcome.status),
+                static_cast<int>(outcome.runtime), vx_result_string(outcome.runtime),
+                outcome.group, outcome.worker);
+  return outcome.runtime != VX_SUCCESS ? static_cast<int32_t>(AIGPU_FLASH_RUNTIME)
+                                       : category(outcome.status);
+}
+
+template <typename F>
+int32_t protect(F action) noexcept {
+  diagnostic[0] = 0;
+  try {
+    return action();
+  } catch (const std::bad_alloc&) {
+    return fail(AIGPU_FLASH_NO_SPACE, "host allocation failed");
+  } catch (const std::length_error&) {
+    return fail(AIGPU_FLASH_NO_SPACE, "host allocation is too large");
+  } catch (const std::exception& error) {
+    return fail(AIGPU_FLASH_INTERNAL, error.what());
+  } catch (...) {
+    return fail(AIGPU_FLASH_INTERNAL, "unexpected C++ exception");
+  }
+}
+
+template <typename F>
+int32_t with_session(void* handle, F action) {
+  std::lock_guard<std::mutex> lock(gate);
+  if (!session || session.get() != handle) {
+    return fail(AIGPU_FLASH_INVALID, "expected the live native flash handle");
+  }
+  return action(*session);
+}
+
+int32_t prepare(const aigpu_flash_shape* shape, Request& request) {
+  if (!shape) {
+    return fail(AIGPU_FLASH_INVALID, "missing attention geometry");
+  }
+  Status status = Request::plan(*shape, request);
+  return finish("shape", {status, Stage::validate});
+}
+
+} // namespace
+} // namespace aigpu::flash::native
+
+using namespace aigpu::flash::native;
+
+extern "C" const char* aigpu_flash_error(void) {
+  return diagnostic;
+}
+
+extern "C" int32_t aigpu_flash_requirements(const aigpu_flash_shape* shape,
+                                            aigpu_flash_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!sizes) {
+      return fail(AIGPU_FLASH_INVALID, "missing sizes destination");
+    }
+    Request request;
+    int32_t code = prepare(shape, request);
+    if (code == AIGPU_FLASH_OK) {
+      *sizes = request.sizes;
+    }
+    return code;
+  });
+}
+
+extern "C" int32_t aigpu_flash_open(const char* module_path, uint32_t max_blocks, void** handle) {
+  return protect([&]() -> int32_t {
+    if (!handle || !module_path || !*module_path || !max_blocks) {
+      return fail(AIGPU_FLASH_INVALID, "expected a module path, a block limit and a handle destination");
+    }
+    std::lock_guard<std::mutex> lock(gate);
+    if (session) {
+      return fail(AIGPU_FLASH_BUSY, "a native flash session is already live");
+    }
+    auto owner = std::make_unique<Session>();
+    auto outcome = owner->open(module_path, max_blocks);
+    if (!outcome.success()) {
+      return finish("open", outcome);
+    }
+    session = std::move(owner);
+    *handle = session.get();
+    return AIGPU_FLASH_OK;
+  });
+}
+
+extern "C" int32_t aigpu_flash_close(void* handle) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      auto outcome = current.close();
+      session.reset();
+      return finish("close", outcome);
+    });
+  });
+}
+
+extern "C" int32_t aigpu_flash_run(void* handle, const aigpu_flash_shape* shape,
+                                  const float* q, const float* k, const float* v,
+                                  const uint32_t* pages, float* y) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      Request request;
+      int32_t code = prepare(shape, request);
+      if (code != AIGPU_FLASH_OK) {
+        return code;
+      }
+      Execution launch;
+      return finish("attention", launch.run(current, request, {q, k, v, pages, y}));
+    });
+  });
+}

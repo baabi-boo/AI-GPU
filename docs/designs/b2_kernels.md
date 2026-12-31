@@ -724,3 +724,133 @@ origins, finite differences for every gradient family and invalid
 metadata. The RV64 suite executes all twelve entry points on small
 fixtures with direct and split forwards and compares backward outputs
 to independent finite differences.
+
+## Paged attention and cache updates
+
+The [paged kernels](../../sw/libs/aigpu_flash/paged/read.hpp) operate
+on physical KV tensors. Queries, output, masks, positional transforms
+and split reductions use the same logical geometry as dense attention.
+The caller chooses the physical order independently of the logical order.
+The source resolves each key through its page table before reading the
+requested head. A direct or split forward does not need a dense copy of
+the history. `Gather` can explicitly materialize logical K and V, including
+zero padding, for inspection or a subsequent dense operation.
+
+### Addressing and leases
+
+A [Pool](../../sw/libs/aigpu_flash/paged/table.hpp) has P pages of S
+tokens each and G KV heads. Cache tensors are row major, with P×S×G
+rows and independent feature widths, pitches, formats and scales.
+Token-major storage uses row `(page × S + inner) × G + head`.
+Head-major uses `(page × G + head) × S + inner`. For logical token i,
+divide `first_offset + i` by S. The quotient selects an entry of the
+sequence's table row and the remainder gives `inner`. A nonempty row
+needs `ceil((first_offset + keys) / S)` entries. Empty slots have zero
+offset. Unused entries are entirely zero.
+
+Each live entry carries the generation of its page, and a lease carries
+that generation and a nonzero owner count. The `Validate` operation
+checks the entire table, including masked positions and padding. It
+accepts views covering a subset of live references. A complete
+[Snapshot](../../sw/libs/aigpu_flash/paged/catalog.hpp) additionally
+checks exact reference counts. Its occupancy report counts the union
+of live physical token intervals, so cropped forks sharing only part
+of a page receive the correct memory saving.
+
+### Transactional session
+
+Use [HostCache](../../sw/libs/aigpu_flash/paged/session.hpp) with
+`Local{workers}` or [DeviceCache](../../sw/libs/aigpu_flash/paged/resident.hpp)
+with `Resident{engine}`. The engine must collect per-worker metrics.
+Serialize operations on a session and keep the engine and writable cache
+tensors alive and exclusive to that session. Device descriptors belong
+to the same address space as the engine. The session owns its metadata.
+Borrowed descriptors expire on mutation.
+
+1. Open a cache with the maximum logical geometry, physical pool and
+   budgets for one table and one write schedule. One active and one
+   prospective table can coexist. A prune can briefly need a third table.
+   Budgets describe payloads and exclude allocator overhead and host
+   accounting scratch.
+2. Prepare one [Change](../../sw/libs/aigpu_flash/paged/changes.hpp) per
+   destination slot. The default clears it. `fresh` inserts a new stream,
+   `suffix` retains the end of an old one, and direct fields allow a
+   cropped interval. Several slots may reference the same old slot.
+   The first retained token keeps its absolute position.
+3. Check `demand` for counts of new pages, shared pages, incoming tokens
+   and copy operations. A page shortfall is reported before writes.
+   Released old pages can be reused only after a successful commit.
+4. Supply incoming KV in slot order, each token followed by all its
+   heads. Use an absent pair if there are no new tokens. `stage` executes
+   the writes and exposes a preview. The default policy shares read-only
+   pages and copies a partial tail before extending it. `Retention::compact`
+   moves every retained token to a fresh zero-offset range. Copies preserve
+   packed bytes and scale codes. New tokens are encoded in the cache's
+   representation.
+5. Read the preview for speculative attention, or `prune` to a shared
+   subset of it. Decide with `commit(epoch)` or `cancel(epoch)`. Each
+   successful proposal has its own epoch, including proposals later
+   canceled. `update` performs stage and commit in one call.
+
+A rejected operation can leave writes in unallocated storage. It never
+publishes that storage as an active sequence. Callers requiring erased
+memory must explicitly clear the underlying allocation before reuse
+outside this session. The stored generation is checked on lookup. It
+cannot extend the lifetime of a borrowed descriptor or detect external
+overwrites of the storage.
+
+### Packed projections
+
+[PrefixPlan](../../sw/libs/aigpu_flash/paged/projection.hpp) owns lengths
+and a token prefix scan for a captured batch or pending cache edit.
+`self_attention` requires one query per appended key at matching positions.
+`appended` describes the incoming KV stream for an independent update.
+`DevicePrefix::upload` mirrors the scan for device launches.
+
+`Projection` splits a fused token matrix with contiguous Q, K and V
+channel groups. It pads queries in logical grid order and writes compact
+incoming K and V. The KV-only form omits Q. `Repack` also converts among
+compact head rows, padded head rows and packed token matrices. It can
+read a channel interval of a wider matrix, including a range that cuts
+through an encoded block. Empty slots consume no packed rows. Skip a
+transfer when the entire batch has no active tokens.
+
+### C17 and Python interoperability
+
+[The C API](../../sw/libs/aigpu_flash/native.h) accepts contiguous FP32
+arrays, a single sequence, grouped heads and an optional immutable page
+map. It uses a causal mask, the last T query positions of L keys, a
+positive score multiplier, optional local window and optional soft cap.
+A positive window includes the current key. Choose one partition for
+direct execution or up to L partitions for a split. All physical storage
+passed through this interface must contain finite values, including
+unused pages. Use `aigpu_flash_requirements` before allocation. Its
+device total excludes the module, queue, worker state and runtime overhead.
+
+Open one live handle using a trusted matching RV64 module. Each call to
+`aigpu_flash_run` stages inputs and reads back the checked output only on
+success. A nonzero return code leaves the output untouched. Inspect
+`aigpu_flash_error()` on the calling thread before another call.
+Close the handle before unloading the library. Python callers use
+`ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)` so the dynamically loaded
+driver can resolve the runtime's symbols.
+
+### Exercising the page paths
+
+From a configured RV64 build with the Vortex2 runtime and kernel library
+available, run
+
+```sh
+make -j1 -C tests/libs/aigpu_paged paged-host
+make -j1 -C tests/libs/aigpu_paged all
+make -j1 -C tests/libs/aigpu_paged run-simx
+make -j1 -C tests/libs/aigpu_paged python-simx
+```
+
+`native` builds the shared library and matching kernel module. The host
+suite checks C17 layout and sizing, ragged conversion, independent dense
+attention, malformed page maps and schedules, randomized cache edits,
+rollback and low-bit packing. The SimX suite executes all six paged
+entry points plus the shared split reduction. The Python suite exercises
+the C interface on actual RV64 launches. These are small correctness
+tests and provide no throughput or large-model capacity measurement.
