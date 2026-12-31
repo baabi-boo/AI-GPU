@@ -10,9 +10,9 @@ remain unassigned until an actual owner is identified.
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
-  Extend the compiled PyTorch workload set to image models.
+  Check mixed-precision normalization metadata on later PyTorch versions.
   Integrate gated recurrent layers with dense attention and decoding.
-  Check strided tensor views and multi-process recovery over managed checkpoints.
+  Extend multi-process recovery over local managed checkpoint histories.
   Compare compiled vision models against the individual native operators.
   Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248

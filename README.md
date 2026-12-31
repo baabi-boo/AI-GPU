@@ -26,8 +26,8 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**350,181 verified production lines** and 427,236 separate verification
-lines at `9eba05b17` against the ADR-007 base. Try the
+**361,705 verified production lines** and 432,306 separate verification
+lines at `2836f3b33` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
 [compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
@@ -52,6 +52,10 @@ lines at `9eba05b17` against the ADR-007 base. Try the
 [adapting a local model](docs/designs/b2_torch_models.md),
 [deformable filters](docs/designs/b2_torch_deform.md),
 [region alignment and multiscale pooling](docs/designs/b2_torch_roi.md),
+[compiled image training](docs/designs/b2_torch_fx_vision.md),
+[functional normalization and running state](docs/designs/b2_torch_fx_norm.md),
+[encoder-decoder attention](docs/designs/b2_torch_cross.md),
+[automatic differentiation](docs/designs/b2_compiler.md#differentiate-and-compile-a-training-graph),
 [compiled convolution and gradients](docs/designs/b2_compiler.md#grouped-convolution-and-its-two-adjoints),
 [sparse matrix compilation](docs/designs/b2_compiler.md#structured-sparse-matrix-instructions),
 [routed expert compilation](docs/designs/b2_compiler.md#routed-expert-layers),
@@ -67,6 +71,8 @@ lines at `9eba05b17` against the ADR-007 base. Try the
 [quantization and grouped matrix kernels](docs/designs/b2_kernels.md),
 [embedding tables and bags](docs/designs/b2_kernels.md#embeddings-and-variable-length-bags),
 [host and native runtime](docs/designs/b2_runtime.md),
+[typed memory and queue transfers](docs/designs/b2_runtime.md#numpy-views-on-software-board-storage),
+[file-backed tensor histories](docs/designs/b2_runtime.md#file-backed-tensor-histories-on-linux),
 [sparse checkpoints and migration](docs/designs/b2_runtime.md#sparse-checkpoints-and-migration),
 [C17](docs/designs/b2_runtime.md#c17-software-drm-client) and
 [Python software-device clients](docs/designs/b2_runtime.md#python-software-board-client),

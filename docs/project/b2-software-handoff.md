@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**350,181** production lines and **427,236** separate verification lines
-at `9eba05b17`. This is **70.04%** of the 500,000-line minimum.
+**361,705** production lines and **432,306** separate verification lines
+at `2836f3b33`. This is **72.34%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `9eba05b17` |
+| Sector | Lines at `2836f3b33` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 50,745 |
-| Kernels | 61,999 |
-| Driver and runtime | 51,824 |
-| Frameworks and tools | 41,012 |
+| Compiler | 53,283 |
+| Kernels | 66,316 |
+| Driver and runtime | 55,176 |
+| Frameworks and tools | 42,329 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -145,6 +145,15 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `59f947c84` | [Learned displacement fields](../designs/b2_torch_deform.md). 54 focused tests and both examples passed. | Host and RV64 SimX |
 | `207ac77d2` | [Compiler convolution and adjoints](../designs/b2_compiler.md#grouped-convolution-and-its-two-adjoints). 445 compiler, 18 SDK and 96 frontend tests passed. The grouped training graph issued 56 WMMA instructions and stored 328 elements. | Host, RV64 SimX and JIT |
 | `9eba05b17` | [Region feature extraction](../designs/b2_torch_roi.md). 45 focused tests and two examples passed. Cross-level routing preserves box order and gradients. | Host and RV64 SimX for the rotated box example |
+| `47cb8fd42` | [Grouped cross-attention](../designs/b2_kernels.md#projected-cross-attention). C17, 108,058 geometry and scheduling checks, and an independent differentiation tape passed. | Host and 16 RV64 launches |
+| `6d3efbab2` | [Compiled image layers](../designs/b2_torch_fx_vision.md). 46 tests and two examples passed. A half-precision encoder and decoder matched the rounded FP64 result in the forward and both pullbacks. | Host and RV64 SimX, including cached replay |
+| `e506f87a1` | [Directional recurrence](../designs/b2_kernels.md#directional-recurrent-layers). C17, 75,029 C++ checks and scalar differentiation passed. Extreme candidate saturation retains the signed endpoint displacement. | Host and RV64 SimX |
+| `c817579a9` | [Typed transfers and graph ports](../designs/b2_runtime.md#numpy-views-on-software-board-storage). 42 tests passed with standard types and again with optional low-precision types. | NumPy and software DRM |
+| `5f94a310f` | [Differentiate TensorIR](../designs/b2_compiler.md#differentiate-and-compile-a-training-graph). 488 compiler, 18 SDK and 96 Triton checks passed. The 44-test follow-up covers both low-precision convolution adjoints. All six classifier results were exact. All eight decoder results passed with maximum error below 2.24e-8. | Host and two generated RV64 programs |
+| `3836e3740` | [Compiled spatial normalization](../designs/b2_torch_fx_norm.md). 65 tests, then 22 focused tests and two examples passed. Two training steps and evaluation produced maximum error below 9.54e-7, including running statistics. | Host and five compiled RV64 invocations |
+| `0ca7045de` | [CTC objective](../designs/b2_kernels.md#connectionist-temporal-classification). C17, 15,901 C++ checks and Python path enumeration passed. Coverage includes capped score differences under large shared biases. | Host and RV64 SimX |
+| `fd517ed2f` | [Local tensor history](../designs/b2_runtime.md#file-backed-tensor-histories-on-linux). 26 tests and three Python client examples passed. | Trusted local Linux filesystem and software board |
+| `2836f3b33` | [Trainable cross-attention](../designs/b2_torch_cross.md). 59 focused tests and two examples passed. The native comparison covered all 16 derivatives with maximum absolute error below 1.2e-7. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -524,6 +533,30 @@ specific to these builds.
 | Normalization and classifier | `16a1ddf86ce30875106b68af6da98a7f82c1400092aef0989bd358798f0577b9` | `c5cb7a0c91a76ccc718df824335dfe2dc9f86e969bbccb82ace6bd1ee4712a7a` |
 | Deformation | `a717d9630e4515099baf4c7bca5c7e1e3b3246b7de1161a38eea13dbb4690a6b` | `055d23936655918b736f3dad2cacc3f4e6948948f716de01fe467b13b2e4409c` |
 | Rotated regions | `f406ab6791ac8cc9ed619bf313fb1da8778b83126f374757ff475b1bce1423fb` | `6a84a295249560d638c0471d5d44c97bdc8b27ea4c2df851571c585afaf3ef5c` |
+| Cross-attention | `b44da408c186975aec133b3c2d11f6cfa15750e461c461da486b47ce3a30af5c` | `43cdc3784b25c87e0301a5eef74eeeeb69c3db84acc49590a7635f89da8ca82e` |
+
+### Compiled residual training
+
+Follow [the FX setup](../designs/b2_torch_compile.md#native-execution)
+for the absolute build and cache paths. The convolution test uses a
+direct warp schedule on the corrected RV64 tile simulator. The
+residual test changes activations and module parameters between uses
+of the same graphs. PyTorch 2.9.1 reports incompatible metadata for
+some reduced-precision running buffers. The compiler rejects those
+graphs before publishing a state change.
+
+```sh
+export PYTHONPATH="$SRC/tests/python/aigpu_torch:$SRC/python:$SRC/compiler"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -W error -m unittest -v test_fx_spatial test_fx_vision test_fx
+python -W error "$SRC/tests/python/aigpu_torch/fx_conv_roundtrip.py"
+python -W error "$SRC/tests/python/aigpu_torch/fx_spatial_roundtrip.py"
+```
+
+For the [native cross-attention test](../designs/b2_torch_cross.md#verification)
+use the operator library and kernel image from a single build.
+The simulated training example completed after command-processor
+polling warnings. Its runtime does not demonstrate throughput.
 
 ## DXA copy parity
 
@@ -650,7 +683,13 @@ cases exceeded their readiness limits and two short-lived child tests
 lacked the expected subprocess record. All four passed in an isolated
 seven-test run with memory-backed temporary storage and unchanged
 timeouts. Cancellation failures recurred in a larger rerun.
+The next complete focused rerun of all 455 tests passed in 707.747
+seconds with a memory-backed temporary directory and standard Python
+bytecode cache. Another 60 tests passed together in 111.624 seconds,
+covering subprocess collection, Git filtering, generated configuration,
+managed runtime and benchmark compiler records. Time limits were
+unchanged. The original strict run still records failures.
 
-Next, exercise compiled vision models and hybrid recurrent decoders.
+Next, exercise variable-length recurrent workloads and hybrid decoders.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.

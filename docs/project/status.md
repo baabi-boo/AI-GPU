@@ -1,7 +1,7 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `9eba05b17`
-has 350,181 verified production lines and 427,236 separate verification
+The [B2 software checkpoint](b2-software-handoff.md) at `2836f3b33`
+has 361,705 verified production lines and 432,306 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter
 steps matched the CPU reference using host SGD. Separate optimizer
@@ -25,6 +25,14 @@ using the host library. Separate RV64 tests cover a small classifier,
 deformable convolution and rotated region pooling. Cached compiler
 replay on SimX matched the first run for a classifier and causal
 attention, including their backward graphs.
+Two compiled residual training steps with batch statistics and
+post-training inference passed on RV64 SimX. The compiler can also
+differentiate TensorIR graphs directly. All six classifier outputs
+matched bitwise, including five generated gradients. A fused
+cross-attention comparison checked all sixteen native derivatives.
+Further kernel checks cover bidirectional recurrent networks and
+connectionist temporal classification. Strided NumPy transfers and
+file-backed checkpoint history ran on the software board.
 The RV64 tests include an update to a tiny decoder and separate
 selective scan, grouped convolution and gated delta comparisons.
 The mock driver now exercises queue dispatch, thermal and ECC reporting,
