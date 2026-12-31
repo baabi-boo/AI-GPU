@@ -1,7 +1,7 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `7c78efbf7`
-has 306,785 verified production lines and 405,327 separate verification
+The [B2 software checkpoint](b2-software-handoff.md) at `bc4397384`
+has 320,807 verified production lines and 411,904 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter
 steps matched the CPU reference using host SGD. Separate optimizer
@@ -13,13 +13,17 @@ and managed page handling ran on a mock PCI endpoint. Two local
 PyTorch processes reproduced five full-batch momentum updates with
 host communication. Native MX and dense WGMMA programs passed on
 the RV64 tile simulator. So did sparse vocabulary updates, all eight
-QKV derivatives and a chunked language-model loss. The complete
-282-test PyTorch host run covered document isolation, replicated
-attention heads, decoder training and fused feed-forward layers.
+QKV derivatives and a chunked language-model loss. The 350-test
+PyTorch host run covered document isolation, replicated attention
+heads, decoder training, fused feed-forward layers, static graph
+compilation and calibrated low-bit projections. Cached compiler
+replay on SimX matched the first run for a classifier and causal
+attention, including their backward graphs.
 The RV64 tests include an update to a tiny decoder and separate
-selective scan and grouped causal convolution comparisons.
+selective scan, grouped convolution and gated delta comparisons.
 The mock driver now exercises queue dispatch, thermal and ECC reporting,
-slice quarantine and guarded recovery. The runtime can use those
+slice quarantine, guarded recovery and compressed page eviction.
+The runtime can use those
 queues with host staging. The optional mock evidence provider uses
 temporary software keys only.
 Paged and compressed attention and grouped experts ran inside small

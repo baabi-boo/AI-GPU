@@ -26,20 +26,24 @@ All development from `feat/aigpu-b2-commercial` has been merged cleanly into `ma
 ### Software integration checkpoint
 
 The [software handoff](docs/project/b2-software-handoff.md) records
-**306,785 verified production lines** and 405,327 separate verification
-lines at `7c78efbf7` against the ADR-007 base. Try the
+**320,807 verified production lines** and 411,904 separate verification
+lines at `bc4397384` against the ADR-007 base. Try the
 [PyTorch device](docs/designs/b2_torch.md),
+[compiled training and exported models](docs/designs/b2_torch_compile.md),
 [native autograd bindings](docs/designs/b2_torch_kernels.md),
 [trainable transformer layers](docs/designs/b2_torch_layers.md),
 [mixed-precision optimizer](docs/designs/b2_torch_optimizer.md),
 [delayed scaling](docs/designs/b2_torch_precision.md),
 [packed matrix training](docs/designs/b2_torch_packed.md),
+[low-bit calibration and GPTQ](docs/designs/b2_torch_weights.md),
 [sparse embedding training](docs/designs/b2_torch_embedding.md),
 [packed-document attention](docs/designs/b2_torch_qkv.md),
 [chunked vocabulary loss](docs/designs/b2_torch_lm.md),
 [training from local model weights](docs/designs/b2_torch_decoder.md),
 [fused feed-forward blocks](docs/designs/b2_torch_feedforward.md),
-[selective state-space kernels](docs/designs/b2_kernels.md#selective-state-space-scan),
+[streaming state-space layers](docs/designs/b2_torch_sequence.md),
+[gated delta memory](docs/designs/b2_kernels.md#grouped-gated-delta-rule-and-gated-linear-attention),
+[spatial convolution](docs/designs/b2_kernels.md#grouped-depthwise-and-transposed-convolution),
 [PyTorch distributed training](docs/designs/b2_torch_distributed.md),
 [distributed collectives](docs/designs/b2_distributed.md),
 [local decoder commands](docs/designs/b2_serving_cli.md),

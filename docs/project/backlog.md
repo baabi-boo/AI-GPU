@@ -10,9 +10,10 @@ remain unassigned until an actual owner is identified.
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
 - **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
-  Exercise PyTorch compiler lowering and recurrent model training.
-  Compare native sharded layers with single-process results.
-  Exercise managed storage through the runtime and driver bridge.
+  Extend the compiled PyTorch workload set to image models.
+  Exercise recurrent layers across decoding and training boundaries.
+  Validate pressure, recovery and managed storage through the runtime
+  and driver bridge.
   Measure host and native work separately.
   Investigate indirect Ramulator allocations and repeat the P248
   public demo on a suitable build host.

@@ -3,21 +3,21 @@
 ## Measured scope
 
 The [ADR-007 tracker](../../ci/project/b2_program_tracker.py) measured
-**306,785** production lines and **405,327** separate verification lines
-at `7c78efbf7`. This is **61.36%** of the 500,000-line minimum.
+**320,807** production lines and **411,904** separate verification lines
+at `bc4397384`. This is **64.16%** of the 500,000-line minimum.
 The initial checkout `54fbcecf6` had 147,948 and 342,441 respectively.
 Both measurements use the same `96424fa` base and committed files.
 The audit returned no errors, anti-bloat warnings or frozen-path violations.
 
-| Sector | Lines at `7c78efbf7` |
+| Sector | Lines at `bc4397384` |
 |---|---:|
 | Bootstrap | 9,712 |
 | RTL and silicon | 127,178 |
 | SimX | 7,711 |
-| Compiler | 39,939 |
-| Kernels | 48,846 |
-| Driver and runtime | 41,447 |
-| Frameworks and tools | 31,952 |
+| Compiler | 43,075 |
+| Kernels | 53,569 |
+| Driver and runtime | 43,757 |
+| Frameworks and tools | 35,805 |
 
 These are local preparatory increments. Wave 16 is still in progress.
 The [ledger](b2_program_ledger.json), acceptance criteria and release
@@ -111,6 +111,15 @@ No board, silicon, foundry or external maintainer approval is implied.
 | `0fe0d9855` | [Partition evidence](../designs/b2_driver.md). 1,000,255 base and 103,208 optional checks per release, ASan with UBSan and TSan build passed. The Linux module linked separately. | Software-only mock with transient OpenSSL keys, offline Debian 6.12.117 headers |
 | `5efc024f4` | [Configuration staging](../../configure). Six staging cases, header and generated-tree tests passed. 584 file hashes and modes matched a baseline build. | Local out-of-tree build |
 | `7c78efbf7` | [Causal convolution](../designs/b2_kernels.md#streaming-causal-convolution). C17, 286,761 plan and indexing checks, and host and device gradients passed. Default and cached image and library hashes matched. | Host and RV64 SimX |
+| `99e9f8384` | [Streaming recurrent layers](../designs/b2_torch_sequence.md). The 301-test PyTorch run and four tiny Mamba-2 comparisons passed. The separate native example checked 13 gradients. | Host and RV64 SimX |
+| `10767ae31` | [Frozen weights](../designs/b2_kernels.md#portable-image-format). C17, 114,440 C++ checks, GPTQ import, projections, gradients and cache lifetime passed. Clean and cached builds matched. | Host and RV64 SimX |
+| `650c384dc` | [Sharded feed-forward layers](../designs/b2_distributed.md#tensor-parallel-feed-forward-layers). 17,977, 6,363 and 12,862 host checks per build. Two cooperating RV64 ranks exercised uneven shards and overflow rejection. | Release, ASan with UBSan, TSan and SimX with host communication |
+| `79c58f6f3` | [PyTorch compilation](../designs/b2_torch_compile.md). 326 framework tests and both examples passed. Native classifier and attention programs replayed from cache. | Host and RV64 SimX |
+| `ddeed46ce` | [Gated delta memory](../designs/b2_kernels.md#grouped-gated-delta-rule-and-gated-linear-attention). C17, 328,489 C++ checks, ctypes and replay comparisons passed. | Host and RV64 SimX |
+| `40beae13b` | [Fused normalization](../designs/b2_compiler.md#fused-row-normalization-and-activation-packing). 354 compiler, 18 SDK, 12 project and 83 DSL tests passed. 41 compiler and six schedule tests passed again after a shape fix. | Host and RV64 SimX |
+| `07a10edbb` | [Lossless evictions](../designs/b2_driver.md#evicting-managed-pages-with-lossless-backing). 1,016,046 checks plus the C++ client per build. The optional suite added 103,208 checks. | Mock driver, release, ASan with UBSan, TSan and offline Kbuild |
+| `34d0d05f1` | [Spatial convolution](../designs/b2_kernels.md#grouped-depthwise-and-transposed-convolution). C17, 63,033 C++ checks, 228 independent host cases and simulated device comparisons passed. | Host and RV64 SimX |
+| `bc4397384` | [Low-bit PyTorch](../designs/b2_torch_weights.md). 350 framework tests, two examples and nine calls on each backend passed. | Host and RV64 SimX |
 
 Check totals refer to assertions inside the named suites. The later suites
 include prior coverage. They are neither additive test counts nor a full
@@ -207,7 +216,7 @@ python3 "$SRC/tests/libs/aigpu_experts/test_native.py" "$dir/libaigpu_flash_nati
   ./operators_device
   python3 "$SRC/tests/libs/aigpu_operators/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   python3 "$SRC/tests/libs/aigpu_experts/test_train.py" ./libaigpu_flash_native.so ./kernel.vxbin
-  for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal; do
+  for suite in objectives attention optimizer delayed packed embedding qkv lm ffn ssm causal weights delta conv; do
     python3 "$SRC/tests/libs/aigpu_$suite/test_native.py" ./libaigpu_flash_native.so ./kernel.vxbin
   done
 )
@@ -246,6 +255,9 @@ hashes below identify the separate native operator checks.
 | Feed-forward | `3d75b7b84849b1b74bd2024a3e6cbc511f3a718711ffd2836d025707c0c2442c` |
 | Selective scan | `ed731c6611d8057c0e9919712c0989d43e166af8aaf8cc43f13c0ff3abc1d0f9` |
 | Causal convolution | `d5a8494ef463754928787c531a1b76ee8455f6479154828d717dc5a031a94400` |
+| Low-bit weights | `e0482b10dc99426ccb419d44e03d7201e3ebf865ab757aa8f02afc7ec041c05a` |
+| Gated delta memory | `57a068c1b7708cabcdcb2e383fb1334d5fa8750d71f719c9825901b7d6fc6fb3` |
+| Spatial convolution | `6f89a755eb08dcd1251530d7cf1e04a40f819cd319b00ab6e1cf3f4316f2d10b` |
 
 The earlier score-gradient image emitted a 10-second command
 processor advisory and completed within its configured 240-second
@@ -418,6 +430,25 @@ Some concurrent SimX runs printed ten-second command progress warnings.
 They finished within the configured polling limit. These checks
 establish numerical behavior only.
 
+### Static graphs and retained weights
+
+The compiled classifier retired 5,467 instructions forward and
+11,004 backward across 23 and 47 launches. Its output matched
+eager PyTorch exactly. All seven gradients agreed within 4.5 × 10⁻⁸.
+The attention example used eight forward and 17 backward launches.
+Its maximum output and gradient differences were below 1.2 × 10⁻⁷
+and 2.4 × 10⁻⁷. Requiring compiled module cache hits reproduced both
+comparisons. These programs used the separate WGMMA register-source
+build described above.
+
+The low-bit example used a 468-byte NF4 image with reordered columns,
+exact overrides and three groups per row. Nine calls included four
+pullbacks and a low-rank adapter. The largest difference against a
+dense calculation on reconstructed weights was below 4.8 × 10⁻⁷.
+Both backends reported 1,404 bytes of avoided copying and no remaining
+images after release. This quantifies reuse, with no claim about
+physical traffic or accuracy on a deployed model.
+
 ## DXA copy parity
 
 A delayed input wakes local memory when the port reservation is made.
@@ -495,6 +526,9 @@ gradient errors on tied extreme logits, cancellation in relative
 attention scores and premature rounding in selective decay. Filter
 and staging tests cover priority of template outputs and pruning a
 build inside a source tree reached through a symbolic link.
+More recent regressions cover affine zero-point ties, cancellation
+in a normalized key prediction, one-row normalization shapes, view
+aliasing, loss overflow and precision loss during format selection.
 This internal review does not supply
 a formal wave review, an external sign-off or a waiver.
 
@@ -517,10 +551,12 @@ The first local governance rehearsal at `9d6cf546b` recorded errors
 in the inherited-process timeout test and generated-tree setup, and
 a failure in the machine filter timing check. The process test was
 intermittent in isolation. No time limit was raised. A second clean
-checkout at `5efc024f4` uses the revised configuration staging.
-These are local runs on unpublished revisions.
+checkout at `5efc024f4` passed the generated configuration checks but
+hit a 30-second timeout in the local helper identity test. The same
+test passed separately in 17.7 seconds with a memory-backed temporary
+directory. The first checkout also recorded a managed runtime setup
+error. These are local runs on unpublished revisions.
 
-Next, exercise recurrent layers and compiled PyTorch programs,
-then compare sharded and unsharded training.
+Next, exercise compiled vision models and train gated recurrent layers.
 Keep host and native paths identified, investigate the remaining
 Ramulator allocations and repeat the P248 demo on a suitable build host.
