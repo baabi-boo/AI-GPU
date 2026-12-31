@@ -90,6 +90,15 @@ with Session(library) as first, Session(library) as second:
 | Fold and Unfold | 2D column extraction and overlap sums |
 | Upsample and interpolate | Nearest, nearest-exact, linear, bilinear, bicubic and trilinear, including antialiased 2D linear and cubic without aligned corners |
 | affine_grid and grid_sample | [Batched images and volumes](b2_torch_grid.md), with bicubic restricted to 2D |
+| BatchNorm and InstanceNorm | [Channel statistics](b2_torch_channel.md) through `native_batch_norm`, with optional running buffers |
+
+The standard BatchNorm module increments its batch counter before
+entering the dispatcher. A rejected native call leaves that increment
+in place. The handler snapshots running statistics, then publishes
+the updated mean and variance together after successful training.
+The ATen InstanceNorm composite manages its own per-instance expansion
+and reduction. Serialize writes to shared running state. For a native
+module that also controls the counter update, see [model preparation](b2_torch_models.md).
 
 One-dimensional pooling can reach the 2D primitives through PyTorch
 composites. PyTorch may decompose a global average into a reference mean.

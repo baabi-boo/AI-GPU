@@ -34,10 +34,10 @@ _owner = None
 
 @lru_cache(maxsize=1)
 def _handlers():
-    from . import interpolation, spatial
+    from . import interpolation, normalization, spatial
 
     result = {}
-    for provider in (spatial, interpolation):
+    for provider in (spatial, interpolation, normalization):
         for name, function in provider.handlers():
             if name in result:
                 raise RuntimeError(f"duplicate native ATen operation {name}")

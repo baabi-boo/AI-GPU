@@ -26,7 +26,7 @@ import torch
 import aigpu_torch
 from aigpu_torch.dispatch import install, installed, operators
 
-assert not installed() and len(operators()) == 28
+assert not installed() and len(operators()) == 29
 try:
     install()
     raise AssertionError("installed before registration")
@@ -351,3 +351,82 @@ class Spatial(KernelCase):
             F.max_pool2d(x, 2, dilation=6, padding=1)
         with self.assertRaisesRegex(ValueError, "affine"):
             torch.ops.aten.affine_grid_generator(x, [2, 3, 4, 4], False)
+
+
+class Normalization(KernelCase):
+    def test_native_statistics(self):
+        for dtype in (torch.float16, torch.bfloat16, torch.float32):
+            for parameters in (dtype, torch.float32):
+                for training in (True, False):
+                    with self.subTest(dtype=dtype, affine=parameters, train=training):
+                        x = torch.randn(3, 4, 5, dtype=dtype)
+                        w = torch.randn(4, dtype=parameters)
+                        b = torch.randn_like(w)
+                        mean, var = torch.zeros_like(w), torch.ones_like(w)
+                        values = [x, w, b, mean, var]
+                        sources = [v.to(self.device) for v in values]
+                        op = torch.ops.aten.native_batch_norm.default
+                        expected = op(*values, training, .3, 1.e-5)
+                        with bind(self.session, self.device):
+                            actual = op(*sources, training, .3, 1.e-5)
+                        tolerance = .025 if torch.bfloat16 == dtype else .003 if dtype == torch.float16 else 3.e-5
+                        for left, right in zip((*actual, *sources[3:]), (*expected, mean, var), strict=True):
+                            self.check_close(left, right, atol=tolerance, rtol=tolerance)
+                        for tensor in actual[1:]:
+                            self.assertEqual(tensor.numel(), 4 if training else 0)
+                            self.assertFalse(tensor.requires_grad)
+
+    def test_instance_and_batch(self):
+        for module in (torch.nn.BatchNorm1d(3, momentum=None), torch.nn.BatchNorm2d(3, affine=False),
+                       torch.nn.InstanceNorm2d(3, track_running_stats=True, affine=True),
+                       torch.nn.InstanceNorm3d(3)):
+            from copy import deepcopy
+            model = deepcopy(module).to(self.device)
+            shape = (3, 3, *([3] * int(type(module).__name__[-2])))
+            log = Log()
+            for train in (True, True, False):
+                x = torch.randn(shape, requires_grad=True)
+                y = x.detach().to(self.device).requires_grad_()
+                expected = module.train(train)(x)
+                with bind(self.session, self.device, log=log):
+                    actual = model.train(train)(y)
+                self.check_close(actual, expected)
+                seed = torch.randn_like(expected)
+                expected.backward(seed)
+                actual.backward(seed.to(self.device))
+                self.check_close(y.grad, x.grad)
+                for name, param in model.named_parameters():
+                    self.check_close(param.grad, module.get_parameter(name).grad)
+                for name, buffer in model.named_buffers():
+                    self.check_close(buffer, module.get_buffer(name))
+            self.assertEqual(log.stats()["operations"], {"native_batch_norm": 3})
+
+    def test_rejected_state(self):
+        x = torch.randn(3, 4, 2).to(self.device)
+        p = torch.zeros(4, device=self.device)
+        q = torch.ones(4, device=self.device)
+        op = torch.ops.aten.native_batch_norm.default
+        with bind(self.session, self.device):
+            for args in ((p, None, p, q, True), (None, p, p, q, True), (None, None, p, p, False),
+                         (None, None, None, q, True), (None, None, None, None, False),
+                         (p.half(), None, p, q, False), (None, None, x[0, :, 0], q, True),
+                         (None, None, p, q.clone().requires_grad_(), False)):
+                with self.assertRaises(ValueError):
+                    op(x, *args, .1, 1.e-5)
+        self.assertFalse(self.session.calls())
+        self.assertTrue(torch.equal(p.cpu(), torch.zeros(4)))
+        self.assertTrue(torch.equal(q.cpu(), torch.ones(4)))
+
+    def test_failed_admission(self):
+        module = torch.nn.BatchNorm2d(3).to(self.device)
+        data = torch.randn(2, 3, 5, 3).to(self.device)
+        log = Log()
+        with Session(LIBRARY, budget=Budget(staging_bytes=1)) as other:
+            with bind(other, self.device, log=log), self.assertRaises(ResourceError):
+                module(data)
+            self.assertFalse(other.calls())
+        self.assertEqual(log.stats()["failed_operations"], {"native_batch_norm": 1})
+        # The public PyTorch module updates its own counter before dispatch.
+        self.assertEqual(module.num_batches_tracked.item(), 1)
+        self.assertTrue(torch.equal(module.running_mean.cpu(), torch.zeros(3)))
+        self.assertTrue(torch.equal(module.running_var.cpu(), torch.ones(3)))

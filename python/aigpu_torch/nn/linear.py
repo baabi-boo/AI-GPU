@@ -104,8 +104,29 @@ class Linear(Bound, nn.Linear):
         freeze = options.pop("freeze_base", False)
         boolean(freeze, "freeze_base")
         check(not (share and freeze), "freezing a shared projection would mutate the original model")
-        result = cls(session, layer.in_features, layer.out_features, layer.bias is not None,
-                     dtype=layer.weight.dtype, device=layer.weight.device, **options)
+        if not options and cls is Linear:
+            # A plain conversion already has every weight. Construct the
+            # metadata without allocating a second matrix or advancing RNG.
+            factory_options(layer.weight.device, layer.weight.dtype)
+            result = cls.__new__(cls)
+            nn.Module.__init__(result)
+            result._bind(session)
+            result.in_features = integer(layer.in_features, "input width")
+            result.out_features = integer(layer.out_features, "output width")
+            check(layer.weight.shape == (result.out_features, result.in_features),
+                  "unexpected linear weight shape")
+            check(layer.bias is None or (layer.bias.shape == (result.out_features,)
+                  and layer.bias.device == layer.weight.device and layer.bias.dtype == layer.weight.dtype),
+                  "unexpected linear bias")
+            result.rank = 0
+            result.activation = Activation()
+            result.adapter_scale = 0.
+            result.arithmetic = "fma"
+            for key in ("weight", "bias", "down", "up"):
+                result.register_parameter(key, None)
+        else:
+            result = cls(session, layer.in_features, layer.out_features, layer.bias is not None,
+                         dtype=layer.weight.dtype, device=layer.weight.device, **options)
 
         def transform(value):
             if value is None or share:
