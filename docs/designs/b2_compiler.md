@@ -1007,3 +1007,221 @@ python3 -m unittest discover -s "$SRC/tests/python/triton" -p 'test_*.py'
 python3 "$SRC/tests/compiler/test_block_load_simx.py" --runtime "$SIM_BUILD"
 python3 "$SRC/tests/python/triton/test_jit_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Measured JIT tuning and deployment
+
+[The tuner](../../python/aigpu_triton/tuning/__init__.py) specializes a
+single JIT kernel several ways and ranks actual RV64 SimX readbacks.
+Call it with immutable Tensor inputs or contiguous NumPy arrays. The
+source grid counts logical programs. `num_warps` sets the physical
+eight-lane warps per CTA in each lowered stage. The two axes are
+independent.
+
+```python
+import numpy as np
+
+import aigpu_triton as gpu
+import aigpu_triton.language as tl
+from aigpu_triton import tuning
+from aigpu_cc import rv64
+
+
+@gpu.autotune(
+    [gpu.Config({"BLOCK": 8}, num_warps=1), gpu.Config({"BLOCK": 16}, num_warps=2)],
+    key=["count"],
+    policy=tuning.Policy(
+        tuning.Budget(builds=2, repetitions=3),
+        tuning.Race(cuts=(1,), margin_ppm=10_000),
+    ),
+)
+@gpu.jit
+def saxpy(x, y, result, alpha: tl.float32, count: tl.constexpr, BLOCK: tl.constexpr):
+    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    keep = offsets < count
+    a = tl.load(x + offsets, keep, 0)
+    b = tl.load(y + offsets, keep, 0)
+    tl.store(result + offsets, a * alpha + b, keep)
+
+
+grid = tuning.Geometry((tuning.Axis("count", "BLOCK"),))
+x = np.arange(13, dtype=np.float32)
+y = x.copy()
+out = np.empty_like(x)
+env = rv64.Environment.open(APP_BUILD, SIM_BUILD)
+store = tuning.Store("measurements")
+with gpu.SimX(env, cache="native-cache", build_timeout_s=240) as device:
+    launch = gpu.Tune(device, store, writeback=True, expected={"result": 4*x})
+    first = saxpy[grid](x, y, out, 3., len(x), launch=launch)
+    np.testing.assert_array_equal(out, 4*x)
+    print(first.decision.study.summary())
+```
+
+Define the kernel in a Python file so the JIT can retrieve its source.
+Set `APP_BUILD` and `SIM_BUILD` to the configured paths before running
+the setup. The native cache and tuning store require separate private
+out-of-tree directories. A measurement uses frozen inputs, excludes
+warmups from the ranking and checks the outputs of every invocation.
+Only the final independently checked invocation can write the caller's
+arrays. This preserves initial values during tuning of in-place and
+atomic operations.
+
+### Selection and correctness
+
+Each configuration sets the same constexpr names. The others retain
+their caller values or source defaults. A grid callback sees just
+these constants. `tuning.expand` forms a Cartesian product of literal
+and schedule choices. Scalar, cooperative shared and WMMA schedules
+share a calling convention. Matrix-specific options include traversal,
+buffer slots and per-core residency. WMMA also allows staged operands
+and dedicated producer warps.
+
+`plan` performs type and memory checks and derives a per-stage cost
+estimate. Identical emitted code, launch descriptors, scheduled graphs,
+bindings and storage plans consume only one build slot. Admission
+reserves the full measurement count before any elimination, including
+warmups, and limits device work, reference operations, arena transfers,
+source size and calibration bytes. The image budget covers retained
+native module payloads. These bounds do not limit all process memory
+or filesystem overhead. The static score is a heuristic. Its units
+are independent of measured cycles.
+
+The selected configurations must have identical external runtime,
+input and output sets. The interpreter compares each specialization
+with a common baseline before measuring. A caller can also provide an
+independent expected tensor for every output. Every measured readback
+is checked against its own source graph, the baseline and the supplied
+expectations. Data movement from unmodified input tensors uses exact
+storage comparison. A mismatch aborts the study. Agreement on a finite
+calibration set does not establish equivalence on arbitrary inputs.
+A deployment repeats the checks on each actual payload.
+
+By default the ranked statistic is the weighted sum of the per-case
+median maximum core MCYCLE. Alternatives use nearest-rank p95 cycles,
+median sum of MINSTRET, or the product of the two medians. Fractions
+are retained exactly. Each round rotates configuration order. At a
+cut the tuner keeps at least the requested fraction and any other
+candidates within the specified margin of the leader. Analysis pairs
+a pruned candidate with the reference over their common prefix. Only
+finalists that completed every repetition are eligible for deployment.
+Host event durations are diagnostics and never affect the ranking.
+
+### Persistent decisions
+
+`reuse="exact"` keys on the complete payload and expected values. The
+optional `reuse="signature"` mode stores a separate calibration
+checkpoint and reuses a decision across new values with the same
+design and scalar key. Shapes and constexpr arguments always specialize
+the design. Named scalar key entries use their exact storage bits.
+The signature mode also matches case names, weighting and whether
+each case has independent expectations. Both modes replay the original
+measurements on a hit. A corrupt retained entry fails the request.
+`require_measured=True` prohibits new searches. `require_cached=True`
+prohibits a native cache miss during measurement. An explicit study
+digest pins an existing decision. A directory lock serializes cooperating
+store writers. `inventory` reads metadata and byte counts. `audit`
+performs full replay, requiring the original calibration for exact entries.
+
+Raw native transcripts include arena contents. Treat measurement,
+cache and deployment-run directories as sensitive. Use trusted
+checkpoints, cache roots and source inputs. A digest can identify a
+known artifact when supplied by a trusted producer.
+
+### Multiple workloads and storage-constrained selection
+
+A campaign checks aggregate admission and semantic agreement across
+every workload before the first native measurement. Each workload
+has a dispatch key, a relative arrival frequency and optional limits
+on peak cycles, per-CTA local memory, arena bytes, VXBIN size, stage
+count, observed within-case cycle spread and minimum repetitions.
+The [portfolio optimizer](../../python/aigpu_triton/tuning/portfolio.py)
+chooses one eligible configuration per key. It minimizes weighted
+average cost subject to the total bytes of distinct VXBIN images.
+Two scalar keys can share one image. The optimizer tracks previously
+paid images that may still appear later, which lets it choose a
+slower option for one key if sharing improves the full portfolio.
+It raises on exhausted state or transition budgets. The
+`breakpoints` iterator exposes every optimal storage interval.
+The budget measures file payload bytes, excluding driver state and
+runtime allocations.
+
+The resulting dispatch table binds each key to a study, specialization,
+native module digest, image and launch plan. The transport directory
+contains the map and one copy of each distinct VXBIN. A table run
+requires a pinned digest and the matching native cache. It has no
+path for executing transport files or starting a new search.
+`verify-run` independently checks the returned arena, output
+checkpoint and table decision. `Application.drift` compares a repeat
+of an original calibration input against the measured counter range.
+It requires identical payload, image and output bytes.
+
+### File interface
+
+Continue from the portable `pool.py`, `pool.json` and `pool-input`
+above. This example holds the source tile size fixed and searches
+physical block widths. All output paths must be new. Workload paths
+are relative to the campaign document. Keep source paths stable
+through verification. Source locations are part of the archive.
+
+```sh
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+search = json.loads(Path("pool.json").read_text())
+search.update(
+    format="aigpu.jit.search.v1",
+    space={
+        "configs": [{"num_warps": 1}, {"num_warps": 2}],
+        "key": ["N"],
+        "policy": {"budget": {"builds": 2, "repetitions": 2}, "race": {"cuts": [1]}},
+    },
+)
+Path("search.json").write_text(json.dumps(search))
+campaign = {
+    "format": "aigpu.jit.campaign.v1",
+    "storage": {"max_bytes": 1048576},
+    "jobs": [{
+        "name": "pool_19", "source": "pool.py", "request": "search.json",
+        "calibration": "pool-cases", "weight": 1,
+    }],
+}
+Path("campaign.json").write_text(json.dumps(campaign))
+PY
+aigpu_tune_pool() {
+    python3 -m aigpu_triton.tuning "$@"
+}
+aigpu_tune_pool plan pool.py search.json > admission.json
+aigpu_tune_pool explain pool.py search.json 1 > stages.json
+aigpu_tune_pool pack pool.py search.json --inputs pool-input -o pool-cases
+aigpu_tune_pool preflight pool.py search.json --calibration pool-cases > preflight.json
+aigpu_tune_pool measure pool.py search.json --calibration pool-cases -o pool-study \
+  --cache tuned-native --build "$APP_BUILD" --runtime "$SIM_BUILD" > measurement.json
+aigpu_tune_pool verify pool-study --calibration pool-cases
+aigpu_tune_pool analyze pool-study --calibration pool-cases > comparison.json
+aigpu_tune_pool profile pool-study 0 --calibration pool-cases --format trace > trial-trace.json
+aigpu_tune_pool campaign-plan campaign.json --preflight
+aigpu_tune_pool campaign campaign.json -o pool-campaign --cache tuned-native --require-cached \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" > decision.json
+aigpu_tune_pool verify-campaign campaign.json pool-campaign > checked-decision.json
+cmp decision.json checked-decision.json
+pin=$(python3 -c 'import json; print(json.load(open("decision.json"))["dispatch_sha256"])')
+table=pool-campaign/deployment/dispatch.json
+aigpu_tune_pool table "$table" --table-sha256 "$pin" --audit pool-campaign/deployment
+aigpu_tune_pool run pool.py search.json "$table" --table-sha256 "$pin" --inputs pool-input \
+  --build "$APP_BUILD" --runtime "$SIM_BUILD" --cache tuned-native -o deployed > application.json
+aigpu_tune_pool verify-run pool.py search.json "$table" deployed \
+  --table-sha256 "$pin" --inputs pool-input > checked-application.json
+cmp application.json checked-application.json
+```
+
+For multi-case calibration, pass `--cases` with a JSON array of
+`{"name": "example", "inputs": "input", "expected": "gold", "weight": 2}`
+records. Expected outputs and weights are optional. Paths are relative
+to the array document. The native suite exercises paired WMMA and
+shared schedules, atomic writeback, signature and exact reuse, shared
+deployment images, corrupted evidence and fresh readbacks.
+
+```sh
+cd "$APP_BUILD"
+python3 "$SRC/tests/python/triton/test_tuning_simx.py" --runtime "$SIM_BUILD"
+```

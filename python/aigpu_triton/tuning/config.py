@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Immutable schedules and typed constexpr choices for a complete JIT kernel."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, fields, replace
+from itertools import product
+import math
+from types import MappingProxyType
+from typing import Mapping
+
+from aigpu_cc import rv64, simt, tile
+from aigpu_cc.ir.codec import encode_json
+from aigpu_cc.ir.types import check_name, integer
+from aigpu_cc.rv64.build import sha256
+from aigpu_cc.rv64.experiment import MAX_VARIANTS
+from aigpu_cc.rv64.plan import LANES, MAX_GRID, WARPS
+
+from ..archive import REQUEST, Recipe
+from ..contracts import Grid, require
+from ..kernel import Compilation
+from ..runtime import default_options
+from ..signature import literal
+
+
+def settings(record, kind, *, required=()):
+    require(type(record) is dict, f"expected a {kind.__name__} object")
+    allowed = {f.name for f in fields(kind) if f.init}
+    extra = set(record) - allowed
+    missing = set(required) - set(record)
+    require(not extra, f"unexpected {kind.__name__} settings {sorted(map(str, extra))}")
+    require(not missing, f"missing {kind.__name__} settings {sorted(missing)}")
+    return dict(record)
+
+
+def literal_map(values) -> dict:
+    return Recipe(Grid(1), {}, values).describe()["constexpr"]
+
+
+def parse_literals(record) -> dict:
+    recipe = Recipe.parse({"format": REQUEST, "grid": [1], "buffers": {}, "constexpr": record})
+    return dict(recipe.constexpr)
+
+
+def check_axis(values, name):
+    require(type(values) in (list, tuple) and 1 <= len(values) <= MAX_VARIANTS,
+            f"expected a nonempty {name} sequence of at most {MAX_VARIANTS} choices")
+    return tuple(values)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Config:
+    """Tuned constexpr arguments and an RV64 CTA, grid and matrix lowering policy.
+
+    Program blocks in the source are independent of the physical CTA. The
+    physical block controls the number of 8-thread warps per CTA at every
+    materialized stage. A bounded CTA grid loops over any remaining tiles.
+    """
+
+    kwargs: Mapping[str, object] = field(default_factory=dict)
+    num_warps: int = 2
+    max_blocks: int = 32
+    backend: str = "scalar"
+    num_stages: int = 1
+    staging: str = "auto"
+    producers: int = 0
+    layout: str = "auto"
+    traversal: str = "row"
+    group_rows: int = 1
+    schedule: str = "auto"
+    min_resident: int = 1
+
+    def __post_init__(self):
+        require(isinstance(self.kwargs, Mapping) and len(self.kwargs) <= 128,
+                "expected a constexpr mapping")
+        frozen = {check_name(k, "configuration parameter"): literal(v) for k, v in self.kwargs.items()}
+        object.__setattr__(self, "kwargs", MappingProxyType(frozen))
+        integer(self.num_warps, "warps per CTA", 1, WARPS)
+        integer(self.max_blocks, "grid limit", 1, MAX_GRID)
+        integer(self.num_stages, "buffer slots", 1, 2)
+        integer(self.min_resident, "resident CTAs", 1, WARPS)
+        integer(self.producers, "producer warps", 0, self.num_warps - 1)
+        integer(self.group_rows, "row grouping", 1, 256)
+        for value in (self.backend, self.staging, self.layout, self.traversal, self.schedule):
+            require(type(value) is str, "configuration mode names must be strings")
+        require(self.backend in ("scalar", "shared", "wmma"), "unknown matrix backend")
+        require(self.schedule in ("auto", "source", "depth_first", "greedy"), "unknown scheduling policy")
+        if self.backend != "shared":
+            require(self.layout == "auto", "bank layout applies only to shared tiling")
+        if self.backend != "wmma":
+            require(self.staging == "auto" and self.producers == 0,
+                    "operand staging and producer warps require WMMA")
+        if self.backend == "scalar":
+            require(self.num_stages == 1 and self.min_resident == 1,
+                    "buffering and occupancy constraints require a matrix backend")
+            require(self.traversal == "row" and self.group_rows == 1,
+                    "tile traversal requires a matrix backend")
+        self._options(rv64.Options())
+
+    @property
+    def block(self) -> int:
+        return self.num_warps * LANES
+
+    def _options(self, base: rv64.Options) -> rv64.Options:
+        traversal = tile.Traversal(self.traversal, self.group_rows)
+        shared = wmma = None
+        if self.backend == "shared":
+            shared = tile.TilePolicy(traversal=traversal, layout=self.layout, slots=self.num_stages,
+                                     min_resident=self.min_resident)
+        elif self.backend == "wmma":
+            wmma = simt.WarpPolicy(traversal=traversal, staging=self.staging, slots=self.num_stages,
+                                   producers=self.producers, min_resident=self.min_resident)
+        schedules = base.schedules if self.schedule == "auto" else (self.schedule,)
+        return replace(base, block=self.block, max_blocks=self.max_blocks, schedules=schedules,
+                       tiling=shared, wmma=wmma)
+
+    def options(self, variant: Compilation) -> rv64.Options:
+        require(type(variant) is Compilation, "a schedule must be applied to a JIT specialization")
+        meta = literal_map(variant.signature.meta)
+        actual = {name: meta[name] for name in self.kwargs if name in meta}
+        require(encode_json(actual) == encode_json(literal_map(self.kwargs)),
+                "tuned values differ from the specialization")
+        return self._options(default_options(variant))
+
+    def describe(self) -> dict:
+        choices = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "kwargs"}
+        return {"kwargs": literal_map(self.kwargs), **choices}
+
+    @classmethod
+    def parse(cls, record: dict) -> Config:
+        data = settings(record, cls)
+        if "kwargs" in data:
+            data["kwargs"] = parse_literals(data["kwargs"])
+        return cls(**data)
+
+    def digest(self) -> str:
+        return sha256(encode_json(self.describe()))
+
+    def __eq__(self, other):
+        # Python otherwise treats True, 1 and 1.0 as equal. The frontend
+        # specializes those arguments differently, including signed zero.
+        return type(other) is Config and encode_json(self.describe()) == encode_json(other.describe())
+
+    def __hash__(self):
+        return hash(encode_json(self.describe()))
+
+
+def expand(axes: Mapping[str, tuple] | None = None, *, base: Config = Config(),
+           **schedules) -> tuple[Config, ...]:
+    """Cartesian product of constexpr and schedule axes in declaration order.
+
+    Use separate expansions when combining policies with different valid
+    domains, for example direct WMMA and double-buffered staged WMMA.
+    """
+    if axes is None:
+        axes = {}
+    require(type(base) is Config and isinstance(axes, Mapping), "expected a configuration and axis map")
+    allowed = {f.name for f in fields(Config)} - {"kwargs"}
+    require(set(schedules) <= allowed, f"unknown schedule axes {sorted(set(schedules) - allowed)}")
+    require(len(axes) <= 128, "too many constexpr axes")
+    names = tuple(check_name(k, "axis") for k in axes)
+    choices = [check_axis(axes[k], k) for k in names]
+    choices.extend(check_axis(v, k) for k, v in schedules.items())
+    size = math.prod(len(values) for values in choices)
+    require(size <= MAX_VARIANTS, f"search product exceeds {MAX_VARIANTS} candidates")
+    configs = []
+    for values in product(*choices):
+        overrides = dict(zip(names, values[:len(names)], strict=True))
+        options = dict(zip(schedules, values[len(names):], strict=True))
+        configs.append(replace(base, kwargs={**base.kwargs, **overrides}, **options))
+    require(len(set(configs)) == len(configs), "duplicate search configuration")
+    return tuple(configs)
+
+
+def expansion(record: dict) -> tuple[Config, ...]:
+    """Decode an optional Cartesian product in a JSON search request."""
+    require(type(record) is dict and set(record) <= {"base", "axes", "schedule_axes"},
+            "invalid configuration product")
+    base = Config.parse(record.get("base", {}))
+    axes = record.get("axes", {})
+    schedules = record.get("schedule_axes", {})
+    require(type(axes) is dict and type(schedules) is dict, "expected axis objects")
+    require(not set(schedules) & {"axes", "base"}, "reserved axis name")
+    decoded = {}
+    for key, values in axes.items():
+        choices = check_axis(values, key)
+        decoded[key] = tuple(parse_literals({key: value})[key] for value in choices)
+    return expand(decoded, base=base, **schedules)
