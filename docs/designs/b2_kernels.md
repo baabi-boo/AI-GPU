@@ -1437,3 +1437,84 @@ perturbs individual operands to check selected gradients and compares
 host and device calls. The C++ test verifies plan immutability after
 a failed shape query, exact scratch choices and rejection before
 launch when the device budget is short.
+
+## Classification objectives and derivatives
+
+The combined operator library also exposes
+[`aigpu_dnn/objectives/native.h`](../../sw/libs/aigpu_dnn/objectives/native.h).
+Use `aigpu_ce_requirements` to plan, `aigpu_ce_host` to evaluate on the host
+and `aigpu_ce_run` to execute on the selected Vortex session. The two
+execution paths accept the same contiguous FP32 arrays. The sizing query
+includes the aligned tensor arena, unsigned labels if present, one
+40-byte evidence record per sample and a final 96-byte reduction record.
+The total covers per-call tensor and record storage. Device context,
+kernel, dispatch metadata and host staging are separate.
+
+```sh
+make -C tests/libs/aigpu_operators objectives-host
+make -C tests/libs/aigpu_operators native
+cd tests/libs/aigpu_operators
+VORTEX_DRIVER=simx LD_LIBRARY_PATH=../../../sw/runtime python3 -B \
+  "$VORTEX_HOME/tests/libs/aigpu_objectives/test_native.py" \
+  ./libaigpu_flash_native.so ./kernel.vxbin
+```
+
+Use a configured RV64 build tree and set `VORTEX_HOME` to the source
+checkout. The combined `operators-host` and `python-simx` targets
+include these tests.
+
+Each row starts with the logits scaled by a positive scalar and optional
+positive per-row multiplier. Add optional per-class and per-entry
+biases, then apply optional tanh soft-capping. Supply either unsigned
+class indices with a configured ignore value, or a matrix of
+nonnegative target masses with positive total on every row. For a
+signed index API, convert its chosen negative sentinel and the ignored
+labels to the same unsigned value. Dense targets use `UINT32_MAX` in
+the ignore field. All floating inputs must be finite, even on ignored
+rows. Sample and class weights must be nonnegative.
+
+For an active row with normalized target distribution `t`, smoothing
+fraction `s`, class weights `w` and sample weight `a`, compute
+`u_i = w_i ((1 - s) t_i + s / classes)`. Let `p` denote the softmax
+and `z` the log-partition. The loss is
+`a (-sum_i u_i log p_i + z_loss z²)`. An ignored row contributes zero
+loss, probabilities, derivatives and sample weight. A zero-weight
+active row still produces probabilities and participates in accuracy.
+
+| Reduction | Returned loss | Upstream |
+| --- | --- | --- |
+| `ROWS` | One loss per sample | One value per sample |
+| `SUM` | Sum of sample losses | Scalar |
+| `MEAN` | Sum divided by active count | Scalar |
+| `SAMPLE_MEAN` | Sum divided by active sample weight | Scalar |
+| `LABEL_MEAN` | Sum divided by the sum of sample weight times original class weight | Scalar |
+
+The last reduction requires integer labels. Its denominator uses the
+original class before smoothing. An empty denominator produces a zero
+scalar and zero gradients. Summary fields include the unnormalized
+entropy and penalty totals, active and ignored counts, correct count,
+sum of active sample weights, denominator and scalar objective. Ties
+for the predicted class and largest dense target mass use the first
+class. `ROWS` reports the sum in the summary objective field.
+
+The row classifier retains the winning score separately from its
+exponential tail. The reduction consumes FP64 evidence. The logit
+pullback recomputes row distributions and applies upstream scaling
+and the reduction denominator before narrowing the derivative. This
+allows a sample weight times a class weight outside FP32 range to
+cancel in a weighted mean. The optional dense-target pullback includes
+the Jacobian of normalization. For class costs `c_i = -w_i log p_i`,
+its local derivative is proportional to
+`(1 - s) (c_i - sum_j t_j c_j) / sum_j mass_j`. Costs are centered
+at the largest target mass before accumulation. The partition penalty
+has zero derivative with respect to target masses.
+
+The C++ operations also support encoded tensor views with row-major
+destinations. For the C API, keep every unselected pointer null and all
+output regions disjoint from one another and all inputs. The library
+publishes losses, derivatives, probabilities and optional summary only
+after every requested computation and readback succeeds. Host tests
+cover noncontiguous views and assert that a late target-gradient
+overflow leaves all destinations unchanged. The ctypes tests check
+both derivative families against independently perturbed scalar
+objectives and exercise tiny and large weighted means.

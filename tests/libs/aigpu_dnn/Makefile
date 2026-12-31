@@ -14,7 +14,7 @@ VX_SRCS := $(DNN)/rows_device.cpp $(DNN)/classification_device.cpp $(DNN)/cooper
 VX_HDRS := $(wildcard $(QUANT)/*.hpp) $(DNN)/activation.hpp $(DNN)/epilogue.hpp \
            $(DNN)/rows.hpp $(DNN)/summary.hpp $(DNN)/reduce.hpp $(DNN)/norm.hpp \
            $(DNN)/normalize.hpp $(DNN)/logits.hpp $(DNN)/softmax.hpp $(DNN)/targets.hpp \
-           $(DNN)/cross_entropy.hpp $(DNN)/loss.hpp $(DNN)/cooperative.hpp \
+           $(DNN)/cross_entropy.hpp $(DNN)/classifier.hpp $(DNN)/loss.hpp $(DNN)/cooperative.hpp \
            $(DNN)/cooperative_device.hpp $(DNN)/shards.hpp
 HDRS := $(VX_HDRS) $(TEST_ROOT)/tensor_fixture.hpp $(TEST_ROOT)/check.hpp $(TEST_ROOT)/vx_fixture.hpp \
         $(TEST_ROOT)/tensor_vx.hpp $(wildcard $(BLAS)/*.hpp $(DNN)/*.hpp)

@@ -14,6 +14,10 @@
 #include "../aigpu_blas/operators/bridge.hpp"
 #endif
 
+#ifdef AIGPU_FLASH_ENABLE_CE
+#include "../aigpu_dnn/objectives/launch.hpp"
+#endif
+
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -370,6 +374,43 @@ extern "C" int32_t aigpu_op_host(const aigpu_op_shape* shape, const aigpu_op_arr
       return finish("operator shape", {status, op_api::Stage::validate});
     }
     return finish("host operator", op_api::host(plan, {*arrays}, workers));
+  });
+}
+
+#endif
+
+#ifdef AIGPU_FLASH_ENABLE_CE
+
+namespace ce_api = aigpu::dnn::objectives::native;
+
+extern "C" int32_t aigpu_ce_requirements(const aigpu_ce_shape* shape, aigpu_ce_sizes* sizes) {
+  return protect([&]() -> int32_t {
+    if (!shape || !sizes) {
+      return fail(AIGPU_FLASH_INVALID, "expected classification geometry and size destination");
+    }
+    return finish("classification shape", ce_api::requirements(*shape, *sizes));
+  });
+}
+
+extern "C" int32_t aigpu_ce_host(const aigpu_ce_shape* shape, const aigpu_ce_arrays* arrays,
+                                 uint32_t workers) {
+  return protect([&]() -> int32_t {
+    if (!shape || !arrays) {
+      return fail(AIGPU_FLASH_INVALID, "missing classification geometry or arrays");
+    }
+    return finish("host classification", ce_api::host(*shape, *arrays, workers));
+  });
+}
+
+extern "C" int32_t aigpu_ce_run(void* handle, const aigpu_ce_shape* shape,
+                                const aigpu_ce_arrays* arrays) {
+  return protect([&]() {
+    return with_session(handle, [&](Session& current) {
+      if (!shape || !arrays) {
+        return fail(AIGPU_FLASH_INVALID, "missing classification geometry or arrays");
+      }
+      return finish("classification", ce_api::run(current.engine(), current.capacity(), *shape, *arrays));
+    });
   });
 }
 
