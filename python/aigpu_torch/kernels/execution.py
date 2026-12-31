@@ -225,10 +225,12 @@ class Job:
         raise NotImplementedError
 
     def execute(self, context, plan, operands, gradients):
-        sources, incoming = operands
+        sources, incoming, inference = operands
         # This runs under the session's serialization lock on its owner
         # thread. Recheck metadata after queuing before allocating buffers.
-        with torch.no_grad():
+        # Inference mode is thread-local. Allocate on the owner's thread
+        # with the caller's mode so outputs keep the right version rules.
+        with torch.inference_mode() if inference else torch.no_grad():
             self.validate(sources)
             device = next(iter(sources.values())).device
             if gradients:
@@ -265,7 +267,7 @@ class _Autograd(torch.autograd.Function):
     def forward(ctx, session, job, report, *values):
         names = tuple(job.inputs)
         operands = dict(zip(names, values, strict=True))
-        result = session._submit(job, (operands, {}))
+        result = session._submit(job, (operands, {}, torch.is_inference_mode_enabled()))
         ctx.job = job
         ctx.session = session
         ctx.set_materialize_grads(False)
@@ -285,5 +287,5 @@ class _Autograd(torch.autograd.Function):
             # a recomputed forward could observe a modified weight.
             source = dict(zip(keys, ctx.saved_tensors, strict=True))
             gradients = dict(zip(job.outputs, incoming, strict=True))
-            leaves = ctx.session._submit(job, (source, gradients), required)
+            leaves = ctx.session._submit(job, (source, gradients, False), required)
         return (None, None, None, *(leaves.get(k) for k in keys))
