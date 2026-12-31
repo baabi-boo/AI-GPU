@@ -173,7 +173,36 @@ obj/pipe/VPipe__ALL.a: NAME := VPipe
 obj/pipe/VPipe__ALL.a: TOP := VX_noc_link_pipe
 obj/pipe/VPipe__ALL.a: $(NOC_FABRIC)_link_pipe.sv
 
-$(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES): Makefile obj/flags
+NOC_ROUTER := $(RTL)/noc/router/VX_noc
+ROUTER_SITE := -GMESH_X=3 -GMESH_Y=2 -GROUTER_X=1 -GROUTER_Y=1
+INTAKE_ARCHIVES := obj/buf/VBuf__ALL.a obj/route/VRoute__ALL.a obj/west/VWest__ALL.a \
+                   obj/state/VState__ALL.a obj/credit/VCredits__ALL.a obj/escape/VEscape__ALL.a
+$(INTAKE_ARCHIVES): EXTRA_VFLAGS := $(NOC_VFLAGS)
+$(INTAKE_ARCHIVES): $(NOC_PACKAGES) $(NOC_HEADERS)
+
+obj/buf/VBuf__ALL.a: NAME := VBuf
+obj/buf/VBuf__ALL.a: TOP := VX_noc_input_vc_buf
+obj/buf/VBuf__ALL.a: PARAMS := -GVC_DEPTH=8 -GPORT_ID=4
+obj/buf/VBuf__ALL.a: $(NOC_ROUTER)_input_vc_buf.sv
+obj/route/VRoute__ALL.a obj/west/VWest__ALL.a: TOP := VX_noc_route_comp
+obj/route/VRoute__ALL.a obj/west/VWest__ALL.a: $(NOC_ROUTER)_route_comp.sv
+obj/route/VRoute__ALL.a: NAME := VRoute
+obj/route/VRoute__ALL.a: PARAMS := $(ROUTER_SITE) -GPORT_ID=4
+obj/west/VWest__ALL.a: NAME := VWest
+obj/west/VWest__ALL.a: PARAMS := $(ROUTER_SITE) -GPORT_ID=3
+obj/state/VState__ALL.a: NAME := VState
+obj/state/VState__ALL.a: TOP := VX_noc_vc_state
+obj/state/VState__ALL.a: PARAMS := -GPORT_ID=4
+obj/state/VState__ALL.a: $(NOC_ROUTER)_vc_state.sv
+obj/credit/VCredits__ALL.a: NAME := VCredits
+obj/credit/VCredits__ALL.a: TOP := VX_noc_credit_ctrl
+obj/credit/VCredits__ALL.a: PARAMS := -GVC_DEPTH=8
+obj/credit/VCredits__ALL.a: $(NOC_ROUTER)_credit_ctrl.sv
+obj/escape/VEscape__ALL.a: NAME := VEscape
+obj/escape/VEscape__ALL.a: TOP := VX_noc_escape_vc_ctrl
+obj/escape/VEscape__ALL.a: $(NOC_ROUTER)_escape_vc_ctrl.sv
+
+$(GUARD_ARCHIVES) $(AXI_ARCHIVES) $(NIU_ARCHIVES) $(INTAKE_ARCHIVES): Makefile obj/flags
 	@mkdir -p $(@D)
 	$(VERILATOR) --cc --assert -DASSERTIONS $(EXTRA_VFLAGS) --top-module $(TOP) --prefix $(NAME) \
 	  --Mdir $(@D) $(PARAMS) $(filter %.sv,$^)
@@ -238,8 +267,35 @@ run-niu: obj/niu_native obj/niu_rtl
 	./obj/niu_native
 	./obj/niu_rtl
 
+ROUTER_RECORDS := obj/common/router/routing.o obj/common/router/path.o obj/common/router/budget.o
+INTAKE_MODEL := $(NOC_RECORDS) $(ROUTER_RECORDS) obj/router/ingress.o obj/router/circuits.o \
+                obj/router/credits.o obj/router/intake.o
+INTAKE_CHECK := obj/tests/router/inputs.o obj/tests/router/feedback.o obj/tests/router/pipeline.o
+INTAKE_INCLUDES := $(foreach d,buf route west state credit escape,-isystem obj/$(d))
+
+obj/buf/verilated.o obj/buf/verilated_threads.o: obj/buf/VBuf__ALL.a
+	$(MAKE) -C $(@D) -f VBuf.mk OBJCACHE= $(@F)
+
+$(INTAKE_CHECK): obj/tests/router/%.o: $(TEST)/router/%.cpp $(INTAKE_ARCHIVES) obj/flags
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) $(VTFLAGS) $(INTAKE_INCLUDES) -MMD -MP -c $< -o $@
+
+obj/intake_rtl: $(INTAKE_CHECK) $(INTAKE_MODEL) $(INTAKE_ARCHIVES) obj/buf/verilated.o obj/buf/verilated_threads.o
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+obj/intake_native: obj/tests/router/intake.o $(INTAKE_MODEL)
+	$(CXX) $(FLAGS) $^ $(LDFLAGS) -o $@
+
+.PHONY: run-intake
+all: obj/intake_native obj/intake_rtl
+run: run-intake
+run-intake: obj/intake_native obj/intake_rtl
+	./obj/intake_native
+	./obj/intake_rtl
+
 clean:
 	rm -rf obj
 
 -include $(wildcard obj/common/*.d obj/common/noc/*.d obj/tests/*/*.d obj/*/check.d)
 -include $(wildcard obj/hbm/*.d obj/guard/*.d obj/axi/*.d obj/noc/*.d)
+-include $(wildcard obj/common/router/*.d obj/router/*.d)
