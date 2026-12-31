@@ -3882,3 +3882,63 @@ Python builds dense matrices and checks parameter derivatives by finite
 differences. Longer host cases reconstruct entire outputs from crops.
 Native cases cover a delayed Kaiser downsample, invalid delay and a
 cropped two-channel Hann upsample with the transpose.
+
+## Streaming per-channel energy normalization
+
+The [PCEN interface](../../sw/libs/aigpu_dnn/pcen/native.h) accepts
+FP32 energy in batch, frame, channel order. A forward pass returns
+normalized frames and the final smoother state. For continuity across
+calls, supply that state as the next initial state. State crossing
+the API rounds to FP32. Inside one call both words of a compensated
+binary64 state survive chunk boundaries.
+
+Each frame uses a sliding maximum across the channel radius. The
+reference may be a separate signal or the energy itself. A monotone
+deque selects the lowest channel on ties in linear time per frame.
+The smoothing rate, normalization strength, bias, exponent and
+epsilon may each be scalar or per-channel. With selected energy R,
+input E and smoother M, the recurrence and compressor are
+
+```text
+M = (1 - smoothing) * prior + smoothing * R
+X = E * (epsilon + M)^(-strength)
+Y = (bias + X)^exponent - bias^exponent
+```
+
+An active reset uses the same initial state as frame zero. Priming
+overrides the smoothing rate with one at each start and excludes an
+explicit initial state. Empty records return the initial state or
+zero. Prefix lengths exclude padding from the recurrence and all
+objectives. Inactive outputs, traces and signal gradients are zero.
+
+Request any subset of signal, reference, initial and five parameter
+derivatives. The optional final-state seed adds to the output seed
+and passes directly through empty records. Reset boundaries terminate
+the recurrence gradient and accumulate at the shared initial state.
+A trace is a diagnostic output and receives no cotangent. The
+compressor uses `log1p` and `expm1` to retain weak foreground terms.
+Where an input selects itself, the transpose combines the direct and
+feedback paths algebraically so near-total cancellation leaves the
+sensitivity to epsilon.
+
+One task owns a complete example. Parameter reductions merge these
+private sums in fixed batch and channel order. A derivative run with
+stride S saves the prior state at each group of S frames. A replay
+buffer of S rows recovers the intervening states, with no replay
+storage for S equal to one. A stride near the square root of the
+frame count reduces tape space for long sequences. Requirements
+separate checkpoints, replay, recurrent scratch and shared reductions.
+
+```sh
+make -j1 -C tests/libs/aigpu_operators pcen-host native
+LD_LIBRARY_PATH="$PWD/sw/runtime" VORTEX_DRIVER=simx VORTEX_DRAM_MODEL=bank \
+  python3 -B "$VORTEX_HOME/tests/libs/aigpu_pcen/test_native.py" \
+  "$PWD/tests/libs/aigpu_operators/libaigpu_flash_native.so" \
+  "$PWD/tests/libs/aigpu_operators/kernel.vxbin"
+```
+
+The host tests compare against a direct full-history implementation,
+exercise split streaming and verify exact replay with different worker
+counts. The RV64 client checks mixed sharing and eight pullbacks,
+empty and reset records, primed self-reference and rejection of an
+invalid length without publishing outputs.
