@@ -1,8 +1,8 @@
 # B2 Linux device control and PCI harness
 
 The experimental driver in [sw/driver/aigpu_drm](../../sw/driver/aigpu_drm)
-shares the PCI decoder, control ioctls, context accounting, slice state
-machine and event journal between a Linux DRM module and an in-process
+shares its PCI decoder, context and slice accounting, event journal,
+memory management and ioctl handlers between a Linux DRM module and an in-process
 mock endpoint. The adapter serializes state changes with one device
 mutex. Tests inject a synthetic PCI function and invoke the same C
 handlers used by the module.
@@ -60,7 +60,7 @@ make -C tests/driver/aigpu_drm compat \
 ```
 
 For the offline module target, set `KDIR` to a prepared Linux 6.12
-kernel build tree with DRM, PCI and MSI-X support and matching
+kernel build tree with DRM, GEM shmem helpers, PCI and MSI-X support and matching
 Kbuild tools. This target copies only the needed source files to the
 configured output tree. The validation build used Debian
 `6.12.117+deb13-amd64` with `W=1`.
@@ -235,3 +235,205 @@ unplug. A zero timeout is a nonblocking check. Removed devices
 reject new traffic with `-ENODEV`. Join active calls before closing
 their file. Destroy a device only after all callers have joined and
 all files have closed.
+
+## Private memory and software address spaces
+
+[Memory UAPI](../../sw/driver/aigpu_drm/include/uapi/drm/aigpu_memory.h)
+and [C17 client](../../sw/driver/aigpu_drm/include/aigpu/memory.h)
+extend the same endpoint. Check the capability bits returned by QUERY.
+A kernel build with 4096-byte pages advertises system objects backed by
+private, kernel-mapped GEM shmem and sparse managed objects. No GEM
+handles are shared with applications. The module supports no PRIME,
+mmap, CPU pointer import, DMA or VRAM allocation. Its private commands
+use explicit payloads. The mock has separate zero-initialized host
+allocations for the system and modeled local domains. LOCAL requires
+`DRM_AIGPU_CAP_LOCAL_MODEL`. Only the mock advertises that bit.
+
+Each ready context owns a software mapping table, objects and accounting
+counters. A new table starts at revision 1. MEMORY reports its revision,
+limits, usage, transfer byte totals, residency faults and migration
+traffic. Read and write totals count completed request bytes. A copy
+counts once on each side. Byte counters saturate. Slice reset makes the
+context lost. Subsequent memory commands return `-EIO`. Destruction or
+file close releases the table, resident pages and objects even when
+mappings, a missed page or a reset are outstanding.
+
+| Resource | Limit |
+| --- | ---: |
+| Objects per context | 64 |
+| Bytes per object | 16 MiB |
+| Managed logical bytes per context | 64 MiB |
+| Local plus system resident bytes per context | 32 MiB |
+| Resident bytes across contexts | 64 MiB |
+| Mapped bytes per context, including aliases | 64 MiB |
+| Coalesced mapping intervals per context | 128 |
+| Live software page-table pages per context / device | 512 / 2048 |
+| Operations per BIND transaction | 16 |
+| Bytes per copy or fill | 16 MiB |
+| Bytes per upload or download ioctl | 1024 |
+| Pages per residency ioctl | 256 |
+
+These are software admission limits. Metadata, staged mappings, copy
+snapshots and temporary migration storage consume additional host
+memory. Each resident domain must also fit the reservation. A request
+exceeding its domain budget returns `-EDQUOT`. Exhausting a byte or
+table budget returns `-ENOSPC`. Exhausting the object slots returns
+`-EMFILE`. Allocation errors propagate without changing the domain
+or dropping contents.
+
+BO creates a page-aligned local, system or managed object. Handles
+increase for the lifetime of the device and are usable only with the
+creating file and context. Data versions begin at 1. SEAL permanently
+removes write access and requires zero writable mappings. DESTROY
+requires zero mappings. The mapped byte count includes aliases, so
+it can exceed object length.
+
+### Binding and translation
+
+BIND requires the current mapping revision. Its ordered list of map,
+unmap and protect operations publishes a single new revision, or
+leaves the original intact. All unused actions must be zero. Each
+intermediate interval set must fit the byte and mapping limits.
+Addresses occupy the lower canonical Sv48 user range, from 4096
+inclusive to 2^47 exclusive. All four address, size, object offset
+and object length quantities are page aligned. Permission choices
+are read or read/write. Mapping over an existing page fails with
+`-EEXIST`. Unmap and protect require full coverage, even across
+adjacent objects. A hole fails with `-EFAULT`.
+
+The software walker uses four levels of 512 entries per table with
+4 KiB leaves. Directory entries name table pages in the trial tree.
+A leaf names the private object slot and page index. These identifiers
+have no physical meaning outside the owning context. The address
+space has no live IOMMU connection and does not install CPU PTEs.
+Each commit replaces the entire tree and starts new access and dirty
+bits for the translations. TRANSLATE either enumerates intervals in
+address order or returns one byte's mapping, translated offset, data
+version, logical domain and current translation bits. Neither query
+marks pages.
+
+`ag_vm_read` reads a consistent interval snapshot with bounded retries.
+Its other usage fields are a single MEMORY observation. `ag_vm_gap`
+searches from either end with a power-of-two alignment and optional
+guard bytes. `ag_vm_insert` submits the chosen placement and retries
+a stale revision. Guards influence placement only. They do not reserve
+unmapped space.
+
+### Transfers and data visibility
+
+TRANSFER addresses either an object and byte offset or a virtual byte
+address with object handle zero. A nonzero range version guards object
+contents for direct transfers and table revision for virtual ones.
+A stale guard returns `-ESTALE`. A single ioctl validates its full
+source and destination before changing contents, marks or data versions.
+COPY snapshots source bytes before scattering them. If aliases overlap
+in the destination, the last write in increasing transfer offset order
+wins. FILL repeats a 1, 2, 4, 8 or 16 byte pattern. Its byte count must
+be a multiple of the pattern size but the byte offset may be unaligned.
+The phase carries across discontiguous pages. Each distinct destination
+object advances its data version once per successful write ioctl.
+
+`ag_upload` and `ag_download` check the requested extent before issuing
+1024-byte chunks. They carry the appropriate guard to the next chunk.
+An error can follow a successful prefix. Inspect `ag_progress.completed`
+in bytes and `version` for the next guard. A virtual guard covers
+remapping only. Applications must order competing data writes to a
+shared virtual range. The client reports `-EPROTO` on inconsistent
+responses. A malformed response cannot guarantee whether a device
+committed the last operation.
+
+### Managed page handling
+
+Managed objects reserve logical space and start with no resident
+pages. A transfer encountering an absent page reports `-EAGAIN` and
+posts a file event. FAULT returns a context-local ticket, object,
+page offset, requested access and the original virtual address and
+revision if applicable. Repeated misses on the same page coalesce
+under the original ticket and increment its repeat count. A different
+missing page reports `-EBUSY` while this fault is pending. The queue
+of file events may wrap independently. Query the fault even if an
+event was lost.
+
+Resolve the ticket to system or modeled local memory and retry the
+failed transfer. A failed allocation preserves the ticket. Cancel
+leaves the page absent. Either operation requires the exact ticket.
+A successful prefetch covering the missing page resolves it.
+A covering discard, a change to the faulting address space for a
+virtual miss, deletion of the object or sealing against the pending
+write cancels the ticket. Resolution and cancellation produce separate
+events. These software faults do not involve Linux HMM or hardware
+page requests.
+
+RESIDENCY can query, clear marks, prefetch or discard a page-aligned
+managed range. Prefetch allocates zeroed missing pages, migrates
+resident pages while retaining data, marks and versions, and leaves
+matching pages in place. The migration counter includes only actual
+moves. Discard explicitly drops contents, clears managed page marks
+and advances the data version once if any resident pages were dropped.
+It requires a writable object. Direct and virtual accesses both update
+the managed marks. They are independent of alias-specific translation
+bits. CLEAR_MARKS returns previous managed marks and clears only those.
+The client splits larger ranges into transactions of at most 256 pages
+and reports prefix progress in bytes.
+
+### Fault service example
+
+Compile this example as `client.c` using the host command above.
+It commits two pages on demand, migrates them, and verifies the
+contents with one virtual mapping.
+
+```c
+#include <aigpu/memory.h>
+#include <assert.h>
+#include <errno.h>
+
+int main(void) {
+  struct drm_aigpu_resources caps = {15, 15, 3, 255, 1ULL << 26, 1ULL << 25};
+  struct ag_pci_image image;
+  struct ag_mock_device *device;
+  struct ag_mock_file *file;
+  struct ag_endpoint endpoint;
+  struct ag_placement request = {
+    .local_bytes = 8192, .system_bytes = 8192, .queue_count = 1, .slice = AG_ANY_SLICE,
+  };
+  struct drm_aigpu_context context;
+  struct drm_aigpu_bo object;
+  struct ag_gap gap = {4096, 1ULL << 30, 8192, 4096, 4096, 4096, 0};
+  struct drm_aigpu_range target = {0};
+  struct drm_aigpu_range storage = {0};
+  struct ag_progress progress;
+  struct drm_aigpu_fault fault;
+  __u64 ctx;
+  unsigned int code = 0x12345678;
+  unsigned int result[2048];
+  int rc;
+
+  assert(!ag_mock_image(&caps, &image));
+  assert(!ag_mock_probe(&image, 4, &device));
+  assert(!ag_mock_open(device, 100, 0, &file));
+  assert(!ag_mock_endpoint(file, &endpoint));
+  assert(!ag_acquire(&endpoint, &request, &context));
+  ctx = context.handle;
+  assert(!ag_buffer_new(&endpoint, ctx, DRM_AIGPU_DOMAIN_MANAGED, 8192, &object));
+  assert(!ag_vm_insert(&endpoint, ctx, object.handle, 0,
+                       DRM_AIGPU_ACCESS_READ | DRM_AIGPU_ACCESS_WRITE,
+                       &gap, &target.offset, &target.version));
+  do {
+    rc = ag_fill(&endpoint, ctx, target, &code, sizeof(code), 8192, 0);
+    if (rc == -EAGAIN) {
+      assert(!ag_pending_fault(&endpoint, ctx, &fault));
+      assert(!ag_resolve(&endpoint, &fault, DRM_AIGPU_DOMAIN_SYSTEM));
+    }
+  } while (rc == -EAGAIN);
+  assert(!rc);
+  storage.object = object.handle;
+  assert(!ag_prefetch(&endpoint, ctx, storage, 8192, DRM_AIGPU_DOMAIN_LOCAL, &progress));
+  assert(!ag_download(&endpoint, ctx, target, result, sizeof(result), &progress));
+  for (unsigned int i = 0; i < 2048; ++i) {
+    assert(result[i] == code);
+  }
+  assert(!ag_release(&endpoint, ctx));
+  assert(!ag_mock_close(file));
+  assert(!ag_mock_destroy(device));
+}
+```

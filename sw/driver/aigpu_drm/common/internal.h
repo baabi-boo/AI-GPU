@@ -21,6 +21,7 @@
 
 struct ag_device;
 struct ag_file;
+struct ag_space;
 
 struct ag_slice {
   struct drm_aigpu_slice_spec spec;
@@ -31,6 +32,7 @@ struct ag_slice {
 };
 
 struct ag_context {
+  struct ag_space *space;
   struct drm_aigpu_reservation reservation;
   __u64 handle;
   __u32 slice;
@@ -67,6 +69,9 @@ struct ag_device {
   __u64 capabilities;
   __u64 revision;
   __u64 next_context;
+  __u64 next_object;
+  __u64 resident_bytes;
+  __u32 table_pages;
   __u32 slice_count;
   __u32 file_count;
   struct ag_slice slices[DRM_AIGPU_MAX_SLICES];

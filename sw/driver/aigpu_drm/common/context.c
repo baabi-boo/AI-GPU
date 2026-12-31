@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "internal.h"
+#include "../memory/memory.h"
 
 struct ag_context *ag_find_context(struct ag_file *file, __u64 handle) {
   __u32 i;
@@ -80,6 +80,7 @@ void ag_drop_context(struct ag_file *file, struct ag_context *context) {
   struct ag_device *device = file->device;
   struct ag_slice *slice = &device->slices[context->slice];
 
+  ag_clear_space(context);
   slice->used.queues &= ~context->reservation.queues;
   slice->used.local_bytes -= context->reservation.local_bytes;
   slice->used.system_bytes -= context->reservation.system_bytes;

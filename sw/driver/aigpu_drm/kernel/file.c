@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
 #include "device.h"
 
+#include <uapi/drm/aigpu_memory.h>
 #include <drm/drm_file.h>
 #include <drm/drm_ioctl.h>
 #include <linux/capability.h>
@@ -73,7 +74,8 @@ static int ag_run(struct drm_device *drm, struct drm_file *client, unsigned int 
   rc = ag_ioctl(file, command, payload, _IOC_SIZE(command));
   mutex_unlock(&kernel->lock);
   drm_dev_exit(token);
-  if (!rc && command != DRM_IOCTL_AIGPU_QUERY && command != DRM_IOCTL_AIGPU_EVENT) {
+  if ((!rc && command != DRM_IOCTL_AIGPU_QUERY && command != DRM_IOCTL_AIGPU_EVENT)
+      || (command == DRM_IOCTL_AIGPU_TRANSFER && rc == -EAGAIN)) {
     wake_up_all(&kernel->events);
   }
   return rc;
@@ -99,12 +101,47 @@ static int ag_event_ioctl(struct drm_device *drm, void *payload, struct drm_file
   return ag_run(drm, client, DRM_IOCTL_AIGPU_EVENT, payload);
 }
 
+static int ag_memory_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_MEMORY, payload);
+}
+
+static int ag_bo_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_BO, payload);
+}
+
+static int ag_bind_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_BIND, payload);
+}
+
+static int ag_translate_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_TRANSLATE, payload);
+}
+
+static int ag_transfer_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_TRANSFER, payload);
+}
+
+static int ag_residency_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_RESIDENCY, payload);
+}
+
+static int ag_fault_ioctl(struct drm_device *drm, void *payload, struct drm_file *client) {
+  return ag_run(drm, client, DRM_IOCTL_AIGPU_FAULT, payload);
+}
+
 static const struct drm_ioctl_desc ag_ioctls[] = {
   DRM_IOCTL_DEF_DRV(AIGPU_QUERY, ag_info_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_LAYOUT, ag_layout_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_SLICE, ag_slice_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_CONTEXT, ag_context_ioctl, DRM_RENDER_ALLOW),
   DRM_IOCTL_DEF_DRV(AIGPU_EVENT, ag_event_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_MEMORY, ag_memory_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_BO, ag_bo_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_BIND, ag_bind_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_TRANSLATE, ag_translate_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_TRANSFER, ag_transfer_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_RESIDENCY, ag_residency_ioctl, DRM_RENDER_ALLOW),
+  DRM_IOCTL_DEF_DRV(AIGPU_FAULT, ag_fault_ioctl, DRM_RENDER_ALLOW),
 };
 
 static __poll_t ag_poll(struct file *filp, struct poll_table_struct *table) {
@@ -132,7 +169,12 @@ static __poll_t ag_poll(struct file *filp, struct poll_table_struct *table) {
 static bool ag_valid_command(unsigned int command) {
   unsigned int number = DRM_IOCTL_NR(command);
 
-  return number < DRM_COMMAND_BASE || number >= DRM_COMMAND_END || ag_command_size(command) > 0;
+  /* Private shmem objects are never DRM handles. Do not import PRIME
+   * buffers, open named objects or allocate uncharged core objects. */
+  if (number < DRM_COMMAND_BASE) {
+    return number == DRM_IOCTL_NR(DRM_IOCTL_VERSION) || number == DRM_IOCTL_NR(DRM_IOCTL_GET_CAP);
+  }
+  return number < DRM_COMMAND_END && ag_command_size(command) > 0;
 }
 
 static long ag_unlocked_ioctl(struct file *filp, unsigned int command, unsigned long arg) {
@@ -168,7 +210,7 @@ const struct drm_driver ag_driver = {
   .desc = "AI-GPU B2 experimental control plane",
   .major = 1,
   .minor = 0,
-  .driver_features = DRIVER_RENDER,
+  .driver_features = DRIVER_RENDER | DRIVER_GEM,
   .open = ag_drm_open,
   .postclose = ag_drm_close,
   .ioctls = ag_ioctls,

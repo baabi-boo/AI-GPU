@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR Apache-2.0)
-#include "internal.h"
+#include "../memory/memory.h"
 
 int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
              __u64 capabilities, __u16 vectors) {
@@ -12,6 +12,7 @@ int ag_start(struct ag_device *device, const struct ag_pci_inventory *inventory,
   device->capabilities = capabilities | DRM_AIGPU_CAP_EVENTS | DRM_AIGPU_CAP_SLICES;
   device->revision = 1;
   device->next_context = 1;
+  device->next_object = 1;
   ag_default_layout(device);
   return 0;
 }
@@ -74,6 +75,13 @@ int ag_command_size(unsigned int command) {
   case DRM_IOCTL_AIGPU_SLICE:
   case DRM_IOCTL_AIGPU_CONTEXT:
   case DRM_IOCTL_AIGPU_EVENT:
+  case DRM_IOCTL_AIGPU_MEMORY:
+  case DRM_IOCTL_AIGPU_BO:
+  case DRM_IOCTL_AIGPU_BIND:
+  case DRM_IOCTL_AIGPU_TRANSLATE:
+  case DRM_IOCTL_AIGPU_TRANSFER:
+  case DRM_IOCTL_AIGPU_RESIDENCY:
+  case DRM_IOCTL_AIGPU_FAULT:
     return _IOC_SIZE(command);
   default:
     return -ENOTTY;
@@ -124,6 +132,20 @@ int ag_ioctl(struct ag_file *file, unsigned int command, void *payload, size_t b
     return ag_context_command(file, payload);
   case DRM_IOCTL_AIGPU_EVENT:
     return ag_event_command(file, payload);
+  case DRM_IOCTL_AIGPU_MEMORY:
+    return ag_space_query(file, payload);
+  case DRM_IOCTL_AIGPU_BO:
+    return ag_object_command(file, payload);
+  case DRM_IOCTL_AIGPU_BIND:
+    return ag_bind_command(file, payload);
+  case DRM_IOCTL_AIGPU_TRANSLATE:
+    return ag_translate_command(file, payload);
+  case DRM_IOCTL_AIGPU_TRANSFER:
+    return ag_transfer_command(file, payload);
+  case DRM_IOCTL_AIGPU_RESIDENCY:
+    return ag_residency_command(file, payload);
+  case DRM_IOCTL_AIGPU_FAULT:
+    return ag_fault_command(file, payload);
   default:
     return -ENOTTY;
   }

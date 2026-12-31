@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "internal.h"
+#include <uapi/drm/aigpu_memory.h>
 
 #include <stdlib.h>
 #include <time.h>
@@ -43,7 +44,8 @@ int ag_mock_probe(const struct ag_pci_image *image, unsigned int vector_budget,
     return -ENOMEM;
   }
   device->image = *image;
-  rc = ag_start(&device->core, &inventory, DRM_AIGPU_CAP_MOCK, vectors);
+  rc = ag_start(&device->core, &inventory, DRM_AIGPU_CAP_MOCK | DRM_AIGPU_CAP_MEMORY
+                | DRM_AIGPU_CAP_LOCAL_MODEL | DRM_AIGPU_CAP_MANAGED, vectors);
   if (!rc) {
     rc = -pthread_mutex_init(&device->lock, NULL);
   }

@@ -12,3 +12,12 @@ _Static_assert(DRM_IOCTL_AIGPU_LAYOUT == 0xc1e06441U, "layout ABI");
 _Static_assert(DRM_IOCTL_AIGPU_SLICE == 0xc0806442U, "slice ABI");
 _Static_assert(DRM_IOCTL_AIGPU_CONTEXT == 0xc0486443U, "context ABI");
 _Static_assert(DRM_IOCTL_AIGPU_EVENT == 0xc0586444U, "event ABI");
+
+#include <uapi/drm/aigpu_memory.h>
+_Static_assert(DRM_IOCTL_AIGPU_MEMORY == 0xc0986445U, "memory ABI");
+_Static_assert(DRM_IOCTL_AIGPU_BO == 0xc0486446U, "object ABI");
+_Static_assert(DRM_IOCTL_AIGPU_BIND == 0xc2a86447U, "bind ABI");
+_Static_assert(DRM_IOCTL_AIGPU_TRANSLATE == 0xc0786448U, "translation ABI");
+_Static_assert(DRM_IOCTL_AIGPU_TRANSFER == 0xc4586449U, "payload ABI");
+_Static_assert(DRM_IOCTL_AIGPU_RESIDENCY == 0xc0c0644aU, "residency ABI");
+_Static_assert(DRM_IOCTL_AIGPU_FAULT == 0xc058644bU, "fault ABI");

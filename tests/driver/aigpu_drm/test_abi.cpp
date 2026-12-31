@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <aigpu/control.h>
+#include <aigpu/memory.h>
 #include <aigpu/vfio.h>
 
 #include <cassert>
@@ -39,6 +40,13 @@ static_assert(layout<drm_aigpu_layout, DRM_IOCTL_AIGPU_LAYOUT, 1>());
 static_assert(layout<drm_aigpu_slice, DRM_IOCTL_AIGPU_SLICE, 2>());
 static_assert(layout<drm_aigpu_context, DRM_IOCTL_AIGPU_CONTEXT, 3>());
 static_assert(layout<drm_aigpu_event, DRM_IOCTL_AIGPU_EVENT, 4>());
+static_assert(layout<drm_aigpu_memory, DRM_IOCTL_AIGPU_MEMORY, 5>());
+static_assert(layout<drm_aigpu_bo, DRM_IOCTL_AIGPU_BO, 6>());
+static_assert(layout<drm_aigpu_bind, DRM_IOCTL_AIGPU_BIND, 7>());
+static_assert(layout<drm_aigpu_translation, DRM_IOCTL_AIGPU_TRANSLATE, 8>());
+static_assert(layout<drm_aigpu_transfer, DRM_IOCTL_AIGPU_TRANSFER, 9>());
+static_assert(layout<drm_aigpu_residency, DRM_IOCTL_AIGPU_RESIDENCY, 10>());
+static_assert(layout<drm_aigpu_fault, DRM_IOCTL_AIGPU_FAULT, 11>());
 
 int main() {
   drm_aigpu_resources limits{3, 5, 7, 9, 12288, 4096};

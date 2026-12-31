@@ -3,4 +3,7 @@ obj-m += aigpu_drm.o
 aigpu_drm-y := kernel/module.o kernel/file.o kernel/interrupt.o kernel/sysfs.o \
                common/pci.o common/device.o common/events.o common/layout.o \
                common/context.o common/audit.o
+aigpu_drm-y += kernel/gem.o memory/object.o memory/table.o memory/bind.o \
+               memory/translate.o memory/transfer.o memory/audit.o
+aigpu_drm-y += memory/residency.o memory/fault.o
 ccflags-y += -I$(src)/include

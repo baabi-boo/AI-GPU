@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "internal.h"
 #include <aigpu/control.h>
+#include <uapi/drm/aigpu_memory.h>
 
 #include <time.h>
 
@@ -10,6 +11,13 @@ union ag_request {
   struct drm_aigpu_slice slice;
   struct drm_aigpu_context context;
   struct drm_aigpu_event event;
+  struct drm_aigpu_memory memory;
+  struct drm_aigpu_bo bo;
+  struct drm_aigpu_bind bind;
+  struct drm_aigpu_translation translation;
+  struct drm_aigpu_transfer transfer;
+  struct drm_aigpu_residency residency;
+  struct drm_aigpu_fault fault;
 };
 
 int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload, size_t bytes) {
@@ -32,7 +40,8 @@ int ag_mock_ioctl(struct ag_mock_file *file, unsigned int command, void *payload
   device = file->device;
   pthread_mutex_lock(&device->lock);
   rc = ag_ioctl(&file->core, command, &request, bytes);
-  if (!rc && command != DRM_IOCTL_AIGPU_QUERY && command != DRM_IOCTL_AIGPU_EVENT) {
+  if ((!rc && command != DRM_IOCTL_AIGPU_QUERY && command != DRM_IOCTL_AIGPU_EVENT)
+      || (command == DRM_IOCTL_AIGPU_TRANSFER && rc == -EAGAIN)) {
     pthread_cond_broadcast(&device->changed);
   }
   pthread_mutex_unlock(&device->lock);

@@ -2,6 +2,7 @@
 #include "device.h"
 
 #include <linux/interrupt.h>
+#include <uapi/drm/aigpu_memory.h>
 
 static irqreturn_t ag_threaded_interrupt(int irq, void *data) {
   struct ag_irq *handler = data;
@@ -24,6 +25,7 @@ static void ag_release_vectors(void *data) {
 int ag_setup_interrupts(struct pci_dev *pci, struct ag_kernel *kernel,
                         const struct ag_pci_inventory *inventory) {
   unsigned int limit = min_t(unsigned int, inventory->link.vectors, AG_MAX_VECTORS);
+  u64 capabilities = 0;
   int count, vector, rc;
 
   count = pci_alloc_irq_vectors(pci, 1, limit, PCI_IRQ_MSIX);
@@ -35,7 +37,10 @@ int ag_setup_interrupts(struct pci_dev *pci, struct ag_kernel *kernel,
   if (rc) {
     return rc;
   }
-  rc = ag_start(&kernel->core, inventory, 0, count);
+  if (PAGE_SIZE == DRM_AIGPU_PAGE_BYTES) {
+    capabilities = DRM_AIGPU_CAP_MEMORY | DRM_AIGPU_CAP_GEM_SHMEM | DRM_AIGPU_CAP_MANAGED;
+  }
+  rc = ag_start(&kernel->core, inventory, capabilities, count);
   if (rc) {
     return rc;
   }
