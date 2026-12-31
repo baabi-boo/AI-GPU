@@ -1099,3 +1099,123 @@ reference. Run it with the library paths from the preceding examples.
 PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
   python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/sparse" -v
 ```
+
+## Exhaustive distributed retrieval
+
+`aigpu_ccl.retrieval.Index` searches a row-sharded table or a sparse
+optimizer state. It stores a plan and no cached row values. Search
+and training are synchronous group operations. Each query is one row
+of a plain, contiguous, finite FP32 matrix. Ranks may issue different
+numbers of queries, including zero.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+import os
+
+import numpy as np
+
+import aigpu_ccl as c
+import aigpu_ccl.embedding as e
+import aigpu_ccl.retrieval as r
+import aigpu_ccl.sparse as s
+import aigpu_drm as d
+
+runtime = d.Runtime(os.environ["AIGPU_DRM_LIB"])
+table = e.Table.balanced(4, 2, 2)
+plan = s.Optimizer(table, s.Policy(s.AdaGrad(), rate=.1))
+search = r.Index(table, k=2)
+data = np.array([[0, 0], [2, 1], [1, 1], [0, 2]], dtype="f4")
+
+
+def worker(session):
+    with session, c.Group(session) as group:
+        with runtime.mock() as board, board.open() as file, file.reserve() as lease:
+            local = table.local(group.rank)
+            with local.upload(lease, local.extract({table.name: data})) as shard:
+                initial = plan.initialize(group, shard, lease)
+            with initial:
+                query = np.array([[1, 0]], dtype="f4")
+                best = search.evaluate(group, initial.state, query)
+                np.testing.assert_array_equal(best.matches.ids, [[1, 2]])
+                example = search.train(group, initial.state, query, np.array([2]))
+                np.testing.assert_array_equal(example.matches.ids, [[1, 0]])
+                with plan.step(group, initial.state, *example.pair, lease) as result:
+                    assert result.observation.touched == 3
+                    return example.objective.mean
+
+
+with ThreadPoolExecutor(2) as workers:
+    losses = list(workers.map(worker, c.Session.local(2, epoch=57)))
+    np.testing.assert_allclose(losses, np.log(1 + np.exp(1) + np.exp(-1)))
+```
+
+### Search and admission
+
+Use `search` for a managed shard and optional version guards or
+`evaluate` for a sealed sparse state. The latter checks the table,
+padding and state identity. Supply an exclusion list as a pair
+`(offsets, ids)` with integer vectors. As in pooled lookup, include
+a final offset. Repeated exclusions are allowed. Table padding never
+enters the ranking. In ordinary shard mode the optional shared
+context acts as an application-defined table version.
+
+After count agreement, native all-gathers distribute query vectors
+and sorted, deduplicated exclusions to the owners. Each participating
+owner takes one coherent snapshot of its table shard, decodes rows
+in bounded blocks and keeps a heap per query. All values in scanned
+blocks must be finite, including those in excluded rows. Scores are
+binary64 dot products, cosine similarities or negative squared L2
+distances. The cosine involving a zero vector is zero. Rank larger
+scores first, breaking equal-score ties by smaller global ID.
+`block_rows` controls the decoded tile size independently on each
+owner. The physical snapshot still covers the complete shard.
+
+Each owner contributes at most `k` candidates per query. A candidate
+outside that local prefix already has at least k better candidates
+in its own shard. It therefore cannot enter the global prefix.
+Native all-to-all returns just those owner prefixes to each query
+source. The receiver checks counts, owner intervals, ordering,
+exclusions and sentinels before merging. Results use int64 IDs,
+binary64 scores and per-query lengths. Missing suffix positions
+contain -1 and negative infinity. `packed()` removes the sentinels.
+`ranks(targets)` returns one-based positions or zero for misses.
+
+`Limits` bounds total queries, exclusions and the conservative number
+of query by row by feature products on each owner. The exclusion
+limit also applies locally before deduplication, including training
+targets. The managed host budget covers query arrays, exclusion
+buffers, the decoded tile, candidate storage and replies. Tensor
+transfer, snapshot and transport limits apply separately. Work
+counts include self transfers. The receipt records actual transport
+statistics. This implementation uses exhaustive host scoring over
+managed snapshots and real local CCL sessions.
+
+### Hard-negative training
+
+For dot products, `train` takes one nonpadding positive row ID per
+query. Search excludes that target and any explicit exclusions.
+A ragged lookup then fetches the target and the returned negatives
+from the same sealed model. Each local loss is the log of one plus
+the sum over negatives of
+`exp((query · (negative − positive) + margin) / temperature)`.
+Form the difference with a compensated sum of signed products
+and evaluate the normalizer with a shifted exponential. This
+preserves weak negatives and cancels large common features.
+The reported mean and both pullbacks use the total query count
+across all ranks. A globally empty batch has mean zero. A query
+with no eligible negatives contributes zero loss and still accesses
+its positive row.
+
+Keep the mined set fixed during differentiation. The result exposes
+FP32 query derivatives and a tape with the corresponding FP32 row
+seeds. `pair` is ready for the sparse optimizer. For a learned query
+encoder use `objective.queries` as its upstream. Do not apply a
+second rank average to gradients already normalized this way. A
+malformed query, incompatible history, exceeded budget, overflow
+or transport failure aborts the session. The previous state remains
+usable on another group.
+
+```sh
+PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
+  python3 -B -W error -X faulthandler -m unittest discover -s "$SRC/tests/ccl/retrieval" -v
+```
