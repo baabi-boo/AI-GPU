@@ -15,20 +15,20 @@ own execution limits. There are no measured FPGA or silicon results.
 
 ## B2 progress
 
-At `38aec31ed`, the [ADR-007 tracker](ci/project/b2_program_tracker.py)
-verified **441,447 of 500,000 production lines** (88.29%). **58,553 remain.**
-The **474,649 verification lines** are counted separately.
+At `87bf370b8`, the [ADR-007 tracker](ci/project/b2_program_tracker.py)
+verified **448,517 of 500,000 production lines** (89.70%). **51,483 remain.**
+The **479,029 verification lines** are counted separately.
 The audit reported zero anti-bloat warnings and zero frozen-path violations.
 
 | Production area | Lines | Implementation and examples |
 |---|---:|---|
 | RTL and silicon design | 127,178 | [Tensor cores](hw/rtl/tcu/v2/), [tensor memory](hw/rtl/tmem/), [coherence](hw/rtl/coherence/), [HBM](hw/rtl/hbm3e/) and [tensor transfers](hw/rtl/dxa/v2/) |
 | Kernel libraries | 76,150 | [Matrix multiplication, attention, quantization and expert routing](docs/designs/b2_kernels.md) |
-| Compiler | 75,359 | [Tensor graphs, automatic differentiation and RV64 code generation](docs/designs/b2_compiler.md) |
-| Driver and runtime | 73,427 | [Streams and storage](docs/designs/b2_runtime.md), [collectives](docs/designs/b2_distributed.md) and [Linux driver](docs/designs/b2_driver.md) |
-| Frameworks and tools | 56,608 | [PyTorch](docs/designs/b2_torch.md), [serving](docs/designs/b2_serving.md), [profiler](docs/designs/b2_profiler.md) and [debugger](docs/designs/b2_debugger.md) |
+| Compiler | 79,015 | [Tensor graphs, automatic differentiation and RV64 code generation](docs/designs/b2_compiler.md) |
+| Driver and runtime | 74,717 | [Streams and storage](docs/designs/b2_runtime.md), [collectives](docs/designs/b2_distributed.md) and [Linux driver](docs/designs/b2_driver.md) |
+| Frameworks and tools | 56,753 | [PyTorch](docs/designs/b2_torch.md), [serving](docs/designs/b2_serving.md), [profiler](docs/designs/b2_profiler.md) and [debugger](docs/designs/b2_debugger.md) |
 | Profiles and project tools | 9,712 | [Tile](profiles/aigpu-b2-tile.json), [single-die](profiles/aigpu-b2.json) and [dual-die](profiles/aigpu-b2-dual.json) design targets |
-| SimX | 23,013 | [Instruction simulation](sim/simx/), [shared models](sim/common/), [HBM timing](docs/designs/b2_simx_hbm.md), [memory scrubbing](docs/designs/b2_simx_guard.md), [AXI](docs/designs/b2_simx_axi.md) and [network interfaces](docs/designs/b2_simx_niu.md) |
+| SimX | 24,992 | [Instruction simulation](sim/simx/), [shared models](sim/common/), [HBM timing](docs/designs/b2_simx_hbm.md), [memory scrubbing](docs/designs/b2_simx_guard.md), [AXI](docs/designs/b2_simx_axi.md), [network interfaces](docs/designs/b2_simx_niu.md) and [tensor memory](docs/designs/b2_simx_tmem.md) |
 
 The tracker compares committed source with `96424fa`. It ignores blank and
 comment-only lines and excludes documentation, third-party code and tests
@@ -51,7 +51,8 @@ tensor transfers. Work on later software and simulator components is preparatory
 | Reuse long prompts | [Prefill workers](docs/designs/b2_serving_prefill.md) and [prefix placement](docs/designs/b2_serving_placement.md) | Compatible local decoders sharing verified cache files |
 | Constrain or rank answers | [Patterns](docs/designs/b2_serving_guided.md), [JSON Schema](docs/designs/b2_serving_json.md) and [beam search](docs/designs/b2_serving_beam.md) | Local token constraints and host ranking, including simulated RV64 attention comparisons |
 | Compile a scan or reduction | [Device helpers](docs/designs/b2_compiler_inline.md), [segmented scans](docs/designs/b2_compiler_scan.md), [variable-length rows](docs/designs/b2_compiler_ragged.md), [cooperative sums](docs/designs/b2_compiler_fold.md) and [ELF inspection](docs/designs/b2_compiler_elf.md) | Host specialization and RV64 SimX execution for supported graphs |
-| Search an embedding table | [Rank a local shard](docs/designs/b2_distributed_owner.md), [batch across owners](docs/designs/b2_distributed_scorer.md) or [compare ownership plans](docs/designs/b2_distributed_rankcheck.md) | Each process can score a shard on the host or RV64 SimX |
+| Plan a tensor contraction | [Einstein expressions and gradients](docs/designs/b2_compiler_einsum.md) and [streaming large operands](docs/designs/b2_compiler_streaming.md) | Host planning and measured RV64 SimX alternatives |
+| Search an embedding table | [Rank a local shard](docs/designs/b2_distributed_owner.md), [batch across owners](docs/designs/b2_distributed_scorer.md), [retain compact storage](docs/designs/b2_distributed_compact.md) or [compare ownership plans](docs/designs/b2_distributed_rankcheck.md) | Each process can score a shard on the host or RV64 SimX |
 | Test distributed recovery | [Training](docs/designs/b2_distributed.md), [live migration](docs/designs/b2_distributed_elastic.md) and [checkpoint recovery](docs/designs/b2_distributed_checkpoint.md) | Local CPU processes and software devices |
 | Exercise a hardware block | [Signed INT8 matrix demo](docs/project/dxa-cold-pair-replay.md) | A Verilated model computes pairs of 4 × 4 partial products. The host accumulates and checks them. |
 
@@ -65,12 +66,17 @@ can count an input twice while the reorder path stalls. The integrated
 mesh disables this collective path. All four cases require RTL correction
 and requalification.
 
-[PR #28](https://github.com/baabi-boo/AI-GPU/pull/28) brought the software
-integration to `master` at `1d246c851`. Its hosted checks exposed a conflict
-between tracked developer tools and the compiler cache. The [follow-up
-record](docs/project/b2-integration.md) explains the repair, local checks
-and remaining verification. Check the linked CI runs for the result at a
-specific revision.
+**Open tensor memory issue.** After a double-bit error, a partial write
+can preserve corrupted bytes and clear the error indication. The
+[bank test and checked simulator path](docs/designs/b2_simx_tmem.md#uncorrectable-partial-write)
+reproduce the failure and demonstrate a software safeguard. The RTL still
+needs a fix.
+
+**Hosted builds.** The [toolchain repair](https://github.com/baabi-boo/AI-GPU/pull/29)
+moves tracked developer tools out of the restored compiler cache after
+[PR #28](https://github.com/baabi-boo/AI-GPU/pull/28). The [integration
+record](docs/project/b2-integration.md) links the affected runs and
+distinguishes local results from GitHub checks.
 
 ## Quick start
 

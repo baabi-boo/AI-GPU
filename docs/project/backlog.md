@@ -17,11 +17,13 @@ remain unassigned until an actual owner is identified.
   [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard)
   and [duplicate contributions](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)
   during a stall in the standalone collective extension.
+  Prevent [uncorrectable data](../designs/b2_simx_tmem.md#uncorrectable-partial-write)
+  from being re-encoded on partial writes in the tensor memory bank.
   Repeat affected parity and guarded SoC checks before updating RTL evidence.
   Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.
   Measure the effects of layer selection on held-out trained models.
-  Compare tensor memory addressing and transform timing with RTL.
+  Extend the tensor memory component comparisons to the complete bank array.
   Integrate gated recurrent layers with dense attention and decoding.
   Measure recovery time when the original owners are unavailable.
   Check that waveform and precomputed inputs produce the same encoder updates.

@@ -2,8 +2,8 @@
 
 ## Measured scope
 
-The [tracker](../../ci/project/b2_program_tracker.py) at `38aec31ed` counted
-441,447 production and 474,649 verification lines against `96424fa`.
+The [tracker](../../ci/project/b2_program_tracker.py) at `87bf370b8` counted
+448,517 production and 479,029 verification lines against `96424fa`.
 The baseline for this integration is the [PR #28 merge](https://github.com/baabi-boo/AI-GPU/commit/1d246c8515b532a24ac6df6e2364f22095eef2ff)
 with 392,043 production and 446,932 verification lines. See the
 [earlier handoff](b2-software-handoff.md) for the individual component
@@ -70,6 +70,12 @@ jobs passed on the same source. Separately, a local P06 retry with
 the dependency sources available passed preparation and built SoftFloat.
 Ramulator exceeded the 1,800-second build limit. This local retry did
 not reach native execution.
+
+The initial hosted [checked counters](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325630/job/164214873809)
+and [BF16 processor RTL](https://github.com/baabi-boo/AI-GPU/actions/runs/53033325519/job/164214873632)
+attempts on the repair branch both reached the 15-minute dependency
+installation limit while downloading Ubuntu packages. Both jobs were
+retried. These attempts stopped before executing the project tests.
 
 In an out-of-tree RV64 `aigpu-b2-tile` build with LLVM available, run
 the [profiler](../designs/b2_profiler.md) and [debugger](../designs/b2_debugger.md)
@@ -153,6 +159,16 @@ and 68 default benchmark, placement and comparison tests passed. The
 simulated cases used 27 launches. A checkpoint passed from a host
 process to two simulated owners and then to three Python workers.
 Training state and predictions matched a separate one-worker replay.
+
+At `a555515ee`, [typed storage](../designs/b2_distributed_owner_typed.md)
+passed 24 Python tests with a native image and C17 and C++ checks
+across 55 RV64 SimX launches. Host checks passed with address and
+undefined behavior sanitizers and separately with the thread sanitizer.
+The native clients repeated all 55 launches with the first two sanitizers.
+At `dae4c0bca`, [compact scoring](../designs/b2_distributed_compact.md)
+passed 39 checks including two RV64 owners and six launches. The planner
+compared 160 schedules against 3,030 feasible partitions. All 164
+retrieval, scoring, evaluation, ranking and benchmark regressions passed.
 
 ## Adapter selection and attention
 
@@ -287,6 +303,17 @@ floating-point limits. A measured schedule was reused on changed
 input while all three application tiles ran again. The complete
 Triton suite passed 157 tests.
 
+At `720af215d`, [Einstein contraction planning](../designs/b2_compiler_einsum.md)
+passed all 39 focused tests and the 828-test compiler suite. Three
+RV64 SimX comparisons checked 12 exact outputs across 43 stages.
+A separate run measured two alternative contraction trees twice each.
+
+At `87bf370b8`, [streamed contractions](../designs/b2_compiler_streaming.md)
+passed 27 focused compiler tests and all 34 SDK tests. Three variants
+for matrix and diagonal operations ran 175 stages, including 12 WMMA
+stages, then repeated them from cache on RV64 SimX. All 30 tile
+outputs and six final tensors matched exactly.
+
 ## SimX memory and interconnect experiments
 
 The experiments are opt-in and leave the processor's timing path
@@ -330,6 +357,18 @@ RV64 tile build with Verilator available.
   Two accepted ones sum to three. Waiting for the reorder path to
   drain restores a sum of two. The integrated mesh disables the
   collective function and excludes this particular sequence.
+- At `d024d2224` the [tensor memory layout tests](../designs/b2_simx_tmem.md)
+  covered every coordinate and swizzle, plus all 256 transform descriptors.
+  They passed 1,893,353 native checks and 12,705,525 RTL comparisons.
+  At `6e1e1fefc` the storage suite passed 604,364 native checks and
+  8,901,294 comparisons. A fifth **open RTL fault** affects a
+  [partial write after an uncorrectable error](../designs/b2_simx_tmem.md#uncorrectable-partial-write).
+  The simulated client rejected 1,330 unsafe merges and completed 954
+  scrub repairs in the replay. The original bank remains unchanged.
+  At `ab841d8d3` routing passed 231,262 native checks and 13,770,005
+  comparisons on six Verilated instances. All three native suites passed
+  again under address and undefined behavior sanitizers. Run
+  `make -j1 -C tests/unittest/simx_b2 run-tmem` for the combined suite.
 
 ## Remaining checks
 
