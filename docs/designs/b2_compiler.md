@@ -3415,3 +3415,7 @@ The [Einstein summation front end](b2_compiler_einsum.md) plans binary
 trees under arithmetic and storage limits. It emits typed TensorIR,
 can produce all input gradients and checks alternative compiled paths
 against one exact summation oracle.
+
+For large tensors use the [streaming execution guide](b2_compiler_streaming.md).
+It covers disk windows, partial sums in TensorIR, exact tails, streamed
+adjoints and independent coordinate checks.
