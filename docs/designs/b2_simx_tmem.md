@@ -166,3 +166,44 @@ each of three channel depths. The RTL comparison checks the
 an output stage, then compares the bank before and after every edge.
 The final workload replays the checked client's requests against the
 same RTL. The client is a simulation component.
+
+## Lane arbitration and forwarding
+
+Run `make -j1 -C tests/unittest/simx_b2 run-tmem-routes` in the
+configured tree. The standalone routing components operate on eight
+lanes and 32 banks. To form a logical request, use `read_cells` or
+`write_cells` from [transfer.h](../../sim/common/b2/tmem/transfer.h).
+They place each active half and its byte mask before arbitration.
+`collect_cells` selects the requested halves and masks missing and
+failed results to zero. Keep the response flags for error reporting.
+
+[ConflictQueue](../../sim/simx/b2/tmem/conflicts.h) accepts a group
+when empty, then retains any unissued lanes. A deferred group keeps
+the input blocked through its last issue cycle. A ready bank can
+serve multiple readers of the same word or combine disjoint byte
+updates to that word. Peak demand counts requests before combining.
+The cycle counter measures deferrals, including unavailable banks.
+These quantities can differ even on a single group.
+
+Feed granted lanes to the [crossbars](../../sim/simx/b2/tmem/routes.h).
+ReadCrossbar associates replies by bank after a fixed delay of 1 to
+4,096 cycles, with one cycle as the default. Missing responses do
+not extend this delay. Multiple words for one bank would select the
+first address and return the same data to all lanes. Check `conflicting`
+when driving this component directly. WriteCrossbar reports rejected
+lanes and the contributing lanes of each issued word. A ready bank
+accepts a zero mask without a physical write.
+
+[Forwarder](../../sim/simx/b2/tmem/forward.h) takes two bundles of
+read addresses, physical updates and merge state. For one-cycle
+responses, the order of increasing priority is previous writes,
+an active merge at issue, issue-cycle writes and a merge committing
+at return. Full issue-cycle writes and merge replacements suppress
+the original error flags. A prior write on its own leaves them intact.
+The [direct test](../../tests/unittest/simx_b2/tmem/routes_rtl.cpp)
+compares read and write arbitration, read latency of one and three
+cycles, write combining and forwarding on 171,000 edges across six
+Verilated instances. The [native tests](../../tests/unittest/simx_b2/tmem/routes.cpp)
+check lane conservation, progress with available banks, overlapping
+updates, priority rotation and byte selection. These comparisons
+cover individual blocks independently of a complete bank array.

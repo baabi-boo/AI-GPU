@@ -42,3 +42,4 @@ run-tmem-layout: obj/tmem_layout obj/tmem_layout_rtl
 -include $(wildcard obj/common/tmem/*.d obj/tmem/*.d)
 
 include $(TEST)/tmem/storage.mk
+include $(TEST)/tmem/routes.mk
