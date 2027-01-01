@@ -108,7 +108,8 @@ class Evaluator:
         self.codec = codec
         self.options = options
 
-    def _sequence(self, value, *, prefix=False):
+    def sequence(self, value, *, prefix=False):
+        """Encode text or validate IDs, optionally inserting the configured BOS."""
         insert = self.options.bos and prefix
         limit = self.options.token_limit
         if isinstance(value, str):
@@ -128,7 +129,7 @@ class Evaluator:
 
     def document(self, value, *, prefix=1):
         opts = self.options
-        seq = self._sequence(value, prefix=True)
+        seq = self.sequence(value, prefix=True)
         prefix = integer(prefix, "score prefix", 1, len(seq))
         check(prefix < len(seq), "document contains no scoreable targets")
         acc = Accumulator()
@@ -144,8 +145,8 @@ class Evaluator:
         opts = self.options
         check(isinstance(candidates, (list, tuple)) and 1 <= len(candidates) <= 1024,
               "expected up to 1024 alternatives")
-        root = self._sequence(prompt, prefix=True)
-        more = (self._sequence(item) for item in candidates)
+        root = self.sequence(prompt, prefix=True)
+        more = (self.sequence(item) for item in candidates)
         result = rank(self.model, root, more, length_penalty=opts.length_penalty, chunk=opts.chunk,
                       byte_limit=opts.cache_bytes, token_limit=opts.token_limit)
         return {"winner": result.best.index,

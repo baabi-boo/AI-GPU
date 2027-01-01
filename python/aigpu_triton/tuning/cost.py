@@ -20,6 +20,8 @@ from ..archive import Archive
 from ..contracts import require
 from ..kernel import Compilation
 from .design import Design
+from .registers import MapEstimate
+from .rows import RowCost
 
 
 def _up(numerator, denominator):
@@ -65,7 +67,23 @@ class StageCost:
         writes = 0
         input_bytes = sum(plan.graph.types[k].nbytes for k in op.inputs)
         output_bytes = op.type.nbytes
-        if stage.wmma:
+        if stage.maps:
+            execution = "map"
+            estimates = MapEstimate.inspect(plan, stage)
+            input_bytes = estimates.global_bytes-output_bytes
+            compute = estimates.compute
+            memory = estimates.memory
+            synchronize = 0
+            imbalance = estimates.tail
+        elif stage.fold or stage.scan:
+            rates = RowCost.inspect(stage)
+            execution = rates.execution
+            input_bytes = rates.operand_bytes
+            compute = rates.arithmetic
+            memory = rates.memory
+            synchronize = rates.synchronize
+            imbalance = rates.imbalance
+        elif stage.wmma:
             execution = "wmma"
             matrix = stage.wmma.selection.best
             geometry = matrix.geometry
@@ -181,7 +199,8 @@ class StageCost:
             factor = 1
             if op.kind in ("matmul", "conv2d", "conv2d_dx", "conv2d_dw", "attention"):
                 factor = 3
-            if op.kind in ("exp", "log", "tanh", "gelu", "softmax", "rms_norm", "layer_norm"):
+            if op.kind in ("exp", "log", "expm1", "log1p", "tanh", "gelu", "softmax",
+                           "rms_norm", "layer_norm"):
                 factor = 5
             compute = _up(stage.work, LANES) * factor
             uncoalesced = op.kind in ("gather", "scatter_add", "take_along_axis")

@@ -8,6 +8,7 @@ from enum import IntEnum
 from struct import Struct
 
 from ..ir import InvalidIR
+from ..fold import Task as FoldTask
 from ..moe import Router, Task as ExpertTask
 from ..norm import Output as NormOutput, Task as NormTask
 from ..sparse import Task as SparseTask
@@ -52,7 +53,7 @@ class DeviceFault:
         return {**asdict(self), "code": self.code.name}
 
     def cooperative_item(self, plan: Plan) -> (
-        ThreadItem | Task | ScaledTask | GroupTask | NormTask | ExpertTask | SparseTask | None
+        ThreadItem | Task | ScaledTask | GroupTask | NormTask | ExpertTask | SparseTask | FoldTask | None
     ):
         """Identify possible stores, without attributing the fault to one register."""
         if not 1 <= self.stage <= len(plan.stages):
@@ -60,6 +61,22 @@ class DeviceFault:
         stage = plan.stages[self.stage - 1]
         if stage.operation.name != self.name:
             raise InvalidIR("device fault names a different stage")
+        if stage.scan is not None:
+            packet = stage.scan.grid.task(self.item)
+            if (self.code != Fault.INTEGER_OVERFLOW or not stage.operation.type.dtype.integral
+                    or packet.thread != self.thread or not packet.count):
+                raise InvalidIR("unexpected cooperative scan fault or worker")
+            return packet
+        if stage.fold is not None:
+            p = stage.fold.problem
+            task = stage.fold.grid.task(self.item)
+            if task.thread != self.thread or not task.count:
+                raise InvalidIR("reduction fault attributed to an idle or different worker")
+            if self.code == Fault.INTEGER_OVERFLOW and task.leader and p.checked_store:
+                return task
+            if self.code == Fault.UNORDERED and p.kind == "topk_indices" and p.source.dtype.floating:
+                return task
+            raise InvalidIR("unexpected fault for reduction worker")
         if stage.conv is not None:
             program = stage.conv
             task = program.task(self.item)
@@ -198,7 +215,7 @@ def decode_progress(plan: Plan, raw: bytes) -> Progress:
                 raise InvalidIR(f"{stage.symbol}: inconsistent device fault location")
             fault = DeviceFault(ordinal, stage.operation.name, position, thread, code)
             if (stage.tile or stage.warp_program or stage.mx or stage.wgmma
-                    or stage.norm or stage.moe or stage.sparse):
+                    or stage.norm or stage.moe or stage.sparse or stage.fold or stage.scan):
                 fault.cooperative_item(plan)
             failures += 1
             if first_fault is None:

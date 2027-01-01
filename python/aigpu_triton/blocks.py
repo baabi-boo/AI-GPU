@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from aigpu_cc import TensorType
+from aigpu_cc import DType, TensorType
 from aigpu_cc.ir.shape import infer_reshape
 from aigpu_cc.ir.types import axis_index, broadcast_shape, shape_tuple
 
@@ -204,6 +204,24 @@ class Blocks:
         index = axis_index(axis, block.ndim)
         return self.e.elementwise("cumsum", block, axis=index + 1, reverse=flag(reverse, "reverse"),
                                   exclusive=flag(exclusive, "exclusive"))
+
+    def segmented_sum(self, value, heads, axis=0, *, initial=None, reverse=False, exclusive=False):
+        """Reset before flagged samples, per program and per tuple of non-scan coordinates."""
+        block = self.e.as_value(value)
+        index = axis_index(axis, block.ndim)
+        flags = self.e.as_value(heads)
+        require(flags.dtype is DType.BOOL, "segmented_sum heads must be boolean")
+        # Keep the implicit grid axis aligned even when a user broadcasts a
+        # scalar control or one block of row seeds over several inner axes.
+        inputs = [block.name, self.e.align(flags, block.ndim)]
+        if initial is not None:
+            seed = self.e.as_value(initial)
+            require(seed.dtype is block.dtype.accumulator, "initial must have the accumulator dtype")
+            inputs.append(self.e.align(seed, block.ndim-1))
+        return self.e.value(self.e.operation(
+            "segmented_sum", *inputs, axis=index+1, reverse=flag(reverse, "reverse"),
+            exclusive=flag(exclusive, "exclusive"),
+        ))
 
     def topk_indices(self, value, k, axis=-1, *, largest=True):
         block = self.e.as_value(value)

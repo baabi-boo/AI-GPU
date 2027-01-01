@@ -113,6 +113,26 @@ class Accumulator:
         return Summary(self.count, self.logprob, self.top1, self.reciprocal_rank)
 
 
+def windows(length, window, prefix=1, stride=None):
+    """Yield (context start, first target, exclusive target end) in token coordinates."""
+    length = integer(length, "sequence length", 1)
+    window = integer(window, "scoring context", 1)
+    prefix = integer(prefix, "unscored prefix", 1, length)
+    if stride is None:
+        stride = max(1, window // 2)
+    stride = integer(stride, "scoring stride", 1, window)
+    target = prefix
+    while target < length:
+        if target <= window:
+            end = min(length, window + 1)
+        else:
+            end = min(length, target + stride)
+        start = max(0, end - 1 - window)
+        state(start < target, "empty context for scoring target")
+        yield start, target, end
+        target = end
+
+
 def score_tokens(model, token_ids, *, prefix=1, stride=None, chunk=128, top=0,
                  token_limit=1 << 24, byte_limit=1 << 30):
     """Yield the conditional likelihood of every target after the prefix.
@@ -123,26 +143,13 @@ def score_tokens(model, token_ids, *, prefix=1, stride=None, chunk=128, top=0,
     Each window uses positions starting at zero.
     """
     seq = tokens(token_ids, model.vocab, limit=integer(token_limit, "token limit", 1))
-    prefix = integer(prefix, "unscored prefix", 1, len(seq))
     top = integer(top, "top logprobs", 0, 256)
-    window = model.context
-    if stride is None:
-        stride = max(1, window // 2)
-    stride = integer(stride, "scoring stride", 1, window)
-    target = prefix
-    while target < len(seq):
-        if target <= window:
-            end = min(len(seq), window + 1)
-        else:
-            end = min(len(seq), target + stride)
-        start = max(0, end - 1 - window)
-        state(start < target, "empty context for scoring target")
+    for start, target, end in windows(len(seq), model.context, prefix, stride):
         for tile in model.chunks(seq[start:end - 1], chunk=chunk, byte_limit=byte_limit):
             for offset, row in enumerate(tile.logits):
                 i = start + tile.start + offset + 1
                 if i >= target:
                     yield measure(row, seq[i], i, start=start, top=top)
-        target = end
 
 
 def perplexity(model, documents, *, bos=None, **kwargs):

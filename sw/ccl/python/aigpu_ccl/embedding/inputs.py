@@ -33,7 +33,10 @@ def numeric(value, shape, label):
     result = _array(value, label, max_rank=9)
     if result.shape != shape or result.dtype != np.dtype("f4"):
         raise ValueError(f"{label} must be FP32 with shape {shape}")
-    if not np.all(np.isfinite(result)):
+    # An idle owner can have room for the gathered query matrix
+    # without a second mask of its shape. Both extrema propagate
+    # NaNs and together expose infinities of either sign.
+    if result.size and (not np.isfinite(result.min()) or not np.isfinite(result.max())):
         raise ValueError(f"{label} contains a nonfinite element")
     return result
 

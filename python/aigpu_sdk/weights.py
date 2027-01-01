@@ -194,7 +194,49 @@ class WeightRegion:
         return self.nbytes
 
 
-def _to_array(region: WeightRegion, data: bytes):
+@dataclass(frozen=True, slots=True)
+class MatrixRegion:
+    """Rectangular tensor selection. Row starts are stride bytes apart on disk."""
+
+    name: str
+    shard: str
+    dtype: str
+    shape: tuple[int, int]
+    offset: int
+    stride: int
+
+    @property
+    def row_bytes(self) -> int:
+        return self.shape[1] * DTYPE_SIZES[self.dtype]
+
+    @property
+    def nbytes(self) -> int:
+        """Encoded size of the packed result, excluding gaps between rows."""
+        return self.shape[0] * self.row_bytes
+
+    @property
+    def array_bytes(self) -> int:
+        if self.dtype in ("BF16", "F8_E4M3"):
+            return 4 * math.prod(self.shape)
+        return self.nbytes
+
+    @property
+    def contiguous(self) -> bool:
+        return not self.nbytes or self.shape[0] == 1 or self.stride == self.row_bytes
+
+    def spans(self) -> Iterator[tuple[int, int]]:
+        """Yield absolute offset and encoded byte count for each nonempty span."""
+        if not self.nbytes:
+            return
+        if self.contiguous:
+            yield self.offset, self.nbytes
+            return
+        width = self.row_bytes
+        for i in range(self.shape[0]):
+            yield self.offset + i * self.stride, width
+
+
+def _to_array(region: WeightRegion | MatrixRegion, data: bytes | bytearray):
     import numpy as np
 
     if region.dtype == "BF16":
@@ -323,6 +365,27 @@ class WeightStore:
             nbytes = shape[0] * stride
         return WeightRegion(name, shard.path.name, info.dtype, shape, offset, nbytes)
 
+    def matrix_region(self, name: str, *, rows: tuple[int, int] | None = None,
+                      columns: tuple[int, int] | None = None) -> MatrixRegion:
+        """Describe half-open ranges along both axes of a rank-two tensor."""
+        base = self.region(name, rows=rows)
+        if len(base.shape) != 2:
+            raise CheckpointError(f"expected a matrix for {name!r}")
+        height, width = base.shape
+        if columns is None:
+            columns = (0, width)
+        if (type(columns) is not tuple or len(columns) != 2
+                or any(type(i) is not int for i in columns)
+                or not 0 <= columns[0] <= columns[1] <= width):
+            raise CheckpointError(f"invalid columns {columns!r} for {name!r} of width {width}")
+        itemsize = DTYPE_SIZES[base.dtype]
+        start, end = columns
+        # Empty row ranges at the end of the tensor already point to
+        # its first byte past the payload, regardless of column start.
+        offset = base.offset + (start * itemsize if height else 0)
+        return MatrixRegion(name, base.shard, base.dtype, (height, end - start),
+                            offset, width * itemsize)
+
     @property
     def closed(self) -> bool:
         return self._closed
@@ -353,6 +416,43 @@ class WeightStore:
     def raw(self, name: str, *, rows: tuple[int, int] | None = None) -> bytes:
         """Owned row-major little-endian storage, preserving all payload bits."""
         return self._payload_bytes(self.region(name, rows=rows))
+
+    def _matrix_payload(self, region: MatrixRegion) -> bytes | bytearray:
+        self._ensure_open()
+        size = region.nbytes
+        if size > self._limits.max_read:
+            raise CheckpointError(f"raw matrix selection {region.name!r} exceeds max_read")
+        shard = self._shards[region.shard]
+        with _readable(shard.path, shard.identity) as (stream, _):
+            if not size:
+                return b""
+            if region.contiguous:
+                stream.seek(region.offset)
+                return _read_exact(stream, size)
+            data = bytearray(size)
+            with memoryview(data) as target:
+                cursor = 0
+                for offset, length in region.spans():
+                    stream.seek(offset)
+                    end = cursor + length
+                    if stream.readinto(target[cursor:end]) != length:
+                        raise CheckpointError(f"short matrix read from {region.shard!r}")
+                    cursor = end
+            return data
+
+    def matrix_raw(self, name: str, *, rows: tuple[int, int] | None = None,
+                   columns: tuple[int, int] | None = None) -> bytes:
+        """Pack the selected rectangle into exact row-major storage bytes."""
+        region = self.matrix_region(name, rows=rows, columns=columns)
+        return bytes(self._matrix_payload(region))
+
+    def matrix_array(self, name: str, *, rows: tuple[int, int] | None = None,
+                     columns: tuple[int, int] | None = None):
+        """Decode a rectangle without materializing unselected columns or rows."""
+        region = self.matrix_region(name, rows=rows, columns=columns)
+        if region.array_bytes > self._limits.max_read:
+            raise CheckpointError(f"decoded matrix selection {name!r} exceeds max_read")
+        return _to_array(region, self._matrix_payload(region))
 
     def array(self, name: str, *, rows: tuple[int, int] | None = None):
         """Independent mutable NumPy array. BF16 and E4M3FN widen to FP32."""

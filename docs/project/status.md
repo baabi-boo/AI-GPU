@@ -1,6 +1,40 @@
 # Current project status
 
-The [B2 software checkpoint](b2-software-handoff.md) at `9f4623037`
+## B2 integration
+
+The [current integration](b2-integration.md) at `87bf370b8` has
+448,517 verified production lines and 479,029 separate verification
+lines. The [README](../../README.md#b2-progress) lists each production
+area. The local decoder supports PEFT adapters, JSON constraints and
+paged beam search. Separate workers can [share prompt state](../designs/b2_serving_prefill.md).
+The [host converter](../designs/b2_serving_quantize.md) prepares and
+verifies GPTQ and AWQ weight layouts from dense checkpoints. It can
+[choose a subset under a byte limit](../designs/b2_quantize_budget.md)
+and [compare predictions](../designs/b2_decoder_comparison.md).
+The compiler handles device helpers, segmented scans, variable-length
+reductions and [tensor contractions](../designs/b2_compiler_einsum.md).
+Distributed scorers can [retain compact operands](../designs/b2_distributed_compact.md).
+Local workers can restore training state while changing
+the owner count and [scoring backend](../designs/b2_distributed_nativebench.md).
+Opt-in SimX comparisons exercise HBM timing, tensor memory and network interfaces.
+Four interconnect problems remain open. They involve [reply overlap and escape
+packet assembly](../designs/b2_simx_niu.md), [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard)
+and [repeated contributions](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)
+in the standalone collective extension. A fifth issue affects [partial
+tensor memory writes](../designs/b2_simx_tmem.md#uncorrectable-partial-write).
+With a double-bit fault, a bank can preserve bad bytes and replace the
+check bits. The checked simulator path rejects that update.
+
+The developer tools now live outside the hosted compiler cache
+after [PR #28](https://github.com/baabi-boo/AI-GPU/pull/28) exposed a
+source relocation conflict. Check the linked runs for hosted results.
+Wave 16 remains in progress. P01-A03 remains blocked on vendor XRT
+hardware emulation. P00 and P02–P06 are complete within their accepted
+scope. P07–P11 have yet to start.
+
+## Earlier integration checkpoints
+
+The [PR #28 software checkpoint](b2-software-handoff.md) at `9f4623037`
 has 392,043 verified production lines and 446,932 separate verification
 lines. PyTorch autograd comparisons passed for dense, routed and
 attention kernels on the host and RV64 SimX. Three low-rank adapter

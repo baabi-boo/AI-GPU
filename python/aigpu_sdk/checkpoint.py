@@ -7,7 +7,7 @@ and any tensor that cannot fit fails during planning before writing files.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
@@ -112,13 +112,17 @@ def plan_shards(source: Source, *, max_shard_bytes: int = 2 << 30,
         raise CheckpointError("checkpoint needs at least one tensor and at most max_tensors")
     for key in selected:
         _validate_name(key)
+    tensors = (_describe(source, name, name if names is None else names[name]) for name in sorted(selected))
+    return _partition(tensors, max_shard_bytes, limits)
+
+
+def _partition(tensors, max_shard_bytes, limits):
     groups = []
     current = []
     used = total = 0
-    for name in sorted(selected):
-        t = _describe(source, name, name if names is None else names[name])
+    for t in tensors:
         if t.nbytes > max_shard_bytes:
-            raise CheckpointError(f"{name!r} requires {t.nbytes} bytes, exceeds max_shard_bytes")
+            raise CheckpointError(f"{t.name!r} requires {t.nbytes} bytes, exceeds max_shard_bytes")
         if used + t.nbytes > max_shard_bytes:
             groups.append(tuple(current))
             used = 0
@@ -190,14 +194,72 @@ def _index(shards: tuple[ExportShard, ...], limits: WeightLimits) -> bytes:
     return data
 
 
+@dataclass(frozen=True, slots=True)
+class ExportLayout:
+    """Dry-run metadata and byte counts, excluding filesystem allocation overhead."""
+
+    shards: tuple[ExportShard, ...]
+    headers: int
+    index: int
+
+    @property
+    def payload(self):
+        return sum(shard.nbytes for shard in self.shards)
+
+    @property
+    def total(self):
+        return self.payload + self.headers + self.index
+
+
+def _metadata(values):
+    if not isinstance(values, Mapping) or not all(
+            type(k) is str and type(v) is str for k, v in values.items()):
+        raise CheckpointError("metadata must map strings to strings")
+    return dict(values)
+
+
+def _headers(shards, metadata, limits):
+    used = 0
+    for shard in shards:
+        bound = min(limits.max_header_bytes, limits.max_headers_total - used - 8)
+        header = _prefix(shard, metadata, bound)
+        used += len(header)
+        yield shard, header
+
+
+def plan_exports(tensors: Iterable[ExportTensor], *, metadata: Mapping[str, str] | None = None,
+                 max_shard_bytes: int = 2 << 30, limits: WeightLimits = WeightLimits()) -> ExportLayout:
+    """Plan the exact export from metadata alone, before materializing any tensor."""
+    if type(max_shard_bytes) is not int or max_shard_bytes < 1:
+        raise CheckpointError("max_shard_bytes must be a positive integer")
+    common = _metadata({} if metadata is None else metadata)
+    records = {}
+    for item in tensors:
+        if len(records) >= limits.max_tensors:
+            raise CheckpointError("too many export tensors")
+        if not isinstance(item, ExportTensor):
+            raise CheckpointError("expected export tensor metadata")
+        _validate_name(item.name)
+        _validate_name(item.source)
+        if item.name in records:
+            raise CheckpointError(f"duplicate export tensor {item.name!r}")
+        if type(item.dtype) is not str or item.dtype not in DTYPE_SIZES:
+            raise CheckpointError(f"unsupported export dtype for {item.name!r}")
+        if type(item.shape) is not tuple or any(type(n) is not int or n < 0 for n in item.shape):
+            raise CheckpointError(f"invalid export shape for {item.name!r}")
+        records[item.name] = item
+    if not records:
+        raise CheckpointError("no tensors to export")
+    shards = _partition((records[key] for key in sorted(records)), max_shard_bytes, limits)
+    headers = sum(len(header) for _, header in _headers(shards, common, limits))
+    index = len(_index(shards, limits)) if len(shards) > 1 else 0
+    return ExportLayout(shards, headers, index)
+
+
 def _write(directory: Path, source: Source, shards: tuple[ExportShard, ...],
            metadata: dict[str, str], chunk_bytes: int, limits: WeightLimits):
-    headers = 0
     digests = []
-    for shard in shards:
-        bound = min(limits.max_header_bytes, limits.max_headers_total - headers - 8)
-        header = _prefix(shard, metadata, bound)
-        headers += len(header)
+    for shard, header in _headers(shards, metadata, limits):
         with (directory / shard.filename).open("xb") as f:
             f.write(header)
             for tensor in shard.tensors:
@@ -236,10 +298,7 @@ def save_weights(directory: str | os.PathLike[str], source: Source, *,
         raise CheckpointError("chunk_bytes must be a positive integer")
     if metadata is None:
         metadata = source.metadata if isinstance(source, WeightStore) else {}
-    if not isinstance(metadata, Mapping) or not all(
-            type(k) is str and type(v) is str for k, v in metadata.items()):
-        raise CheckpointError("metadata must map strings to strings")
-    metadata = dict(metadata)
+    metadata = _metadata(metadata)
     if isinstance(source, Mapping):
         source = dict(source)
     shards = plan_shards(source, names=names, max_shard_bytes=max_shard_bytes, limits=limits)

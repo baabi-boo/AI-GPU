@@ -25,10 +25,18 @@ def lineage(tx, layout, values):
     local = digest.digest()
     # Keep each metadata contribution within Transaction's 16-byte
     # minimum. Every participant hashes the same rank-ordered vector.
-    result = hashlib.sha256(layout.definition)
-    result.update(layout.placement.encode())
-    for part in (local[:16], local[16:]):
-        for data in tx._gather("lineage", part):
+    groups = (tx._gather("lineage", part) for part in (local[:16], local[16:]))
+    return snapshot_identity(layout.definition, layout.placement, groups)
+
+
+def snapshot_identity(definition, placement, groups):
+    """Reproduce the same identifier from live collectives or persisted owner digests."""
+    result = hashlib.sha256(definition)
+    result.update(placement.encode())
+    for half in groups:
+        if len(half) != placement.size:
+            raise ValueError("invalid snapshot owner count")
+        for data in half:
             if len(data) != 16:
                 raise ValueError("invalid snapshot identifier")
             result.update(data)

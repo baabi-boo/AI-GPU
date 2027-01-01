@@ -70,6 +70,7 @@ class Inventory:
     scale_sites: tuple[Site, ...] = ()
     butterfly_sites: tuple[tuple[int, int], ...] = ()
     selector_sites: tuple[Site, ...] = ()
+    scan_sites: tuple[tuple[int, int], ...] = ()
 
     @property
     def instructions(self) -> int:
@@ -85,6 +86,8 @@ class Inventory:
             del record["dxa_sites"]
         if not self.butterfly_sites:
             del record["butterfly_sites"]
+        if not self.scan_sites:
+            del record["scan_sites"]
         if self.scale_sites:
             record["scale_sites"] = [site.describe() for site in self.scale_sites]
         else:
@@ -108,6 +111,15 @@ class Inventory:
         for pc, word in self.butterfly_sites:
             if category(word) != "butterfly":
                 raise InvalidIR(f"{self.name} at {pc:#x}: unexpected shuffle encoding")
+
+    def check_scan(self, up: int, index: int):
+        """Check the linked scan network as well as the category totals."""
+        counts = Counter(category(word) for _, word in self.scan_sites)
+        mix = dict(self.mix)
+        if (counts != Counter(shift_up=up, shuffle_index=index)
+                or mix.get("shift_up", 0) != up or mix.get("shuffle_index", 0) != index
+                or any(mix.get(k) for k in ("barrier", "butterfly", "shift_down"))):
+            raise InvalidIR(f"{self.name}: inconsistent linked cooperative scan network")
 
     def check_dxa(self, rank: int | None):
         if rank is not None and not self.dxa_sites:
@@ -154,8 +166,8 @@ def category(word: int) -> str:
     if opcode in (0x33, 0x3B) and word >> 25 == 1:
         return "division" if word & (1 << 14) else "multiply"
     if opcode == 0x0B:
-        if word >> 25 == 1 and (word >> 12 & 7) == 6:
-            return "butterfly"
+        if word >> 25 == 1 and word & (1 << 14):
+            return ("shift_up", "shift_down", "butterfly", "shuffle_index")[word >> 12 & 3]
         if word >> 25 == 3 and (word >> 12 & 7) == 0:
             return "dxa"
         if MatrixInstruction.matches(word):
@@ -199,6 +211,7 @@ class _Function:
         self.scale_sites = []
         self.selector_sites = []
         self.butterfly_sites = []
+        self.scan_sites = []
 
     def add(self, image: Image, pc: int, word: int, vxbin: bytes):
         offset = 16 + pc - image.entry_pc
@@ -222,6 +235,8 @@ class _Function:
             self.dxa_sites.append((pc, word))
         if kind == "butterfly":
             self.butterfly_sites.append((pc, word))
+        if kind in ("shift_up", "shuffle_index"):
+            self.scan_sites.append((pc, word))
         if kind in ("load", "store", "float_load", "float_store") and (word >> 15 & 31) == 2:
             self.stack += 1
         if kind not in ("direct", "branch"):
@@ -245,7 +260,7 @@ class _Function:
         return Inventory(self.entry.name, tuple(sorted(self.mix.items())), self.stack,
                          self.calls, self.back, self.external, self.longest, tuple(self.matrix_sites),
                          tuple(self.dxa_sites), tuple(self.scale_sites), tuple(self.butterfly_sites),
-                         tuple(self.selector_sites))
+                         tuple(self.selector_sites), tuple(self.scan_sites))
 
 
 def audit(image: Image, vxbin: bytes, dump: bytes) -> tuple[Inventory, ...]:

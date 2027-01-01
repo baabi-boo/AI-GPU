@@ -20,6 +20,7 @@ from .emitter import Emitter, Value, kind_of, shape_of
 from .index import Index, Indices
 from .memory import Memory
 from .microscale import Microscale
+from .networks import NETWORKS
 from .ops import Operators
 from .pointer import BlockPointer, Pointer
 
@@ -108,7 +109,7 @@ _BINARY = {"minimum": "minimum", "maximum": "maximum", "div": "div", "pow": "pow
 _ATOMICS = {"atomic_add": "add", "atomic_xchg": "xchg", "atomic_min": "min", "atomic_max": "max"}
 _BLOCKS = frozenset({
     "reshape", "broadcast", "broadcast_to", "expand_dims", "squeeze", "repeat", "flip",
-    "join", "split", "interleave", "cumsum", "topk_indices", "take_along_axis", "softmax",
+    "join", "split", "interleave", "cumsum", "segmented_sum", "topk_indices", "take_along_axis", "softmax",
 })
 _METHODS = {
     "to": "cast", "reshape": "reshape", "trans": "trans", "permute": "permute",
@@ -135,7 +136,10 @@ _CONVOLUTION = frozenset({"conv2d", "conv2d_dx", "conv2d_dw", "conv_transpose2d"
 INTRINSICS = frozenset({
     *_UNARIES, *_REDUCE, *_BINARY, *_ATOMICS, *_BLOCKS, *_INTRINSIC_METHODS, *_STATIC,
     "program_id", "num_programs", "load", "store", "where", "dot", "dot_sparse", "clamp",
-    "cast", "trans", "permute", "multiply_add", *_MICROSCALE, *_ATTENTION, *_CONVOLUTION,
+    "cast", "trans", "permute", "multiply_add", *_MICROSCALE, *_ATTENTION, *_CONVOLUTION, *NETWORKS,
+})
+POINTWISE = frozenset({
+    *_UNARIES, *_BINARY, "cast", "where", "clamp", "multiply_add", "static_assert", "static_range",
 })
 
 

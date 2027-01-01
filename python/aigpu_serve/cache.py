@@ -11,7 +11,7 @@ from itertools import chain
 import numpy as np
 
 from .blocks import View, segments
-from .errors import (Closed, Conflict, NotFound, ResourceLimit, array, boolean,
+from .errors import (Closed, Conflict, InvalidRequest, NotFound, ResourceLimit, array, boolean,
                      check, identifier, integer, state, tokens)
 from .geometry import MAX_CONTEXT, MAX_PAGES, Geometry
 from .pool import Contents, Page, PagePool, PoolStats
@@ -262,6 +262,7 @@ class Cache:
         self._index = PrefixIndex(self.pool, prefix_pages)
         self._sequences = {}
         self._active = None
+        self._loading = ()
         self._closed = False
         self._preparing = False
         self._commits = self._rollbacks = self._forks = 0
@@ -451,23 +452,69 @@ class Cache:
         self._spills += 1
         return image
 
+    @contextmanager
+    def snapshot_pages(self, name, *, length=None):
+        """Borrow a stable token prefix and stream detached pages in table order.
+
+        Stop mutations for the lifetime of the stream. The last page is
+        scrubbed even for a prefix cut inside a shared, fully written page.
+        """
+        with self._prepare():
+            seq = self._get(name)
+            n = len(seq) if length is None else integer(length, "snapshot length", 0, len(seq))
+            size = self.geometry.page_size
+
+            def read():
+                for index in range(self.geometry.pages_for(n)):
+                    yield self.pool.snapshot(seq.pages[index], min(size, n - index * size))
+
+            stream = read()
+            try:
+                yield seq.namespace, tuple(seq.token_ids[:n]), stream
+            finally:
+                stream.close()
+
+    def restore_pages(self, name, namespace, token_ids, contents):
+        """Install a stream atomically after its producer validates the trailer.
+
+        The producer must terminate immediately after the expected page count.
+        A failed read can evict reusable prefixes, but never changes any
+        live sequence or publishes partially restored pages.
+        """
+        self._new(name)
+        with self._prepare():
+            identifier(namespace, "cache namespace")
+            ids = tokens(token_ids, self.vocab, limit=self.context, empty=True)
+            try:
+                stream = iter(contents)
+            except TypeError as exc:
+                raise InvalidRequest("expected a stream of KV pages") from exc
+            pages = self._reserve(self.geometry.pages_for(len(ids)))
+            self._loading = pages
+            try:
+                end = object()
+                for page in pages:
+                    item = next(stream, end)
+                    check(item is not end, "missing checkpoint page")
+                    check(isinstance(item, Contents), "invalid checkpoint contents")
+                    self.pool.restore(page, item)
+                check(next(stream, end) is end, "unexpected checkpoint page")
+                self._sequences[name] = Sequence(namespace, list(ids), pages)
+            except BaseException:
+                self.pool.release(pages)
+                raise
+            finally:
+                self._loading = ()
+        self._restores += 1
+        return len(ids)
+
     def restore(self, name, image, *, namespace=None):
         self._new(name)
         check(isinstance(image, Checkpoint), "invalid sequence checkpoint")
         image.validate(self.geometry, self.vocab, self.context)
         if namespace is not None:
             check(image.namespace == namespace, "checkpoint namespace mismatch")
-        pages = self._reserve(len(image.pages))
-        try:
-            for page, contents in zip(pages, image.pages):
-                self.pool.restore(page, contents)
-            seq = Sequence(image.namespace, list(image.token_ids), pages)
-        except BaseException:
-            self.pool.release(pages)
-            raise
-        self._sequences[name] = seq
-        self._restores += 1
-        return len(seq)
+        return self.restore_pages(name, image.namespace, image.token_ids, image.pages)
 
     def _active_pages(self):
         return chain.from_iterable(s.pages for s in self._sequences.values())
@@ -476,7 +523,7 @@ class Cache:
         ids = sum(map(len, self._sequences.values()))
         logical = sum(len(seq.pages) for seq in self._sequences.values())
         unique = len(set(self._active_pages()))
-        reserved = len(self._active._owned) if self._active else 0
+        reserved = len(self._active._owned) if self._active else len(self._loading)
         waste = logical * self.geometry.page_size - ids
         return CacheStats(len(self), ids, waste, logical, unique, reserved, self._commits,
                           self._rollbacks, self._forks, self._spills, self._restores,
@@ -488,7 +535,7 @@ class Cache:
             state(len(seq) <= self.context, f"context overflow {name}")
             state(len(seq.pages) == self.geometry.pages_for(len(seq)), f"bad table length {name}")
             state(len(seq.pages) == len(set(seq.pages)), f"aliased table {name}")
-        reserved = self._active._owned if self._active else ()
+        reserved = self._active._owned if self._active else self._loading
         self.pool.audit(chain(self._active_pages(), self._index.owners(), reserved))
 
     def close(self):

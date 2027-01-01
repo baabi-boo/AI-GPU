@@ -96,8 +96,21 @@ class Module:
                 if dict(inventory.mix).get("barrier", 0) != 2:
                     raise InvalidIR(f"{stage.symbol}: a sparse CTA fence was duplicated")
             inventory.check_dxa(stage.dxa.rank if stage.dxa is not None else None)
+            if stage.maps is not None:
+                entry = image.entries[stage.ordinal-1]
+                offset = 16 + entry.pc - image.entry_pc
+                stage.maps.verify(self.vxbin[offset:offset+entry.size], pc=entry.pc)
             if stage.flash is not None:
                 inventory.check_attention()
+            if stage.scan is not None:
+                inventory.check_scan(stage.scan.up_sites, stage.scan.index_sites)
+            if stage.fold is not None:
+                shuffles = stage.fold.butterfly_sites
+                barriers = stage.fold.fence_sites
+                inventory.check_collectives("cooperative reduction", shuffles, barriers)
+                if (len(inventory.butterfly_sites) != shuffles
+                        or dict(inventory.mix).get("barrier", 0) != barriers):
+                    raise InvalidIR(f"{stage.symbol}: a reduction collective was duplicated")
             if stage.moe is not None:
                 inventory.check_collectives("routed expert", 0, stage.moe.barriers)
                 if dict(inventory.mix).get("barrier", 0) != stage.moe.barriers:

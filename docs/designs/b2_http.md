@@ -4,7 +4,9 @@ The API combines a [single model worker](b2_serving_text.md) with a
 bounded loopback HTTP listener. The service uses the
 [decoder](b2_serving.md) selected by its engine factory. Transport and
 tokenization execute on the host. Attaching a native attention backend
-does not move other decoder layers to the device.
+does not move other decoder layers to the device. A
+[local manifest](b2_serving_manifest.md) can expose LoRA variants
+of the same decoder under distinct model IDs.
 
 ## Using the service
 
@@ -52,7 +54,7 @@ the stream on early exit to cancel any remaining work.
 | Method and path | Response |
 |---|---|
 | `GET /health` | Ready or unavailable |
-| `GET /v1/models` | One local model |
+| `GET /v1/models` | Local base model and any published variants |
 | `GET /v1/models/{id}` | Model metadata including input context limit |
 | `POST /v1/completions` | Text completions for one prompt or a batch |
 | `POST /v1/chat/completions` | Chat completions for a text conversation |
@@ -90,7 +92,7 @@ namespace. Use distinct services for isolated caches.
 
 Local extensions include `top_k`, `min_p`, `min_tokens`,
 `repetition_penalty`, `no_repeat_ngram_size`, `allowed_token_ids`,
-`stop_token_ids`, `guided_choice`, `priority` and `timeout` in seconds.
+`stop_token_ids`, `guided_choice`, `guided_regex`, `priority` and `timeout` in seconds.
 A finite list of guided strings compiles to a token automaton. Each
 string must round-trip and fit the generation limit. The automaton
 permits EOS only after a complete alternative. This mode requires an
@@ -98,6 +100,13 @@ EOS token and rejects competing stop strings, allow lists and repeated
 ngram bans. Prompt filters suppress undefined output rows and
 nonterminal control IDs. String stops operate on decoded text.
 `min_tokens` applies to token-level stops.
+
+For a regular language use [guided regular expressions](b2_serving_guided.md#guided-regular-expressions)
+with a byte-level tokenizer. Token transitions reserve space to complete
+the match even when a character spans multiple tokens.
+
+For [structured JSON](b2_serving_json.md) supply `guided_json` in either
+route, or the chat `response_format` with a supported JSON schema.
 
 ## Responses and cancellation
 
@@ -134,6 +143,6 @@ python3 -W error "$SRC/tests/python/aigpu_serve/openai_reference.py"
 The second command uses optional `openai==2.9.0` and its HTTP client
 against the local listener only. It writes a two-layer checkpoint in a
 temporary directory, compares four unconstrained greedy completions
-between modes and exercises byte-level guided chat, including ten
+between modes and exercises typed JSON and guided chat, including ten
 concurrent asynchronous streams. It makes no hosted model calls.
 This check establishes the tested client interactions only.

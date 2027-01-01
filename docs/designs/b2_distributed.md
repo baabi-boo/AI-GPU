@@ -725,6 +725,18 @@ PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
 
 ## Synchronous sharded optimizers
 
+To change active workers or rebalance owner slots during live
+training, see [tensor and optimizer handoff](b2_distributed_elastic.md).
+After a complete worker shutdown, [direct sharded checkpoints](b2_distributed_checkpoint.md)
+can restore the slots in a different process group from one shared
+local directory, with a new rank count or partition.
+The [next-item ranker](b2_distributed_ranker.md) combines owner-side
+training, held-out evaluation and online queries across such a restart.
+Use [rankbench](b2_distributed_rankbench.md) to launch local workers,
+compare checkpoint and prediction bits and measure socket traffic.
+[Rankplan](b2_distributed_rankplan.md) uses the scheduled histories
+to select row intervals under rank-specific capacities and rates.
+
 The [training package](../../sw/ccl/python/aigpu_ccl/training/__init__.py)
 keeps FP32 master weights, moments and accumulation buffers at the
 owners in a managed placement. A worker holds a full model replica
@@ -796,6 +808,10 @@ with ThreadPoolExecutor(2) as workers:
   AMSGrad maximum. LAMB applies the ratio of the global tensor norm
   to the norm of its bias-corrected direction including decay. Lion
   uses separate coefficients for its sign and stored velocity.
+  AdamW, Lion and decoupled SGD scale the old master by
+  `1 - learning_rate * decay` before subtracting the scaled direction.
+  This preserves the direction even when decay removes a large
+  old master entirely.
   Ordinary arithmetic is FP64. Proposed moments round to FP32 before
   use in the update. The master rounds once to FP32, then native CCL
   converts it to the model type with overflow rejection. Optional
@@ -1035,6 +1051,22 @@ in any of the lookups are active, including repeated IDs that cancel.
 Clip the combined gradient by its global Euclidean norm before
 adding any regularizer. Apply exactly one update per active row.
 
+For a fixed FP32 gradient the clipping factor is independent of
+owner boundaries. Each owner accumulates the exact sum of FP32
+squares in units of 2⁻²⁹⁸. The largest square needs 554 bits. The
+table extents are each bounded by 31 bits, so the sum fits a
+fixed 80-byte unsigned record even in the worst case. If needed,
+split the record over several metadata gathers. Each worker sums
+the same integers before a single binary64 rounding and square
+root. The owner-local `RowGradient.norm()` uses the same arithmetic.
+
+This replaces the earlier binary64 reduction of already rounded
+owner partials. The update protocol version and frame size must
+agree across the group. A restored optimizer can use the new code
+without changing the stored state schema. Fully reproducing an old
+run still requires matching software versions and the original
+order of floating-point input contributions.
+
 * SGD uses the first visit of each row to initialize its velocity.
   Choose coupled or decoupled decay. Nesterov requires momentum.
 * AdamW corrects its moments using row visits, with an optional
@@ -1106,7 +1138,12 @@ PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \
 optimizer state. It stores a plan and no cached row values. Search
 and training are synchronous group operations. Each query is one row
 of a plain, contiguous, finite FP32 matrix. Ranks may issue different
-numbers of queries, including zero.
+numbers of queries, including zero. Use the optional
+[distributed scorer](b2_distributed_scorer.md) to run the owner
+selection in C++ or on RV64 SimX, to verify candidate bytes against
+Python or to negotiate a bounded working batch across all ranks.
+The [owner scan API](b2_distributed_owner.md) can also score one
+partition directly, including [compact queries and tables](b2_distributed_owner_typed.md).
 
 ```python
 from concurrent.futures import ThreadPoolExecutor
@@ -1187,7 +1224,7 @@ targets. The managed host budget covers query arrays, exclusion
 buffers, the decoded tile, candidate storage and replies. Tensor
 transfer, snapshot and transport limits apply separately. Work
 counts include self transfers. The receipt records actual transport
-statistics. This implementation uses exhaustive host scoring over
+statistics. The default uses exhaustive Python scoring over
 managed snapshots and real local CCL sessions.
 
 ### Hard-negative training
@@ -1355,6 +1392,17 @@ the nonlinear moments are binary64 approximations. The aggregate
 checks owner totals against the independently counted returned
 positions at every cutoff.
 
+Each item's squared count is accumulated as an integer. The
+binary64 term nᵢ log(nᵢ) is accumulated in units of 2⁻⁵². Every
+nonzero term is at least one, so this conversion loses no bits.
+The dataset admits at most 2³⁴ positions and 2²² hits per item.
+The larger sum needs at most 90 bits, transported as two 46-bit
+limbs per moment. With at most 128 owners, a limb sum is exactly
+representable in binary64. This keeps the final rounding of the
+catalog moments independent of owner splits. The dataset header
+identifies this wire format. All participants must agree on it.
+Query-weighted means still depend on their reduction order.
+
 `Resources` limits the full dataset, number of rounds, positions,
 per-owner coordinate products and sparse histogram entries. Each
 distinct item in the aggregate and in each observed cohort costs
@@ -1363,8 +1411,8 @@ array budget covers logical inputs, retained matches, query scratch,
 histogram estimates and traffic staging. It is separate from the
 process memory limit and the native transfer and snapshot budgets.
 Each result carries the actual CCL receipt alongside per-window
-logical work and payload sizes. This is host scoring over managed
-software-board snapshots and local AF_UNIX sessions.
+logical work and payload sizes. Evaluation uses the index's selected
+scorer over managed software-board snapshots and local AF_UNIX sessions.
 
 ```sh
 PYTHONPATH="$SRC/tests/ccl/managed:$PYTHONPATH" \

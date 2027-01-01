@@ -81,7 +81,10 @@ class Decoder:
         self._closed = False
 
     def _build_layers(self):
-        return tuple(DecoderLayer(self.weights, i, self.rotary, self.attention,
+        return self._layers_for(self.weights, self.attention)
+
+    def _layers_for(self, weights, attention):
+        return tuple(DecoderLayer(weights, i, self.rotary, attention,
                                   latent_cache=self.options.latent_cache,
                                   expert_chunk=self.options.expert_chunk,
                                   score_limit=self.options.score_limit)
@@ -141,6 +144,9 @@ class Decoder:
         """Project normalized hidden states, optionally by vocabulary partition."""
         self._ensure()
         logits = self.weights.linear("lm_head", normalized, start=start, stop=stop)
+        return self._finish_logits(logits)
+
+    def _finish_logits(self, logits):
         cap = self.config.logit_cap
         if cap is not None:
             with np.errstate(over="ignore"):
@@ -155,11 +161,14 @@ class Decoder:
         hidden, stats = self.run_layers(hidden, batch, observe=observe)
         selected = hidden if all_rows else batch.select(hidden)
         logits = self.project(self.normalize(selected))
+        self._record_forward(batch, stats, len(selected))
+        return logits
+
+    def _record_forward(self, batch, stats, rows):
         self.last_stats = stats
         self.calls += 1
         self.processed += batch.count
-        self.projected += len(selected)
-        return logits
+        self.projected += rows
 
     def engine(self, *, pages, **kwargs):
         self._ensure()

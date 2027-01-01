@@ -1,0 +1,677 @@
+# Historical phase notes and replay guides
+
+The entries below preserve the implementation sequence and links from
+the original overview. Statements about current work, missing prerequisites
+or the last phase completed refer to the recorded checkpoint. Check the
+[phase ledger](roadmap.json) for current acceptance. P06 has since closed.
+P01 still needs vendor hardware emulation.
+
+## P05 and P06 development notes
+
+**Latest completed phase: P05 — Python and framework integration (`complete`
+at bounded simulated scope).** The copying Python binding, two eager PyTorch
+operators, six matmul signatures and fixed model have their own
+[source-scoped acceptance and replay evidence](evidence/p05-torch-replay/README.md).
+This result applies to the documented PyTorch/CPython/Linux/RV64 SimX
+configuration; it does not establish a general PyTorch device backend or physical
+accelerator performance.
+
+**Current work: P06-T01 — execute the qualified warm-workspace experiment.**
+The [host reliability continuation](p06-host-reliability-audit.md)
+repairs cached submodule metadata in CI and descriptor ownership during Python
+bundle verification, production, encrypted-evidence reading and governance
+archive traversal. CI now also requires
+every planned prerequisite to succeed; cancellation or unexpected skipping can
+no longer produce a successful aggregate check. Independent host checks reproduce
+the original defects and exercise the repaired behavior. The
+[evidence packet](evidence/p06-host-reliability/README.md) records
+their scope; these changes do not execute or accept the warm experiment.
+
+The frozen measurement sources, native population and resource/performance
+requirements are preserved. The next native action still requires the selected
+revision's own strict governance and original replay, verified private control
+delivery, the intended public age recipient and an adequately provisioned runner.
+
+**Earlier checkpoint-publication continuation (historical).**
+The [checkpoint publication continuation](p06-checkpoint-publication-audit.md)
+and [evidence packet](evidence/p06-checkpoint-publication/README.md)
+repair interrupted report writes that previously left an exclusive temporary
+file blocking final closeout. The shared writer now cleans only its own failed
+temporary, preserves the last committed report and original failure, and keeps
+write/search-only directory compatibility. Existing finalization can record
+failure without repeating child work. The installed Python launcher also forwards
+PID-directed `SIGTERM` to its direct child and reaps that child before returning,
+with existing exit-status and verified-environment behavior preserved.
+
+Final focused integration passed **258 tests and 752 subtests**, including all
+**32 new methods**, with zero failures, errors or skips and stable source/process
+state. Canonical discovery finds **5,547 unique test IDs**, exactly 32 additions and no
+removals from the independently replayed base. Discovery is not execution;
+these focused results do not replace the published revision's own strict
+qualification and original replay.
+
+The frozen experiment remains **unstarted: 24 processes, 792 launches and
+25,344 checked FP32 words**. All **69 frozen measurement sources, 21 dependency
+descriptors**, proofs, goldens, resource gates and performance predicates remain
+unchanged. P06-A02/A03 remain open and P01 vendor integration remains blocked.
+Cleanup remains best effort under repeated interruptions, unknown ownership or
+persistent filesystem failure; the change makes no crash-durability promise.
+
+Next, qualify the selected published revision, verify the exact private control
+archive and public age recipient, and execute one complete attempt on a runner
+admitted by the unchanged **15 GiB free-disk and 4 GiB available-memory** gates.
+Those private inputs were not supplied to this continuation. Retain complete or
+explicitly partial originals through encrypted delivery and independently replay
+a complete native original before the frozen performance decision. Follow the
+[qualified warm handoff](p06-qualified-warm-handoff.md).
+The [preceding closeout audit](p06-closeout-reliability-audit.md)
+retains its historical results and the now-addressed temporary-file limitation.
+
+### Earlier launch-readiness continuation (historical)
+
+The frozen experiment remains **unstarted: 24 processes, 792 launches and
+25,344 checked FP32 words**. The
+[launch-readiness audit](p06-launch-readiness-audit.md) and
+[evidence packet](evidence/p06-launch-readiness/README.md) document
+implemented fixes that distinguish confirmed nonstarts from unresolved launch
+failures, preserve observations and counts through cooperative cancellation and
+bounded finalization recovery, and repeat the unchanged capacity gate immediately
+before native supervision. These development checks establish no new native or
+performance acceptance.
+
+Each selected revision requires its own full strict governance result and
+independent original replay before native admission. The
+[earlier governance audit](p06-governance-replay-audit.md),
+[reader contract](../designs/governance_artifact_replay_v1.md) and
+[evidence packet](evidence/p06-governance-replay/README.md) retain
+the exact provider binding and trusted-source replay details.
+
+Next, verify or configure private delivery of the exact historical control
+archive and the public age recipient, then run one complete attempt on a runner
+meeting the unchanged **15 GiB free-disk and 4 GiB available-memory** gates.
+These inputs were not supplied to this session; live provider secrets were not
+inspected. Preserve complete or explicitly partial originals through encrypted
+delivery. After private restoration, independently replay a complete native
+original from trusted reader code before evaluating the frozen performance
+predicates. Follow the
+[governance replay guide](governance-artifact-replay.md) and
+[qualified warm handoff](p06-qualified-warm-handoff.md).
+
+[P06-A01](evidence/p06-baseline/acceptance.json) remains accepted;
+P06-A02/A03 remain open, P01 vendor integration remains blocked, and physical
+hardware obligations remain open. Use [current status](status.md)
+and the [ordered backlog](backlog.md) for the execution handoff.
+
+### Earlier native model evidence (P04)
+
+The frozen synthetic, bias-free batch-16 **16 → 8 → 4 MLP** now runs through
+three native matmuls per model on SimX and native processor RTL, in FP16 and BF16.
+The fresh matrix at
+[`c9d139c`](https://github.com/baabi-boo/AI-GPU/commit/c9d139cc9f84839b6a56b6228dd304460cbfe45c)
+passed **20 case/backend pairs, 40 model runs and 120 launches**, with exact
+hidden, bridge and final-output comparisons and 600 event/profile pairs.
+The complete host suite also passed **1,816 tests** at that revision.
+[P04-A02](evidence/p04-executor/acceptance-numerics.json) and
+[P04-A03](evidence/p04-executor/acceptance-dispatch.json) accept this
+bounded native processor RTL scope after independent review.
+
+ReLU, exact format conversion and output-row assembly remain explicit host work;
+there is no CPU matmul fallback or native activation claim. The
+[executor packet](evidence/p04-executor/README.md) retains original
+archives, build provenance, independent audits and replay instructions. The
+earlier [P04-A01 fixture acceptance](evidence/p04-fixture/acceptance.json)
+and [hashed manifest](../../ci/project/p04_model_manifest.json) remain unchanged.
+
+### Earlier P06 prerequisites
+
+The following records precede the completed fresh dependency and counter
+qualification work described in the current handoff above.
+The [native lifetime witness](../designs/managed_counter_lifetime_v1.md) is
+implemented at `b4127b19a004b5aebb8d52eab9ceda0da3ff4561`.
+[Run 45130300651, attempt 1](https://github.com/baabi-boo/AI-GPU/actions/runs/45130300651)
+passed the FP16/BF16 × allocation-policy matrix: **four processes, 132 launches
+and 4,224 exact FP32 result words**. Independent
+[original reviews](evidence/p06-native-lifetime/README.md) reconcile
+all 33 run/reset pairs per process, pending balance, terminal ownership and actual
+destruction. A separate accessor probe observed outstanding reads, preserved
+`gp` 7 and −1, and rejected its always-zero control for the exact assertion;
+its operations are outside the managed matrix counts.
+
+The preceding [complete inert managed-preflight reader](../designs/managed_counter_preflight_replay_v1.md)
+verifies the retained original from source
+`57248e73dfce4ae2d21d2cbdb82c3953eef2e3db`,
+[run 45085300171, attempt 1](https://github.com/baabi-boo/AI-GPU/actions/runs/45085300171):
+FP16/BF16 × both allocation policies, **four processes, 132 launches and 4,224
+exact output words**. It binds independently selected source inventories and
+derivations to complete build-command graphs, generated configuration, process
+observations and all archive members. The
+[evidence packet](evidence/p06-managed-preflight-replay/README.md)
+also preserves the original failed build at `8756f400`, run `45084009157`,
+which the reader must reject. This verification executes no retained code and
+does not repeat the native run or grant counter qualification.
+
+That replay continuation's host verification passed **3,725 project tests**
+before the final standalone source-export repair, then **203 dedicated replay
+tests** including that repair.
+The [completion summary](evidence/p06-managed-preflight-replay/completion-summary.md)
+retains both exact source revisions, raw logs and independent reviews.
+
+The [dependency handoff](p06-dependency-provenance-handoff.md)
+specifies fresh source, compile, archive and link receipts joined to the products
+actually linked and loaded. At that historical checkpoint, complete qualification
+of all 40 backing components remained open.
+[Full governance](https://github.com/baabi-boo/AI-GPU/actions/runs/45130300117)
+passes **3,813 tests in 2,498.078 seconds** at the implementation revision.
+[Generic CI](https://github.com/baabi-boo/AI-GPU/actions/runs/45130300144) was still
+in progress when that checkpoint was recorded. The existing cold acceptance
+remains scoped as follows.
+
+Independent review qualifies the original
+[run 44901052221, attempt 1](https://github.com/baabi-boo/AI-GPU/actions/runs/44901052221)
+at source `84b6ca0ca75fba248ba330642bbf8764db3d459c`. The frozen
+[benchmark contract](../designs/native_benchmark_v1.md),
+[manifest](../../ci/project/p06_benchmark_contract.json) and
+[runner](../../ci/project/p06_execute.py) reuse the accepted native matmuls and fixed
+model on the RV64 `p02-tfr` SimX timing model. Eight workloads each use one warm-up
+and five measured fresh processes: **48 processes and 72 launches**, including
+40 measured processes and 60 measured launches. The counter inventory has
+**45 rows: 33 available and 12 explicitly unavailable**.
+
+The [qualification packet](evidence/p06-baseline/README.md) retains
+unchanged original archives, source/numerical/counter review and full-matrix
+analysis. The new [analyzer and timing checks](../designs/native_baseline_analysis_v1.md)
+replay those originals and reject impossible serial timing totals without changing
+their measurements. Host durations include supervision with a documented
+exit-observation limitation; these results establish modeled counters, not
+physical speed.
+
+The managed runtime now enforces serial context/operation ownership and offers
+an opt-in `(8,4,8)` workspace with **320 requested A/B/D bytes**. Independent
+[original workspace reviews](evidence/p06-warm-workspace/README.md)
+cover source `13dc0d1fdb6d5322104e381aa342dc139c7bb80c`,
+[run 44925627664](https://github.com/baabi-boo/AI-GPU/actions/runs/44925627664):
+**8 processes, 32 native launches, 1,024 exact output words and 60 reconciled
+buffer lifetimes**. The default six signatures and model allocation policy remain
+available. The separate [warm measurement contract](../designs/warm_workspace_benchmark_v1.md)
+and runner are implemented, but warm v1 qualification remains blocked by
+`P06-WARM-RV64-MPM-HIGH-HALF`.
+
+The [counter transport audit](p06-mpm-transport-audit.md) found and
+repaired the RV64 high-word defect in SimX and the host RTL decoder. At `18c8880`,
+all eight strict native cells pass, both old-production targets demonstrate the
+expected numeric defect, and 2,910 immutable governance tests pass. Paired circuit
+and alternative reviews retain the direct decoder; raw area failures remain
+visible in the [transport evidence packet](evidence/p06-mpm-transport/README.md),
+which retains that repair's separate integration and publication history.
+
+The [completion audit](p06-simulator-completion-audit.md) found a
+prerequisite: simulator exceptions could disappear, an immediately completed
+task could miss the command processor's busy edge, and abandoned channel
+accounting could survive full teardown. The
+[completion implementation](../designs/simulator_completion_v1.md) consumes
+execution results, preserves valid `gp` values including `-1`, retains processor
+failure, joins pending work, and retires abandoned accounting only after complete
+platform disposal. The narrowed error boundary also preserves the existing
+recoverable command-processor allocation-error path and same-device continuation.
+
+At repaired checkpoint
+[`4781ca9`](https://github.com/baabi-boo/AI-GPU/commit/4781ca96db15a1d130626edc7a73411a4f6c2e7c),
+all **83 focused host tests** and the eight compiled-parent failure controls pass.
+The unchanged lifecycle suite verifies recoverable allocation errors and
+same-device continuation; separate processor-fault controls keep execution
+failures terminal. The fresh
+[native completion run 45009314161](https://github.com/baabi-boo/AI-GPU/actions/runs/45009314161)
+also passed independent original-artifact review: a real model exception is
+followed by successful fresh-context execution, and six public launches produce
+exact outputs with nonzero `gp`. This is RV64 `p02-tfr`, timing SimX, `PERF=1`,
+one worker and direct-RAM CP scope. It does not qualify native RTL or a native
+public-runtime injected fault.
+
+The [completion evidence packet](evidence/p06-simulator-completion/README.md)
+retains both checkpoints, original failures, source/tool identities and reviews.
+Both repaired-checkpoint Project Governance runs passed **2,993 tests each**,
+including all 83 focused completion tests; independent review checked the
+original complete logs. The earlier 2,988-test `db5ebb3` result remains historical.
+The broader CI matrix is separate and is not represented as wholly passing.
+Subsequent documentation/evidence additions preserve the tested execution inputs
+and are checked separately; the
+native result remains bound to `4781ca9`. The
+[delivery ledger](evidence/p06-simulator-completion/delivery-ledger.md)
+records **60 actual agents across ten logical waves**, six assignments per wave.
+
+The checked-counter prerequisite was implemented at
+[`9fd7eac20`](https://github.com/baabi-boo/AI-GPU/commit/9fd7eac203c77fa54c7af80fa0220ae09553cd55):
+opt-in `SIMX_CHECKED_COUNTERS=1` guards counter sources and intermediate sums,
+throws before an affected field wraps, and propagates failure through simulator
+completion and public-runtime cleanup. Ordinary builds retain the exact
+`uint64_t` alias. The [checked-counter contract](../designs/simx_checked_counters_v1.md),
+[development audit](p06-checked-counters-audit.md) and
+[evidence packet](evidence/p06-checked-counters/README.md) define
+this scope; the earlier completion repair alone did not implement these guards.
+
+The final implementation's [hosted governance run](evidence/p06-checked-counters/hosted/governance-index.json)
+passed **3,062 tests** at actual published `9fd7eac20`, with independent
+original-log review. The earlier local run passed **3,043 tests** at `53f4ad08c`
+(tree `80553bb237af44b187dd6d18178e851cd6671ec8`); published `a9227933c`
+has that identical tree, with the local execution identity preserved. Including
+later focused additions, **64 new focused methods** pass: 12 primitive, six
+production-header, 27 runner, 14 workflow and five public-runtime methods.
+The five public methods exercise **10 RAM/LLC cells** through the actual runtime
+with controlled Processor/RAM components. They do not inject native model faults.
+[Native run 45017731063, attempt 1](https://github.com/baabi-boo/AI-GPU/actions/runs/45017731063)
+passed at `9fd7eac20`; the [independent original-artifact review](evidence/p06-checked-counters/reviews/native-review.md)
+confirms its behavior and source/build bindings. That checkpoint seeded
+19 available selectors; the subsequent diagnostic continuation closes its
+fourteen remaining backing-source gaps.
+
+The [counter diagnostic audit](p06-counter-diagnostics-audit.md) and
+[evidence packet](evidence/p06-counter-diagnostics/README.md) now
+record **all 33 available selectors and all 40 backing components**, with the
+12 unavailable L2/L3 rows unqueried. The corrected original
+[run 45031746149](https://github.com/baabi-boo/AI-GPU/actions/runs/45031746149)
+at `e5f152464dda5e488d6d1a030c1fcdc49b5a9701` passes seven model cases and six
+public-runner cases: one boundary control plus five actual Processor/RAM public
+modes. The public modes record ten actual context disposals and seven terminal
+snapshots. Its separate [host governance receipt](evidence/p06-counter-diagnostics/host/index.json)
+passes **3,158 tests in 1,305.183 seconds**; that receipt excludes the later
+offline replay and explicit source-inventory additions at `4268d2d5`.
+
+The latest audited diagnostic [run 45034575685](https://github.com/baabi-boo/AI-GPU/actions/runs/45034575685)
+at `4268d2d5d811063bb886cde7bd0e27e61a79c9b4` separately passes all **13 diagnostic
+process cases**. Its [independent original-packet audit](evidence/p06-counter-diagnostics/native/w10-native-checkpoint-audit.md)
+matches all 270 model and 683 public source bodies to that immutable tree.
+Model replay passes; public replay passes with the independently Git-pinned
+683-source manifest, while the original fixed 676-name route rejects the
+expanded packet. The separate [completed host receipt](evidence/p06-counter-diagnostics/host/checkpoint-4268d2d/receipt.json)
+for run `45034575638` records **3,312 executed tests in 1,811.712 seconds:
+3,310 pass and two fail**, with no errors or skips. Two test isolation guards
+mistook a current trusted helper for a recorded producer path when the checkout
+pathnames coincided. The [test-only repair](evidence/p06-counter-diagnostics/reviews/wave10/w10-replay-guard-review.md)
+is independently reviewed and published at `142b2d6`, closing both F2 findings;
+89 affected methods pass in 139.141 seconds. The subsequent
+[clean local governance run](evidence/p06-counter-diagnostics/host/local-clean-142b2d6/receipt.json)
+at `142b2d6` passes **all 3,318 tests in 1,918.414 seconds on CPython 3.12.14**.
+Independent review confirms four commands with exit 0, a clean detached checkout
+before/after and 365 unchanged source records matching immutable Git. The
+separate [retained retry receipt](evidence/p06-counter-diagnostics/host/checkpoint-142b2d6/pending-receipt-20261122T165509Z.json)
+lists hosted `45040805357` and native `45040805341` as queued at that checkpoint,
+without executed results. The latest audited native diagnostic cases remain at
+`4268d2d5`, whose original hosted failure is preserved.
+
+The [conditional lifetime argument](../designs/simx_counter_lifetime_v1.md)
+requires the managed caller's complete source/binary-bound lifetime premises.
+The historical `57248e73` v1 original lacks per-run pending/reset observations;
+the [new lifetime original](evidence/p06-native-lifetime/README.md)
+supplies those bounded observations without qualifying all 40 components.
+The [dependency handoff](p06-dependency-provenance-handoff.md) and
+[qualification plan](p06-mpm-qualification-plan.md) recorded three
+obligations then unresolved: complete lifetime/pending balance, dependency
+source-to-loaded-binary provenance, and independent complete counter
+qualification. Cached product hashes alone do not prove compilation origin.
+
+The next planned step at that checkpoint was to join independently reviewed
+fresh dependency provenance and complete admission/validation rules to the
+implemented lifetime witness in a fresh preflight before the unchanged
+warm matrix: **24 processes, 792 launches and 25,344 exact output words**.
+All seven claims remain false: `qualified`, `ready_for_warm`, `warm_execution`,
+`full_warm_coverage`, `acceptance_claimed`, `phase_acceptance` and
+`performance_acceptance`. **P06 and P06-T01 remain `in_progress`; P06-A02/A03
+remain open.** Warm v1 stays unconditionally blocked by
+`P06-WARM-RV64-MPM-HIGH-HALF`; the lifetime original and historical replay establish
+no warm speedup.
+
+**Completed P05-T01 — the bounded Python/custom-op bridge.**
+[P05-A01 preserves the accepted copying binding](evidence/p06-serial-workspace/a01-retained-binding.json).
+[P05-A02](evidence/p05-torch-replay/acceptance-torch.json) and
+[P05-A03](evidence/p05-torch-replay/acceptance-compatibility.json)
+accept the independently reviewed installed **PyTorch 2.15.0+cpu / CPython
+3.12.14 / Linux x86_64 / RV64 SimX** matrix at
+[`c6fb039e`](https://github.com/baabi-boo/AI-GPU/commit/c6fb039e706e812b6b3f4d2a5db1828076fe50df).
+Both formats cover the six declared matmul signatures and fixed `16 → 8 → 4`
+model: **32 framework calls, 72 framework-route native launches and 216 distinct
+recorded launches** including the separate native and plain-Python comparisons.
+Packet copies and subsequent replay contribute no new launches.
+
+The [audit](p05-torch-replay-audit.md),
+[compatibility matrix](p05-torch-compatibility.md),
+[original-artifact evidence](evidence/p05-torch-replay/README.md)
+and [inert replay handoff](p05-torch-replay-handoff.md) retain exact
+source/package identities, independent reviews, explicit failures and limits.
+The reader checks retained bytes without running archived code or granting
+acceptance; the separate criterion records make the source-scoped decision.
+Use the [binding handoff](p05-entry-handoff.md),
+[API contract](../designs/python_binding_v1.md) and [package guide](../../python/README.md)
+for the supported interface. This result establishes no autograd, training,
+general framework device backend, Python RTL/XRT qualification or physical GPU
+performance. The
+[executor audit](p04-executor-audit.md) preserves the unresolved
+inherited tensor **267 → 283 DSP** area-gate failure.
+
+**Earlier completed phase: P03 — native AI operator library (`complete`).**
+The [v1 operator contract](../designs/ai_operator_contract_v1.md) now has a matching
+device reader and managed matmul wrapper over the native runtime. Its six bounded
+FP16/BF16 signatures passed **176 case executions, 352 launches and 14,336 exact
+output-word comparisons** on SimX and native processor RTL. Actual RV32/RV64
+lifecycle checks and all **1,669 host tests** passed; independent review accepts
+[P03-A02/A03](evidence/p03-managed-matmul/README.md).
+The [handoff](p03-operators-handoff.md) records the accepted scope and
+ownership/error behavior used by the P04 contract.
+
+**Completed milestone: P02 — tensor numerical contract (`complete`).**
+P02-T01 is complete with [source-level P02-A01 evidence](evidence/p02-numerics/acceptance.json).
+[P02-A02 is accepted](evidence/p02-wmma/acceptance.json) for matching
+full SimX/native processor ordinary WMMA arithmetic and layout checks.
+The full witnessed WGMMA matrix has finished with passing arithmetic, metadata
+ordering and paired performance checks: 12 builds, 24 case executions, 48 launches
+and 24,576 exact output-word comparisons.
+[P02-A03 is accepted](evidence/p02-wgmma/processor/acceptance.json)
+after independent engineering and publication-integrity review, completing
+P02-T02 and P02; see the
+[WGMMA handoff](p02-wgmma-handoff.md).
+The accepted P01 clean-build (`A01`) and native numerical (`A02`) results now
+unlock software/RTL development without waiting for a vendor FPGA emulator.
+**P01 remains `blocked` on `A03`**, and that proof is required before the
+physical-FPGA stage (P07) can close. The baseline tooling is implemented. Its
+accepted historical
+six-case FP16/BF16 GEMM and TF32 attention matrix passed on SimX and native
+processor RTL, and its fresh generated-build check passed. [P01-A01](evidence/p01-build.json)
+and [P01-A02](evidence/p01-native.json) are accepted after independent
+review. [P01-A03](evidence/p01-xrt-blocked.json) remains blocked by
+missing qualified vendor XRT `hw_emu` tools/platform.
+The authoritative [status](status.md) and
+[phase gates](roadmap.json) separate implementation from acceptance;
+P00, P02, P03, P04 and P05 are complete, P01 is blocked, P06 is in progress,
+and P07–P11 are not started.
+
+## Reference packets
+
+- Understand the goal: [project charter](charter.md).
+- See the development sequence: [roadmap](../../ROADMAP.md).
+- Build on the accepted native operators: [P03 handoff](p03-operators-handoff.md)
+  and [operator manifest](../../ci/project/p03_operator_manifest.json).
+- Inspect the accepted [P04 tiny-model contract](../designs/tiny_mlp_fixture_v1.md),
+  [manifest](../../ci/project/p04_model_manifest.json) and
+  [source qualification](evidence/p04-fixture/README.md), then follow the
+  [executor packet](evidence/p04-executor/README.md),
+  [executor plan](p04-executor-plan.md) and [phase guide](phases/p04-inference.md).
+- Review the accepted WGMMA results:
+  [WGMMA handoff](p02-wgmma-handoff.md) and
+  [P02-A03 evidence](evidence/p02-wgmma/processor/README.md).
+- Review the accepted ordinary processor checks: [WMMA handoff](p02-wmma-handoff.md)
+  and [P02 WMMA evidence](evidence/p02-wmma/README.md).
+- Read the earlier contract checkpoint: [P02 numerical handoff](p02-numerics-handoff.md)
+  and [A01 evidence](evidence/p02-numerics/README.md).
+- Continue with the [qualified warm handoff](p06-qualified-warm-handoff.md)
+  and its [execution runbook](evidence/p06-qualified-warm/runbook.md).
+  Earlier prerequisites remain in the
+  [dependency provenance handoff](p06-dependency-provenance-handoff.md),
+  [native lifetime packet](evidence/p06-native-lifetime/README.md),
+  [counter qualification plan](p06-mpm-qualification-plan.md),
+  [diagnostic audit](p06-counter-diagnostics-audit.md),
+  [evidence packet](evidence/p06-counter-diagnostics/README.md) and
+  [handoff](p06-counter-diagnostics-handoff.md). The
+  [checked-counter contract](../designs/simx_checked_counters_v1.md) retains
+  the underlying guard's separate scope.
+  The [simulator completion audit](p06-simulator-completion-audit.md),
+  [contract](../designs/simulator_completion_v1.md) and
+  [source-bound verification packet](evidence/p06-simulator-completion/README.md)
+  retain that prerequisite's separate scope.
+  The [transport handoff](p06-mpm-transport-handoff.md) and
+  [transport evidence](evidence/p06-mpm-transport/README.md) retain
+  the earlier counter repair's separate scope.
+  The [reviewed workspace packet](evidence/p06-warm-workspace/README.md),
+  [warm measurement contract](../designs/warm_workspace_benchmark_v1.md) and
+  [accepted cold baseline](evidence/p06-baseline/README.md) retain
+  their separate scopes; [status](status.md) and
+  [backlog](backlog.md) track the open gates.
+- Use the accepted framework scope: [P05 binding handoff](p05-entry-handoff.md)
+  and [original-artifact replay](p05-torch-replay-handoff.md).
+- Reproduce the accepted baseline: [P01 baseline runbook](p01-baseline-runbook.md).
+- Follow current supplemental work: [P01 tensor-oracle hardening](p01-tensor-oracles.md)
+  and its [evidence index](evidence/p01-tensor-oracles/README.md).
+- Follow earlier supplemental local coverage: [P01 local qualification](p01-local-qualification.md)
+  and [handoff](p01-local-qualification-handoff.md) cover vendor-free
+  full-AFU `xrtsim` and focused unit checks; vendor `hw_emu` remains a separate
+  P01-A03 requirement, not an entry requirement for P02.
+- Review the earlier compiler-record tooling checkpoint:
+  [compiler-record handoff](p01-compiler-records-handoff.md); the
+  accepted numerical baseline remains in the [P01 handoff](p01-handoff.md).
+- Check retained evidence: [packet verification guide](p01-packet-verification.md) and [packet continuation handoff](p01-packet-handoff.md).
+- Inspect vendor preparation inputs: [hw_emu runbook](p01-hwemu-runbook.md), [manifest contract](p01-hwemu-manifest.md) and [preparation handoff](p01-hwemu-handoff.md).
+- Use the prepared-artifact execution route: [vendor XRT guide](p01-xrt-integration.md).
+- Begin contributing: [developer guide](developer-guide.md), [CONTRIBUTING.md](../../CONTRIBUTING.md) and [AGENTS.md](../../AGENTS.md).
+- Find everything else: [project documentation](index.md) and [technical documentation](../index.md).
+
+## P02 numerical contract and processor milestones
+
+The contract and A01 results below preserve the original numerical checkpoint;
+the subsequent ordinary WMMA and WGMMA processor results follow it.
+
+The [v1 specification](../designs/tensor_numerics_v1.md) defines native TFR
+FP16/BF16-to-FP32 arithmetic for a fixed four-product unit profile. Its
+[machine manifest](../../ci/project/p02_tensor_contract.json) binds 98 deterministic
+fixtures to an independent integer/rational producer and strict bit comparisons.
+The contract describes the fixed alignment window, RNE rounding, cancellation,
+input subnormals, signed output flush-to-zero, infinities and canonical NaNs.
+It does not promise an exact real dot product or universal IEEE behavior.
+
+The runnable [p02-tfr profile](../../profiles/p02-tfr.json) also freezes one core,
+four warps of four threads, native TFR/STD arithmetic and the ordinary
+`8 x 4 x 8` WMMA tile. Twenty independently generated
+[matrix-layout fixtures](../../ci/project/fixtures/p02_layout_v1.json) define compact
+row-major A, column-major B and row-major output across single and multiple
+tiles. Their source-level checks do not claim that those matrices ran on a GPU.
+
+The [unit harness](../../hw/unittest/tcu_contract/main.cpp) checks those constants on
+native TFR RTL and separately on the production model function. Its enable-stall
+checks cover the leaf pipeline. Native WMMA/WGMMA C++ contexts now reject input
+formats absent from the compiled TFR configuration; this compile-boundary check
+does not create a hardware trap for unsupported raw instructions.
+
+Formal validation used clean source
+[`a25321496d802f43830c1658487f1adf79c838c3`](https://github.com/baabi-boo/AI-GPU/commit/a25321496d802f43830c1658487f1adf79c838c3):
+
+| Check | Observed result | Scope |
+|---|---|---|
+| Full offline suite | 1,343 tests passed; zero failures, errors or skips | Project tooling, source contracts and host model-function checks |
+| Native TFR leaf | 98 dense cases and the same 98 stalled cases passed; 306 hold checks passed | Exact-bit direct FEDP RTL, without DPI arithmetic |
+| Production model function | 98 cases passed | Host `TfrFedp`; full SimX processor execution remains separate |
+| Actual RISC-V API matrix | 47 cases passed: 17 positive compilations and 30 intended rejections | Both WMMA and WGMMA contexts, 94 context checks |
+| Existing native kernels | Four FP16/BF16 WMMA/WGMMA objects compiled | Compile-only; WGMMA overrides are outside the ordinary profile |
+
+The [evidence packet](evidence/p02-numerics/README.md) preserves
+the initial stall-context failure and the first clean profile-build failure,
+their corrections, independent reviews and exact source/tool/configuration
+identities. The profile build now passes resolved enum selectors to C++ while
+preserving raw disabling and diagnostic flags. Production arithmetic, inherited
+goldens and accepted P01 tolerances remain unchanged.
+
+```sh
+python3 ci/project/p02_fixture_oracle.py --check
+python3 ci/project/p02_layout_fixture_oracle.py --check
+python3 -m unittest discover -s ci/project -p 'test_p02_*.py'
+```
+
+The subsequent [P02-A02 record](evidence/p02-wmma/acceptance.json)
+binds ordinary WMMA processor validation to clean source
+`58faf6d68879e1db92122df493172eab59c02458`: 88 cases, 176 case/backend
+executions, 352 launches and 14,336 exact output-word checks passed. The scope is
+RV64 FP16/BF16-to-FP32, initial C = +0, K = 8 or 16 and the `8 x 4 x 8` tile,
+using native TFR tensor and STD scalar floating-point paths with integer DPI
+helpers still present. The separate API matrix met 47 expectations in 94
+contexts, including 30 intended compiler rejections.
+
+The first 1,448-test offline run retained one source-contract failure. A
+reporting-only child restores the legacy host report; its full-suite rerun and
+new-host fixture revalidation passed at `c9cf9ba`: 1,448 offline tests and
+352 repeated launches with 14,336 exact word comparisons; see [status](status.md).
+The [WMMA handoff](p02-wmma-handoff.md) separates those checks from
+the formal processor result.
+
+The completed [WGMMA processor packet](evidence/p02-wgmma/processor/README.md)
+uses clean source `4af2307e57202c1269e20f893267a5583ad3cba0`: all 113 commands,
+12 backend/configuration builds, 24 case executions, 48 launches and 24,576 exact
+output-word comparisons passed. All 12 performance pairs have exact instruction
+counts and cycle differences within the unchanged 5% bound; the largest observed
+difference is 1.356484%. The two sparse RTL cases record 64 completed metadata
+transactions, all with observed waits. The separately reviewed
+[native unit](evidence/p02-wgmma/unit/README.md) retains its original
+`9006939` execution: 392 accepted/committed transactions and 3,072 checked words.
+Its forced compute-pressure case is dense NRC16 RS; sparse forced compute
+pressure is unclaimed.
+
+The corrected offline verifier validates 1,103 retained packet files against the
+independently supplied report digest. Independent engineering and publication
+reviews support the [P02-A03 acceptance](evidence/p02-wgmma/processor/acceptance.json),
+completing P02-T02 and P02. P01-A03 remains blocked and required before P07.
+
+## P03 accepted native operators
+
+**P03-T01 is complete and P03-A01 is [accepted at source scope](evidence/p03-operators/acceptance.json).**
+The frozen implementation passed all 1,636 offline tests; four actual RV32/RV64
+object compilations passed separately. [Evidence and source mapping](evidence/p03-operators/README.md)
+keep those historical source checks distinct from the later accepted device
+execution and lifetime results.
+
+The [internal C++17 planner](../../sw/runtime/ai/contract.h) validates FP16/BF16-to-FP32
+matmul for exactly `(M,N,K) = (8,4,8), (8,4,16), (16,8,16)`. It checks tensor
+shape, layout, strides, allocation extents and permissions, device/profile
+identity, alignment, overflow and overlapping accessed ranges. Rejections leave
+the caller’s output unchanged. A separate encoder produces a versioned 56-byte
+little-endian argument block with checked 32/64-bit address representation.
+
+The pure planner still reports `execution_available=false`. The separate
+[managed wrapper](../../sw/runtime/ai/runtime.h) now supplies owned allocations,
+transfers, dispatch and completion, and the [device reader](../../sw/kernel/ai/matmul.cpp)
+consumes the shared argument bytes. The trusted runner binds the actual compiled
+profile and module to each launch; a timeout retains in-flight resources.
+GEMV, reductions, softmax, normalization, activations, conversions and attention
+are explicitly unavailable in the [manifest](../../ci/project/p03_operator_manifest.json).
+**P03-T02 and P03 are complete** after the clean-source matrix and independent
+review. [P03-A02](evidence/p03-managed-matmul/acceptance-numerics.json)
+accepts the four SimX/native-RTL format builds and exact arithmetic checks;
+[P03-A03](evidence/p03-managed-matmul/acceptance-lifecycle.json)
+accepts twelve actual lifecycle groups in each of RV32/RV64 SimX, with host mocks
+separately scoped. The [packet](evidence/p03-managed-matmul/README.md)
+retains raw results, compiler records, source identities and earlier failed or
+interrupted attempts. See the [handoff](p03-operators-handoff.md).
+
+```sh
+python3 -m unittest discover -s ci/project -p 'test_p03*.py'
+```
+
+## P01 supplemental tensor-oracle hardening
+
+The [tensor-oracle guide](p01-tensor-oracles.md) covers class-aware
+nonfinite comparison, overflow-safe ULP distances, FP32 accumulator bit preservation,
+independent FP16/BF16 fixtures and modular integer reference arithmetic. Strict
+CLI validation rejects empty or disabled-format selections, and selected random
+cases replay the full run's input stream. The
+[evidence index](evidence/p01-tensor-oracles/README.md) binds results to source.
+
+Matrix/full-suite source: `ca8686d668ed9f2ff733ce7e3c12dd458b9776d8`; native matrix: **pass — nine builds, 62 commands and 95 CLI checks**;
+full tooling suite: **1,272 tests passed, zero failures/errors/skips in 336.269 seconds**. This is supplemental P01 evidence;
+the later staging decision opened P02 without accepting P01-A03.
+
+## P01 baseline implementation
+
+The [frozen RV64 matrix](../../ci/project/p01_baseline.json) pairs FP16 and BF16 GEMM
+and a small TF32 attention workload on SimX and processor RTL. It explicitly
+selects TFR tensor and STD scalar arithmetic, preserving the existing numerical
+references and tolerances. The [toolchain lock](../../ci/project/p01_toolchain.lock.json)
+identifies the minimal immutable tool bundles; the
+[bootstrap](../../ci/project/baseline_bootstrap.py) verifies their identities, and the
+[runner](../../ci/project/baseline.py) retains configuration hashes, command results,
+bounded logs and failure checkpoints.
+
+Follow the [runbook](p01-baseline-runbook.md) for preparation and
+execution. The historical reviewed baseline delivery records 346 passing
+tooling/governance tests; that count describes its recorded revision, and those
+tests do not establish a numerical baseline. The attention kernel uses
+shared-memory operands for both GEMMs; its original matrix prose is corrected
+by the [operand coverage erratum](evidence/p01/attention-operand-erratum.md).
+P01 also requires full XRT `hw_emu` integration; unavailable vendor tools or a
+missing platform remain an explicit blocker to phase closure. A supplemental
+16-point integer demo passed through the full-AFU vendor-free `xrtsim` model;
+that result does not close the vendor-emulation gate.
+
+The offline [packet verifier](p01-packet-verification.md) checks
+retained evidence without running a GPU. Use `verify` and `seal` for original
+bytes, or explicit `verify-export` for a published derivative. From the source
+root, check the published native and clean-build packets together with:
+
+```sh
+python3 ci/project/check_baseline_packets.py
+```
+
+This consistency check is also part of Project Governance CI. It retains
+`phase_complete: false` and does not prove original log bytes or their redaction
+relationship. The [continuation handoff](p01-packet-handoff.md)
+tracks the packet implementation's validation, independent review and publication
+state separately from the accepted execution evidence.
+
+## P01 vendor hardware-emulation preparation
+
+The read-only [hwemu.py](../../ci/project/hwemu.py) `inventory` and `plan` commands
+report prerequisites and check a strict input manifest. Planning checks source
+and submodule state, an existing generated build, file identities, the retained
+build receipt and declared resource bounds. It launches no workload and does
+not enforce execution budgets. A `planned` result describes one candidate
+integer smoke; it keeps execution, launch readiness, vendor qualification and
+P01-A03 acceptance unearned. Follow the
+[runbook](p01-hwemu-runbook.md) and
+[manifest contract](p01-hwemu-manifest.md).
+
+The XRT INI now references the actual `sw/runtime/xrt/xsim.tcl` hook and uses
+lean tracing defaults. Waveform collection requires an explicit debug
+configuration and `VORTEX_XRT_WAVEFORM=1`. These source changes establish no new
+GPU, vendor-emulation or physical-device result. The next action is to qualify a
+vendor release/platform, retain an actual matching build packet, then review
+and execute the DMA/launch/completion smoke under bounded supervision. P01-A03
+remains blocked; P02 was `not_started` at that earlier checkpoint. The
+[preparation handoff](p01-hwemu-handoff.md) records this continuation.
+
+### Prepared-artifact execution runner
+
+The separate [vendor integration runner](../../ci/project/xrt_baseline.py) implements
+a prepared-artifact P01-T05 execution route. It checks a pinned platform, vendor
+runtime, matching emulation artifacts and a strict reviewed build receipt,
+creates a fresh host/kernel build, then runs the fixed 16-point integer demo
+through XRT `hw_emu`. It records bounded commands, configuration and reference
+results while keeping acceptance separate. The
+[guide](p01-xrt-integration.md) explains its manifest and budgets.
+Inspect local prerequisites without invoking vendor tools with:
+
+```sh
+python3 ci/project/xrt_baseline.py probe
+```
+
+The two routes have separate manifest, receipt and report schemas, even though
+both use `schema_version: 1`. There is no automatic adapter or promotion from
+a preparation plan to execution. `xrt_baseline.py` requires its own independently
+reviewed inputs and constructs fixed commands instead of consuming a `hwemu.py`
+candidate.
+
+The shared [compiler-record validator](p01-compiler-records.md)
+resolves the preparation planner's compiler-glob follow-up and strengthens the
+execution runner. Runtime, kernel and host records must each establish the
+frozen configuration; an apparent definition consumed as an include operand
+does not count. The kernel must select the exact RV64 ISA/ABI, and the linker
+must select the generated runtime. Ambiguous shell syntax and unsupported
+record separators are rejected before launch.
+
+The clean implementation checkpoint `f11190c87778ef049237650bbba4234ca62026b2`
+passed **1,120 tooling tests, with zero failures, errors or skips**, including
+real compiler-preprocessor checks, fresh Make-generated stamps, launch-blocking
+regressions and helper-snapshot checks. The
+[verification record](evidence/p01-compiler-records/verification.json)
+and [handoff](p01-compiler-records-handoff.md) retain the tested
+identity and evidence boundaries. These tooling results establish no new GPU
+or vendor-emulation execution.
+The identical source tree is published as
+[`623544c`](https://github.com/baabi-boo/AI-GPU/commit/623544cdd51f9c70a4e2fcef29ed3b56d8cce3fe).
+
+Missing prerequisites produce a blocked result and nonzero exit. The development
+environment lacks the required vendor installation and platform artifacts, so
+this earlier tooling delivery did not close P01-A03 or begin P02 qualification;
+the subsequent staged-entry decision is recorded in [ADR-004](decisions.md#adr-004--staged-native-development-entry-with-vendor-integration-retained).

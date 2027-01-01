@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from contextlib import contextmanager
+from dataclasses import dataclass, fields, replace
 import struct
 
 from aigpu_drm import ImageLimits
@@ -111,6 +112,18 @@ class Transaction:
     @property
     def size(self):
         return self.group.size
+
+    @contextmanager
+    def reserve(self, held_bytes):
+        """Charge live parent arrays while a nested phase admits its own temporaries."""
+        budget = self.budget
+        amount = integer(held_bytes, "retained bytes", 1 << 63)
+        budget.admit(amount + 1)
+        self.budget = replace(budget, arrays=budget.arrays - amount)
+        try:
+            yield self.budget
+        finally:
+            self.budget = budget
 
     def _gather(self, kind, data):
         metadata = self.group.session._gather(self.comm, data, self.call)

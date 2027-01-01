@@ -130,7 +130,7 @@ class BlockScale:
         if q is None:
             return None
         check(isinstance(q, dict) and q.get("quant_method") == "fp8",
-              "only block-scaled FP8 checkpoints are supported", InvalidModel)
+              "unsupported checkpoint quantization method", InvalidModel)
         check(q.get("fmt", "e4m3") in ("e4m3", "e4m3fn"), "expected E4M3FN weights", InvalidModel)
         dims = q.get("weight_block_size")
         check(isinstance(dims, list) and len(dims) == 2, "invalid FP8 weight_block_size", InvalidModel)
@@ -208,13 +208,22 @@ class Inventory:
         check(info.dtype in allowed, f"unsupported dtype for {name}: {info.dtype}", InvalidModel)
         return info
 
-    def verify(self, store, *, scaling=None, strict=True):
+    def verify(self, store, *, scaling=None, strict=True, packed=None):
         """Check all names/shapes/dtypes before a single weight is read."""
         used = set()
         scaled = []
         types = {}
+        check(not (scaling and packed), "incompatible quantization metadata", InvalidModel)
         for spec in self:
             if spec.alias and spec.name not in store:
+                continue
+            if packed and spec.name in packed:
+                plan = packed[spec.name]
+                for name, shape, allowed in plan.components():
+                    self._check_weight(store, name, shape, allowed)
+                    used.add(name)
+                label = plan.packing.label
+                types[label] = types.get(label, 0) + spec.elements
                 continue
             allowed = FLOAT_TYPES
             if scaling and spec.quantizable and not spec.alias:

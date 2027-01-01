@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .adapters.catalog import Selection
 from .decoding import TokenGraph
 from .errors import (Conflict, ServingError, check, identifier, integer, number, state, tokens)
 from .metrics import Timing, Usage
@@ -21,6 +22,7 @@ class Request:
     priority: int = 0
     timeout: float | None = None
     grammar: TokenGraph | None = None
+    adapter: str | Selection | None = None
 
     def __post_init__(self):
         identifier(self.name, "request id")
@@ -32,6 +34,10 @@ class Request:
             value = number(self.timeout, "request timeout", 0.000001, 1 << 30)
             object.__setattr__(self, "timeout", value)
         check(self.grammar is None or isinstance(self.grammar, TokenGraph), "invalid token grammar")
+        if self.adapter is not None:
+            if isinstance(self.adapter, str):
+                object.__setattr__(self, "adapter", Selection.one(self.adapter))
+            check(isinstance(self.adapter, Selection), "invalid adapter selection")
 
     @property
     def context(self):
@@ -43,6 +49,7 @@ class Request:
         check(max(self.prompt) < vocab, "prompt token outside model vocabulary")
         if self.grammar is not None:
             check(self.grammar.vocab == vocab, "grammar vocabulary mismatch")
+            self.grammar.validate_sampling(self.sampling)
         self.sampling.validate(vocab)
 
 

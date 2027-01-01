@@ -6,6 +6,11 @@ test boundaries. The NumPy implementation executes on the host. Its
 numbers do not establish accelerator throughput, board measurements or
 end-to-end qualification.
 
+For adapted checkpoints, see [PEFT loading and composition](b2_serving_adapters.md)
+and [live multi-adapter batches](b2_serving_live.md).
+Use [paged beam search](b2_serving_beam.md) to rank several
+continuations and stream the part of the answer they agree on.
+
 ## Paged grouped-query attention
 
 Run from a configured build with `SRC` set to the source checkout.
@@ -72,6 +77,9 @@ page table. A checkpoint is trusted local model state. Do not accept
 checkpoints from clients. `View.tiles` yields borrowed arrays that must be
 consumed before the next mutation. `materialize` and `gather` return
 detached arrays with a caller-configurable byte limit.
+See [moving KV state between local decoders](b2_serving_kv.md) for
+page-by-page transfer, atomic restore and model identity requirements.
+For scheduler integration, use [separate prefill and decode workers](b2_serving_prefill.md).
 
 The prefix radix tree uses full pages of token IDs as edges. Lookups
 normally leave the last prompt token for logits. The caller must
@@ -185,6 +193,8 @@ penalty over prompt and generation history. Presence and frequency
 penalties apply to generated tokens. Allowed IDs, forbidden suffixes,
 no-repeat n-grams, minimum length and an optional finite token graph
 constrain the remaining distribution. An empty intersection is an error.
+The [guide compiler](b2_serving_guided.md) can derive that graph from
+a text language and reserve enough tokens for a complete suffix.
 Positive-temperature sampling applies top-k, relative and absolute
 probability cutoffs, top-p, then typical mass. Ties favor lower token IDs.
 Temperature zero selects the mode and reports scores under the untempered
@@ -275,6 +285,10 @@ and FP32 weights. A block-scaled FP8 checkpoint additionally requires
 not simulate activation quantization. Scale values and payload finiteness
 are checked on use. Call `decoder.weights.audit(scan=True)` for a full scan.
 When tied output weights are serialized twice, the copies must be identical.
+The [packed checkpoint reader](b2_serving_lowbit.md) also accepts GPTQ
+projections with 2, 3, 4 or 8 bits, including permuted group assignments,
+and [four-bit AWQ GEMM](b2_serving_lowbit.md#awq-gemm-storage) projections.
+It expands the requested rows on the host.
 
 `Storage.chunk_bytes` bounds each decoded weight read. `cache_bytes` bounds
 the retained row tiles. `output_bytes` limits individual output buffers,

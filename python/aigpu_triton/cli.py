@@ -13,6 +13,7 @@ from aigpu_cc.bundle import publish_new
 from aigpu_cc.cli import _Once, _print
 from aigpu_cc.ir import dumps
 from aigpu_cc.ir.types import integer
+from aigpu_cc.rv64.maps_cli import add_policy as add_map_policy, policy as map_policy
 from aigpu_cc.rv64.tile_cli import add_policy, policy_options
 
 from .archive import Archive, Recipe, specialize_file
@@ -55,6 +56,13 @@ def _inspect(args):
         print(variant.text())
     elif args.format == "signature":
         _print(Recipe.from_compilation(variant).describe())
+    elif args.format == "calls":
+        require(variant.calls is not None, "kernel has no inline dependencies")
+        _print(variant.calls.describe())
+    elif args.format == "networks":
+        calls = variant.calls
+        require(calls is not None and calls.networks, "kernel has no specialized merge networks")
+        _print([item.describe() for item in calls.networks])
     else:
         _print(variant.describe())
 
@@ -79,13 +87,17 @@ def _dxa(args):
 def _options(variant, args):
     choices = {key: getattr(args, key) for key in ("block", "mode", "max_blocks", "max_work")
                if getattr(args, key) is not None}
-    return replace(default_options(variant), **{**choices, **policy_options(args)})
+    return replace(default_options(variant), maps=map_policy(args), **{**choices, **policy_options(args)})
 
 
 def _plan(args):
     variant = _select(args)
     plan = rv64.lower(variant.graph, _options(variant, args))
-    _print(plan.describe())
+    if args.format == "registers":
+        from .tuning.registers import RegisterEstimate
+        _print(RegisterEstimate.inspect(plan).describe())
+    else:
+        _print(plan.describe())
 
 
 def _reference(args):
@@ -131,6 +143,7 @@ def _policy(parser):
     parser.add_argument("--max-work", type=int, action=_Once)
     parser.add_argument("--mode", choices=[m.value for m in rv64.Mode], action=_Once)
     add_policy(parser)
+    add_map_policy(parser)
 
 
 def _comparison(parser):
@@ -158,12 +171,13 @@ def parser():
             p.add_argument("--shard-bytes", type=int, default=2 << 30)
         return p
 
-    build = command("compile", _compile, "specialize one function definition", output=True)
+    build = command("compile", _compile, "specialize a kernel and its device helpers", output=True)
     build.add_argument("source", type=Path)
     build.add_argument("signature", type=Path, help="JSON grid, buffers and compile-time arguments")
     build.add_argument("--language-alias", action="append", help="language module name inside source")
     inspect = command("inspect", _inspect, "recompile and inspect an archived specialization")
-    inspect.add_argument("--format", choices=("summary", "ir", "signature", "effects"), default="summary")
+    inspect.add_argument("--format", choices=("summary", "ir", "signature", "effects", "calls", "networks"),
+                         default="summary")
     export = command("export", _export, "write a standalone TensorIR JSON graph", output=True)
     export.add_argument("--pretty", action="store_true")
     dxa = command("dxa", _dxa, "inspect a source block transfer and its clipped byte spans")
@@ -174,7 +188,9 @@ def parser():
     dxa.add_argument("--line-bytes", type=int, default=64)
     dxa.add_argument("--point", nargs="+", type=int, help="logical element coordinates")
     dxa.add_argument("--limit", type=int, default=32, help="maximum displayed byte spans")
-    _policy(command("plan", _plan, "inspect RV64 launch, storage and DCR scheduling"))
+    plan = command("plan", _plan, "inspect RV64 launch, storage and DCR scheduling")
+    _policy(plan)
+    plan.add_argument("--format", choices=("plan", "registers"), default="plan")
     command("reference", _reference, "run the host interpreter and capture results", inputs=True, output=True)
     live = command("simx", _simx, "compile, simulate, compare and capture RV64 results",
                    output=True, inputs=True)

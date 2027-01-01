@@ -9,9 +9,12 @@ import struct
 import numpy as np
 
 from .._util import integer
-from ..embedding.inputs import numeric
+from ..owner import Encoding
 from ..request import Request
+from . import operands
+from .activity import Execution
 from .request import Blocked
+from .volume import Volume
 
 
 _RECORD = struct.Struct("<QQ")
@@ -31,6 +34,9 @@ class Work:
     candidates_sent: int
     candidates_received: int
     arrays: int
+    execution: Execution | None = None
+    encoding: Encoding = Encoding()
+    backend: str = "python"
 
     @property
     def products(self):
@@ -40,11 +46,19 @@ class Work:
     @property
     def query_bytes(self):
         """Total query coordinates and exclusions available after the two gathers."""
-        return self.total_queries * self.width * 4 + 8 * self.exclusions
+        return self.total_queries * self.width * self.encoding.query_bytes + 8 * self.exclusions
 
     @property
     def reply_bytes(self):
         return PAIR.itemsize * self.candidates_sent
+
+    @property
+    def volume(self):
+        """Directional payloads, reconciled with device traffic for completed scans."""
+        record = Volume._predict(self)
+        if self.execution is not None:
+            record.check_device(self.execution.receipt)
+        return record
 
 
 def _gather(tx, lengths, source):
@@ -111,29 +125,52 @@ class Exchange:
             raise ValueError("local retrieval counts differ from agreement")
         integer(sum(counts), "total queries", limits.queries)
         integer(sum(excluded), "total exclusions", limits.exclusions)
-        caps = tuple(min(index.k, _active(index, rank)) for rank in range(tx.size))
-        return cls(counts, excluded, caps, tx.rank)
+        return cls.prepare(index, counts, excluded, tx.rank)
 
-    def work(self, index):
+    @classmethod
+    def prepare(cls, index, counts, excluded, rank):
+        if len(counts) != index.table.size or len(excluded) != index.table.size:
+            raise ValueError("one source count and exclusion count per owner are required")
+        active = index.table.rows - (index.padding is not None)
+        if any(n > active * q for q, n in zip(counts, excluded)):
+            raise ValueError("exclusion count exceeds active catalog entries")
+        caps = tuple(min(index.k, _active(index, i)) for i in range(index.table.size))
+        return cls(counts, excluded, caps, rank)
+
+    def work(self, index, *, tile=None):
         first, end = index.table.interval(self.rank)
         rows = end - first
         width = index.table.width
-        tile = min(rows, index.block_rows) if self.total and self.cap else 0
+        if tile is None:
+            tile = min(rows, index.block_rows) if self.total and self.cap else 0
         blocks = (rows + tile - 1) // tile if tile else 0
+        encoding = index.encoding
+        query_storage = encoding.query_bytes * width * (self.total + self.local)
+        # The independent checker widens all gathered queries, but
+        # only one tile of rows at a time. An unchecked direct scan
+        # stages the frozen input, dense copy and transfer scratch in
+        # the original storage type. The planner charges gaps in the
+        # bounding span separately.
+        tile_scalar = encoding.table_bytes
+        if index.scorer is not None and index.scorer.verify:
+            tile_scalar = 4
+            if encoding.queries != "f32":
+                query_storage += 4 * width * self.total
         # Gathered + local queries, filters and boundaries, decoded
         # tile, optional norms, owner heaps, packed replies, source
         # heap scratch, and independent public results.
-        arrays = (4 * width * (self.total + self.local)
+        arrays = (query_storage
                   + 64 * (sum(self.blocked) + self.total + 1)
-                  + tile * (16 * width + 16)
+                  + tile * (4 * tile_scalar * width + 16)
                   + 48 * (self.received + self.sent + self.local * index.k)
                   + 128 * (self.sent + (index.k if self.local else 0)))
+        backend = index.scorer.engine.backend if index.scorer is not None else "python"
         return Work(self.local, self.total, sum(self.blocked), rows, width, blocks,
-                    self.sent, self.received, arrays)
+                    self.sent, self.received, arrays, encoding=encoding, backend=backend)
 
     def gather(self, index, tx, batch):
         queries = _gather(tx, self.counts, batch.queries)
-        numeric(queries, (self.total, index.table.width), "gathered queries")
+        operands.queries(queries, (self.total, index.table.width), index.encoding, "gathered queries")
         pairs = _gather(tx, self.blocked, batch.pairs.view(np.int8))
         blocked = Blocked.receive(index, self.counts, self.blocked, pairs)
         return queries, blocked

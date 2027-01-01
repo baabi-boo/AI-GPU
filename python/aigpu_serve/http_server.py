@@ -105,6 +105,7 @@ class _Server(ThreadingHTTPServer):
     def snapshot(self):
         result = self.service.dispatcher.snapshot()
         result["http"] = self.stats.snapshot()
+        result["guides"] = self.service.endpoint.guides.snapshot()
         return result
 
     def handle_error(self, request, client_address):
@@ -328,8 +329,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif self._route == "/v1/models":
             self._json(endpoint.list_models())
         elif self._route == "/v1/models/:id":
-            endpoint.require_model(unquote(self.path[len("/v1/models/"):]))
-            self._json(endpoint.describe())
+            self._json(endpoint.describe(unquote(self.path[len("/v1/models/"):])))
         elif self._route in ("/metrics", "/stats"):
             check(self.server.options.metrics, "metrics disabled", NotFound)
             stats = self.server.snapshot()

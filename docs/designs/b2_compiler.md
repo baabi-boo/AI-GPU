@@ -798,7 +798,10 @@ python3 "$SRC/tests/compiler/test_wmma_simx.py" --runtime "$SIM_BUILD"
 The [Python frontend](../../python/aigpu_triton/kernel.py) specializes
 a restricted set of Triton-style block operations to checked TensorIR.
 Use it from a Python file with NumPy and the source paths shown above.
-Interactive shells can use `gpu.from_source` with a single definition.
+Interactive shells can use `gpu.from_source` with a single kernel and
+optional [device helpers](b2_compiler_inline.md). The linked frontend
+supports custom merge operators, segmented prefix networks, call-site
+inspection, register pressure tuning and recurrence derivatives.
 Neither path executes the kernel body as Python. A callable grid, if
 provided, is ordinary host Python and receives a read-only mapping of
 the compile-time parameters.
@@ -853,7 +856,8 @@ specializations. Changing just a runtime value preserves the key.
 `Tensor` values or contiguous NumPy arrays. It returns a graph, input and
 output maps, checked memory effects, transfer descriptors and resource
 usage. Each kernel's thread-safe LRU limits both the entry count and
-retained constant and coordinate bytes. It never retains user buffers.
+retained constant, coordinate and serialized call-trace bytes. It
+never retains user buffers.
 The native module cache is a separate, optional private directory.
 Pin the expected module digest when reusing a cached executable.
 
@@ -3272,6 +3276,9 @@ python3 "$SRC/tests/compiler/test_routing_simx.py" --runtime "$SIM_BUILD"
 
 ## Incremental grouped-query attention
 
+For a layer that also projects hidden states and tracks each sequence
+across named adapter changes, see [adapter switching with sequence-owned KV history](b2_compiler_decode.md).
+
 `aigpu_cc.kv` lowers a streaming layer to a fixed-shape TensorIR graph.
 The caller supplies projected Q, K and V for each chunk and chooses
 how many tokens to accept from each lane. The same executable handles
@@ -3359,3 +3366,56 @@ cd "$APP_BUILD"
 python3 -W error -m unittest discover -s "$SRC/tests/compiler" -p 'test_kv*.py'
 python3 -u "$SRC/tests/compiler/test_kv_simx.py" --runtime "$SIM_BUILD"
 ```
+
+## Allocating pointwise FP32 kernels
+
+The [pointwise backend](b2_compiler_maps.md) fuses single-output TensorIR
+expressions and emits linked RV64F instruction streams. Use
+`rv64.Options(maps=scalar.Policy())` or `--scalar-map` to opt into automatic
+fusion. Explicit `scalar_map` operations also support reference evaluation
+and reverse mode. The `maps` subcommands expose live intervals, interference,
+instruction selection, physical register placement, local spills and
+per-element replay. The module checker inspects the linked words before
+execution. This backend leaves grid control and integer addressing to
+the configured Vortex C++ toolchain.
+
+## Deploying RV64 kernels
+
+The [ELF executable and catalog guide](b2_compiler_elf.md) covers
+single-file module export, Vortex loader recovery, linked control
+flow and physical register estimates. It also shows how to select
+a graph variant under resource limits and compare qualified kernels
+on a measured SimX workload.
+
+## Cooperative reductions
+
+The [row reduction guide](b2_compiler_fold.md) covers butterfly and
+CTA reductions, stable top-k, winner addresses, mixed-precision
+calibration and exact rational references. Use `--fold` to opt into
+the cooperative schedule. The Python entry point is
+`rv64.Options(fold=fold.Policy())`. The original sequential path
+remains available for order-sensitive comparisons.
+
+## Prefix scans and ragged sequences
+
+The [prefix guide](b2_compiler_scan.md) covers resettable sums, seeded
+reverse traversal, per-prefix accuracy checks and streaming windows.
+Use `--scan` or `rv64.Options(scan=scan.Policy())` to select an
+eight-lane prefix network. The Triton-like DSL exposes the same
+operation within each program through `tl.segmented_sum`.
+
+The [ragged row guide](b2_compiler_ragged.md) shows the compressed
+input format, bounded tile partitioning, cooperative kernels and
+measured SimX dispatch. It includes a CLI example for exact integer
+selection from cumulative row weights.
+
+## Named tensor contractions
+
+The [Einstein summation front end](b2_compiler_einsum.md) plans binary
+trees under arithmetic and storage limits. It emits typed TensorIR,
+can produce all input gradients and checks alternative compiled paths
+against one exact summation oracle.
+
+For large tensors use the [streaming execution guide](b2_compiler_streaming.md).
+It covers disk windows, partial sums in TensorIR, exact tails, streamed
+adjoints and independent coordinate checks.

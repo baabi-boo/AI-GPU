@@ -9,11 +9,13 @@ import re
 import time
 from uuid import uuid4
 
+from .adapters.manifest import LocalModels, model_id
 from .chat import ChatTemplate
 from .decoding import TokenGraph
 from .distribution import Filters
 from .errors import (InvalidModel, InvalidRequest, NotFound, ResourceLimit,
                      boolean, check, identifier, integer, number, tokens)
+from .guided import GuideCache
 from .requests import Request
 from .sampling import Sampling
 from .stream_text import stop_strings
@@ -156,25 +158,44 @@ class Completion:
 _STANDARD = {"model", "temperature", "top_p", "seed", "n", "max_tokens", "logit_bias",
              "stream", "stream_options", "presence_penalty", "frequency_penalty", "stop",
              "user", "logprobs"}
-_EXTENSION = {"top_k", "min_p", "min_tokens", "repetition_penalty", "no_repeat_ngram_size",
-              "stop_token_ids", "allowed_token_ids", "guided_choice", "priority", "timeout"}
+_EXTENSION = {"top_k", "min_p", "min_tokens", "repetition_penalty", "no_repeat_ngram_size", "guided_json",
+              "stop_token_ids", "allowed_token_ids", "guided_choice", "guided_regex", "priority", "timeout"}
 _CHAT = _STANDARD | _EXTENSION | {"messages", "max_completion_tokens", "top_logprobs", "response_format"}
 _TEXT = _STANDARD | _EXTENSION | {"prompt", "echo"}
 
 
+def _response_schema(raw):
+    if "response_format" not in raw or raw["response_format"] == {"type": "text"}:
+        return None
+    response = _object(raw["response_format"], {"type", "json_schema"}, "response_format")
+    check(response.get("type") == "json_schema", "unsupported response format")
+    descriptor = response.get("json_schema")
+    spec = _object(descriptor, {"name", "description", "schema", "strict"}, "json_schema")
+    name = spec.get("name")
+    check(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name), "invalid JSON schema name")
+    if "description" in spec:
+        text(spec["description"], "schema description", maximum=8192, empty=True)
+    check(descriptor.get("strict", True) is True, "only strict JSON schema output is supported")
+    check(isinstance(spec.get("schema"), dict), "missing JSON schema")
+    return spec["schema"]
+
+
 class Endpoint:
-    """One configured model. Construct job groups without accessing the model thread."""
+    """Construct job groups for a base decoder and its installed adapter aliases."""
 
     def __init__(self, name, codec, context, *, chat=None, bos=False, limits=ApiLimits(),
-                 namespace="default", created=None):
+                 namespace="default", created=None, models=None, guides=None):
         check(isinstance(codec, Tokenizer), "expected a tokenizer")
         check(isinstance(limits, ApiLimits), "invalid API limits")
         check(chat is None or isinstance(chat, ChatTemplate) and chat.tokenizer is codec,
               "chat template and tokenizer disagree", InvalidModel)
-        self.name = identifier(name, "model ID", limit=128)
-        check(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/-]*", self.name) and
-              all(part not in ("", ".", "..") for part in self.name.split("/")),
-              "invalid model ID")
+        self.name = model_id(name)
+        check(models is None or isinstance(models, LocalModels) and models.base == self.name,
+              "adapter catalog base mismatch", InvalidModel)
+        self.models = models
+        check(guides is None or isinstance(guides, GuideCache) and guides.codec is codec,
+              "guide cache and endpoint must share a tokenizer", InvalidModel)
+        self.guides = GuideCache(codec) if guides is None else guides
         self.namespace = identifier(namespace, "cache namespace")
         self.context = integer(context, "model context", 1, 1 << 24)
         self.codec = codec
@@ -185,16 +206,25 @@ class Endpoint:
         self.created = int(time.time()) if created is None else integer(created, "creation time")
         self._unusable = frozenset(codec.undefined) | codec.control
 
-    def describe(self):
-        return {"object": "model", "id": self.name, "created": self.created, "owned_by": "local",
+    def _description(self, name):
+        return {"object": "model", "id": name, "created": self.created, "owned_by": "local",
                 "max_model_len": self.context}
 
+    def describe(self, name=None):
+        name = self.name if name is None else name
+        self.require_model(name)
+        return self._description(name)
+
     def list_models(self):
-        return {"object": "list", "data": [self.describe()]}
+        names = self.models.names() if self.models is not None else (self.name,)
+        return {"object": "list", "data": [self._description(name) for name in names]}
 
     def require_model(self, value):
+        if self.models is not None:
+            return self.models.resolve(value)
         check(isinstance(value, str), "missing model ID")
         check(value == self.name, "unknown model", NotFound)
+        return None
 
     def _prompts(self, raw, chat, scores):
         if chat:
@@ -256,6 +286,14 @@ class Endpoint:
         )
 
     def _grammar(self, raw, sampling, stops):
+        constraints = {"guided_choice", "guided_regex", "guided_json"} & raw.keys()
+        check(len(constraints) <= 1, "choose just one output constraint")
+        if "guided_json" in raw:
+            check(not stops and not raw.get("echo"), "JSON guidance excludes stop strings and prompt echo")
+            return self.guides.json(raw["guided_json"], sampling)
+        if "guided_regex" in raw:
+            check(not stops, "guided_regex cannot be combined with stop strings")
+            return self.guides.regex(raw["guided_regex"], sampling)
         if "guided_choice" not in raw:
             return None
         values = raw["guided_choice"]
@@ -279,11 +317,13 @@ class Endpoint:
     def plan(self, body, *, chat=False):
         chat = boolean(chat, "chat")
         raw = _object(body, _CHAT if chat else _TEXT, "completion")
-        self.require_model(raw.get("model"))
+        adapter = self.require_model(raw.get("model"))
         if "user" in raw:
             text(raw["user"], "user", maximum=256)
-        if "response_format" in raw:
-            check(raw["response_format"] == {"type": "text"}, "unsupported response format")
+        schema = _response_schema(raw)
+        if schema is not None:
+            check("guided_json" not in raw, "specify just one JSON schema")
+            raw["guided_json"] = schema
         stream, include = _streaming(raw)
         scores, alternatives = _logprobs(raw, chat)
         check("max_tokens" not in raw or "max_completion_tokens" not in raw,
@@ -313,6 +353,6 @@ class Endpoint:
             prompt = prompts[i // n]
             options = replace(sampling, seed=(sampling.seed + i) % (1 << 64)) if i else sampling
             jobs.append(Request(f"{label}-{i}", prompt.ids, options, namespace=self.namespace,
-                                priority=priority, timeout=timeout, grammar=grammar))
-        return Completion(label, int(time.time()), self.name, chat, stream, include,
+                                priority=priority, timeout=timeout, grammar=grammar, adapter=adapter))
+        return Completion(label, int(time.time()), raw["model"], chat, stream, include,
                           scores, prompts, n, tuple(jobs), stops, timeout)

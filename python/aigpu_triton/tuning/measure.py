@@ -16,7 +16,7 @@ from aigpu_cc.rv64.repository import MAX_MANIFEST, create, file_records
 
 from ..archive import Archive
 from ..contracts import Limits, flag, require
-from ..kernel import from_source
+from ..kernel import _kernel
 from ..runtime import Executable, SimX
 from .design import Design, Request
 from .oracle import Preflight, prepare
@@ -71,8 +71,7 @@ def reopen(directory: str | Path, *, limits: Limits = Limits()) -> Design:
     require(root.resolve(strict=True) == root and root.is_dir(), "expected a study directory")
     baseline = Archive.read(root / BASELINE, limits=limits)
     source = baseline.variant.source
-    kernel = from_source(source.code, aliases=source.aliases, first_line=source.first_line,
-                         filename=source.filename, limits=limits)
+    kernel = _kernel(source, limits, 16, 64 << 20)
     design = Design(kernel, Request.read(root / DECLARATION))
     require(Archive(design.baseline).digest() == baseline.digest(), "baseline changed during import")
     return design

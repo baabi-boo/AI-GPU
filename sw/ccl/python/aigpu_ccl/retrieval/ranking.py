@@ -72,27 +72,72 @@ def _pack(heaps, cap):
     return result
 
 
-def scan(index, tx, exchange, source, queries, blocked, versions):
-    """Take one coherent snapshot and walk each logical owner tile exactly once."""
+def capture(index, tx, source, versions):
     table = index.table
     if instance(source, Shard, "table shard").local != table.local(tx.rank):
         raise ValueError("retrieval source has the wrong owner or layout")
+    return source.capture(versions=versions, limits=tx.budget.image)
+
+
+def _tiles(first, end, height):
+    for lower in range(first, end, height):
+        yield lower, min(height, end - lower)
+
+
+def visit(index, tx, image, windows, consume, *, compact=False):
+    """Read a coherent snapshot in logical row order, one owner tile at a time.
+
+    Direct storage uses the table scalar, including BF16 as uint16
+    and exact FP8 code bytes interpreted with their original format.
+    """
+    table = index.table
     first, end = table.interval(tx.rank)
-    heaps = [[] for _ in range(exchange.total)]
-    with source.capture(versions=versions, limits=tx.budget.image) as image:
-        if not exchange.total or not exchange.cap:
-            return _pack(heaps, exchange.cap)
-        spec = image.schema[table.name]
-        norms = [_norm(q) for q in queries] if index.metric == "cosine" else None
-        with image.native() as data:
-            for lower in range(first, end, index.block_rows):
-                upper = min(end, lower + index.block_rows)
-                block = spec[slice(lower - first, upper - first)]
-                raw = frozen_array(data, table.name, block, True, tx.budget.tensor)
-                tile = decode(raw.view(scalar_dtype(table.scalar)),
-                              library=tx.group.session._api.path)
-                _score(index, queries, norms, blocked, lower, tile, heaps, exchange.cap)
-    return _pack(heaps, exchange.cap)
+    spec = image.schema[table.name]
+    scalar = scalar_dtype(table.scalar)
+    with image.native() as data:
+        cursor = first
+        for lower, height in windows:
+            upper = lower + height
+            if lower != cursor or not lower < upper <= end:
+                raise ValueError("invalid table tile sequence")
+            block = spec[slice(lower - first, upper - first)]
+            raw = frozen_array(data, table.name, block, True, tx.budget.tensor)
+            tile = raw.view(scalar)
+            if not compact:
+                tile = decode(tile, library=tx.group.session._api.path)
+            consume(lower, tile)
+            del raw, tile
+            cursor = upper
+        if cursor != end:
+            raise ValueError("incomplete table tile sequence")
+
+
+class Reference:
+    """Independent owner heaps with binary64 math.fsum scoring."""
+
+    def __init__(self, index, queries, blocked, cap):
+        self.index = index
+        self.queries = queries
+        self.blocked = blocked
+        self.cap = cap
+        self.heaps = [[] for _ in queries]
+        self.norms = [_norm(q) for q in queries] if cap and index.metric == "cosine" else None
+
+    def push(self, first, tile):
+        _score(self.index, self.queries, self.norms, self.blocked, first, tile, self.heaps, self.cap)
+
+    def finish(self):
+        return _pack(self.heaps, self.cap)
+
+
+def scan(index, tx, exchange, source, queries, blocked, versions):
+    """Take one coherent snapshot and walk each logical owner tile exactly once."""
+    with capture(index, tx, source, versions) as image:
+        reference = Reference(index, queries, blocked, exchange.cap)
+        if exchange.sent:
+            first, end = index.table.interval(tx.rank)
+            visit(index, tx, image, _tiles(first, end, index.block_rows), reference.push)
+    return reference.finish()
 
 
 def _merge_owner(index, heap, part, first, end, denied):

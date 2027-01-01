@@ -25,6 +25,7 @@ from .design import read_design
 from .measure import measure, reopen, verify
 from .oracle import Disagreement, prepare
 from .policy import MAX_SPEC_BYTES, OBJECTIVES
+from .rows import Rows
 from .samples import Case, Corpus
 from .select import select
 from .store import MissingDecision, Store
@@ -73,6 +74,8 @@ def _explain(args):
         _print(breakdown.describe())
     elif args.format == "kernel":
         _print(breakdown.variant.describe())
+    elif args.format == "rows":
+        _print(Rows.inspect(breakdown.plan).describe())
     else:
         _print(breakdown.plan.describe())
 
@@ -265,7 +268,7 @@ def parser():
     plan.add_argument("--case-count", type=int, action=_Once)
     explain = action("explain", _explain, "inspect one static specialization in detail", source=True)
     explain.add_argument("index", type=int)
-    explain.add_argument("--format", choices=("stages", "kernel", "plan"), default="stages")
+    explain.add_argument("--format", choices=("stages", "kernel", "plan", "rows"), default="stages")
     action("preflight", _preflight, "check selected variants against baseline and expected values",
            source=True, cases=True)
     action("pack", _pack, "save a bounded calibration corpus", source=True, cases=True, output=True)

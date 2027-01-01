@@ -6,6 +6,11 @@ file protocol readers. The optional live collector requires a standalone
 Linux process. All other commands read retained files. No command builds a
 model, changes a hardware configuration or updates a performance baseline.
 
+The [source entry point](../../tools.py) loads the
+[profiler package](../../python/aigpu_sdk/devtools/aigpu_prof/) directly.
+The hosted toolchain cache can move out of `tools/` without affecting the
+command or its report assets.
+
 ## Native counters
 
 For a configured RV64 `aigpu-b2-tile` build, refresh the configuration with

@@ -9,13 +9,26 @@ remain unassigned until an actual owner is identified.
 
 ## Current status & external blockers (Pre-Silicon Tracks A–F & P06 complete; P01 blocked; P07–P11 preparatory)
 
-- **B2 software preparation** ([tested scope and next actions](b2-software-handoff.md)).
+- **B2 integration** ([current work and checks](b2-integration.md)).
+  Verify the P04–P06 hosted jobs with a restored compiler cache and
+  complete a clean governance run. Keep tracked packages out of `tools/`.
+  Qualify corrections for [duplicate ACKs](../designs/b2_simx_niu.md#single-reply-admission-proposal),
+  [escape packet corruption](../designs/b2_simx_niu.md#escape-gap-admission-proposal),
+  [multicast reservations](../designs/b2_simx_router.md#multicast-admission-hazard)
+  and [duplicate contributions](../designs/b2_simx_collective.md#held-valid-replay-and-mitigation)
+  during a stall in the standalone collective extension.
+  Prevent [uncorrectable data](../designs/b2_simx_tmem.md#uncorrectable-partial-write)
+  from being re-encoded on partial writes in the tensor memory bank.
+  Repeat affected parity and guarded SoC checks before updating RTL evidence.
+  Continue from the [earlier software handoff](b2-software-handoff.md).
   Check mixed-precision normalization metadata on later PyTorch versions.
+  Measure the effects of layer selection on held-out trained models.
+  Extend the tensor memory component comparisons to the complete bank array.
   Integrate gated recurrent layers with dense attention and decoding.
-  Benchmark sparse optimizer recovery after further changes in owner count.
+  Measure recovery time when the original owners are unavailable.
   Check that waveform and precomputed inputs produce the same encoder updates.
-  Combine adapter routing with incremental attention. Check that a
-  request switching adapters cannot reuse another adapter's cache.
+  Exercise structured output during adapter replacement. Compare
+  speculative and ordinary decoding with constrained token sets.
   Measure beam search accuracy on held-out speech and evaluate retrieval
   rankings after sharded training with changes in process count.
   Compare compiled vision models against the individual native operators.

@@ -12,7 +12,7 @@ from .emit import Emitter
 
 UNARY = FLOAT_UNARY | NUMERIC_UNARY | {"cast"}
 BINARY = frozenset({"add", "sub", "mul", "div", "minimum", "maximum", "where", "swiglu", "geglu"})
-REDUCTIONS = frozenset({"sum", "mean", "variance", "logsumexp", "min", "max", "cumsum"})
+REDUCTIONS = frozenset({"sum", "mean", "variance", "logsumexp", "min", "max", "cumsum", "segmented_sum"})
 
 
 def _sigmoid(e, x):
@@ -161,7 +161,37 @@ def _partition(e, x, axes):
     return e.op("div", raw, total)
 
 
+def _segmented(e: Emitter, node: Node, g, active):
+    """Transpose each lower triangular block, including an optional broadcast carry."""
+    opts = node.options
+    axis, reverse = opts["axis"], opts["reverse"]
+    shape = e.shape(g)
+    width = shape[axis]
+    head = e.broadcast(node.inputs[1], shape)
+    result = {}
+    if active[0]:
+        # A head is a cut immediately before the corresponding forward
+        # sample. The inverse traversal cuts one sample farther along.
+        edge = e.fill(False, shape[:axis]+(1,)+shape[axis+1:], dtype=DType.BOOL)
+        if width == 1:
+            tails = edge
+        elif reverse:
+            tails = e.op("concat", edge, e.cut(head, axis, 0, width-1), axis=axis)
+        else:
+            tails = e.op("concat", e.cut(head, axis, 1, width), edge, axis=axis)
+        result[0] = e.op("segmented_sum", g, tails, axis=axis, reverse=not reverse,
+                         exclusive=opts["exclusive"])
+    if len(active) == 3 and active[2]:
+        counts = e.op("cumsum", e.cast(head, DType.I32), axis=axis, reverse=reverse)
+        initial = e.op("eq", counts, e.fill(0, dtype=DType.I32))
+        live = e.op("where", initial, g, e.fill(0.))
+        result[2] = e.op("sum", live, axes=(axis,))
+    return result
+
+
 def reduction(e: Emitter, node: Node, g, active):
+    if node.kind == "segmented_sum":
+        return _segmented(e, node, g, active)
     key, = node.inputs
     shape = e.shape(key)
     kind = node.kind

@@ -16,6 +16,7 @@ from ..reference import Limits, evaluate
 from . import algebra, products, transformer
 from .emit import Emitter, Statistics
 from .experts import experts
+from .maps import adjoint as map_adjoint
 from .movement import movement
 from .pooling import pooling
 from .request import Activity, Policy, Request, analyze, gradient_type
@@ -23,6 +24,8 @@ from .structured import sparse
 
 
 def _rule(kind):
+    if kind == "scalar_map":
+        return map_adjoint
     if kind in MOVEMENT:
         return movement
     if kind in algebra.UNARY:

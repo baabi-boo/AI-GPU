@@ -139,6 +139,9 @@ def checked_reduction(x: np.ndarray, count: int):
 def reduction(node: Node, args: tuple[Tensor, ...]) -> Tensor:
     opts = node.options
     kind = node.kind
+    if kind == "segmented_sum":
+        from .segments import ordered
+        return ordered(node, args)
     x = wide(args[0].array())
     keep = opts.get("keepdims", False)
     if kind in ("argmax", "argmin"):

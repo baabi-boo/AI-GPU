@@ -10,6 +10,7 @@ that a GPU workload or physical device has passed its checks.
 | Your question | Read first | Continue with |
 |---|---|---|
 | What are we building? | [Plain-language overview](../../README.md), [charter](charter.md) | [Roadmap](../../ROADMAP.md), [current status](status.md) |
+| Which B2 components can I use today? | [Software guides](b2-software-guides.md), [integration results](b2-integration.md) | [Software handoff](b2-software-handoff.md), [hardware history](b2-rtl-history.md), [phase history](p01-p06-history.md) |
 | What should I work on next? | [Developer guide](developer-guide.md), [backlog](backlog.md) | [Architecture](architecture.md), [contribution process](../../CONTRIBUTING.md), [agent rules](../../AGENTS.md) |
 | How can P02 progress without vendor FPGA tools? | [P02 staged-entry handoff](p02-entry-handoff.md), [numerical phase guide](phases/p02-tensor.md) | [Staging decision ADR-004](decisions.md#adr-004--staged-native-development-entry-with-vendor-integration-retained), [roadmap gates](roadmap.json) |
 | What arithmetic is the next AI configuration built on? | [TFR numerical contract v1](../designs/tensor_numerics_v1.md), [numerical handoff](p02-numerics-handoff.md) | [P02 evidence](evidence/p02-numerics/README.md), [frozen contract manifest](../../ci/project/p02_tensor_contract.json), [independent fixtures](../../ci/project/fixtures/p02_tfr_v1.json) |

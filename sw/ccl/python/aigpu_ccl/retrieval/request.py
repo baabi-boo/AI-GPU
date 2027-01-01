@@ -8,7 +8,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from .._util import instance, integer, sequence
-from ..embedding.inputs import indices, numeric
+from ..embedding.inputs import indices
+from ..owner import Encoding
+from . import operands
+from .volume import Links
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,8 +21,10 @@ class Limits:
     queries: int = 65536
     exclusions: int = 1 << 20
     products: int = 1 << 26
+    links: Links = Links()
 
     def __post_init__(self):
+        instance(self.links, Links, "links")
         for name, bound in (("queries", 1 << 24), ("exclusions", 1 << 27),
                             ("products", 1 << 40)):
             value = integer(getattr(self, name), name, bound, 1)
@@ -89,7 +94,8 @@ class Batch:
         return self.queries.shape[0]
 
     @classmethod
-    def prepare(cls, table, padding, queries, exclude, labels, train, limits, budget):
+    def prepare(cls, table, padding, queries, exclude, labels, train, limits, budget,
+                encoding=Encoding()):
         instance(limits, Limits, "retrieval limits")
         if type(queries) is not np.ndarray or queries.ndim != 2:
             raise TypeError("queries must be a two-dimensional NumPy array")
@@ -102,7 +108,7 @@ class Batch:
             maximum += count
         integer(maximum, "exclusions including targets", limits.exclusions)
         budget.admit(queries.nbytes + 40 * maximum + 8 * count)
-        numeric(queries, (count, table.width), "queries")
+        operands.queries(queries, (count, table.width), encoding)
         blocked = _pairs(count, supplied, target, padding, maximum)
         return cls(queries, blocked, target)
 

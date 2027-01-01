@@ -53,13 +53,23 @@ class Engine:
 
     def __init__(self, model, *, pages, prefix_pages=0, limits=None, byte_limit=1 << 30,
                  drafter=None, clock=time.monotonic, metric_history=128, audit=False,
-                 queue_tokens=1 << 22):
+                 queue_tokens=1 << 22, adapters=None, receiver=None):
         self.model = model
         self.vocab = integer(model.vocab, "model vocabulary", 1, 1 << 31)
         self.context = integer(model.context, "model context", 1, 1 << 30)
         check(isinstance(model.geometry, Geometry), "invalid model geometry", InvalidModel)
         check(callable(model.forward), "model must provide forward", InvalidModel)
         check_capacity(model, pages)
+        if receiver is not None:
+            from .prefill.ticket import Receiver
+            check(isinstance(receiver, Receiver) and receiver.model is model,
+                  "prefix receiver belongs to another decoder", InvalidModel)
+        self._receiver = receiver
+        self._prefixes = {}
+        self._adapters = None
+        if adapters is not None:
+            from .adapters.session import Session
+            self._adapters = Session(model, adapters)
         self.limits = Limits() if limits is None else limits
         self.scheduler = Scheduler(self.limits, pages, self.vocab)
         self.cache = Cache(model.geometry, pages, vocab=self.vocab, context=self.context,
@@ -92,6 +102,11 @@ class Engine:
         return len(self._live)
 
     @property
+    def adapter_bank(self):
+        """The borrowed catalog used for version checks during admission."""
+        return None if self._adapters is None else self._adapters.bank
+
+    @property
     def names(self):
         return tuple(self._live)
 
@@ -116,16 +131,19 @@ class Engine:
 
     def _validate(self, request):
         check(isinstance(request, Request), "expected request")
+        check(request.adapter is None or self._adapters is not None,
+              "this engine does not serve adapters")
         request.validate(self.vocab, self.context)
         check(request.name not in self._live, f"duplicate request {request.name}", Conflict)
         pages = self.cache.geometry.pages_for(request.context)
         check(pages <= self.scheduler.capacity, "request cannot fit KV arena", ResourceLimit)
         return pages
 
-    def submit(self, request):
-        return self.submit_many([request])[0]
+    def submit(self, request, *, prefix=None):
+        check(isinstance(request, Request), "expected request")
+        return self.submit_many([request], prefixes=None if prefix is None else {request.name: prefix})[0]
 
-    def submit_many(self, requests):
+    def submit_many(self, requests, *, prefixes=None):
         """Validate an entire group before making any member visible."""
         with self._exclusive():
             available = self.limits.max_waiting - len(self.scheduler.waiting)
@@ -140,10 +158,32 @@ class Engine:
                 check(cost <= self._prompt_capacity, "prompt token budget exceeded", ResourceLimit)
                 jobs.append((request, pages))
                 names.add(request.name)
+            handoffs = {}
+            if prefixes is not None:
+                check(self._receiver is not None, "engine has no prefix receiver")
+                check(type(prefixes) is dict and prefixes.keys() <= names,
+                      "prefixes must be keyed by submitted request names")
+                handoffs = prefixes.copy()
             now = self._now()
-            for request, pages in jobs:
-                self.scheduler.submit(request.name, pages, priority=request.priority)
-                self._live[request.name] = Live.queued(request, now)
+            if self._adapters is not None:
+                self._adapters.acquire([request for request, _ in jobs])
+            try:
+                for request, _ in jobs:
+                    if request.name in handoffs:
+                        self._receiver.validate(request, self._namespace(request), handoffs[request.name])
+                for request, pages in jobs:
+                    self.scheduler.submit(request.name, pages, priority=request.priority)
+                    self._live[request.name] = Live.queued(request, now)
+                self._prefixes.update(handoffs)
+            except BaseException:
+                for name in names:
+                    if name in self.scheduler.waiting:
+                        self.scheduler.remove(name)
+                    self._live.pop(name, None)
+                    self._prefixes.pop(name, None)
+                    if self._adapters is not None:
+                        self._adapters.release(name)
+                raise
             self._prompt_tokens = cost
             self.metrics.counters["submitted"] += len(jobs)
             return tuple(request.name for request, _ in jobs)
@@ -163,10 +203,18 @@ class Engine:
         return Progress(name, phase, remainder, item.generated, item.published, item.cached,
                         ticket.pages, ticket.chunks, wait, item.deadline)
 
+    def adapter_revisions(self, name):
+        """Installed versions pinned at engine admission, including queued requests."""
+        self._get(name)
+        return () if self._adapters is None else self._adapters.revisions(name)
+
     def _finish(self, item, choices, now, reason, error=None):
+        self._prefixes.pop(item.name, None)
         if item.name in self.cache:
             self.cache.release(item.name)
         self.scheduler.remove(item.name)
+        if self._adapters is not None:
+            self._adapters.release(item.name)
         self._prompt_tokens -= len(item.request.prompt)
         del self._live[item.name]
         result = item.event(choices, now, finish=reason, error=error)
@@ -184,16 +232,45 @@ class Engine:
                 events.append(self._finish(item, (), now, "timeout", DeadlineExceeded("deadline exceeded")))
         return events
 
+    def _namespace(self, request):
+        if self._adapters is not None:
+            return self._adapters.namespace(request.name)
+        if self._receiver is not None:
+            # A caller can choose text that looks like a bank-issued scope.
+            # Separate those domains even when no bank is installed locally.
+            from .adapters.catalog import base_namespace
+            return base_namespace(request.namespace)
+        return request.namespace
+
+    def _attach_prompt(self, request):
+        name = request.name
+        namespace = self._namespace(request)
+        ticket = self._prefixes.pop(name, None)
+        if ticket is None and self._receiver is not None and self._receiver.catalog is not None:
+            ticket, decision = self._receiver.choose(self.cache, request, namespace)
+            self.metrics.counters["prefix_catalog_" + decision] += 1
+        if ticket is None:
+            return self.cache.create(name, request.prompt, namespace=namespace)
+        try:
+            received = self._receiver.restore(self.cache, request, namespace, ticket)
+        except ServingError:
+            self.metrics.counters["prefix_import_errors"] += 1
+            raise
+        self.metrics.counters["prefix_imports"] += 1
+        self.metrics.counters["prefix_import_bytes"] += received.wire_bytes
+        self.metrics.counters["prefix_import_tokens"] += received.manifest.count
+        return received.manifest.count
+
     def _admit(self, now):
         events = []
         for name in self.scheduler.admit():
             item = self._get(name)
             request = item.request
             try:
-                ready = self.cache.create(name, request.prompt, namespace=request.namespace)
+                ready = self._attach_prompt(request)
                 item.admit(now, self.vocab, self.context, ready, self.limits.speculation)
             except ServingError as exc:
-                events.append(self._finish(item, (), now, "error", exc))
+                events.append(self._finish(item, (), self._now(), "error", exc))
                 continue
             self.metrics.counters["admissions"] += 1
         return events
@@ -235,7 +312,10 @@ class Engine:
         begin = self._now()
         failed = True
         try:
-            logits = self.model.forward(batch)
+            if self._adapters is None:
+                logits = self.model.forward(batch)
+            else:
+                logits = self._adapters.forward(batch)
             outputs = batch.split(logits, self.vocab)
             failed = False
             return outputs
@@ -319,6 +399,10 @@ class Engine:
             forwards = self.metrics.counters["forwards"]
             events = self._expire(started)
             events.extend(self._admit(started))
+            if self._receiver is not None:
+                # Reading a snapshot may have consumed this or a sibling's
+                # deadline. Recheck before beginning any model work.
+                events.extend(self._expire(self._now()))
             plan = self.scheduler.plan({key: self._demand(key) for key in self.scheduler.active})
             work = []
             for grant in plan.chunks:
@@ -353,22 +437,29 @@ class Engine:
         while self.pending:
             yield from self.step()
 
-    def generate(self, requests):
+    def generate(self, requests, *, prefixes=None):
         """Synchronous helper for an idle engine, preserving caller result order."""
         check(not self.pending, "generate needs an idle engine", Conflict)
-        names = self.submit_many(requests)
+        names = self.submit_many(requests, prefixes=prefixes)
         collector = Collector()
         collector.extend(self.stream())
         return collector.ordered(names)
 
     def snapshot(self, *, trace=False):
-        return self.metrics.snapshot(self._now(), active=len(self.scheduler.active),
-                                     waiting=len(self.scheduler.waiting), cache=self.cache.stats(),
-                                     trace=trace)
+        result = self.metrics.snapshot(self._now(), active=len(self.scheduler.active),
+                                       waiting=len(self.scheduler.waiting), cache=self.cache.stats(),
+                                       trace=trace)
+        if self._adapters is not None:
+            result["adapters"] = self._adapters.snapshot()
+        return result
 
     def audit(self):
         self.scheduler.audit()
+        state(self._prefixes.keys() <= self.scheduler.waiting.keys(),
+              "dangling queued prefix reservation")
         self.cache.audit()
+        if self._adapters is not None:
+            self._adapters.audit(self._live, self.cache)
         state(set(self._live) == self.scheduler.active.keys() | self.scheduler.waiting.keys(),
               "request and scheduling ledgers disagree")
         state(set(self.cache.names) == self.scheduler.active.keys(), "scheduler and KV owners disagree")

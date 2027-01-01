@@ -238,11 +238,20 @@ class History:
         return set(self.ngrams.blocked(self.sequence)).union(self.forbidden.blocked(self._states[-1]))
 
     def clone(self):
-        n = self.prompt_length
-        other = History(self.sequence[:n], self.vocab, forbidden=self.forbidden,
-                        ngram=self.ngrams.order, limit=self.limit)
-        for token in self.sequence[n:]:
-            other.push(token)
+        # A search fork already has validated tokens and matcher states.
+        # Copy the mutable ledgers directly instead of rescanning a prompt.
+        other = object.__new__(History)
+        other.vocab = self.vocab
+        other.limit = self.limit
+        other.sequence = self.sequence.copy()
+        other.all_counts = self.all_counts.copy()
+        other.output_counts = self.output_counts.copy()
+        other.ngrams = Ngrams(self.ngrams.order)
+        for prefix, counts in self.ngrams.transitions.items():
+            other.ngrams.transitions[prefix] = counts.copy()
+        other.forbidden = self.forbidden
+        other._states = self._states.copy()
+        other.prompt_length = self.prompt_length
         return other
 
 
@@ -316,3 +325,11 @@ class TokenGraph:
         else:
             candidates.difference_update(eos)
         return tuple(sorted(candidates))
+
+    def validate_sampling(self, options):
+        """Specialized graphs can bind transition tables to decoding limits."""
+        return self
+
+    def allowed_at(self, node, options, generated):
+        """Allowed continuations for a particular position within the request."""
+        return self.allowed(node, options.eos)

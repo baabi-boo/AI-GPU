@@ -7,6 +7,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from .adapters.manifest import LocalModels
 from .chat import ChatTemplate
 from .completions import Completions
 from .dispatch import Dispatcher, DispatchLimits
@@ -20,6 +21,7 @@ from .native_attention import NativeAttention
 from .native_latent import NativeLatentAttention
 from .parallel import ParallelDecoder, ParallelOptions
 from .parameters import SafeWeights, Storage
+from .prefill import CatalogSource
 from .protocol import ApiLimits, Endpoint
 from .scheduler import Limits
 from .tokenizer import ByteTokenizer, FastTokenizer
@@ -152,6 +154,10 @@ class LocalCheckpoint:
                 sizes = LatentStorage.measure(config, context, page_size=geometry.page_size,
                                               dtype=geometry.dtype)
                 result["latent_comparison"] = sizes.as_record()
+            if store.packing is not None:
+                result["packing"] = {**store.packing.describe(), "projections": len(store.packed_names)}
+                if inventory:
+                    result["packing"]["names"] = store.packed_names
             if inventory:
                 result["weights"] = [asdict(item) for item in store.inventory]
             return result
@@ -265,6 +271,8 @@ class Deployment:
     draft: DraftOptions | None = None
     audit: bool = False
     parallel: ParallelOptions | None = None
+    adapter_manifest: Path | None = None
+    prefix_catalog: CatalogSource | None = None
 
     def __post_init__(self):
         for name, required in (("checkpoint", LocalCheckpoint), ("cache", CacheOptions),
@@ -275,6 +283,15 @@ class Deployment:
         check(self.parallel is None or isinstance(self.parallel, ParallelOptions), "invalid parallel plan")
         check(self.parallel is None or self.checkpoint.experts is None,
               "the parallel decoder owns its expert exchange")
+        if self.adapter_manifest is not None:
+            check(isinstance(self.adapter_manifest, (str, Path)), "expected a local adapter manifest")
+            object.__setattr__(self, "adapter_manifest", Path(self.adapter_manifest))
+            check(self.parallel is None and self.checkpoint.experts is None,
+                  "adapter routing requires the local decoder")
+        if self.prefix_catalog is not None:
+            check(isinstance(self.prefix_catalog, CatalogSource), "expected a catalog source")
+            check(self.parallel is None and self.checkpoint.experts is None,
+                  "prefix catalog requires a local decoder")
         if self.draft is not None:
             check(isinstance(self.draft, DraftOptions) and self.scheduler.speculation > 0,
                   "a draft checkpoint requires a positive proposal limit")
@@ -290,7 +307,7 @@ class Deployment:
               "insufficient budget for one decoder output", ResourceLimit)
         return self.cache.plan(geometry, size, self.scheduler.max_sequences)
 
-    def endpoint(self, config):
+    def endpoint(self, config, *, models=None):
         codec = self.text.codec(self.checkpoint, config)
         chat = self.text.chat(codec, config)
         # Align the public choice limit with the atomic group and admission caps.
@@ -298,7 +315,7 @@ class Deployment:
                       self.api.choices, self.scheduler.max_waiting)
         limits = replace(self.api, choices=choices)
         return Endpoint(self.name, codec, self.checkpoint.context(config), chat=chat,
-                        bos=self.text.text_bos, limits=limits)
+                        bos=self.text.text_bos, limits=limits, models=models)
 
     def describe(self):
         with self.checkpoint.weights() as store:
@@ -321,12 +338,23 @@ class Deployment:
                                                  latent_cache=self.checkpoint.options.latent_cache)
                 placement = {"layout": assignment.as_record(), "microbatches": self.parallel.microbatches,
                              "transport": asdict(self.parallel.transport)}
-            return {"model": endpoint.describe(), "tokenizer": endpoint.codec.describe(),
-                    "chat_template": endpoint.chat.name if endpoint.chat else None,
-                    "cache": asdict(capacity), "prefix_pages": self.cache.prefix_pages,
-                    "scheduler": asdict(self.scheduler), "dispatch": asdict(self.dispatch),
-                    "limits": asdict(endpoint.limits), "backend": self.checkpoint.backend,
-                    "draft": plan, "parallel": placement, "experts": experts}
+            details = {"model": endpoint.describe(), "tokenizer": endpoint.codec.describe(),
+                       "chat_template": endpoint.chat.name if endpoint.chat else None,
+                       "cache": asdict(capacity), "prefix_pages": self.cache.prefix_pages,
+                       "scheduler": asdict(self.scheduler), "dispatch": asdict(self.dispatch),
+                       "limits": asdict(endpoint.limits), "backend": self.checkpoint.backend,
+                       "draft": plan, "parallel": placement, "experts": experts}
+            if self.adapter_manifest is not None:
+                with LocalModels(self.adapter_manifest, self.name, store.config) as models:
+                    details["adapters"] = models.summary()
+            if self.prefix_catalog is not None:
+                catalog = self.prefix_catalog.load()
+                check(catalog.vocab == store.config.vocab, "prefix vocabulary differs", InvalidModel)
+                details["prefix_catalog"] = {
+                    **catalog.summary(), "minimum_saving": self.prefix_catalog.minimum_saving,
+                    "model_identity_checked": False,
+                }
+            return details
 
     def _make_decoder(self, source, *, options, attention):
         cap = self.capacity(source.config)
@@ -334,30 +362,65 @@ class Deployment:
                                pages=cap.pages, attention=attention)
 
     @contextmanager
-    def engine(self):
-        with ExitStack() as stack:
-            factory = self._make_decoder if self.parallel is not None else None
-            model = stack.enter_context(self.checkpoint.open(factory=factory))
-            cap = self.capacity(model.config)
-            draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
-            engine = stack.enter_context(model.engine(
-                pages=cap.pages, prefix_pages=self.cache.prefix_pages, limits=self.scheduler,
-                byte_limit=cap.resident_bytes, drafter=draft, audit=self.audit,
-                queue_tokens=self.dispatch.prompt_tokens))
+    def engine(self, *, transfers=None):
+        with self.runtime(transfers=transfers) as (engine, _):
             yield engine
 
     @contextmanager
-    def serve(self):
+    def decoder(self):
+        """Open a decoder and its matching catalog without allocating a KV arena."""
+        with ExitStack() as stack:
+            factory = self._make_decoder if self.parallel is not None else None
+            model = stack.enter_context(self.checkpoint.open(factory=factory))
+            models = None
+            if self.adapter_manifest is not None:
+                models = stack.enter_context(LocalModels(self.adapter_manifest, self.name, model.config))
+            yield model, models
+
+    @contextmanager
+    def runtime(self, *, transfers=None):
+        """Open one engine. Pass TransferLimits to enable local prefix imports."""
+        catalog = None
+        saving = 1
+        if self.prefix_catalog is not None:
+            from .kv_io import TransferLimits
+            if transfers is None:
+                transfers = TransferLimits()
+            catalog = self.prefix_catalog.load(transfers=transfers)
+            saving = self.prefix_catalog.minimum_saving
+        if transfers is not None:
+            from .kv_io import TransferLimits
+            from .prefill import Receiver
+            check(isinstance(transfers, TransferLimits), "expected transfer limits")
+            check(self.parallel is None and self.checkpoint.experts is None,
+                  "prefix transfer requires the local decoder")
+        with ExitStack() as stack:
+            model, models = stack.enter_context(self.decoder())
+            cap = self.capacity(model.config)
+            draft = self.draft.provider(stack, model, self.scheduler) if self.draft else None
+            receiver = None
+            if transfers is not None:
+                receiver = Receiver(model, limits=transfers, catalog=catalog, minimum_saving=saving)
+            engine = stack.enter_context(model.engine(
+                pages=cap.pages, prefix_pages=self.cache.prefix_pages, limits=self.scheduler,
+                byte_limit=cap.resident_bytes, drafter=draft, audit=self.audit,
+                receiver=receiver,
+                queue_tokens=self.dispatch.prompt_tokens, adapters=models.bank if models else None))
+            yield engine, models
+
+    @contextmanager
+    def serve(self, *, transfers=None):
         # Acquire configuration from the worker's actual model instance.
         # The endpoint only needs the immutable configuration and tokenizer.
         configs = []
 
         @contextmanager
         def factory():
-            with self.engine() as engine:
-                configs.append(engine.model.config)
+            with self.runtime(transfers=transfers) as (engine, models):
+                configs.append((engine.model.config, models))
                 yield engine
 
         with Dispatcher(factory, limits=self.dispatch) as dispatcher:
             state(len(configs) == 1, "model failed to initialize")
-            yield Completions(self.endpoint(configs[0]), dispatcher)
+            config, models = configs[0]
+            yield Completions(self.endpoint(config, models=models), dispatcher)

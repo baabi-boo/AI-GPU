@@ -195,35 +195,46 @@ class Completions:
               "expected an endpoint and dispatcher")
         check(endpoint.codec.vocab == dispatcher.vocab and endpoint.context <= dispatcher.context,
               "model and endpoint dimensions disagree", InvalidModel)
+        check(endpoint.models is None or dispatcher.serves_adapters(endpoint.models.bank),
+              "endpoint and model worker must share the same adapter bank", InvalidModel)
         self.endpoint = endpoint
         self.dispatcher = dispatcher
 
-    def start(self, body, *, chat=False):
-        """Validate the request and reserve work immediately. Use as a context manager."""
-        plan = self.endpoint.plan(body, chat=chat)
-        return Exchange(self, plan)
+    def start(self, body, *, chat=False, prefix=None):
+        """Reserve work, optionally attaching one trusted prefix to all choices.
 
-    def complete(self, body, *, chat=False):
+        The ticket belongs to the application. It is never parsed from the body.
+        """
+        plan = self.endpoint.plan(body, chat=chat)
+        return Exchange(self, plan, prefix=prefix)
+
+    def reload_adapters(self):
+        """Reload only the local manifest configured at deployment time."""
+        check(self.endpoint.models is not None, "no configured adapter manifest")
+        return self.endpoint.models.reload()
+
+    def complete(self, body, *, chat=False, prefix=None):
         plan = self.endpoint.plan(body, chat=chat)
         check(not plan.streaming, "streaming request requires the streaming interface")
-        with Exchange(self, plan) as call:
+        with Exchange(self, plan, prefix=prefix) as call:
             return call.response()
 
-    def stream(self, body, *, chat=False, heartbeat=None):
+    def stream(self, body, *, chat=False, heartbeat=None, prefix=None):
         plan = self.endpoint.plan(body, chat=chat)
         check(plan.streaming, "request does not enable streaming")
-        with Exchange(self, plan) as call:
+        with Exchange(self, plan, prefix=prefix) as call:
             yield from call.chunks(heartbeat=heartbeat)
 
 
 class Exchange:
     """Bind one response accumulator and one request group until client completion."""
 
-    def __init__(self, service, plan):
+    def __init__(self, service, plan, *, prefix=None):
         self.plan = plan
         self._responses = Responses(service.endpoint, plan)
         self._deadline = time.monotonic() + plan.timeout
-        self._stream = service.dispatcher.submit_many(plan.jobs)
+        tickets = None if prefix is None else {job.name: prefix for job in plan.jobs}
+        self._stream = service.dispatcher.submit_many(plan.jobs, prefixes=tickets)
 
     def response(self):
         check(not self.plan.streaming, "expected a nonstreaming request")

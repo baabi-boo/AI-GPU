@@ -10,7 +10,7 @@ import numpy as np
 from .._abi import CollectiveError, Status
 from ..conversions import decode, encode
 from ..replicated.buckets import scalar_dtype
-from .rules import AdamW, Lion, SGD
+from .rules import AdamW, LAMB, Lion, SGD
 
 
 class NumericalIssue(Exception):
@@ -103,9 +103,9 @@ def _bias(beta, step):
     return -math.expm1(step * math.log(beta)) if beta else 1.0
 
 
-def _sgd(method, step, name, slots, candidate, gradient, regularizer):
+def _sgd(method, step, name, slots, candidate, gradient, decay):
     if not method.decoupled:
-        gradient = gradient + regularizer
+        gradient = gradient + decay * candidate[slots["master"]].astype(np.float64)
     result = gradient
     if method.momentum:
         key = slots["velocity"]
@@ -118,8 +118,6 @@ def _sgd(method, step, name, slots, candidate, gradient, regularizer):
         result = candidate[key].astype(np.float64)
         if method.nesterov:
             result = gradient + method.momentum * result
-    if method.decoupled:
-        result = result + regularizer
     return result
 
 
@@ -159,13 +157,15 @@ def propose(layout, prior, gradients, step, factor):
             method = group.method
             slots = layout.slots[name]
             gradient = raw.astype(np.float64) * factor
-            decay = group.decay * prior[slots["master"]].astype(np.float64)
             if type(method) is SGD:
-                direction = _sgd(method, step, name, slots, candidate, gradient, decay)
+                direction = _sgd(method, step, name, slots, candidate, gradient, group.decay)
             elif type(method) is Lion:
-                direction = _lion(method, name, slots, candidate, gradient) + decay
+                direction = _lion(method, name, slots, candidate, gradient)
             else:
-                direction = _adam(method, step, name, slots, candidate, gradient) + decay
+                direction = _adam(method, step, name, slots, candidate, gradient)
+                if type(method) is LAMB:
+                    # LAMB includes the regularizer in the global trust ratio.
+                    direction = direction + group.decay * prior[slots["master"]].astype(np.float64)
             if not np.all(np.isfinite(direction)):
                 raise NumericalIssue(name, "direction")
             directions[name] = direction
@@ -179,6 +179,12 @@ def apply(layout, candidate, directions, rates, trust):
             slots = layout.slots[name]
             key = slots["master"]
             current = candidate[key].astype(np.float64)
+            group = layout.parameters[name]
+            method = group.method
+            if type(method) in (AdamW, Lion) or (type(method) is SGD and method.decoupled):
+                # Decay the master independently. Adding decay to the
+                # direction first can erase it at large weight scales.
+                current *= 1 - rates[name] * group.decay
             weight = current - rates[name] * trust.get(name, 1.0) * direction
             candidate[key] = _narrow(name, "master", weight)
             if layout.ema is not None:

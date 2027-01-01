@@ -32,6 +32,7 @@ class Operand(str, Enum):
     VALUE = "value"
     MASK = "mask"
     INPUT = "input"
+    SEED = "seed"
     RESIDUAL = "residual"
     WEIGHT = "weight"
     SCALE = "scale"

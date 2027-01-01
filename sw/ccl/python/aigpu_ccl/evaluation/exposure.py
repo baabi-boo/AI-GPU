@@ -14,8 +14,42 @@ from ..request import Request
 
 
 _FIELDS = ("positions", "unique", "maximum", "squared", "log_sum")
-WIDTH = len(_FIELDS)
+SUMMARY = len(_FIELDS)
+WIDTH = SUMMARY + 2
 _ROW_BYTES = 16
+
+# At most 2**34 positions and 2**22 hits per row. Squared counts
+# sum to at most 2**56. Each nonzero binary64 n log n is at least
+# one, hence an integer in units of 2**-52. The sum in those units
+# is below 2**90 since log(2**22) < 16. Two 46-bit limbs suffice
+# for either statistic, even after gathering every catalog owner.
+_LIMB_BITS = 46
+_BASE = 1 << _LIMB_BITS
+
+
+def _accumulate(row, index, units):
+    """Accumulate an unsigned moment in a pair of exactly representable limbs."""
+    combined = int(row[index]) + units
+    row[index] = combined & (_BASE - 1)
+    row[index + 1] += combined >> _LIMB_BITS
+
+
+def validate_limbs(values):
+    if np.any(values != np.floor(values)) or np.any(values >= _BASE):
+        raise ValueError("invalid exposure moment limbs")
+
+
+def summarize(values):
+    """Recombine separately summed limbs after the rank-order reduction.
+
+    At most 128 owners contribute to each limb, so every partial
+    and the complete limb sum fit within binary64's 53 bits.
+    """
+    for row in values.reshape(-1, WIDTH):
+        squared = int(row[3]) + (int(row[4]) << _LIMB_BITS)
+        units = int(row[5]) + (int(row[6]) << _LIMB_BITS)
+        row[3] = float(squared)
+        row[4] = math.ldexp(float(units), -52)
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,7 +212,6 @@ class Catalog:
         """Expose exact counts and local sufficient statistics for entropy and concentration."""
         shape = (len(self.policy.labels), self.width)
         values = np.zeros((*shape, WIDTH), dtype="f8")
-        error = np.zeros(shape, dtype="f8")
         for (group, _row), bins in self.entries.items():
             count = 0
             for i, part in enumerate(bins):
@@ -189,11 +222,6 @@ class Catalog:
                 row[0] += count
                 row[1] += 1
                 row[2] = max(row[2], count)
-                row[3] += float(count * count)
-                # Accumulate n log n with a Kahan correction. Counts
-                # remain integers independently of this entropy term.
-                y = count * math.log(count) - error[group, i]
-                updated = row[4] + y
-                error[group, i] = (updated - row[4]) - y
-                row[4] = updated
+                _accumulate(row, 3, count * count)
+                _accumulate(row, 5, int(math.ldexp(count * math.log(count), 52)))
         return values

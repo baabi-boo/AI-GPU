@@ -30,6 +30,7 @@ def _reduce(tx, policy, local, catalog, reserved):
     for rank in values:
         if not np.all(np.isfinite(rank)) or np.any(rank < 0):
             raise ValueError("invalid statistic in metric report")
+        exposure.validate_limbs(rank[..., quality.WIDTH + 3:])
         impressions = rank[..., quality.WIDTH:quality.WIDTH + 3]
         for counts in (rank[..., :len(quality.COUNTERS)], impressions):
             if np.any(counts != np.floor(counts)) or np.any(counts > 1 << 40):
@@ -40,7 +41,8 @@ def _reduce(tx, policy, local, catalog, reserved):
             total[index] = max(partial)
         else:
             total[index] = math.fsum(partial)
-    return total
+    exposure.summarize(total[..., quality.WIDTH:])
+    return total[..., :quality.WIDTH + exposure.SUMMARY]
 
 
 def _exposure(values, items, queries, returned):

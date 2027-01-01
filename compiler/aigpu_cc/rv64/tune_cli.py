@@ -41,6 +41,8 @@ def _design(args) -> Design:
         ("b_layouts", "b_layout"),
         ("kv_tiles", "kv_tile"), ("value_counts", "value_registers"), ("head_counts", "query_heads"),
         ("row_teams", "row_warps"), ("norm_caches", "norm_cache"),
+        ("fold_teams", "fold_warps"), ("fold_chunks", "fold_chunk"),
+        ("scan_chunks", "scan_chunk"),
         ("hidden_tiles", "hidden_tile"), ("column_counts", "expert_columns"), ("token_caches", "token_cache"),
     )
     for axis, option in selections:
@@ -49,6 +51,14 @@ def _design(args) -> Design:
     # Producer admission depends on the block width. Validate the base at
     # an actual sweep point before checking the full Cartesian product.
     seed = copy(args)
+    if args.fold_precisions is not None and args.fold_wide:
+        raise InvalidIR("--fold-precisions conflicts with --fold-wide")
+    if args.scan_precisions is not None and args.scan_wide:
+        raise InvalidIR("--scan-precisions conflicts with --scan-wide")
+    if args.fold or args.scan:
+        seed.cooperative_default = False
+    if args.fold_teams is not None:
+        seed.fold_warps = args.fold_teams[0]
     if args.widths is not None:
         seed.block = args.widths[0]
     if args.producer_counts is not None:
@@ -58,11 +68,15 @@ def _design(args) -> Design:
     options = args.make_options(seed)
     orders = None if args.traversals is None else tuple(map(_traversal, args.traversals))
     tokens = None if args.token_caches is None else tuple(t == "local" for t in args.token_caches)
+    wide = None if args.fold_precisions is None else tuple(p == "fp64" for p in args.fold_precisions)
+    scan_wide = None if args.scan_precisions is None else tuple(p == "fp64" for p in args.scan_precisions)
     variants = sweep(options, widths=args.widths, grids=args.grids, slots=args.ring_sizes,
                      orders=orders, staging=args.staging_modes, producers=args.producer_counts,
                      accumulators=args.acc_counts, a_sources=args.a_sources, b_layouts=args.b_layouts,
                      key_tiles=args.kv_tiles, value_registers=args.value_counts, head_counts=args.head_counts,
                      hidden_tiles=args.hidden_tiles, expert_columns=args.column_counts, cache_tokens=tokens,
+                     fold_warps=args.fold_teams, chunks=args.fold_chunks, wide=wide,
+                     scan_chunks=args.scan_chunks, scan_wide=scan_wide,
                      row_warps=args.row_teams, caches=args.norm_caches, conv_orders=args.conv_orders)
     budget = Budget(args.compile_count, args.repetitions, args.total_work, args.total_arena_bytes)
     accuracy = Tolerance(args.rtol, args.atol, args.equal_nan)
@@ -111,6 +125,13 @@ def _axes(parser):
     axes.add_argument("--value-counts", nargs="+", type=int, action=_Once, help="value registers per lane")
     axes.add_argument("--head-counts", nargs="+", type=int, action=_Once, help="query heads per CTA")
     axes.add_argument("--row-teams", nargs="+", type=int, action=_Once, help="warps per normalization row")
+    axes.add_argument("--fold-teams", nargs="+", type=int, action=_Once, help="warps per reduction row")
+    axes.add_argument("--fold-chunks", nargs="+", type=int, action=_Once, help="reduction packet widths")
+    axes.add_argument("--scan-chunks", nargs="+", type=int, action=_Once, help="scan packet widths")
+    axes.add_argument("--scan-precisions", nargs="+", choices=("fp32", "fp64"), action=_Once,
+                      help="scan accumulation precisions")
+    axes.add_argument("--fold-precisions", nargs="+", choices=("fp32", "fp64"), action=_Once,
+                      help="reduction accumulator precisions")
     axes.add_argument("--norm-caches", nargs="+", choices=[c.value for c in RowCache], action=_Once,
                       help="normalization LMEM cache placements")
     axes.add_argument("--hidden-tiles", nargs="+", type=int, action=_Once, help="expert hidden band sizes")

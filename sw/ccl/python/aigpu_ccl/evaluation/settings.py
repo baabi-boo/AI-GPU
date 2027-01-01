@@ -173,11 +173,14 @@ class Schedule:
     @classmethod
     def agree(cls, tx, index, policy, dataset, capacity, resources):
         values = (dataset.size, dataset.entries, dataset.exclusions)
-        packet = struct.pack("<III", *values)
+        # Version two uses two limbs per exposure moment in the final gather.
+        packet = struct.pack("<4sIII", b"EVC2", *values)
         received = tx._gather("dataset", packet)
-        if any(len(item) != 12 for item in received) or received[tx.rank] != packet:
+        if any(len(item) != 16 or item[:4] != b"EVC2" for item in received):
             raise ValueError("invalid retrieval dataset record")
-        sizes = [struct.unpack("<III", record) for record in received]
+        if received[tx.rank] != packet:
+            raise ValueError("local retrieval dataset record changed")
+        sizes = [struct.unpack_from("<III", record, 4) for record in received]
         counts = tuple(n for n, _, _ in sizes)
         plan = cls(counts, capacity)
         integer(plan.total, "global query count", resources.queries)

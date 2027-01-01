@@ -9,6 +9,7 @@ import numpy as np
 
 from aigpu_cc import Builder, InvalidIR, Tensor
 from aigpu_cc.ir.codec import decode_json, encode_json
+from aigpu_cc.ir.maps import Formula
 from aigpu_cc.ir.infer import (
     BINARY, COMPARISONS, FLOAT_UNARY, KINDS, LOGICAL, NUMERIC_UNARY, PREDICATES,
 )
@@ -65,6 +66,8 @@ def suite(seed=8712):
     for name in sorted(LOGICAL):
         op(name, p, q)
     op("logical_not", p)
+    fields = Formula.build(2, [("mul", 0, 1), ("abs", 0), ("sub", 3, 2)])
+    op("scalar_map", x, v, **fields.attributes)
     op("clamp", x, minimum=.375, maximum=1.5)
     op("clamp", i, minimum=-3, maximum=4)
     op("where", p, x, v)
@@ -119,6 +122,7 @@ def suite(seed=8712):
     op("argmin", i, axis=1, keepdims=True)
     op("cumsum", i, axis=0, exclusive=True, reverse=True)
     op("cumsum", x, axis=1)
+    op("segmented_sum", x, p, v, axis=0, reverse=True, exclusive=True)
     op("topk_indices", indices, axis=1, k=3)
     op("topk_indices", x, axis=0, k=2, largest=False)
 
