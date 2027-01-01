@@ -84,8 +84,12 @@ def _tiles(first, end, height):
         yield lower, min(height, end - lower)
 
 
-def visit(index, tx, image, windows, consume):
-    """Decode a coherent snapshot in logical row order, one owner tile at a time."""
+def visit(index, tx, image, windows, consume, *, compact=False):
+    """Read a coherent snapshot in logical row order, one owner tile at a time.
+
+    Direct storage uses the table scalar, including BF16 as uint16
+    and exact FP8 code bytes interpreted with their original format.
+    """
     table = index.table
     first, end = table.interval(tx.rank)
     spec = image.schema[table.name]
@@ -98,7 +102,9 @@ def visit(index, tx, image, windows, consume):
                 raise ValueError("invalid table tile sequence")
             block = spec[slice(lower - first, upper - first)]
             raw = frozen_array(data, table.name, block, True, tx.budget.tensor)
-            tile = decode(raw.view(scalar), library=tx.group.session._api.path)
+            tile = raw.view(scalar)
+            if not compact:
+                tile = decode(tile, library=tx.group.session._api.path)
             consume(lower, tile)
             del raw, tile
             cursor = upper

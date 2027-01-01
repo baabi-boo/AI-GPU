@@ -21,9 +21,11 @@ across worker changes, paired measurements and checkpoint recovery.
 
 The RV64 backend executes the owner heaps, filters and score arithmetic
 on the B2 tile simulator. CCL transport, managed snapshot handling,
-decoding the stored table values to FP32, source merging, sparse
-routing and optimizer math still run on the host. The managed boards
-here are software devices. No link or hardware rates are inferred.
+source merging, sparse routing and optimizer math run on the host.
+By default the host decodes the table to FP32 before sending it to
+the engine. See [compact scans and striped replay](b2_distributed_compact.md)
+for direct typed inputs and per-direction payload limits. The managed
+boards here are software devices. No link or hardware rates are inferred.
 
 ## Configure and check
 

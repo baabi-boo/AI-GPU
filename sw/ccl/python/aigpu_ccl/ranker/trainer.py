@@ -38,7 +38,8 @@ def _evaluation_limits(overall, resources):
     first, second = overall.batch, resources.search
     batch = retrieval.Limits(queries=min(first.queries, second.queries),
                              exclusions=min(first.exclusions, second.exclusions),
-                             products=min(first.products, second.products))
+                             products=min(first.products, second.products),
+                             links=first.links.intersect(second.links))
     return replace(overall, batch=batch)
 
 

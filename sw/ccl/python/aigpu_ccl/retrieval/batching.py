@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 import struct
 
@@ -66,6 +68,25 @@ class Pages:
         return activity.Profile.summarize(self.rounds, group=group)
 
 
+class _Retention:
+    """Assemble a sequence of rank-local windows into one immutable dense answer."""
+
+    def __init__(self, index, count):
+        self.index = index
+        self.ids = np.empty((count, index.k), dtype="i8")
+        self.scores = np.empty((count, index.k), dtype="f8")
+        self.counts = np.empty(count, dtype=np.intp)
+
+    def add(self, window, matches):
+        self.ids[window.local] = matches.ids
+        self.scores[window.local] = matches.scores
+        self.counts[window.local] = matches.counts
+
+    def finish(self):
+        return Matches(immutable(self.ids), immutable(self.scores), immutable(self.counts),
+                       self.index.metric, self.index.table)
+
+
 _DATASET = struct.Struct("<4sIII")
 _CAPACITY = struct.Struct("<4sI")
 
@@ -74,7 +95,8 @@ def _retained(index, queries, exclusions):
     # Borrowed queries, offsets/count workspace, canonical exclusion
     # pairs and an active slice. Reserve two copies of final answers
     # while sealing the public arrays behind immutable byte owners.
-    return queries * (4 * index.table.width + 32 * index.k + 32) + 24 * exclusions
+    row = index.encoding.query_bytes * index.table.width
+    return queries * (row + 32 * index.k + 32) + 24 * exclusions
 
 
 def _peak(batch):
@@ -86,8 +108,10 @@ def _peak(batch):
 def _section(batch, window):
     """Slice the sorted filters and rebase their local query IDs."""
     owners = batch.pairs[:, 0]
-    start = int(np.searchsorted(owners, window.start))
-    stop = int(np.searchsorted(owners, window.stop))
+    # Avoid NumPy materializing a widened copy of the entire filter
+    # list for every Python integer key in a long sequence of passes.
+    start = bisect_left(owners, window.start)
+    stop = bisect_left(owners, window.stop, start)
     pairs = batch.pairs[start:stop].copy(order="C")
     if len(pairs):
         pairs[:, 0] -= window.start
@@ -276,10 +300,7 @@ class Batches:
         schedule = Schedule(counts, min(capacities) or 1)
         integer(schedule.rounds, "collective search rounds", self.rounds)
         with tx.reserve(offer.retained):
-            shape = (requests.size, self.index.k)
-            rows = np.empty(shape, dtype="<i8")
-            scores = np.empty(shape, dtype="<f8")
-            selected = np.empty(requests.size, dtype=np.intp)
+            output = _Retention(self.index, requests.size)
             work = []
             for window in schedule.windows(tx.rank):
                 part = _section(requests, window)
@@ -287,36 +308,46 @@ class Batches:
                 if (record.total_queries != window.size
                         or record.local_queries != window.stop - window.start):
                     raise ValueError("source counts differ from the negotiated window")
-                rows[window.local] = matches.ids
-                scores[window.local] = matches.scores
-                selected[window.local] = matches.counts
+                output.add(window, matches)
                 work.append(record)
                 del matches, part
-            answers = Matches(immutable(rows), immutable(scores), immutable(selected),
-                              self.index.metric, self.index.table)
+            answers = output.finish()
         return answers, data, tuple(work)
 
-    def search(self, group, source, queries, *, exclude=None, versions=None, context=b"",
-               limits=Limits(), budget=Budget(), call=Call()):
-        """Return answers in original local order from a managed shard or a sealed state."""
+    @contextmanager
+    def _open(self, group, source, queries, exclude, versions, context, limits, budget, call,
+              *, detailed=False, schedule=None):
         with instance(group, Group, "group")._transaction() as comm:
             if isinstance(source, State):
                 if versions is not None or type(context) is not bytes or context:
                     raise ValueError("sealed states carry their own identity and versions")
                 self.index._state(source, group.rank)
-                kind, shard, context = b"RPGV", source._weights, source.identity
+                shard, context = source._weights, source.identity
+                kind = b"RPXV" if detailed else b"RPGV"
             else:
                 shard = instance(source, Shard, "source")
                 if shard.local != self.index.table.local(group.rank):
                     raise ValueError("retrieval source has the wrong owner or layout")
-                kind = b"RPGQ"
-            tx = self.index._begin(group, comm, call, budget, kind, context)
+                kind = b"RPXQ" if detailed else b"RPGQ"
+            settings = ()
+            if schedule is not None:
+                kind = b"RPRV" if isinstance(source, State) else b"RPRQ"
+                settings = (schedule,)
+            tx = self.index._begin(group, comm, call, budget, kind, context, *settings)
             activity.room(tx)
             instance(limits, Limits, "limits")
             overall = Limits(queries=self.queries, exclusions=self.exclusions)
             requests = Batch.prepare(self.index.table, self.index.padding, queries, exclude, None,
-                                     False, overall, tx.budget)
+                                     False, overall, tx.budget, self.index.encoding)
             with shard.freeze(versions=versions, limits=tx.budget.image) as frozen:
-                answers, data, work = self._run(tx, frozen, requests, limits)
+                yield tx, frozen, requests, context
             tx.barrier("pages_ready")
-            return Pages(answers, *data, work, tx.receipt(), context)
+
+    def search(self, group, source, queries, *, exclude=None, versions=None, context=b"",
+               limits=Limits(), budget=Budget(), call=Call()):
+        """Return answers in original local order from a managed shard or a sealed state."""
+        with self._open(group, source, queries, exclude, versions, context, limits, budget,
+                        call) as session:
+            tx, frozen, requests, identity = session
+            answers, data, work = self._run(tx, frozen, requests, limits)
+        return Pages(answers, *data, work, tx.receipt(), identity)

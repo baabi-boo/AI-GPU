@@ -6,13 +6,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import struct
 
-import numpy as np
-
 from .._util import instance, integer
-from ..embedding.inputs import immutable
 from ..group import Group
 from ..managed import Budget, Receipt, Shard
 from ..retrieval import Index, Matches, Profile, Work
+from ..retrieval.batching import _Retention
 from ..retrieval.request import Batch
 from ..sparse import State
 from ..transport import Call
@@ -63,25 +61,6 @@ class Result:
         return sum(item.exposure.sent_bytes for item in self.rounds)
 
 
-class _Retention:
-    """Optional local rankings assembled in source order from the batched results."""
-
-    def __init__(self, index, count):
-        self.index = index
-        self.ids = np.empty((count, index.k), dtype="i8")
-        self.scores = np.empty((count, index.k), dtype="f8")
-        self.counts = np.empty(count, dtype=np.intp)
-
-    def add(self, window, matches):
-        self.ids[window.local] = matches.ids
-        self.scores[window.local] = matches.scores
-        self.counts[window.local] = matches.counts
-
-    def finish(self):
-        return Matches(immutable(self.ids), immutable(self.scores), immutable(self.counts),
-                       self.index.metric, self.index.table)
-
-
 @dataclass(frozen=True, slots=True, init=False)
 class Evaluator:
     """Evaluate one immutable table generation over an uneven distributed dataset.
@@ -119,7 +98,8 @@ class Evaluator:
         with tx.reserve(reserved):
             query = dataset.queries[window.local]
             batch = Batch.prepare(self.index.table, self.index.padding, query,
-                                  dataset.exclude(window), None, False, limits, tx.budget)
+                                  dataset.exclude(window), None, False, limits, tx.budget,
+                                  self.index.encoding)
             matches, work = self.index._search(tx, snapshot, batch, limits, None)
         if work.local_queries != window.stop - window.start or work.total_queries != window.size:
             raise ValueError("queried rows differ from agreed evaluation window")

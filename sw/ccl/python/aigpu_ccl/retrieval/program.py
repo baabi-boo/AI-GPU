@@ -17,7 +17,7 @@ from ..managed.protocol import Transaction
 from ..sparse import State
 from ..training.rules import real
 from ..transport import Call
-from . import dispatch, loss, ranking, scorer
+from . import dispatch, loss, operands, ranking, scorer
 from .exchange import Exchange, Work
 from .request import Batch, Limits
 from .scorer import Scorer
@@ -122,6 +122,11 @@ class Index:
         tile = integer(self.block_rows, "block rows", 1 << 20, 1)
         object.__setattr__(self, "block_rows", tile)
 
+    @property
+    def encoding(self):
+        """Required source and owner scalars, independent of rank and tile dimensions."""
+        return operands.encoding(self.scorer, self.table)
+
     def forecast(self, rank, counts, *, exclusions=None, layout=None,
                  limits=Limits(), budget=Budget()):
         """Plan one owner scan for a global batch, without reading a shard.
@@ -153,6 +158,7 @@ class Index:
         if self.scorer is None:
             work = plan.work(self)
             tx.budget.admit(work.arrays)
+            limits.links.admit(work.volume)
             integer(work.products, "owner coordinate products", limits.products)
             queries, blocked = plan.gather(self, tx, batch)
             outgoing = ranking.scan(self, tx, plan, source, queries, blocked, versions)
@@ -170,7 +176,7 @@ class Index:
         with instance(group, Group, "group")._transaction() as comm:
             tx = self._begin(group, comm, call, budget, b"RQRY", context)
             batch = Batch.prepare(self.table, self.padding, queries, exclude, None, False,
-                                  limits, tx.budget)
+                                  limits, tx.budget, self.encoding)
             matches, work = self._search(tx, source, batch, limits, versions)
             tx.barrier("retrieved")
             return Search(matches, work, tx.receipt(), context)
@@ -182,7 +188,7 @@ class Index:
             self._state(state, group.rank)
             tx = self._begin(group, comm, call, budget, b"REVL", state.identity)
             batch = Batch.prepare(self.table, self.padding, queries, exclude, None, False,
-                                  limits, tx.budget)
+                                  limits, tx.budget, self.encoding)
             matches, work = self._search(tx, state._weights, batch, limits, None)
             tx.barrier("evaluated")
             return Search(matches, work, tx.receipt(), state.identity)
@@ -208,7 +214,7 @@ class Index:
 
     def _train(self, tx, state, queries, targets, exclude, limits, routing, scale, gap):
         batch = Batch.prepare(self.table, self.padding, queries, exclude, targets, True,
-                              limits, tx.budget)
+                              limits, tx.budget, self.encoding)
         matches, work = self._search(tx, state._weights, batch, limits, None)
         objective, tape, offsets, rows = self._loss(tx, state, batch, matches, work,
                                                     routing, scale, gap)
@@ -223,12 +229,14 @@ class Index:
         extra = (24 * batch.size * self.k + 32 * batch.size
                  + total * (48 + 24 * width) + batch.size * width * 40
                  + (width * 64 if batch.size else 0))
+        if self.encoding.queries != "f32":
+            extra += batch.size * width * 4
         tx.budget.admit(extra + 1)
         offsets, rows = loss.requests(batch.labels, matches)
         lookup = Embedding(self.table, padding=self.padding)
         with tx.reserve(extra):
             vectors, tape = lookup._lookup(tx, state._weights, rows, None, None, None,
                                            state.identity, routing)
-        objective = loss.differentiate(tx, batch.queries, offsets, vectors,
+        objective = loss.differentiate(tx, operands.floats(batch.queries, tx), offsets, vectors,
                                        work.total_queries, scale, margin)
         return objective, tape, immutable(offsets), immutable(rows)

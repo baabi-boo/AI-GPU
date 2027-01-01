@@ -8,7 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from .._util import instance, integer
-from ..embedding.inputs import immutable, indices, numeric
+from ..embedding.inputs import immutable, indices
+from ..retrieval import operands
 from ..retrieval.request import _exclusions
 
 
@@ -154,7 +155,7 @@ class Dataset:
         instance(labels, Judgments, "judgments").check(index, policy)
         integer(labels.size, "query count", resources.queries)
         integer(labels.ids.size, "label count", resources.judgments)
-        batch = numeric(queries, (labels.size, index.table.width), "queries")
+        batch = operands.queries(queries, (labels.size, index.table.width), index.encoding)
         blocked = _exclusions(exclude, index.table.rows, labels.size, resources)
         bounds, denied = blocked if blocked is not None else (None, None)
         dataset = Dataset(batch, labels, bounds, denied)

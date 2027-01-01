@@ -189,7 +189,7 @@ def _storage(shape, expected, tile, backend):
     """Independent byte equations for standalone owner ABI version one."""
     if not tile:
         return 0, 0, 0, 0
-    queries = shape.queries * shape.width * 4
+    queries = shape.queries * shape.width * shape.encoding.query_bytes
     blocked = shape.exclusions * 4
     cursors = shape.queries * 40
     output = expected.capacity * shape.queries * 16
@@ -198,8 +198,9 @@ def _storage(shape, expected, tile, backend):
     seen = expected.capacity * 4
     if backend == "host":
         return host + seen, 0, 0, 0
-    table = tile * shape.width * 4
-    upload = queries + blocked + cursors + expected.rows * shape.width * 4
+    row = shape.width * shape.encoding.table_bytes
+    table = tile * row
+    upload = queries + blocked + cursors + expected.rows * row
     host += max(seen, queries, blocked, cursors, output, table)
     return host, shared + table, upload, cursors + output
 

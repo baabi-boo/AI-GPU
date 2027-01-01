@@ -10,7 +10,7 @@ from aigpu_drm.tensor import Footprint, Layout
 
 from .. import owner
 from .._abi import CollectiveError, Status
-from .._util import instance, integer, sequence
+from .._util import TYPES, choice, instance, integer, sequence
 from ..managed import Budget
 from .exchange import Exchange, Work
 from .request import Limits
@@ -24,16 +24,27 @@ class Scorer:
     a transfer, host array or device array limit. verify independently
     ranks every scanned tile and checks all bits of the owner reply
     before it can participate in a candidate exchange.
+
+    compact keeps the table's storage format through scoring. Set
+    queries to accept already encoded sources and gather their raw
+    scalars. Neither setting rounds caller data to another precision.
     """
 
     engine: owner.Engine
     fit: bool = False
     verify: bool = False
+    compact: bool = False
+    queries: str = "f32"
 
     def __post_init__(self):
         instance(self.engine, owner.Engine, "owner engine")
         if type(self.fit) is not bool or type(self.verify) is not bool:
             raise TypeError("fit and verify must be bool")
+        if type(self.compact) is not bool:
+            raise TypeError("compact must be bool")
+        object.__setattr__(self, "queries", TYPES[choice(self.queries, TYPES, "query scalar")])
+        if (self.compact or self.queries != "f32") and not self.engine.typed:
+            raise CollectiveError(Status.UNSUPPORTED, "owner library lacks typed input support")
 
 
 def signature(scorer):
@@ -46,7 +57,10 @@ def signature(scorer):
     tag = {"host": 1, "simx": 2}[engine.backend]
     # Tiling policy, local budgets and thread counts do not affect the
     # scores or packet shape. Agreement binds arithmetic and auditing.
-    return struct.pack("<4sB?", b"RSC1", tag, scorer.verify)
+    if not scorer.compact and scorer.queries == "f32":
+        return struct.pack("<4sB?", b"RSC1", tag, scorer.verify)
+    return struct.pack("<4sB??B", b"RSC2", tag, scorer.verify, scorer.compact,
+                       TYPES.index(scorer.queries))
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +103,13 @@ class Forecast:
     @property
     def reply_bytes(self):
         return self.work.reply_bytes
+
+    @property
+    def volume(self):
+        """Logical payload including the device selected for this unexecuted proposal."""
+        value = self.work.volume
+        value.check_device(self.plan)
+        return value
 
     def tiles(self):
         """Yield (global row, height) windows without leaving a short inadmissible tail.
@@ -157,11 +178,21 @@ class _Planner:
         self.shape = owner.Shape(
             rows=table.rows, first=first, owned=rows, width=table.width,
             queries=exchange.total, k=index.k, tile=self.requested or 1,
-            metric=index.metric, padding=index.padding, exclusions=sum(exchange.blocked))
+            metric=index.metric, padding=index.padding, exclusions=sum(exchange.blocked),
+            encoding=index.encoding)
         upper = exchange.total * rows * table.width
         integer(upper, "owner coordinate products", limits.products)
         if self.requested and upper > self.scorer.engine.limits.products:
             raise CollectiveError(Status.RESOURCE_LIMIT, "owner scan product limit exceeded")
+        # None of the directional link totals depends on tile size.
+        # Batch search can retry with a smaller query count.
+        baseline = exchange.work(index, tile=self.requested)
+        traffic = baseline.volume
+        try:
+            limits.links.admit(traffic)
+        except ValueError as exc:
+            raise _Limit(str(exc)) from exc
+        self.traffic = traffic
 
     def _transfer(self, tile):
         if not tile:
@@ -181,6 +212,7 @@ class _Planner:
         shape = replace(self.shape, tile=tile or 1)
         engine = self.scorer.engine
         plan = engine.estimate(shape)
+        self.traffic.check_device(plan)
         if (plan.capacity != self.exchange.cap or plan.pairs != self.exchange.sent
                 or plan.maximum_tile != tile):
             raise ValueError("owner plan disagrees with collective reply dimensions")

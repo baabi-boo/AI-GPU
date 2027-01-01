@@ -67,6 +67,8 @@ class Resources:
         instance(self.search, Search, "retrieval limits")
         if self.scorer is not None:
             instance(self.scorer, Scorer, "scorer")
+            if self.scorer.queries != "f32":
+                raise ValueError("pooled histories produce FP32 queries")
         block = integer(self.block_rows, "block rows", 1 << 20, 1)
         maximum = integer(self.explanations, "contribution limit", 1 << 28)
         object.__setattr__(self, "block_rows", block)

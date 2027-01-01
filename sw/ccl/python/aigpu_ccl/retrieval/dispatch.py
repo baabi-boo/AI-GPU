@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from . import activity, ranking, scorer
+from . import activity, operands, ranking, scorer
 from .exchange import PAIR
 
 
@@ -56,20 +56,22 @@ def _scan(index, tx, image, forecast, queries, blocked):
     offsets = blocked.offsets.view(np.uint64)
     check = None
     if forecast.verify:
-        check = ranking.Reference(index, queries, blocked, plan.capacity)
+        reference = operands.floats(queries, tx)
+        check = ranking.Reference(index, reference, blocked, plan.capacity)
     with engine.begin(forecast.shape, queries, offsets=offsets, exclusions=blocked.rows) as scan:
         if scan.plan != plan:
             raise ValueError("owner engine admission changed between estimate and begin")
 
         def submit(lower, tile):
-            # The input image is frozen, and push is synchronous. Both
-            # paths see the exact same FP32 values without another copy.
+            # The engine consumes the frozen tile before verification.
+            # The optional checker independently decodes its elements.
             scan.push(lower, tile)
             if check is not None:
-                check.push(lower, tile)
+                check.push(lower, operands.floats(tile, tx))
 
         if plan.maximum_tile:
-            ranking.visit(index, tx, image, forecast.tiles(), submit)
+            ranking.visit(index, tx, image, forecast.tiles(), submit,
+                          compact=index.scorer.compact)
         result = scan.finish()
     entries = result.entries
     if (entries.dtype != PAIR or entries.shape != (len(queries), plan.capacity)
